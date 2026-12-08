@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { normalize, WORLD, type Vec } from './core/feasibility';
 import { VisualCombat } from './core/visual-combat';
-import { labProps, propPulse, playerFrame, actorPose } from './render/lab-layout';
+import { labProps, propPulse, playerFrame, actorPose, enemyFrame, healthRatio, armSwing, bubblePose } from './render/lab-layout';
 import { CombatFeedback } from './render/combat-feedback';
 import { ProgressionUI } from './ui/progression-ui';
 import { mutationLayers, type LayerKey } from './render/mutation-layers';
@@ -123,6 +123,8 @@ class TestChamber extends Phaser.Scene {
   private playerRing!: Phaser.GameObjects.Graphics;
   private dna!: Phaser.GameObjects.Graphics;
   private enemyWarnings!: Phaser.GameObjects.Graphics;
+  private enemyHealth!: Phaser.GameObjects.Graphics;
+  private enemyLabels = new Map<number,Phaser.GameObjects.Text>();
   private machineSprite!: Phaser.GameObjects.Image;
   private machineRing!: Phaser.GameObjects.Graphics;
   private melee!: Phaser.GameObjects.Graphics;
@@ -144,6 +146,10 @@ class TestChamber extends Phaser.Scene {
     this.load.svg('intern', new URL('../assets/enemies/eyeball-intern.svg', import.meta.url).href);
     this.load.svg('hostile', new URL('../assets/effects/hostile-eye.svg', import.meta.url).href);
     this.load.svg('biter', new URL('../assets/enemies/beaker-biter.svg', import.meta.url).href);
+    this.load.svg('enemyStep', new URL('../assets/enemies/subject-404-step.svg', import.meta.url).href);
+    this.load.svg('biterTell', new URL('../assets/enemies/beaker-biter-tell.svg', import.meta.url).href);
+    this.load.svg('internTell', new URL('../assets/enemies/eyeball-intern-tell.svg', import.meta.url).href);
+    this.load.svg('rejectTell', new URL('../assets/enemies/containment-reject-tell.svg', import.meta.url).href);
     this.load.svg('subject', new URL('../assets/enemies/subject-404.svg', import.meta.url).href);
     this.load.svg('machine', new URL('../assets/environments/safe-machine.svg', import.meta.url).href);
     this.load.svg('floor', new URL('../assets/environments/lab-composition.svg', import.meta.url).href);
@@ -163,6 +169,7 @@ class TestChamber extends Phaser.Scene {
     this.playerRing = this.add.graphics().setDepth(2);
     this.dna = this.add.graphics().setDepth(1.5);
     this.enemyWarnings=this.add.graphics().setDepth(1.6);
+    this.enemyHealth=this.add.graphics().setDepth(5.5);
     this.machineSprite=this.add.image(0,0,'machine').setDisplaySize(116,116).setDepth(1.4).setVisible(false);
     this.machineRing=this.add.graphics().setDepth(1.3);
     this.melee = this.add.graphics().setDepth(4);
@@ -202,7 +209,7 @@ class TestChamber extends Phaser.Scene {
     for (const sprite of this.bodyLayers.values()) sprite.setVisible(false);
     const w=70*(1+wobble+recoil),h=70*(1-wobble-recoil);
     mutationLayers(sim.progression).forEach((part,i)=>{
-      this.bodyLayers.get(part.key)!.setTexture(part.key==='nib'?playerFrame(sim.elapsed,moving,reduced.checked):part.key).setVisible(true).setPosition(sim.position.x,sim.position.y-12+part.y*h-lift).setDisplaySize(w*part.scale,h*part.scale).setDepth(3+i*.1);
+      this.bodyLayers.get(part.key)!.setTexture(part.key==='nib'?playerFrame(sim.elapsed,moving,reduced.checked):part.key).setVisible(true).setPosition(sim.position.x,sim.position.y-12+part.y*h-lift).setDisplaySize(w*part.scale,h*part.scale).setRotation(part.key==='arm'&&sim.sweep?armSwing(sim.elapsed,sim.sweep.born,sim.sweep.angle,reduced.checked):0).setDepth(3+i*.1);
     });
     this.playerRing.clear().lineStyle(2,0x35413b,.95).strokeEllipse(sim.position.x,sim.position.y+14,48,19).lineStyle(1.5,0xf6e8cc,.95).strokeEllipse(sim.position.x,sim.position.y+14,44,15);
     for (const {image,prop} of this.decor) if(prop.key==='portal') {const pulse=reduced.checked?1:propPulse(prop.key,sim.elapsed);image.setDisplaySize(prop.w*pulse,prop.h*pulse);}
@@ -213,8 +220,10 @@ class TestChamber extends Phaser.Scene {
       sprite.setVisible(true).setPosition(impact.x,impact.y).setDisplaySize(size,size).setAlpha(1-age).setTint(impact.hurt?0xffb5a3:0xffffff);
     });
     this.enemyWarnings.clear();
+    this.enemyHealth.clear();
     const living = new Set(sim.enemies.map(e=>e.id));
     for (const [id,sprite] of this.enemySprites) if (!living.has(id)) { sprite.destroy(); this.enemySprites.delete(id); }
+    for(const [id,label] of this.enemyLabels)if(!living.has(id)){label.destroy();this.enemyLabels.delete(id);}
     for (const e of sim.enemies) {
       let sprite=this.enemySprites.get(e.id);
       if (!sprite) { sprite=this.add.image(e.x,e.y,e.elite?'reject':e.charger?'biter':e.shooter?'intern':'subject').setDepth(2); this.enemySprites.set(e.id,sprite); }
@@ -240,13 +249,16 @@ class TestChamber extends Phaser.Scene {
         this.enemyWarnings.lineStyle(2,0xf5b28d).strokeCircle(e.x,e.y,ELITE.radius*Math.max(0,1-elite.remaining/ELITE.windup));
       }
       if(elite?.phase==='recovery'&&elite.remaining>ELITE.recovery-.24)this.enemyWarnings.fillStyle(0xe9ac74,.33).fillCircle(e.x,e.y,ELITE.radius).lineStyle(3,0xffdf9b).strokeCircle(e.x,e.y,ELITE.radius);
-      if(elite){
-        this.enemyWarnings.fillStyle(0x3b333c).fillRect(e.x-35,e.y-65,70,8);
-        this.enemyWarnings.fillStyle(0xd5a875).fillRect(e.x-33,e.y-63,66*Math.max(0,Math.min(1,e.hp/ELITE.hp)),4);
-      }
       const size=elite?100:c?62:s?54:43;
       const pose=actorPose(sim.elapsed,e.id,elite?.phase||c?.phase||s?.phase||'approach',reduced.checked);
-      sprite.setPosition(e.x,e.y-7-pose.lift).setDisplaySize(size*pose.sx,size*pose.sy).setRotation(pose.tilt);
+      const frame=enemyFrame(elite?'reject':c?'biter':s?'intern':'enemy',elite?.phase||c?.phase||s?.phase||'approach',sim.elapsed,e.id,reduced.checked);
+      sprite.setTexture(frame==='enemy'?'subject':frame).setPosition(e.x,e.y-7-pose.lift).setDisplaySize(size*pose.sx,size*pose.sy).setRotation(pose.tilt);
+      const max=elite?ELITE.hp:c?CHARGER.hp:s?SHOOTER.hp:20,ratio=healthRatio(e.hp,max),bar=elite?74:Math.max(32,size*.78),x=e.x-bar/2,y=e.y-12-size*.53-pose.lift;
+      this.enemyHealth.fillStyle(0x282b32).fillRect(x-1,y-1,bar+2,7).fillStyle(0x68474e).fillRect(x,y,bar,5).fillStyle(ratio>.5?0xc5df83:ratio>.25?0xe4bd71:0xee8e84).fillRect(x,y,bar*ratio,5);
+      let label=this.enemyLabels.get(e.id);
+      if(!label){label=this.add.text(e.x,y-2,'',{fontFamily:'system-ui',fontSize:elite?'12px':'10px',fontStyle:'bold',color:'#fff0cb',stroke:'#28302e',strokeThickness:3}).setOrigin(.5,1).setDepth(5.6);this.enemyLabels.set(e.id,label);}
+      const value=Math.max(0,Math.ceil(e.hp))+'/'+max;
+      label.setPosition(e.x,y-2);if(label.text!==value)label.setText(value);
     }
     this.melee.clear();
     if(sim.sweep){
@@ -265,7 +277,8 @@ class TestChamber extends Phaser.Scene {
     for(const b of sim.bubbles){
       let sprite=this.bubbleSprites.get(b.id);
       if(!sprite){sprite=this.add.image(b.x,b.y,b.charge?'charged':'bubble').setDisplaySize(36,36).setDepth(4);this.bubbleSprites.set(b.id,sprite);}
-      sprite.setPosition(b.x,b.y);
+      const k=bubblePose(sim.elapsed,b.id,reduced.checked);
+      sprite.setPosition(b.x,b.y).setDisplaySize(36*k,36/k);
     }
     this.wiringFx.clear();
     const arcs=[...(sim.arc?[sim.arc.points]:[]),...sim.bursts.flatMap(b=>b.chain?[b.chain]:[])];
