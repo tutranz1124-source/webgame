@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200">
+<defs>
+<pattern id="tile" width="120" height="120" patternUnits="userSpaceOnUse"><path d="M0 0H120V120H0Z" fill="#71816c"/><path d="M2 2H118V118H2Z" fill="#788671" opacity=".45"/><path d="M0 120V0H120M60 0V120M0 60H120" fill="none" stroke="#435d4d" stroke-width="1.4" opacity=".35"/><path d="M8 60l9 -9 -3 -7 10 -8M91 120l-5 -12 6 -8" fill="none" stroke="#4c6654" opacity=".24"/><path d="M5 5H54M65 65H114" stroke="#a5ae92" opacity=".24"/></pattern>
+<pattern id="grit" width="43" height="47" patternUnits="userSpaceOnUse"><g fill="#3b5746" opacity=".19"><circle cx="6" cy="10" r=".9"/><circle cx="28" cy="17" r=".6"/><circle cx="16" cy="34" r="1.1"/><circle cx="37" cy="42" r=".7"/></g></pattern>
+<radialGradient id="light"><stop stop-color="#d1d6a7" stop-opacity=".26"/><stop offset="1" stop-color="#d1d6a7" stop-opacity="0"/></radialGradient>
+<g id="plate" stroke="#4c6254" stroke-width="2"><rect x="-40" y="-22" width="80" height="44" rx="8" fill="#879183"/><path d="M-31 -14H31V14H-31Z" fill="#697e6c" stroke-width="1.5"/><path d="M-24 -7H24M-24 0H24M-24 7H24" stroke="#a0a893" opacity=".55"/><g fill="#c0a98a"><circle cx="-34" cy="-15" r="2"/><circle cx="34" cy="-15" r="2"/><circle cx="-34" cy="15" r="2"/><circle cx="34" cy="15" r="2"/></g></g>
+</defs>
+<rect width="1200" height="1200" fill="url(#tile)"/>
+<path d="M44 44H1156V1156H44Z M138 138H1062V1062H138Z" fill="#6c7472" fill-rule="evenodd" opacity=".57"/>
+<path d="M143 143H1057V1057H143Z" fill="none" stroke="#adb297" stroke-width="3" stroke-dasharray="18 9" opacity=".39"/>
+<path d="M342 322Q385 305 438 322L820 318Q875 322 881 375L875 812Q870 864 813 870L383 866Q328 863 319 813L322 383Q322 346 342 322Z" fill="#a3a88c" opacity=".20" stroke="#526a57" stroke-width="4"/>
+<path d="M353 343H847V847H353Z" fill="none" stroke="#e1d9b2" stroke-width="3" stroke-dasharray="16 8" opacity=".28"/>
+<g fill="#546c59" opacity=".19"><path d="M206 196q34 -26 65 -4t-12 42q-58 20 -53 -38Z"/><path d="M895 257q43 -20 70 7t-41 27q-38 2 -29 -34Z"/><path d="M257 851q29 -34 65 -9t-18 46q-45 9 -47 -37Z"/><path d="M932 965q54 -22 74 13t-47 19q-42 -5 -27 -32Z"/></g>
+<!-- Embedded conduits are floor markings, not solid or active hazards. -->
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M160 100V210Q160 232 182 232H550Q600 232 600 282V423M240 100V166H390Q421 166 421 197V532M1040 100V220H970Q920 220 920 270V392M779 668V918Q779 947 810 947H1040V1100M495 740V970Q495 1030 550 1030H600M957 887H1080V1100" stroke="#3e584d" stroke-width="14" opacity=".46"/>
+<path d="M160 100V210Q160 232 182 232H550Q600 232 600 282V423M240 100V166H390Q421 166 421 197V532M1040 100V220H970Q920 220 920 270V392M779 668V918Q779 947 810 947H1040V1100M495 740V970Q495 1030 550 1030H600M957 887H1080V1100" stroke="#819b84" stroke-width="8" opacity=".73"/>
+<path d="M160 100V210Q160 232 182 232H550Q600 232 600 282V423M240 100V166H390Q421 166 421 197V532M1040 100V220H970Q920 220 920 270V392M779 668V918Q779 947 810 947H1040V1100M495 740V970Q495 1030 550 1030H600M957 887H1080V1100" stroke="#c3c6a3" stroke-width="1.5" opacity=".64"/>
+</g>
+<g opacity=".8"><use href="#plate" x="310" y="232"/><use href="#plate" x="482" y="232"/><use href="#plate" x="421" y="313" transform="rotate(90 421 313)"/><use href="#plate" x="779" y="804" transform="rotate(90 779 804)"/><use href="#plate" x="495" y="889" transform="rotate(90 495 889)"/></g>
+<g stroke="#566d5c" fill="none" stroke-width="2" opacity=".46"><path d="M520 582l13 7 -6 16 18 11M688 700l-14 9 6 12 -13 15M366 440l9 12 -5 11 14 8M834 515l-8 12 5 17M261 622l15 9 -8 15M987 762l-12 8 7 14"/></g>
+<ellipse cx="600" cy="590" rx="335" ry="315" fill="url(#light)"/><rect width="1200" height="1200" fill="url(#grit)"/>
+</svg>

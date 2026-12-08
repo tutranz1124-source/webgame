@@ -14,6 +14,8 @@ const knob = joystick.querySelector<HTMLElement>('span')!;
 const sim = new VisualCombat();
 const hp = document.querySelector<HTMLOutputElement>('#hp')!;
 const kills = document.querySelector<HTMLOutputElement>('#kills')!;
+const reduced = document.querySelector<HTMLInputElement>('#reduced')!;
+reduced.checked=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const keys = new Set<string>();
 const movementKeys = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
 let pointer: number | null = null;
@@ -107,7 +109,7 @@ class TestChamber extends Phaser.Scene {
   preload(): void {
     this.load.svg('nib', new URL('../assets/characters/nib.svg', import.meta.url).href);
     this.load.svg('subject', new URL('../assets/enemies/subject-404.svg', import.meta.url).href);
-    this.load.svg('floor', new URL('../assets/environments/lab-floor.svg', import.meta.url).href);
+    this.load.svg('floor', new URL('../assets/environments/lab-composition.svg', import.meta.url).href);
     this.load.svg('tank', new URL('../assets/environments/containment-tank.svg', import.meta.url).href);
     this.load.svg('portal', new URL('../assets/environments/portal.svg', import.meta.url).href);
     this.load.svg('panel', new URL('../assets/environments/floor-console.svg', import.meta.url).href);
@@ -117,7 +119,7 @@ class TestChamber extends Phaser.Scene {
     this.load.svg('goo', new URL('../assets/effects/spit.svg', import.meta.url).href);
   }
   create(): void {
-    this.add.tileSprite(0,0,WORLD,WORLD,'floor').setOrigin(0);
+    this.add.image(0,0,'floor').setOrigin(0).setDisplaySize(WORLD,WORLD).setDepth(0);
     this.decor = labProps.map(prop=>({prop,image:this.add.image(prop.x,prop.y,prop.key).setDisplaySize(prop.w,prop.h).setRotation(prop.angle).setDepth(1).setAlpha(prop.alpha)}));
     this.playerRing = this.add.graphics().setDepth(2);
     this.impacts = Array.from({length:32},()=>this.add.image(0,0,'splat').setDepth(5).setVisible(false));
@@ -138,15 +140,15 @@ class TestChamber extends Phaser.Scene {
     sim.advance(delta / 1000, inputVector());
     this.marker.setPosition(sim.position.x, sim.position.y-12);
     const moving = Math.hypot(inputVector().x,inputVector().y)>.05 && !sim.paused;
-    const wobble = Math.sin(sim.elapsed*(moving?13:4))*.045;
+    const wobble = reduced.checked ? 0 : Math.sin(sim.elapsed*(moving?13:4))*.045;
     this.feedback.observe(sim);
-    const recoil=this.feedback.recoil(sim.elapsed)*.12;
+    const recoil=reduced.checked ? 0 : this.feedback.recoil(sim.elapsed)*.12;
     this.marker.setDisplaySize(70*(1+wobble+recoil),70*(1-wobble-recoil));
-    this.playerRing.clear().lineStyle(1.5,0xf6e8cc,.85).strokeEllipse(sim.position.x,sim.position.y+8,32,14);
-    for (const {image,prop} of this.decor) if(prop.key==='portal') {const pulse=propPulse(prop.key,sim.elapsed);image.setDisplaySize(prop.w*pulse,prop.h*pulse);}
+    this.playerRing.clear().lineStyle(2,0x35413b,.95).strokeEllipse(sim.position.x,sim.position.y+14,48,19).lineStyle(1.5,0xf6e8cc,.95).strokeEllipse(sim.position.x,sim.position.y+14,44,15);
+    for (const {image,prop} of this.decor) if(prop.key==='portal') {const pulse=reduced.checked?1:propPulse(prop.key,sim.elapsed);image.setDisplaySize(prop.w*pulse,prop.h*pulse);}
     this.impacts.forEach((sprite,i)=>{
       const impact=this.feedback.impacts[i];
-      if(!impact){sprite.setVisible(false);return;}
+      if(!impact || (reduced.checked && !impact.hurt)){sprite.setVisible(false);return;}
       const age=Math.min(1,(sim.elapsed-impact.born)/.26), size=20+age*18;
       sprite.setVisible(true).setPosition(impact.x,impact.y).setDisplaySize(size,size).setAlpha(1-age).setTint(impact.hurt?0xffb5a3:0xffffff);
     });
@@ -155,7 +157,7 @@ class TestChamber extends Phaser.Scene {
     for (const e of sim.enemies) {
       let sprite=this.enemySprites.get(e.id);
       if (!sprite) { sprite=this.add.image(e.x,e.y,'subject').setDepth(2); this.enemySprites.set(e.id,sprite); }
-      const bounce=Math.sin(sim.elapsed*9+e.id)*.06;
+      const bounce=reduced.checked?0:Math.sin(sim.elapsed*9+e.id)*.06;
       sprite.setPosition(e.x,e.y-7).setDisplaySize(43*(1+bounce),43*(1-bounce));
     }
     const flying=new Set(sim.shots.map(s=>s.id));
