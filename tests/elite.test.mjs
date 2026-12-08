@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { VisualCombat } from '../src/core/visual-combat.ts';
+import { ELITE, newElite, newCharger, newShooter } from '../src/core/encounters.ts';
+import { STEP } from '../src/core/feasibility.ts';
+const start=()=>{const s=new VisualCombat();s.setPause('start',false);return s;};
+const ticks=(s,n,input={x:0,y:0})=>{for(let i=0;i<n;i++)s.advance(STEP,input);};
+const reject=(hp=10000,x=670,y=600)=>({id:900,x,y,hp,elite:newElite()});
+test('slam center locks, pause freezes and impact hits once',()=>{const s=start(),e=reject();s.enemies.push(e);ticks(s,1);assert.equal(e.elite.phase,'windup');const before=JSON.stringify(e.elite);s.setPause('user',true);ticks(s,100);assert.equal(JSON.stringify(e.elite),before);s.setPause('user',false);ticks(s,79);assert.equal(s.hp,76);assert.equal(e.elite.phase,'recovery');assert.equal(e.x,670);ticks(s,60);assert.equal(s.hp,76);});
+test('slow build has time to leave actual slam radius',()=>{const s=start(),e=reject(10000,600,600);s.progression.applyUnstable('absolute_unit');s.hp=200;s.enemies.push(e);ticks(s,1);ticks(s,79,{x:0,y:1});assert.ok(s.position.y-600>ELITE.radius);assert.equal(s.hp,200);assert.equal(e.elite.phase,'recovery');});
+test('elite waits for released shots and blocks new special windups while ready',()=>{const s=start(),e=reject(),c={id:901,x:710,y:600,hp:10000,charger:newCharger()},r={id:902,x:750,y:600,hp:10000,shooter:newShooter()};s.enemies.push(c,r,e);s.hostileShots.push({id:903,x:100,y:100,vx:190,vy:0,life:.1,damage:12});ticks(s,1);assert.equal(e.elite.phase,'approach');assert.equal(c.charger.phase,'approach');assert.equal(r.shooter.phase,'position');ticks(s,10);assert.equal(e.elite.phase,'windup');assert.equal(c.charger.phase,'approach');assert.equal(r.shooter.phase,'position');});
+test('death cancels slam and awards five DNA exactly once even at pickup cap',()=>{const s=start(),e=reject(10);s.enemies.push(e);s.pickups=Array.from({length:96},(_,i)=>({id:1000+i,x:100,y:100,value:1}));ticks(s,30);assert.equal(s.kills,1);assert.equal(s.pickups.length,96);assert.equal(s.pickups.reduce((n,p)=>n+p.value,0),101);ticks(s,90);assert.equal(s.hp,100);assert.equal(s.kills,1);});
+test('director reserves elite capacity and spawns only one per run',()=>{const s=start();s.elapsed=ELITE.appearAt;s.enemies=Array.from({length:33},(_,i)=>({id:1000+i,x:100,y:100,hp:10000}));ticks(s,32);assert.equal(s.enemies.length,33);assert.equal(s.threat,33);s.enemies=[];ticks(s,50);const e=s.enemies.find(e=>e.elite);assert.ok(e);assert.equal(e.hp,ELITE.hp);assert.equal(s.threat,ELITE.threat);assert.ok(e.emergesAt>s.elapsed);s.enemies=[];ticks(s,240);assert.ok(!s.enemies.some(e=>e.elite));});

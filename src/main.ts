@@ -7,7 +7,7 @@ import { ProgressionUI } from './ui/progression-ui';
 import { mutationLayers, type LayerKey } from './render/mutation-layers';
 import { UnstableUI } from './ui/unstable-ui';
 import { MACHINE_RULES } from './core/unstable';
-import { CHARGER, SHOOTER, rayDistance } from './core/encounters';
+import { CHARGER, SHOOTER, ELITE, rayDistance } from './core/encounters';
 import './style.css';
 
 const arena = document.querySelector<HTMLElement>('#arena')!;
@@ -137,6 +137,7 @@ class TestChamber extends Phaser.Scene {
   private shotSprites = new Map<number, Phaser.GameObjects.Image>();
   preload(): void {
     for (const key of Object.keys(mutationArt) as LayerKey[]) this.load.svg(key,mutationArt[key]);
+    this.load.svg('reject', new URL('../assets/enemies/containment-reject.svg', import.meta.url).href);
     this.load.svg('intern', new URL('../assets/enemies/eyeball-intern.svg', import.meta.url).href);
     this.load.svg('hostile', new URL('../assets/effects/hostile-eye.svg', import.meta.url).href);
     this.load.svg('biter', new URL('../assets/enemies/beaker-biter.svg', import.meta.url).href);
@@ -212,7 +213,7 @@ class TestChamber extends Phaser.Scene {
     for (const [id,sprite] of this.enemySprites) if (!living.has(id)) { sprite.destroy(); this.enemySprites.delete(id); }
     for (const e of sim.enemies) {
       let sprite=this.enemySprites.get(e.id);
-      if (!sprite) { sprite=this.add.image(e.x,e.y,e.charger?'biter':e.shooter?'intern':'subject').setDepth(2); this.enemySprites.set(e.id,sprite); }
+      if (!sprite) { sprite=this.add.image(e.x,e.y,e.elite?'reject':e.charger?'biter':e.shooter?'intern':'subject').setDepth(2); this.enemySprites.set(e.id,sprite); }
       const c=e.charger;
       if((e.emergesAt??0)>sim.elapsed)this.enemyWarnings.lineStyle(2,0xe8d8b0).strokeCircle(e.x,e.y,26);
       if(c?.phase==='windup'){
@@ -229,7 +230,17 @@ class TestChamber extends Phaser.Scene {
         this.enemyWarnings.fillStyle(0x65424a,.25).fillCircle(e.x,e.y,SHOOTER.hitRadius).fillCircle(nx,ny,SHOOTER.hitRadius);
         this.enemyWarnings.lineStyle(2,0xf4afaa).lineBetween(e.x,e.y,nx,ny);
       }
-      const size=c?62:s?54:43;
+      const elite=e.elite;
+      if(elite?.phase==='windup'){
+        this.enemyWarnings.fillStyle(0x9d5347,.27).fillCircle(e.x,e.y,ELITE.radius).lineStyle(3,0xffe3a4).strokeCircle(e.x,e.y,ELITE.radius);
+        this.enemyWarnings.lineStyle(2,0xf5b28d).strokeCircle(e.x,e.y,ELITE.radius*Math.max(0,1-elite.remaining/ELITE.windup));
+      }
+      if(elite?.phase==='recovery'&&elite.remaining>ELITE.recovery-.24)this.enemyWarnings.fillStyle(0xe9ac74,.33).fillCircle(e.x,e.y,ELITE.radius).lineStyle(3,0xffdf9b).strokeCircle(e.x,e.y,ELITE.radius);
+      if(elite){
+        this.enemyWarnings.fillStyle(0x3b333c).fillRect(e.x-35,e.y-65,70,8);
+        this.enemyWarnings.fillStyle(0xd5a875).fillRect(e.x-33,e.y-63,66*Math.max(0,Math.min(1,e.hp/ELITE.hp)),4);
+      }
+      const size=elite?100:c?62:s?54:43;
       sprite.setPosition(e.x,e.y-7).setDisplaySize(size*(1+bounce),size*(1-bounce));
     }
     this.melee.clear();
