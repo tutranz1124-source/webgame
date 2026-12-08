@@ -4,6 +4,7 @@ import { VisualCombat } from './core/visual-combat';
 import { labProps, propPulse } from './render/lab-layout';
 import { CombatFeedback } from './render/combat-feedback';
 import { ProgressionUI } from './ui/progression-ui';
+import { mutationLayers, type LayerKey } from './render/mutation-layers';
 import './style.css';
 
 const arena = document.querySelector<HTMLElement>('#arena')!;
@@ -33,7 +34,13 @@ function clearInput(): void {
   touch = { x: 0, y: 0 };
   joystick.hidden = true;
 }
-const progressionUI = new ProgressionUI(clearInput,updateStatus);
+const mutationArt:Record<LayerKey,string> = {
+  nib:new URL('../assets/characters/nib.svg', import.meta.url).href,
+  legs:new URL('../assets/mutations/spring-legs.svg', import.meta.url).href,
+  skin:new URL('../assets/mutations/thick-skin.svg', import.meta.url).href,
+  gland:new URL('../assets/mutations/spit-gland.svg', import.meta.url).href,
+};
+const progressionUI = new ProgressionUI(clearInput,updateStatus,mutationArt);
 function updateStatus(): void {
   button.disabled = !ready || document.hidden || !document.hasFocus() || !!sim.progression.offer;
   button.textContent = sim.defeated ? 'Retry' : !started ? 'Start' : sim.paused ? 'Resume' : 'Pause';
@@ -101,7 +108,7 @@ function inputVector(): Vec {
 }
 
 class TestChamber extends Phaser.Scene {
-  private marker!: Phaser.GameObjects.Image;
+  private bodyLayers = new Map<LayerKey,Phaser.GameObjects.Image>();
   private playerRing!: Phaser.GameObjects.Graphics;
   private dna!: Phaser.GameObjects.Graphics;
   private decor: {image: Phaser.GameObjects.Image; prop: (typeof labProps)[number]}[] = [];
@@ -110,7 +117,7 @@ class TestChamber extends Phaser.Scene {
   private enemySprites = new Map<number, Phaser.GameObjects.Image>();
   private shotSprites = new Map<number, Phaser.GameObjects.Image>();
   preload(): void {
-    this.load.svg('nib', new URL('../assets/characters/nib.svg', import.meta.url).href);
+    for (const key of Object.keys(mutationArt) as LayerKey[]) this.load.svg(key,mutationArt[key]);
     this.load.svg('subject', new URL('../assets/enemies/subject-404.svg', import.meta.url).href);
     this.load.svg('floor', new URL('../assets/environments/lab-composition.svg', import.meta.url).href);
     this.load.svg('tank', new URL('../assets/environments/containment-tank.svg', import.meta.url).href);
@@ -127,7 +134,7 @@ class TestChamber extends Phaser.Scene {
     this.playerRing = this.add.graphics().setDepth(2);
     this.dna = this.add.graphics().setDepth(1.5);
     this.impacts = Array.from({length:32},()=>this.add.image(0,0,'splat').setDepth(5).setVisible(false));
-    this.marker = this.add.image(sim.position.x,sim.position.y,'nib').setDisplaySize(70,70).setDepth(3);
+    for (const key of Object.keys(mutationArt) as LayerKey[]) this.bodyLayers.set(key,this.add.image(sim.position.x,sim.position.y-12,key).setVisible(key==='nib').setDisplaySize(70,70).setDepth(3));
     this.cameras.main.setBounds(0, 0, WORLD, WORLD);
     const frame = () => {
       const width = this.scale.width, height = this.scale.height;
@@ -147,12 +154,15 @@ class TestChamber extends Phaser.Scene {
     for (const p of sim.pickups) {
       this.dna.beginPath().moveTo(p.x,p.y-7).lineTo(p.x+6,p.y).lineTo(p.x,p.y+7).lineTo(p.x-6,p.y).closePath().fillPath().strokePath();
     }
-    this.marker.setPosition(sim.position.x, sim.position.y-12);
     const moving = Math.hypot(inputVector().x,inputVector().y)>.05 && !sim.paused;
     const wobble = reduced.checked ? 0 : Math.sin(sim.elapsed*(moving?13:4))*.045;
     this.feedback.observe(sim);
     const recoil=reduced.checked ? 0 : this.feedback.recoil(sim.elapsed)*.12;
-    this.marker.setDisplaySize(70*(1+wobble+recoil),70*(1-wobble-recoil));
+    for (const sprite of this.bodyLayers.values()) sprite.setVisible(false);
+    const w=70*(1+wobble+recoil),h=70*(1-wobble-recoil);
+    mutationLayers(sim.progression).forEach((part,i)=>{
+      this.bodyLayers.get(part.key)!.setVisible(true).setPosition(sim.position.x,sim.position.y-12+part.y*h).setDisplaySize(w*part.scale,h*part.scale).setDepth(3+i*.1);
+    });
     this.playerRing.clear().lineStyle(2,0x35413b,.95).strokeEllipse(sim.position.x,sim.position.y+14,48,19).lineStyle(1.5,0xf6e8cc,.95).strokeEllipse(sim.position.x,sim.position.y+14,44,15);
     for (const {image,prop} of this.decor) if(prop.key==='portal') {const pulse=reduced.checked?1:propPulse(prop.key,sim.elapsed);image.setDisplaySize(prop.w*pulse,prop.h*pulse);}
     this.impacts.forEach((sprite,i)=>{
