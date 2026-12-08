@@ -25,5 +25,5 @@ test('ordinary alternative declines fusion without losing eligibility',()=>{
   const p=ready(),o=p.offer;assert.ok(p.accept(o.id,o.choices.find(c=>c.id!=='fusion').id));assert.deepEqual([p.bubble,p.wiring,p.shock],[3,3,0]);assert.ok(p.offer.choices.some(c=>c.id==='fusion'));assert.equal(p.fusionHistory.length,0);
 });
 test('default progression and live combat do not expose unfinished weapon',()=>{
-  const p=ready(false);assert.ok(p.offer.choices.every(c=>c.id!=='fusion'));assert.equal(p.accept(p.offer.id,'fusion',true),false);const sim=new VisualCombat();Object.assign(sim.progression,ranks);sim.progression.addXp(1000);assert.ok(sim.progression.offer.choices.every(c=>c.id!=='fusion'));assert.equal(sim.choose(sim.progression.offer.id,'fusion'),false);
+  const p=ready(false);assert.ok(p.offer.choices.every(c=>c.id!=='fusion'));assert.equal(p.accept(p.offer.id,'fusion',true),false);const sim=new VisualCombat(false);Object.assign(sim.progression,ranks);sim.progression.addXp(1000);assert.ok(sim.progression.offer.choices.every(c=>c.id!=='fusion'));assert.equal(sim.choose(sim.progression.offer.id,'fusion'),false);
 });

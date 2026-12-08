@@ -5,6 +5,7 @@ export type Upgrade = Readonly<{id:UpgradeId;name:string;description:string;fusi
 export type Offer = Readonly<{id:number;level:number;choices:ReadonlyArray<Upgrade>}>;
 export const BUBBLE_RULES = Object.freeze({damage:18,rankDamage:5,interval:1.7,speed:70,life:2.4,contact:18,radius:62,range:300,cap:12});
 export const WIRING_RULES = Object.freeze({damage:11,rankDamage:4,interval:1.35,range:200,hop:90,visualLife:.18});
+export const SHOCK_RULES = Object.freeze({damage:22,rankDamage:6,chainDamage:10,chainRankDamage:3,interval:1.55,speed:85,radius:66});
 export class Progression {
   level = 1;
   xp = 0;
@@ -30,6 +31,9 @@ export class Progression {
   get bubbleDamage():number {return BUBBLE_RULES.damage+Math.max(0,this.bubble-1)*BUBBLE_RULES.rankDamage;}
   get wiringDamage():number {return WIRING_RULES.damage+Math.max(0,this.wiring-1)*WIRING_RULES.rankDamage;}
   get wiringTargets():number {return 3+Math.floor(Math.max(0,this.wiring-1)/2);}
+  get shockDamage():number {return SHOCK_RULES.damage+Math.max(0,this.shock-1)*SHOCK_RULES.rankDamage;}
+  get shockChainDamage():number {return SHOCK_RULES.chainDamage+Math.max(0,this.shock-1)*SHOCK_RULES.chainRankDamage;}
+  get shockTargets():number {return 3+Math.floor(Math.max(0,this.shock-1)/2);}
   get attackFactor():number {return 1+this.attack*.15;}
   get slapDamage():number {return 12+Math.max(0,this.slappy-1)*6;}
   get moveFactor():number {return 1+this.speed*.1;}
@@ -48,7 +52,7 @@ export class Progression {
     if(this.speed<3)choices.push({id:'speed',name:'Spring Legs',description:`Movement +${this.speed*10}% → +${(this.speed+1)*10}%`});
     if(this.health<3)choices.push({id:'health',name:'Thick Skin',description:`Max HP ${this.maxHp} → ${this.maxHp+20}; preserve health fraction`});
     if(this.attack<3)choices.push({id:'attack',name:'Hyper Nerves',description:`Attack frequency +${this.attack*15}% → +${(this.attack+1)*15}%`});
-    if(this.fusionEnabled&&this.shock>0&&this.shock<5)choices.push({id:'shock',name:'Shock Bubbles',description:`Rank ${this.shock} → ${this.shock+1}`});
+    if(this.fusionEnabled&&this.shock>0&&this.shock<5)choices.push({id:'shock',name:'Shock Bubbles',description:`Rank ${this.shock} → ${this.shock+1}: burst ${this.shockDamage} → ${this.shockDamage+6}; chain ${this.shockChainDamage} → ${this.shockChainDamage+3}`});
     const order:UpgradeId[]=['spit','slappy','speed','health','attack','bubble','wiring'];
     if(this.fusionEnabled&&this.shock>0)order.push('shock');
     const start=(this.level-1)*3%order.length;
@@ -57,7 +61,7 @@ export class Progression {
     if(fusion){
       ordered.splice(2);
       if(!ordered.length)ordered.push({id:'recover',name:'Take a Breather',description:'Keep both weapons; recover up to 15 HP.'});
-      ordered.push({id:'fusion',name:'Shock Bubbles',description:`Consume Bubble Gut ${this.bubble} and Bad Wiring ${this.wiring}; gain Shock Bubbles ${fusion.result.rank}; free 1 weapon slot.`,fusion});
+      ordered.push({id:'fusion',name:'Shock Bubbles',description:`Consume Bubble Gut ${this.bubble} and Bad Wiring ${this.wiring}; gain Shock Bubbles ${fusion.result.rank}; free 1 weapon slot. Charged bubbles burst, then chain to enemies outside the splash.`,fusion});
     }
     if(!ordered.length)ordered.push({id:'recover',name:'Take a Breather',description:'Recover up to 15 HP (no additional effect at full health).'});
     this.current=Object.freeze({id:this.nextId++,level:this.level+1,choices:Object.freeze(ordered.map(c=>Object.freeze(c)))});

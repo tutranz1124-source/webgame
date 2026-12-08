@@ -35,7 +35,7 @@ export class ProgressionUI {
       }
       const copy=document.createElement('span');copy.className='mutation-copy';
       const type=document.createElement('small'),title=document.createElement('strong'),desc=document.createElement('span');
-      type.textContent=c.id==='spit'||c.id==='slappy'||c.id==='bubble'||c.id==='wiring'?'Weapon upgrade':c.id==='recover'?'Recovery':'Passive mutation';
+      type.textContent=c.id==='spit'||c.id==='slappy'||c.id==='bubble'||c.id==='wiring'||c.id==='shock'?'Weapon upgrade':c.id==='fusion'?'Fusion · replaces two weapons':c.id==='recover'?'Recovery':'Passive mutation';
       title.textContent=c.name;desc.textContent=c.description;copy.append(type,title,desc);button.append(visual,copy);
       let pressed=false;
       button.addEventListener('pointerdown',()=>{pressed=performance.now()>=this.acceptAfter;});
@@ -43,11 +43,23 @@ export class ProgressionUI {
       button.addEventListener('click',e=>{
         const deliberate=e.detail===0||pressed;pressed=false;
         if(!deliberate||performance.now()<this.acceptAfter||e.detail>1||document.hidden||!document.hasFocus())return;
+        if(c.fusion){this.confirmFusion(sim,offer.id,c.description);return;}
         if(!sim.choose(offer.id,c.id))return;
         this.releaseInput();this.sync(sim);this.changed();
       });this.choices.append(button);
     }
     if(!this.dialog.open)this.dialog.showModal();
     this.choices.querySelector('button')?.focus();this.changed();
+  }
+  private confirmFusion(sim:VisualCombat,id:number,description:string):void {
+    this.acceptAfter=performance.now()+300;this.releaseInput();
+    this.heading.textContent='Confirm Shock Bubbles?';
+    const info=document.createElement('p');info.textContent=description;
+    const confirm=document.createElement('button');confirm.type='button';confirm.textContent='Fuse both weapons';
+    const back=document.createElement('button');back.type='button';back.textContent='Back — keep current offer';
+    const valid=()=>performance.now()>=this.acceptAfter&&!document.hidden&&document.hasFocus()&&sim.progression.offer?.id===id;
+    confirm.addEventListener('click',e=>{if(e.detail>1||!valid()||!sim.choose(id,'fusion',true))return;this.releaseInput();this.sync(sim);this.changed();});
+    back.addEventListener('click',()=>{if(!valid())return;this.shown=0;this.sync(sim);});
+    this.choices.replaceChildren(info,confirm,back);back.focus();
   }
 }

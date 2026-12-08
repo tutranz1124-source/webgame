@@ -1,23 +1,25 @@
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 
-import { Progression, BUBBLE_RULES, WIRING_RULES, type UpgradeId } from './progression.ts';
+import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, type UpgradeId } from './progression.ts';
 
 export type Pickup = Vec & {id:number;value:number};
 export type Enemy = Vec & { id: number; hp: number };
 export type Shot = Vec & { id: number; vx: number; vy: number; life: number; damage:number };
-export type Bubble = Shot & {radius:number};
-export type Burst = Vec & {id:number;radius:number;born:number};
+export type Bubble = Shot & {radius:number;charge?:Readonly<{damage:number;targets:number}>};
+export type Burst = Vec & {id:number;radius:number;born:number;chain?:Vec[]};
 export type Arc = {points:Vec[];born:number};
 export type Sweep = Vec & {angle:number;born:number};
 export class VisualCombat extends Foundation {
   hp = 100;
-  readonly progression = new Progression();
+  readonly progression:Progression;
+  constructor(fusionEnabled=true){super();this.progression=new Progression(fusionEnabled);}
   pickups: Pickup[] = [];
   protected override get movementSpeed():number {return SPEED*this.progression.moveFactor;}
-  choose(offerId:number,choice:UpgradeId):boolean {
+  choose(offerId:number,choice:UpgradeId,confirmed=false):boolean {
     if(this.defeated)return false;
     const oldMax=this.progression.maxHp;
-    if(!this.progression.accept(offerId,choice))return false;
+    if(!this.progression.accept(offerId,choice,confirmed))return false;
+    if(choice==='fusion')this.bubbleTimer=0;
     if(choice==='health')this.hp=Math.min(this.progression.maxHp,Math.max(1,Math.round(this.hp/oldMax*this.progression.maxHp)));
     if(choice==='recover')this.hp=Math.min(this.progression.maxHp,this.hp+15);
     this.setPause('upgrade',!!this.progression.offer);return true;
@@ -107,13 +109,14 @@ export class VisualCombat extends Foundation {
   }
   private updateBubbles(dt:number):void {
     const rules=BUBBLE_RULES;
-    if(this.progression.bubble>0&&this.bubbleTimer===0&&this.bubbles.length<rules.cap){
+    const fused=this.progression.shock>0;
+    if((fused||this.progression.bubble>0)&&this.bubbleTimer===0&&this.bubbles.length<rules.cap){
       let target:Enemy|undefined,nearest:number=rules.range;
       for(const e of this.enemies){const d=Math.hypot(e.x-this.position.x,e.y-this.position.y);if(e.hp>0&&d<=nearest&&(!target||d<nearest)){target=e;nearest=d;}}
       if(target){
         const angle=Math.atan2(target.y-this.position.y,target.x-this.position.x);
-        this.bubbles.push({id:this.nextId++,...this.position,vx:Math.cos(angle)*rules.speed,vy:Math.sin(angle)*rules.speed,life:rules.life,damage:this.progression.bubbleDamage,radius:rules.radius});
-        this.bubbleTimer=rules.interval;
+        this.bubbles.push({id:this.nextId++,...this.position,vx:Math.cos(angle)*(fused?SHOCK_RULES.speed:rules.speed),vy:Math.sin(angle)*(fused?SHOCK_RULES.speed:rules.speed),life:rules.life,damage:fused?this.progression.shockDamage:this.progression.bubbleDamage,radius:fused?SHOCK_RULES.radius:rules.radius,...(fused?{charge:Object.freeze({damage:this.progression.shockChainDamage,targets:this.progression.shockTargets})}:{})});
+        this.bubbleTimer=fused?SHOCK_RULES.interval:rules.interval;
       }
     }
     this.bubbles=this.bubbles.filter(b=>{
@@ -121,18 +124,23 @@ export class VisualCombat extends Foundation {
       b.x=Math.max(0,Math.min(WORLD,x));b.y=Math.max(0,Math.min(WORLD,y));b.life-=dt;
       const contact=this.enemies.some(e=>e.hp>0&&Math.hypot(e.x-b.x,e.y-b.y)<=rules.contact);
       if(b.life>0&&!contact&&x===b.x&&y===b.y)return true;
-      for(const e of this.enemies)if(e.hp>0&&Math.hypot(e.x-b.x,e.y-b.y)<=b.radius)this.hit(e,b.damage);
+      const splash=new Set<number>();
+      for(const e of this.enemies)if(e.hp>0&&Math.hypot(e.x-b.x,e.y-b.y)<=b.radius){splash.add(e.id);this.hit(e,b.damage);}
+      const chain=b.charge?this.chainFrom(b,b.charge.targets,b.charge.damage,WIRING_RULES.hop,splash):undefined;
       if(this.bursts.length>=24)this.bursts.shift();
-      this.bursts.push({id:b.id,x:b.x,y:b.y,radius:b.radius,born:this.elapsed});
+      this.bursts.push({id:b.id,x:b.x,y:b.y,radius:b.radius,born:this.elapsed,chain});
       return false;
     });
   }
   private updateWiring():void {
     if(this.progression.wiring===0||this.wiringTimer>0)return;
-    const visited=new Set<number>(),points:Vec[]=[{...this.position}];
-    const limit=this.progression.wiringTargets,damage=this.progression.wiringDamage;
+    const points=this.chainFrom(this.position,this.progression.wiringTargets,this.progression.wiringDamage,WIRING_RULES.range,new Set<number>());
+    if(points.length>1){this.wiringTimer=WIRING_RULES.interval;this.arc={points,born:this.elapsed};}
+  }
+  private chainFrom(origin:Vec,limit:number,damage:number,rangeFirst:number,visited:Set<number>):Vec[] {
+    const points:Vec[]=[{x:origin.x,y:origin.y}];
     for(let i=0;i<limit;i++){
-      const from=points[points.length-1],range=i===0?WIRING_RULES.range:WIRING_RULES.hop;
+      const from=points[points.length-1],range=i===0?rangeFirst:WIRING_RULES.hop;
       let target:Enemy|undefined,best:number=range;
       for(const e of this.enemies){
         if(e.hp<=0||visited.has(e.id))continue;
@@ -142,7 +150,7 @@ export class VisualCombat extends Foundation {
       if(!target)break;
       visited.add(target.id);points.push({x:target.x,y:target.y});this.hit(target,damage);
     }
-    if(visited.size){this.wiringTimer=WIRING_RULES.interval;this.arc={points,born:this.elapsed};}
+    return points;
   }
   private hit(e:Enemy,damage:number):void {
     if(e.hp<=0)return;

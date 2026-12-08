@@ -43,6 +43,7 @@ const mutationArt:Record<LayerKey,string> = {
   nerves:new URL('../assets/mutations/hyper-nerves.svg', import.meta.url).href,
   belly:new URL('../assets/mutations/bubble-gut.svg', import.meta.url).href,
   coil:new URL('../assets/mutations/bad-wiring.svg', import.meta.url).href,
+  shockbody:new URL('../assets/mutations/shock-bubbles.svg', import.meta.url).href,
 };
 const progressionUI = new ProgressionUI(clearInput,updateStatus,mutationArt);
 function updateStatus(): void {
@@ -134,6 +135,7 @@ class TestChamber extends Phaser.Scene {
     this.load.svg('wall', new URL('../assets/environments/wall-pipe.svg', import.meta.url).href);
     this.load.svg('drain', new URL('../assets/environments/drain.svg', import.meta.url).href);
     this.load.svg('splat', new URL('../assets/effects/impact.svg', import.meta.url).href);
+    this.load.svg('charged', new URL('../assets/effects/charged-bubble.svg', import.meta.url).href);
     this.load.svg('bubble', new URL('../assets/effects/bubble.svg', import.meta.url).href);
     this.load.svg('goo', new URL('../assets/effects/spit.svg', import.meta.url).href);
   }
@@ -207,12 +209,13 @@ class TestChamber extends Phaser.Scene {
     for(const [id,sprite] of this.bubbleSprites)if(!liveBubbles.has(id)){sprite.destroy();this.bubbleSprites.delete(id);}
     for(const b of sim.bubbles){
       let sprite=this.bubbleSprites.get(b.id);
-      if(!sprite){sprite=this.add.image(b.x,b.y,'bubble').setDisplaySize(36,36).setDepth(4);this.bubbleSprites.set(b.id,sprite);}
+      if(!sprite){sprite=this.add.image(b.x,b.y,b.charge?'charged':'bubble').setDisplaySize(36,36).setDepth(4);this.bubbleSprites.set(b.id,sprite);}
       sprite.setPosition(b.x,b.y);
     }
     this.wiringFx.clear();
-    if(sim.arc){
-      const a=sim.arc;
+    const arcs=[...(sim.arc?[sim.arc.points]:[]),...sim.bursts.flatMap(b=>b.chain?[b.chain]:[])];
+    for(const points of arcs){
+      const a={points};
       for(const [color,width] of [[0x435662,5],[0xa5dae4,3],[0xfff0b5,1.4]]){
         this.wiringFx.lineStyle(width,color).beginPath().moveTo(a.points[0].x,a.points[0].y);
         for(let i=1;i<a.points.length;i++){
