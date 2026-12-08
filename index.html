@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#352b40">
+  <title>Mutation Mayhem — G01.0</title>
+</head>
+<body>
+  <main id="app">
+    <header><div><strong>Mutation Mayhem</strong><small>G01.0 · Technical test chamber</small></div><output id="clock" aria-label="Active seconds">0.0 s</output><button id="pause" disabled>Start</button></header>
+    <section id="arena" aria-label="Movement test arena"></section>
+    <div id="joystick" hidden aria-hidden="true"><span></span></div>
+    <footer><span id="status" role="status">Loading renderer…</span><span>WASD / arrows · drag the arena on touch</span></footer>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

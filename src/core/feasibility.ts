@@ -1,0 +1,32 @@
+export type Vec = { x: number; y: number };
+export const WORLD = 1200;
+export const RADIUS = 12;
+export const SPEED = 150;
+export const STEP = 1 / 60;
+export function normalize(v: Vec): Vec {
+  const length = Math.hypot(v.x, v.y);
+  if (!Number.isFinite(length)) return { x: 0, y: 0 };
+  return length > 1 ? { x: v.x / length, y: v.y / length } : { ...v };
+}
+export class Foundation {
+  position: Vec = { x: WORLD / 2, y: WORLD / 2 };
+  elapsed = 0;
+  private remainder = 0;
+  private reasons = new Set<string>(['start']);
+  get paused(): boolean { return this.reasons.size > 0; }
+  setPause(reason: string, active: boolean): void {
+    if (active) this.reasons.add(reason); else this.reasons.delete(reason);
+    this.remainder = 0;
+  }
+  advance(delta: number, input: Vec): void {
+    if (this.paused || !Number.isFinite(delta) || delta <= 0) return;
+    this.remainder += Math.min(delta, 0.1);
+    const v = normalize(input);
+    while (this.remainder + 1e-9 >= STEP) {
+      this.remainder -= STEP;
+      this.elapsed += STEP;
+      this.position.x = Math.max(RADIUS, Math.min(WORLD - RADIUS, this.position.x + v.x * SPEED * STEP));
+      this.position.y = Math.max(RADIUS, Math.min(WORLD - RADIUS, this.position.y + v.y * SPEED * STEP));
+    }
+  }
+}
