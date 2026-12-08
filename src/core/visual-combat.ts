@@ -1,12 +1,13 @@
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 
-import { Progression, BUBBLE_RULES, type UpgradeId } from './progression.ts';
+import { Progression, BUBBLE_RULES, WIRING_RULES, type UpgradeId } from './progression.ts';
 
 export type Pickup = Vec & {id:number;value:number};
 export type Enemy = Vec & { id: number; hp: number };
 export type Shot = Vec & { id: number; vx: number; vy: number; life: number; damage:number };
 export type Bubble = Shot & {radius:number};
 export type Burst = Vec & {id:number;radius:number;born:number};
+export type Arc = {points:Vec[];born:number};
 export type Sweep = Vec & {angle:number;born:number};
 export class VisualCombat extends Foundation {
   hp = 100;
@@ -27,6 +28,8 @@ export class VisualCombat extends Foundation {
   bubbles: Bubble[] = [];
   bursts: Burst[] = [];
   private bubbleTimer = 0;
+  private wiringTimer = 0;
+  arc: Arc | null = null;
   private nextId = 1;
   private spawnTimer = .5;
   private fireTimer = 0;
@@ -42,6 +45,8 @@ export class VisualCombat extends Foundation {
     this.slapTimer = Math.max(0, this.slapTimer - dt*this.progression.attackFactor);
     if(this.sweep && this.elapsed-this.sweep.born>=.18)this.sweep=null;
     this.bubbleTimer = Math.max(0,this.bubbleTimer-dt*this.progression.attackFactor);
+    this.wiringTimer=Math.max(0,this.wiringTimer-dt*this.progression.attackFactor);
+    if(this.arc&&this.elapsed-this.arc.born>=WIRING_RULES.visualLife)this.arc=null;
     this.bursts=this.bursts.filter(b=>this.elapsed-b.born<.24);
     this.hurtTimer = Math.max(0, this.hurtTimer - dt);
     if (this.spawnTimer <= 0) {
@@ -95,6 +100,7 @@ export class VisualCombat extends Foundation {
       }
     }
     this.updateBubbles(dt);
+    this.updateWiring();
     this.enemies = this.enemies.filter(e => e.hp > 0);
     this.shots = this.shots.filter(s => s.life > 0 && s.x>=0 && s.y>=0 && s.x<=WORLD && s.y<=WORLD);
     this.collectXp(dt);
@@ -120,6 +126,23 @@ export class VisualCombat extends Foundation {
       this.bursts.push({id:b.id,x:b.x,y:b.y,radius:b.radius,born:this.elapsed});
       return false;
     });
+  }
+  private updateWiring():void {
+    if(this.progression.wiring===0||this.wiringTimer>0)return;
+    const visited=new Set<number>(),points:Vec[]=[{...this.position}];
+    const limit=this.progression.wiringTargets,damage=this.progression.wiringDamage;
+    for(let i=0;i<limit;i++){
+      const from=points[points.length-1],range=i===0?WIRING_RULES.range:WIRING_RULES.hop;
+      let target:Enemy|undefined,best:number=range;
+      for(const e of this.enemies){
+        if(e.hp<=0||visited.has(e.id))continue;
+        const d=Math.hypot(e.x-from.x,e.y-from.y);
+        if(d<=best&&(!target||d<best||e.id<target.id)){target=e;best=d;}
+      }
+      if(!target)break;
+      visited.add(target.id);points.push({x:target.x,y:target.y});this.hit(target,damage);
+    }
+    if(visited.size){this.wiringTimer=WIRING_RULES.interval;this.arc={points,born:this.elapsed};}
   }
   private hit(e:Enemy,damage:number):void {
     if(e.hp<=0)return;

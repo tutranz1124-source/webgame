@@ -42,6 +42,7 @@ const mutationArt:Record<LayerKey,string> = {
   arm:new URL('../assets/mutations/slappy-arm.svg', import.meta.url).href,
   nerves:new URL('../assets/mutations/hyper-nerves.svg', import.meta.url).href,
   belly:new URL('../assets/mutations/bubble-gut.svg', import.meta.url).href,
+  coil:new URL('../assets/mutations/bad-wiring.svg', import.meta.url).href,
 };
 const progressionUI = new ProgressionUI(clearInput,updateStatus,mutationArt);
 function updateStatus(): void {
@@ -116,6 +117,7 @@ class TestChamber extends Phaser.Scene {
   private dna!: Phaser.GameObjects.Graphics;
   private melee!: Phaser.GameObjects.Graphics;
   private bubbleFx!: Phaser.GameObjects.Graphics;
+  private wiringFx!: Phaser.GameObjects.Graphics;
   private bubbleSprites = new Map<number,Phaser.GameObjects.Image>();
   private decor: {image: Phaser.GameObjects.Image; prop: (typeof labProps)[number]}[] = [];
   private impacts: Phaser.GameObjects.Image[] = [];
@@ -142,6 +144,7 @@ class TestChamber extends Phaser.Scene {
     this.dna = this.add.graphics().setDepth(1.5);
     this.melee = this.add.graphics().setDepth(4);
     this.bubbleFx = this.add.graphics().setDepth(4);
+    this.wiringFx = this.add.graphics().setDepth(4);
     this.impacts = Array.from({length:32},()=>this.add.image(0,0,'splat').setDepth(5).setVisible(false));
     for (const key of Object.keys(mutationArt) as LayerKey[]) this.bodyLayers.set(key,this.add.image(sim.position.x,sim.position.y-12,key).setVisible(key==='nib').setDisplaySize(70,70).setDepth(3));
     this.cameras.main.setBounds(0, 0, WORLD, WORLD);
@@ -206,6 +209,18 @@ class TestChamber extends Phaser.Scene {
       let sprite=this.bubbleSprites.get(b.id);
       if(!sprite){sprite=this.add.image(b.x,b.y,'bubble').setDisplaySize(36,36).setDepth(4);this.bubbleSprites.set(b.id,sprite);}
       sprite.setPosition(b.x,b.y);
+    }
+    this.wiringFx.clear();
+    if(sim.arc){
+      const a=sim.arc;
+      for(const [color,width] of [[0x435662,5],[0xa5dae4,3],[0xfff0b5,1.4]]){
+        this.wiringFx.lineStyle(width,color).beginPath().moveTo(a.points[0].x,a.points[0].y);
+        for(let i=1;i<a.points.length;i++){
+          const u=a.points[i-1],p=a.points[i],dx=p.x-u.x,dy=p.y-u.y;
+          this.wiringFx.lineTo(u.x+dx*.35-dy*.10,u.y+dy*.35+dx*.10).lineTo(u.x+dx*.65+dy*.08,u.y+dy*.65-dx*.08).lineTo(p.x,p.y);
+        }
+        this.wiringFx.strokePath();
+      }
     }
     const flying=new Set(sim.shots.map(s=>s.id));
     for (const [id,sprite] of this.shotSprites) if (!flying.has(id)) {sprite.destroy();this.shotSprites.delete(id);}

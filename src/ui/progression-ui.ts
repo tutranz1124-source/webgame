@@ -35,7 +35,7 @@ export class ProgressionUI {
       }
       const copy=document.createElement('span');copy.className='mutation-copy';
       const type=document.createElement('small'),title=document.createElement('strong'),desc=document.createElement('span');
-      type.textContent=c.id==='spit'||c.id==='slappy'||c.id==='bubble'?'Weapon upgrade':c.id==='recover'?'Recovery':'Passive mutation';
+      type.textContent=c.id==='spit'||c.id==='slappy'||c.id==='bubble'||c.id==='wiring'?'Weapon upgrade':c.id==='recover'?'Recovery':'Passive mutation';
       title.textContent=c.name;desc.textContent=c.description;copy.append(type,title,desc);button.append(visual,copy);
       let pressed=false;
       button.addEventListener('pointerdown',()=>{pressed=performance.now()>=this.acceptAfter;});
