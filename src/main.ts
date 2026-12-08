@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { normalize, WORLD, type Vec } from './core/feasibility';
 import { VisualCombat } from './core/visual-combat';
-import { labProps } from './render/lab-layout';
+import { labProps, propPulse } from './render/lab-layout';
+import { CombatFeedback } from './render/combat-feedback';
 import './style.css';
 
 const arena = document.querySelector<HTMLElement>('#arena')!;
@@ -97,6 +98,10 @@ function inputVector(): Vec {
 
 class TestChamber extends Phaser.Scene {
   private marker!: Phaser.GameObjects.Image;
+  private playerRing!: Phaser.GameObjects.Graphics;
+  private decor: {image: Phaser.GameObjects.Image; prop: (typeof labProps)[number]}[] = [];
+  private impacts: Phaser.GameObjects.Image[] = [];
+  private feedback = new CombatFeedback();
   private enemySprites = new Map<number, Phaser.GameObjects.Image>();
   private shotSprites = new Map<number, Phaser.GameObjects.Image>();
   preload(): void {
@@ -106,6 +111,9 @@ class TestChamber extends Phaser.Scene {
     this.load.svg('tank', new URL('../assets/environments/containment-tank.svg', import.meta.url).href);
     this.load.svg('portal', new URL('../assets/environments/portal.svg', import.meta.url).href);
     this.load.svg('panel', new URL('../assets/environments/floor-console.svg', import.meta.url).href);
+    this.load.svg('wall', new URL('../assets/environments/wall-pipe.svg', import.meta.url).href);
+    this.load.svg('drain', new URL('../assets/environments/drain.svg', import.meta.url).href);
+    this.load.svg('splat', new URL('../assets/effects/impact.svg', import.meta.url).href);
     this.load.svg('goo', new URL('../assets/effects/spit.svg', import.meta.url).href);
   }
   create(): void {
@@ -113,7 +121,9 @@ class TestChamber extends Phaser.Scene {
     // Decorative edge tanks; no hidden collision footprint.
     for (const x of [70,240,960,1130]) for (const y of [48,1152])
       this.add.image(x,y,'tank').setDisplaySize(95,107).setDepth(1);
-    for (const p of labProps) this.add.image(p.x,p.y,p.key).setDisplaySize(p.size,p.size).setDepth(1).setAlpha(.82);
+    this.decor = labProps.map(prop=>({prop,image:this.add.image(prop.x,prop.y,prop.key).setDisplaySize(prop.w,prop.h).setRotation(prop.angle).setDepth(1).setAlpha(prop.alpha)}));
+    this.playerRing = this.add.graphics().setDepth(2);
+    this.impacts = Array.from({length:32},()=>this.add.image(0,0,'splat').setDepth(5).setVisible(false));
     this.marker = this.add.image(sim.position.x,sim.position.y,'nib').setDisplaySize(70,70).setDepth(3);
     this.cameras.main.setBounds(0, 0, WORLD, WORLD);
     const frame = () => {
@@ -132,7 +142,17 @@ class TestChamber extends Phaser.Scene {
     this.marker.setPosition(sim.position.x, sim.position.y-12);
     const moving = Math.hypot(inputVector().x,inputVector().y)>.05 && !sim.paused;
     const wobble = Math.sin(sim.elapsed*(moving?13:4))*.045;
-    this.marker.setDisplaySize(70*(1+wobble),70*(1-wobble));
+    this.feedback.observe(sim);
+    const recoil=this.feedback.recoil(sim.elapsed)*.12;
+    this.marker.setDisplaySize(70*(1+wobble+recoil),70*(1-wobble-recoil));
+    this.playerRing.clear().lineStyle(1.5,0xf6e8cc,.85).strokeEllipse(sim.position.x,sim.position.y+8,32,14);
+    for (const {image,prop} of this.decor) if(prop.key==='portal') {const pulse=propPulse(prop.key,sim.elapsed);image.setDisplaySize(prop.w*pulse,prop.h*pulse);}
+    this.impacts.forEach((sprite,i)=>{
+      const impact=this.feedback.impacts[i];
+      if(!impact){sprite.setVisible(false);return;}
+      const age=Math.min(1,(sim.elapsed-impact.born)/.26), size=20+age*18;
+      sprite.setVisible(true).setPosition(impact.x,impact.y).setDisplaySize(size,size).setAlpha(1-age).setTint(impact.hurt?0xffb5a3:0xffffff);
+    });
     const living = new Set(sim.enemies.map(e=>e.id));
     for (const [id,sprite] of this.enemySprites) if (!living.has(id)) { sprite.destroy(); this.enemySprites.delete(id); }
     for (const e of sim.enemies) {
