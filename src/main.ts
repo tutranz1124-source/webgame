@@ -39,6 +39,8 @@ const mutationArt:Record<LayerKey,string> = {
   legs:new URL('../assets/mutations/spring-legs.svg', import.meta.url).href,
   skin:new URL('../assets/mutations/thick-skin.svg', import.meta.url).href,
   gland:new URL('../assets/mutations/spit-gland.svg', import.meta.url).href,
+  arm:new URL('../assets/mutations/slappy-arm.svg', import.meta.url).href,
+  nerves:new URL('../assets/mutations/hyper-nerves.svg', import.meta.url).href,
 };
 const progressionUI = new ProgressionUI(clearInput,updateStatus,mutationArt);
 function updateStatus(): void {
@@ -111,6 +113,7 @@ class TestChamber extends Phaser.Scene {
   private bodyLayers = new Map<LayerKey,Phaser.GameObjects.Image>();
   private playerRing!: Phaser.GameObjects.Graphics;
   private dna!: Phaser.GameObjects.Graphics;
+  private melee!: Phaser.GameObjects.Graphics;
   private decor: {image: Phaser.GameObjects.Image; prop: (typeof labProps)[number]}[] = [];
   private impacts: Phaser.GameObjects.Image[] = [];
   private feedback = new CombatFeedback();
@@ -133,6 +136,7 @@ class TestChamber extends Phaser.Scene {
     this.decor = labProps.map(prop=>({prop,image:this.add.image(prop.x,prop.y,prop.key).setDisplaySize(prop.w,prop.h).setRotation(prop.angle).setDepth(1).setAlpha(prop.alpha)}));
     this.playerRing = this.add.graphics().setDepth(2);
     this.dna = this.add.graphics().setDepth(1.5);
+    this.melee = this.add.graphics().setDepth(4);
     this.impacts = Array.from({length:32},()=>this.add.image(0,0,'splat').setDepth(5).setVisible(false));
     for (const key of Object.keys(mutationArt) as LayerKey[]) this.bodyLayers.set(key,this.add.image(sim.position.x,sim.position.y-12,key).setVisible(key==='nib').setDisplaySize(70,70).setDepth(3));
     this.cameras.main.setBounds(0, 0, WORLD, WORLD);
@@ -178,6 +182,13 @@ class TestChamber extends Phaser.Scene {
       if (!sprite) { sprite=this.add.image(e.x,e.y,'subject').setDepth(2); this.enemySprites.set(e.id,sprite); }
       const bounce=reduced.checked?0:Math.sin(sim.elapsed*9+e.id)*.06;
       sprite.setPosition(e.x,e.y-7).setDisplaySize(43*(1+bounce),43*(1-bounce));
+    }
+    this.melee.clear();
+    if(sim.sweep){
+      const a=sim.sweep;
+      this.melee.fillStyle(0xe8a989,.33).lineStyle(2,0xf4d2a9).beginPath().moveTo(a.x,a.y);
+      for(let i=0;i<=24;i++){const angle=a.angle-Math.PI/3+i*Math.PI/36;this.melee.lineTo(a.x+78*Math.cos(angle),a.y+78*Math.sin(angle));}
+      this.melee.closePath().fillPath().strokePath();
     }
     const flying=new Set(sim.shots.map(s=>s.id));
     for (const [id,sprite] of this.shotSprites) if (!flying.has(id)) {sprite.destroy();this.shotSprites.delete(id);}

@@ -18,7 +18,7 @@ export class ProgressionUI {
   reset():void {this.shown=0;this.acceptAfter=0;if(this.dialog.open)this.dialog.close();}
   sync(sim:VisualCombat):void {
     const p=sim.progression, offer=p.offer;
-    const text=`Lv. ${p.level} · DNA ${p.xp}/${p.threshold}`;
+    const text=`Lv. ${p.level} · DNA ${p.xp}/${p.threshold} · Weapons ${p.activeSlots}/4`;
     if(this.meter.textContent!==text)this.meter.textContent=text;
     this.meter.style.setProperty('--xp',Math.min(100,p.xp/p.threshold*100)+'%');
     if(!offer){if(this.dialog.open)this.dialog.close();this.shown=0;return;}
@@ -35,7 +35,7 @@ export class ProgressionUI {
       }
       const copy=document.createElement('span');copy.className='mutation-copy';
       const type=document.createElement('small'),title=document.createElement('strong'),desc=document.createElement('span');
-      type.textContent=c.id==='spit'?'Weapon upgrade':c.id==='recover'?'Recovery':'Passive mutation';
+      type.textContent=c.id==='spit'||c.id==='slappy'?'Weapon upgrade':c.id==='recover'?'Recovery':'Passive mutation';
       title.textContent=c.name;desc.textContent=c.description;copy.append(type,title,desc);button.append(visual,copy);
       let pressed=false;
       button.addEventListener('pointerdown',()=>{pressed=performance.now()>=this.acceptAfter;});

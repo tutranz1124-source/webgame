@@ -4,7 +4,8 @@ import { Progression, type UpgradeId } from './progression.ts';
 
 export type Pickup = Vec & {id:number;value:number};
 export type Enemy = Vec & { id: number; hp: number };
-export type Shot = Vec & { id: number; vx: number; vy: number; life: number };
+export type Shot = Vec & { id: number; vx: number; vy: number; life: number; damage:number };
+export type Sweep = Vec & {angle:number;born:number};
 export class VisualCombat extends Foundation {
   hp = 100;
   readonly progression = new Progression();
@@ -24,13 +25,17 @@ export class VisualCombat extends Foundation {
   private nextId = 1;
   private spawnTimer = .5;
   private fireTimer = 0;
+  private slapTimer = 0;
+  sweep: Sweep | null = null;
   private hurtTimer = 0;
   private spawnIndex = 0;
   get defeated(): boolean { return this.hp <= 0; }
   protected override onStep(dt: number): void {
     if (this.defeated) return;
     this.spawnTimer -= dt;
-    this.fireTimer = Math.max(0, this.fireTimer - dt);
+    this.fireTimer = Math.max(0, this.fireTimer - dt*this.progression.attackFactor);
+    this.slapTimer = Math.max(0, this.slapTimer - dt*this.progression.attackFactor);
+    if(this.sweep && this.elapsed-this.sweep.born>=.18)this.sweep=null;
     this.hurtTimer = Math.max(0, this.hurtTimer - dt);
     if (this.spawnTimer <= 0) {
       this.spawnTimer = 1.1;
@@ -55,8 +60,21 @@ export class VisualCombat extends Foundation {
         if (d < distance) { target = e; distance = d; }
       }
       if (target) {
-        this.shots.push({id:this.nextId++, ...this.position, vx:distance > 0 ? (target.x-this.position.x)/distance*300 : 0, vy:distance > 0 ? (target.y-this.position.y)/distance*300 : 0, life:1});
+        this.shots.push({id:this.nextId++, ...this.position, vx:distance > 0 ? (target.x-this.position.x)/distance*300 : 0, vy:distance > 0 ? (target.y-this.position.y)/distance*300 : 0, life:1,damage:this.progression.damage});
         this.fireTimer = .55;
+      }
+    }
+    if(this.progression.slappy>0&&this.slapTimer===0){
+      let target:Enemy|undefined,nearest=78;
+      for(const e of this.enemies){const d=Math.hypot(e.x-this.position.x,e.y-this.position.y);if(e.hp>0&&d<=nearest&&(!target||d<nearest)){target=e;nearest=d;}}
+      if(target){
+        const angle=Math.atan2(target.y-this.position.y,target.x-this.position.x);
+        const direction={x:Math.cos(angle),y:Math.sin(angle)};
+        this.sweep={...this.position,angle,born:this.elapsed};this.slapTimer=1.2;
+        for(const e of this.enemies){
+          const dx=e.x-this.position.x,dy=e.y-this.position.y,d=Math.hypot(dx,dy);
+          if(d<=78&&(d===0||dx*direction.x+dy*direction.y>=d*.5-1e-9))this.hit(e,this.progression.slapDamage);
+        }
       }
     }
     for (const s of this.shots) {
@@ -64,8 +82,7 @@ export class VisualCombat extends Foundation {
       if (s.life <= 0) continue;
       for (const e of this.enemies) {
         if (e.hp > 0 && Math.hypot(e.x-s.x,e.y-s.y) <= 15) {
-          e.hp -= this.progression.damage; s.life = 0;
-          if (e.hp <= 0) {this.kills++;this.dropXp(e);}
+          this.hit(e,s.damage); s.life = 0;
           break;
         }
       }
@@ -73,6 +90,10 @@ export class VisualCombat extends Foundation {
     this.enemies = this.enemies.filter(e => e.hp > 0);
     this.shots = this.shots.filter(s => s.life > 0 && s.x>=0 && s.y>=0 && s.x<=WORLD && s.y<=WORLD);
     this.collectXp(dt);
+  }
+  private hit(e:Enemy,damage:number):void {
+    if(e.hp<=0)return;
+    e.hp-=damage;if(e.hp<=0){this.kills++;this.dropXp(e);}
   }
   private dropXp(p:Vec):void {
     if(this.pickups.length<96){this.pickups.push({id:this.nextId++,x:p.x,y:p.y,value:1});return;}
