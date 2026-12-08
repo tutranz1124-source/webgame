@@ -2,6 +2,8 @@ import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 
 import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, type UpgradeId } from './progression.ts';
 
+import { MACHINE_RULES, isUnstableId, preserveHealthFraction, type UnstableId } from './unstable.ts';
+
 export type Pickup = Vec & {id:number;value:number};
 export type Enemy = Vec & { id: number; hp: number };
 export type Shot = Vec & { id: number; vx: number; vy: number; life: number; damage:number };
@@ -14,13 +16,41 @@ export class VisualCombat extends Foundation {
   readonly progression:Progression;
   constructor(fusionEnabled=true){super();this.progression=new Progression(fusionEnabled);}
   pickups: Pickup[] = [];
+  private machinePhase:'waiting'|'available'|'open'|'consumed'='waiting';
+  private machineSite:Readonly<Vec>|null=null;
+  get machinePosition():Readonly<Vec>|null {return this.machinePhase==='consumed'?null:this.machineSite;}
+  get machineOpen():boolean {return this.machinePhase==='open';}
+  get machineDistance():number {return this.machineSite?Math.hypot(this.machineSite.x-this.position.x,this.machineSite.y-this.position.y):Infinity;}
+  get canOpenMachine():boolean {return this.machinePhase==='available'&&!this.paused&&!this.defeated&&this.machineDistance<=MACHINE_RULES.interactRange&&this.progression.activeSlots>0;}
+  openMachine():boolean {
+    if(!this.canOpenMachine)return false;
+    this.machinePhase='open';this.setPause('machine',true);return true;
+  }
+  chooseUnstable(id:UnstableId|'decline'):boolean {
+    if(!this.machineOpen||this.defeated)return false;
+    const oldMax=this.progression.maxHp;
+    if(id!=='decline'){
+      if(!isUnstableId(id)||!this.progression.applyUnstable(id))return false;
+      this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
+    }
+    this.machinePhase='consumed';this.setPause('machine',false);return true;
+  }
+  private updateMachine():void {
+    if(this.machinePhase!=='waiting'||this.elapsed+1e-8<MACHINE_RULES.appearAt)return;
+    // Choose an unoccupied, reachable floor landmark; retry later if none is clear.
+    for(const p of [{x:1000,y:760},{x:200,y:440},{x:1000,y:440},{x:200,y:760}]){
+      if(Math.hypot(p.x-this.position.x,p.y-this.position.y)<MACHINE_RULES.playerClearance)continue;
+      if(this.enemies.some(e=>e.hp>0&&Math.hypot(p.x-e.x,p.y-e.y)<MACHINE_RULES.enemyClearance))continue;
+      this.machineSite=Object.freeze(p);this.machinePhase='available';return;
+    }
+  }
   protected override get movementSpeed():number {return SPEED*this.progression.moveFactor;}
   choose(offerId:number,choice:UpgradeId,confirmed=false):boolean {
     if(this.defeated)return false;
     const oldMax=this.progression.maxHp;
     if(!this.progression.accept(offerId,choice,confirmed))return false;
     if(choice==='fusion')this.bubbleTimer=0;
-    if(choice==='health')this.hp=Math.min(this.progression.maxHp,Math.max(1,Math.round(this.hp/oldMax*this.progression.maxHp)));
+    if(choice==='health')this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
     if(choice==='recover')this.hp=Math.min(this.progression.maxHp,this.hp+15);
     this.setPause('upgrade',!!this.progression.offer);return true;
   }
@@ -106,6 +136,7 @@ export class VisualCombat extends Foundation {
     this.enemies = this.enemies.filter(e => e.hp > 0);
     this.shots = this.shots.filter(s => s.life > 0 && s.x>=0 && s.y>=0 && s.x<=WORLD && s.y<=WORLD);
     this.collectXp(dt);
+    this.updateMachine();
   }
   private updateBubbles(dt:number):void {
     const rules=BUBBLE_RULES;

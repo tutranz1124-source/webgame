@@ -1,5 +1,7 @@
 import { activeWeaponSlots, MAX_ACTIVE_WEAPONS, resolveFusion, sameFusion, type FusionPreview } from './fusion.ts';
 
+import { unstableFactors, isUnstableId, type UnstableId } from './unstable.ts';
+
 export type UpgradeId = 'spit' | 'slappy' | 'bubble' | 'wiring' | 'fusion' | 'shock' | 'attack' | 'speed' | 'health' | 'recover';
 export type Upgrade = Readonly<{id:UpgradeId;name:string;description:string;fusion?:FusionPreview}>;
 export type Offer = Readonly<{id:number;level:number;choices:ReadonlyArray<Upgrade>}>;
@@ -15,6 +17,12 @@ export class Progression {
   wiring = 0;
   shock = 0;
   private readonly fusionEnabled:boolean;
+  private unstableChoice:UnstableId|null=null;
+  get unstableId():UnstableId|null {return this.unstableChoice;}
+  applyUnstable(id:UnstableId):boolean {
+    if(this.unstableChoice!==null||!isUnstableId(id)||this.activeSlots===0)return false;
+    this.unstableChoice=id;return true;
+  }
   private history:FusionPreview[] = [];
   // Until the attack and confirmation UI ship, the normal game never opts in.
   constructor(fusionEnabled=false){this.fusionEnabled=fusionEnabled;}
@@ -34,10 +42,10 @@ export class Progression {
   get shockDamage():number {return SHOCK_RULES.damage+Math.max(0,this.shock-1)*SHOCK_RULES.rankDamage;}
   get shockChainDamage():number {return SHOCK_RULES.chainDamage+Math.max(0,this.shock-1)*SHOCK_RULES.chainRankDamage;}
   get shockTargets():number {return 3+Math.floor(Math.max(0,this.shock-1)/2);}
-  get attackFactor():number {return 1+this.attack*.15;}
+  get attackFactor():number {return (1+this.attack*.15)*unstableFactors(this.unstableId).attack;}
   get slapDamage():number {return 12+Math.max(0,this.slappy-1)*6;}
-  get moveFactor():number {return 1+this.speed*.1;}
-  get maxHp():number {return 100+this.health*20;}
+  get moveFactor():number {return (1+this.speed*.1)*unstableFactors(this.unstableId).move;}
+  get maxHp():number {return Math.round((100+this.health*20)*unstableFactors(this.unstableId).health);}
   addXp(amount:number):void {
     if (!Number.isSafeInteger(amount)||amount<=0||!Number.isSafeInteger(this.xp+amount)) return;
     this.xp+=amount;this.prepare();
@@ -49,9 +57,9 @@ export class Progression {
     if(this.slappy<5&&(this.slappy>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'slappy',name:'Slappy Arm',description:this.slappy===0?'New weapon · 12 damage · 120° sweep · 1.2s base interval':`Rank ${this.slappy} → ${this.slappy+1}: damage ${this.slapDamage} → ${this.slapDamage+6}`});
     if(this.shock===0&&this.bubble<5&&(this.bubble>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'bubble',name:'Bubble Gut',description:this.bubble===0?'New weapon · 18 damage · area burst on contact or expiry':`Rank ${this.bubble} → ${this.bubble+1}: burst damage ${this.bubbleDamage} → ${this.bubbleDamage+BUBBLE_RULES.rankDamage}`});
     if(this.shock===0&&this.wiring<5&&(this.wiring>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'wiring',name:'Bad Wiring',description:this.wiring===0?'New weapon · 11 damage · up to 3 linked targets':`Rank ${this.wiring} → ${this.wiring+1}: damage ${this.wiringDamage} → ${this.wiringDamage+WIRING_RULES.rankDamage}; targets ${this.wiringTargets} → ${3+Math.floor(this.wiring/2)}`});
-    if(this.speed<3)choices.push({id:'speed',name:'Spring Legs',description:`Movement +${this.speed*10}% → +${(this.speed+1)*10}%`});
-    if(this.health<3)choices.push({id:'health',name:'Thick Skin',description:`Max HP ${this.maxHp} → ${this.maxHp+20}; preserve health fraction`});
-    if(this.attack<3)choices.push({id:'attack',name:'Hyper Nerves',description:`Attack frequency +${this.attack*15}% → +${(this.attack+1)*15}%`});
+    if(this.speed<3)choices.push({id:'speed',name:'Spring Legs',description:`Movement ${Math.round(this.moveFactor*100)}% → ${Math.round((1+(this.speed+1)*.1)*unstableFactors(this.unstableId).move*100)}% of base`});
+    if(this.health<3)choices.push({id:'health',name:'Thick Skin',description:`Max HP ${this.maxHp} → ${Math.round((120+this.health*20)*unstableFactors(this.unstableId).health)}; preserve health fraction`});
+    if(this.attack<3)choices.push({id:'attack',name:'Hyper Nerves',description:`Attack frequency ${Math.round(this.attackFactor*100)}% → ${Math.round((1+(this.attack+1)*.15)*unstableFactors(this.unstableId).attack*100)}% of base`});
     if(this.fusionEnabled&&this.shock>0&&this.shock<5)choices.push({id:'shock',name:'Shock Bubbles',description:`Rank ${this.shock} → ${this.shock+1}: burst ${this.shockDamage} → ${this.shockDamage+6}; chain ${this.shockChainDamage} → ${this.shockChainDamage+3}`});
     const order:UpgradeId[]=['spit','slappy','speed','health','attack','bubble','wiring'];
     if(this.fusionEnabled&&this.shock>0)order.push('shock');

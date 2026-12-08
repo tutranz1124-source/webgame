@@ -5,6 +5,8 @@ import { labProps, propPulse } from './render/lab-layout';
 import { CombatFeedback } from './render/combat-feedback';
 import { ProgressionUI } from './ui/progression-ui';
 import { mutationLayers, type LayerKey } from './render/mutation-layers';
+import { UnstableUI } from './ui/unstable-ui';
+import { MACHINE_RULES } from './core/unstable';
 import './style.css';
 
 const arena = document.querySelector<HTMLElement>('#arena')!;
@@ -44,10 +46,13 @@ const mutationArt:Record<LayerKey,string> = {
   belly:new URL('../assets/mutations/bubble-gut.svg', import.meta.url).href,
   coil:new URL('../assets/mutations/bad-wiring.svg', import.meta.url).href,
   shockbody:new URL('../assets/mutations/shock-bubbles.svg', import.meta.url).href,
+  unit:new URL('../assets/mutations/absolute-unit.svg', import.meta.url).href,
+  overcharge:new URL('../assets/mutations/badly-overcharged.svg', import.meta.url).href,
 };
 const progressionUI = new ProgressionUI(clearInput,updateStatus,mutationArt);
+const unstableUI = new UnstableUI(clearInput,updateStatus,mutationArt);
 function updateStatus(): void {
-  button.disabled = !ready || document.hidden || !document.hasFocus() || !!sim.progression.offer;
+  button.disabled = !ready || document.hidden || !document.hasFocus() || !!sim.progression.offer || sim.machineOpen;
   button.textContent = sim.defeated ? 'Retry' : !started ? 'Start' : sim.paused ? 'Resume' : 'Pause';
   status.textContent = sim.defeated ? 'Experiment failed — retry?' : !ready ? 'Loading renderer…' : sim.paused ? 'Paused — input released' : 'The Oops Lab · Spit Gland auto-attacks';
 }
@@ -58,7 +63,7 @@ function interrupt(): void {
   updateStatus();
 }
 button.addEventListener('click', () => {
-  if (!ready || document.hidden || !document.hasFocus() || sim.progression.offer) return;
+  if (!ready || document.hidden || !document.hasFocus() || sim.progression.offer || sim.machineOpen) return;
   if (sim.defeated) { location.reload(); return; }
   clearInput();
   if (sim.paused) {
@@ -116,6 +121,8 @@ class TestChamber extends Phaser.Scene {
   private bodyLayers = new Map<LayerKey,Phaser.GameObjects.Image>();
   private playerRing!: Phaser.GameObjects.Graphics;
   private dna!: Phaser.GameObjects.Graphics;
+  private machineSprite!: Phaser.GameObjects.Image;
+  private machineRing!: Phaser.GameObjects.Graphics;
   private melee!: Phaser.GameObjects.Graphics;
   private bubbleFx!: Phaser.GameObjects.Graphics;
   private wiringFx!: Phaser.GameObjects.Graphics;
@@ -128,6 +135,7 @@ class TestChamber extends Phaser.Scene {
   preload(): void {
     for (const key of Object.keys(mutationArt) as LayerKey[]) this.load.svg(key,mutationArt[key]);
     this.load.svg('subject', new URL('../assets/enemies/subject-404.svg', import.meta.url).href);
+    this.load.svg('machine', new URL('../assets/environments/safe-machine.svg', import.meta.url).href);
     this.load.svg('floor', new URL('../assets/environments/lab-composition.svg', import.meta.url).href);
     this.load.svg('tank', new URL('../assets/environments/containment-tank.svg', import.meta.url).href);
     this.load.svg('portal', new URL('../assets/environments/portal.svg', import.meta.url).href);
@@ -144,6 +152,8 @@ class TestChamber extends Phaser.Scene {
     this.decor = labProps.map(prop=>({prop,image:this.add.image(prop.x,prop.y,prop.key).setDisplaySize(prop.w,prop.h).setRotation(prop.angle).setDepth(1).setAlpha(prop.alpha)}));
     this.playerRing = this.add.graphics().setDepth(2);
     this.dna = this.add.graphics().setDepth(1.5);
+    this.machineSprite=this.add.image(0,0,'machine').setDisplaySize(116,116).setDepth(1.4).setVisible(false);
+    this.machineRing=this.add.graphics().setDepth(1.3);
     this.melee = this.add.graphics().setDepth(4);
     this.bubbleFx = this.add.graphics().setDepth(4);
     this.wiringFx = this.add.graphics().setDepth(4);
@@ -164,6 +174,11 @@ class TestChamber extends Phaser.Scene {
   update(_time: number, delta: number): void {
     sim.advance(delta / 1000, inputVector());
     progressionUI.sync(sim);
+    unstableUI.sync(sim);
+    this.machineRing.clear();
+    const site=sim.machinePosition;
+    this.machineSprite.setVisible(!!site);
+    if(site){this.machineSprite.setPosition(site.x,site.y);this.machineRing.lineStyle(2,0xf6d477,.9).strokeCircle(site.x,site.y,MACHINE_RULES.interactRange);}
     this.dna.clear().fillStyle(0xd8eaa0).lineStyle(1.6,0x35413b);
     for (const p of sim.pickups) {
       this.dna.beginPath().moveTo(p.x,p.y-7).lineTo(p.x+6,p.y).lineTo(p.x,p.y+7).lineTo(p.x-6,p.y).closePath().fillPath().strokePath();
