@@ -1,3 +1,3 @@
-Mutation Mayhem G01.V2 — Creature Motion
-Source: 375e2ffa1fa29085ceb61dc2a31d782883c35c71b3985a967b3a872927a58cff
+Mutation Mayhem G01.V3 — Combat Juice
+Source: df8df5fc8068a398b76fca0c51752563204326d7ca8b227e5e06bdc849dd9b2c
 Static Canvas playtest (relative SVG URLs)
