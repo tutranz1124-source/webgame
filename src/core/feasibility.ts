@@ -18,6 +18,7 @@ export class Foundation {
     if (active) this.reasons.add(reason); else this.reasons.delete(reason);
     this.remainder = 0;
   }
+  protected onStep(_delta: number): void {}
   advance(delta: number, input: Vec): void {
     if (this.paused || !Number.isFinite(delta) || delta <= 0) return;
     this.remainder += Math.min(delta, 0.1);
@@ -27,6 +28,8 @@ export class Foundation {
       this.elapsed += STEP;
       this.position.x = Math.max(RADIUS, Math.min(WORLD - RADIUS, this.position.x + v.x * SPEED * STEP));
       this.position.y = Math.max(RADIUS, Math.min(WORLD - RADIUS, this.position.y + v.y * SPEED * STEP));
+      this.onStep(STEP);
+      if (this.paused) break;
     }
   }
 }
