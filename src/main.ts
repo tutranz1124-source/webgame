@@ -41,6 +41,7 @@ const mutationArt:Record<LayerKey,string> = {
   gland:new URL('../assets/mutations/spit-gland.svg', import.meta.url).href,
   arm:new URL('../assets/mutations/slappy-arm.svg', import.meta.url).href,
   nerves:new URL('../assets/mutations/hyper-nerves.svg', import.meta.url).href,
+  belly:new URL('../assets/mutations/bubble-gut.svg', import.meta.url).href,
 };
 const progressionUI = new ProgressionUI(clearInput,updateStatus,mutationArt);
 function updateStatus(): void {
@@ -114,6 +115,8 @@ class TestChamber extends Phaser.Scene {
   private playerRing!: Phaser.GameObjects.Graphics;
   private dna!: Phaser.GameObjects.Graphics;
   private melee!: Phaser.GameObjects.Graphics;
+  private bubbleFx!: Phaser.GameObjects.Graphics;
+  private bubbleSprites = new Map<number,Phaser.GameObjects.Image>();
   private decor: {image: Phaser.GameObjects.Image; prop: (typeof labProps)[number]}[] = [];
   private impacts: Phaser.GameObjects.Image[] = [];
   private feedback = new CombatFeedback();
@@ -129,6 +132,7 @@ class TestChamber extends Phaser.Scene {
     this.load.svg('wall', new URL('../assets/environments/wall-pipe.svg', import.meta.url).href);
     this.load.svg('drain', new URL('../assets/environments/drain.svg', import.meta.url).href);
     this.load.svg('splat', new URL('../assets/effects/impact.svg', import.meta.url).href);
+    this.load.svg('bubble', new URL('../assets/effects/bubble.svg', import.meta.url).href);
     this.load.svg('goo', new URL('../assets/effects/spit.svg', import.meta.url).href);
   }
   create(): void {
@@ -137,6 +141,7 @@ class TestChamber extends Phaser.Scene {
     this.playerRing = this.add.graphics().setDepth(2);
     this.dna = this.add.graphics().setDepth(1.5);
     this.melee = this.add.graphics().setDepth(4);
+    this.bubbleFx = this.add.graphics().setDepth(4);
     this.impacts = Array.from({length:32},()=>this.add.image(0,0,'splat').setDepth(5).setVisible(false));
     for (const key of Object.keys(mutationArt) as LayerKey[]) this.bodyLayers.set(key,this.add.image(sim.position.x,sim.position.y-12,key).setVisible(key==='nib').setDisplaySize(70,70).setDepth(3));
     this.cameras.main.setBounds(0, 0, WORLD, WORLD);
@@ -189,6 +194,18 @@ class TestChamber extends Phaser.Scene {
       this.melee.fillStyle(0xe8a989,.33).lineStyle(2,0xf4d2a9).beginPath().moveTo(a.x,a.y);
       for(let i=0;i<=24;i++){const angle=a.angle-Math.PI/3+i*Math.PI/36;this.melee.lineTo(a.x+78*Math.cos(angle),a.y+78*Math.sin(angle));}
       this.melee.closePath().fillPath().strokePath();
+    }
+    this.bubbleFx.clear();
+    for(const a of sim.bursts){
+      const opacity=1-Math.min(1,(sim.elapsed-a.born)/.24);
+      this.bubbleFx.fillStyle(0x9bcac5,.33*opacity).fillCircle(a.x,a.y,a.radius).lineStyle(2,0xd4f1db,opacity).strokeCircle(a.x,a.y,a.radius);
+    }
+    const liveBubbles=new Set(sim.bubbles.map(b=>b.id));
+    for(const [id,sprite] of this.bubbleSprites)if(!liveBubbles.has(id)){sprite.destroy();this.bubbleSprites.delete(id);}
+    for(const b of sim.bubbles){
+      let sprite=this.bubbleSprites.get(b.id);
+      if(!sprite){sprite=this.add.image(b.x,b.y,'bubble').setDisplaySize(36,36).setDepth(4);this.bubbleSprites.set(b.id,sprite);}
+      sprite.setPosition(b.x,b.y);
     }
     const flying=new Set(sim.shots.map(s=>s.id));
     for (const [id,sprite] of this.shotSprites) if (!flying.has(id)) {sprite.destroy();this.shotSprites.delete(id);}

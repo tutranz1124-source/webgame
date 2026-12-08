@@ -1,10 +1,12 @@
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 
-import { Progression, type UpgradeId } from './progression.ts';
+import { Progression, BUBBLE_RULES, type UpgradeId } from './progression.ts';
 
 export type Pickup = Vec & {id:number;value:number};
 export type Enemy = Vec & { id: number; hp: number };
 export type Shot = Vec & { id: number; vx: number; vy: number; life: number; damage:number };
+export type Bubble = Shot & {radius:number};
+export type Burst = Vec & {id:number;radius:number;born:number};
 export type Sweep = Vec & {angle:number;born:number};
 export class VisualCombat extends Foundation {
   hp = 100;
@@ -22,6 +24,9 @@ export class VisualCombat extends Foundation {
   kills = 0;
   enemies: Enemy[] = [];
   shots: Shot[] = [];
+  bubbles: Bubble[] = [];
+  bursts: Burst[] = [];
+  private bubbleTimer = 0;
   private nextId = 1;
   private spawnTimer = .5;
   private fireTimer = 0;
@@ -36,6 +41,8 @@ export class VisualCombat extends Foundation {
     this.fireTimer = Math.max(0, this.fireTimer - dt*this.progression.attackFactor);
     this.slapTimer = Math.max(0, this.slapTimer - dt*this.progression.attackFactor);
     if(this.sweep && this.elapsed-this.sweep.born>=.18)this.sweep=null;
+    this.bubbleTimer = Math.max(0,this.bubbleTimer-dt*this.progression.attackFactor);
+    this.bursts=this.bursts.filter(b=>this.elapsed-b.born<.24);
     this.hurtTimer = Math.max(0, this.hurtTimer - dt);
     if (this.spawnTimer <= 0) {
       this.spawnTimer = 1.1;
@@ -87,9 +94,32 @@ export class VisualCombat extends Foundation {
         }
       }
     }
+    this.updateBubbles(dt);
     this.enemies = this.enemies.filter(e => e.hp > 0);
     this.shots = this.shots.filter(s => s.life > 0 && s.x>=0 && s.y>=0 && s.x<=WORLD && s.y<=WORLD);
     this.collectXp(dt);
+  }
+  private updateBubbles(dt:number):void {
+    const rules=BUBBLE_RULES;
+    if(this.progression.bubble>0&&this.bubbleTimer===0&&this.bubbles.length<rules.cap){
+      let target:Enemy|undefined,nearest:number=rules.range;
+      for(const e of this.enemies){const d=Math.hypot(e.x-this.position.x,e.y-this.position.y);if(e.hp>0&&d<=nearest&&(!target||d<nearest)){target=e;nearest=d;}}
+      if(target){
+        const angle=Math.atan2(target.y-this.position.y,target.x-this.position.x);
+        this.bubbles.push({id:this.nextId++,...this.position,vx:Math.cos(angle)*rules.speed,vy:Math.sin(angle)*rules.speed,life:rules.life,damage:this.progression.bubbleDamage,radius:rules.radius});
+        this.bubbleTimer=rules.interval;
+      }
+    }
+    this.bubbles=this.bubbles.filter(b=>{
+      const x=b.x+b.vx*dt,y=b.y+b.vy*dt;
+      b.x=Math.max(0,Math.min(WORLD,x));b.y=Math.max(0,Math.min(WORLD,y));b.life-=dt;
+      const contact=this.enemies.some(e=>e.hp>0&&Math.hypot(e.x-b.x,e.y-b.y)<=rules.contact);
+      if(b.life>0&&!contact&&x===b.x&&y===b.y)return true;
+      for(const e of this.enemies)if(e.hp>0&&Math.hypot(e.x-b.x,e.y-b.y)<=b.radius)this.hit(e,b.damage);
+      if(this.bursts.length>=24)this.bursts.shift();
+      this.bursts.push({id:b.id,x:b.x,y:b.y,radius:b.radius,born:this.elapsed});
+      return false;
+    });
   }
   private hit(e:Enemy,damage:number):void {
     if(e.hp<=0)return;
