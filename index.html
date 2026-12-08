@@ -1,20 +1,721 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#352b40">
-  <title>Mutation Mayhem — G01.4C</title>
-</head>
-<body>
-  <main id="app">
-    <header><div><strong>Mutation Mayhem</strong><small>G01.4C · The Oops Lab</small></div><label class="effects"><input id="reduced" type="checkbox"> Reduced effects</label><output id="hp" aria-label="Health">100 HP</output><output id="kills" aria-label="Enemies defeated">0 kills</output><output id="xp">Lv. 1 · DNA 0/4 · Weapons 1/4</output><output id="clock" aria-label="Active seconds">0.0 s</output><output id="unstable-status" hidden></output><button id="machine" hidden>Machine</button><button id="pause" disabled>Start</button></header>
-    <section id="arena" aria-label="Illustrated combat test arena"></section>
-    <div id="joystick" hidden aria-hidden="true"><span></span></div>
-    <footer><span id="status" role="status">Loading renderer…</span><span>WASD / arrows · drag the arena on touch</span></footer>
-  </main>
-  <dialog id="upgrade" aria-labelledby="upgrade-title"><h2 id="upgrade-title">Oh no! Level up!</h2><p>Choose one mutation. Combat is paused.</p><div id="choices"></div></dialog>
-  <dialog id="unstable" aria-labelledby="unstable-title"><h2 id="unstable-title">Definitely Safe Machine</h2><p>One optional experiment. Gain and cost last for this run. Health fraction is preserved. Combat is paused.</p><div id="unstable-choices"></div></dialog>
-  <script type="module" src="/src/main.ts"></script>
-</body>
-</html>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Mutation Mayhem — G01.4C Playtest</title><style>*{box-sizing:border-box}body{margin:0;background:#352b40;color:#f6e8cc;font:16px system-ui;display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100vh;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}header,footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;padding:.75rem}strong{color:#c6df7c}small{display:block}canvas{width:100%;height:100%;display:block;touch-action:none;min-height:0}button{background:#a9d83e;color:#26372b;border:2px solid #26372b;border-radius:10px;padding:.6rem 1rem;font:inherit;font-weight:bold;min-height:48px}button:disabled{opacity:.5}footer{font-size:.8rem}header{background:linear-gradient(180deg,#514052,#352b40);border-bottom:3px solid #241e2c}strong{font-size:1.15rem;letter-spacing:.02em}.meters{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}.effects{display:flex;align-items:center;gap:.35rem;min-height:44px;font-size:.8rem}.effects input{accent-color:#a9d83e;width:18px;height:18px}#stats{font-size:.85rem;font-variant-numeric:tabular-nums}#health{border:2px solid #211c28;border-radius:12px;padding:.65rem .85rem;background:linear-gradient(90deg,#865044 var(--hp,100%),#44333f var(--hp,100%));font-variant-numeric:tabular-nums;box-shadow:inset 0 2px #f1b69b55,0 2px #1f2321}@media(max-width:480px){header{padding:.4rem .55rem;gap:.25rem .5rem}strong{font-size:1rem}#health{font-size:.8rem;padding:.35rem .5rem}#stats{font-size:.75rem}footer{padding:.4rem .55rem}}#xp{padding:.5rem .65rem;border:2px solid #26372b;border-radius:9px;background:linear-gradient(90deg,#59723d var(--xp,0%),#3d3949 var(--xp,0%));font-size:.8rem}dialog{color:#f6e8cc;background:#41334b;border:3px solid #211c28;border-radius:18px;padding:1rem;width:min(520px,92vw);max-height:90dvh;overflow:auto}dialog::backdrop{background:#201a2cbb}dialog h2{color:#c6df7c;margin:.25rem 0}#choices{display:grid;gap:.65rem}#choices button{display:grid;text-align:left;gap:.3rem;background:#e8d9b8;padding:.85rem}#choices button span{font-size:.85rem;font-weight:normal}button:focus-visible{outline:3px solid #f6e8cc;outline-offset:2px}#upgrade{width:min(590px,94vw);background:linear-gradient(150deg,#594259,#352c42);box-shadow:0 12px 36px #19172299}#choices .mutation-card{grid-template-columns:90px minmax(0,1fr);align-items:center;gap:12px;border:2px solid #42372f;border-radius:14px;background:#f2e1bf;color:#343831;box-shadow:inset 0 2px #fff3d6;text-align:left;padding:8px;touch-action:manipulation}#choices .mutation-card:hover{background:#ffedca}#choices .mutation-portrait{position:relative;display:block;aspect-ratio:1;background:#b6c6a0;border:2px solid #536653;border-radius:14px;overflow:hidden}#choices .mutation-portrait img{position:absolute;inset:5%;width:90%;height:90%;object-fit:contain;pointer-events:none}#choices .mutation-copy{display:grid;gap:4px}#choices .mutation-copy small{color:#56634b;font-weight:700;text-transform:uppercase;font-size:.66rem;letter-spacing:.04em}#choices .mutation-copy strong{font-size:1.05rem;color:#343831}#choices .mutation-copy span{line-height:1.35;font-size:.85rem}@media(max-width:400px){#choices .mutation-card{grid-template-columns:72px minmax(0,1fr);gap:9px}#upgrade{padding:.75rem}}#unstable{width:min(590px,94vw);background:linear-gradient(150deg,#594259,#352c42)}#unstable-choices{display:grid;gap:.6rem}#unstable-choices .mutation-card{display:grid;grid-template-columns:80px minmax(0,1fr);gap:.7rem;align-items:center;text-align:left;background:#f2e1bf;color:#343831;padding:.65rem}#unstable-choices .mutation-portrait{position:relative;display:block;aspect-ratio:1;overflow:hidden;background:#b6c6a0;border:2px solid #536653;border-radius:12px}#unstable-choices img{position:absolute;inset:5%;width:90%;height:90%;object-fit:contain;pointer-events:none}#unstable-choices .mutation-copy{display:grid;gap:3px}#unstable-choices .mutation-copy span{font-weight:normal;font-size:.78rem}#unstable-status{font-size:.8rem;color:#f6d477}#machine{font-size:.8rem}#machine[hidden],#unstable-status[hidden]{display:none}</style><header><div><strong>Mutation Mayhem</strong><small>G01.4C · Containment Reject</small></div><div class="meters"><output id="health" aria-label="Health">100 / 100 HP</output><span id="stats">0 kills · 0.0 s</span><output id="xp">Lv. 1 · DNA 0/4 · Weapons 1/4</output></div><label class="effects"><input id="reduced" type="checkbox"> Reduced effects</label><output id="unstable-status" hidden></output><button id="machine" hidden>Machine</button><button id="action" disabled>Start</button></header><canvas aria-label="Combat preview"></canvas><footer><span id="status" role="status">Loading artwork</span><span>WASD / arrows · touch drag · Esc to pause</span></footer><dialog id="upgrade" aria-labelledby="upgrade-title"><h2 id="upgrade-title">Oh no! Level up!</h2><p>Choose one mutation. Combat is paused.</p><div id="choices"></div></dialog><dialog id="unstable" aria-labelledby="unstable-title"><h2 id="unstable-title">Definitely Safe Machine</h2><p>One optional experiment. Gain and cost last for this run. Health fraction is preserved. Combat is paused.</p><div id="unstable-choices"></div></dialog><script type="module">                                                             
+export class UnstableUI {
+          button=document.querySelector                   ('#machine') ;
+          dialog=document.querySelector                   ('#unstable') ;
+          choices=document.querySelector             ('#unstable-choices') ;
+          badge=document.querySelector             ('#unstable-status') ;
+          sim                  =null;
+          shown=false;
+          acceptAfter=0;
+          clear         ;
+          changed         ;
+          art                        ;
+  constructor(clear         ,changed         ,art                        ){
+    this.clear=clear;this.changed=changed;this.art=art;
+    this.button.addEventListener('click',()=>{if(!document.hidden&&document.hasFocus()&&this.sim?.openMachine()){this.clear();this.sync(this.sim);this.changed();}});
+    this.dialog.addEventListener('cancel',e=>e.preventDefault());
+    this.dialog.addEventListener('keydown',e=>{if(e.repeat)e.preventDefault();});
+  }
+  sync(sim             )      {
+    if(this.sim!==sim){this.shown=false;if(this.dialog.open)this.dialog.close();this.sim=sim;}
+    const site=sim.machinePosition,p=sim.progression,id=p.unstableId;
+    this.button.hidden=!site||sim.defeated;
+    this.button.disabled=!sim.canOpenMachine;
+    if(site){const dx=site.x-sim.position.x,dy=site.y-sim.position.y;const direction=(Math.abs(dy)>20?(dy<0?'N':'S'):'')+(Math.abs(dx)>20?(dx<0?'W':'E'):'');const label=sim.machineDistance<=90?'Use Definitely Safe Machine':`Machine ${direction} · ${Math.ceil(sim.machineDistance)}u`;if(this.button.textContent!==label)this.button.textContent=label;}
+    this.badge.hidden=id===null;
+    const badge=id===null?'':`${UNSTABLE_OPTIONS[id].name} · ${UNSTABLE_OPTIONS[id].cost}`;
+    if(this.badge.textContent!==badge)this.badge.textContent=badge;
+    if(!sim.machineOpen){this.shown=false;if(this.dialog.open)this.dialog.close();return;}
+    if(this.shown)return;
+    this.shown=true;this.acceptAfter=performance.now()+300;this.choices.replaceChildren();
+    const add=(button                  ,choice                     )=>{
+      let pressed=false;
+      button.addEventListener('pointerdown',()=>{pressed=performance.now()>=this.acceptAfter;});
+      button.addEventListener('pointercancel',()=>{pressed=false;});
+      button.addEventListener('click',e=>{const deliberate=e.detail===0||pressed;pressed=false;if(!deliberate||e.detail>1||performance.now()<this.acceptAfter||document.hidden||!document.hasFocus()||this.sim!==sim)return;if(sim.chooseUnstable(choice)){this.clear();this.sync(sim);this.changed();}});
+      this.choices.append(button);
+    };
+    for(const key of Object.keys(UNSTABLE_OPTIONS)                ){
+      const o=UNSTABLE_OPTIONS[key],button=document.createElement('button');button.type='button';button.className='mutation-card';
+      const portrait=document.createElement('span');portrait.className='mutation-portrait';portrait.setAttribute('aria-hidden','true');
+      for(const part of mutationLayers({...p,unstableId:key})){const img=document.createElement('img');img.src=this.art[part.key];img.alt='';img.draggable=false;img.style.transform=`translateY(${part.y*100}%) scale(${part.scale})`;portrait.append(img);}
+      const copy=document.createElement('span');copy.className='mutation-copy';const title=document.createElement('strong'),gain=document.createElement('span'),cost=document.createElement('span'),actual=document.createElement('span');
+      title.textContent='Accept '+o.name;gain.textContent='Gain: '+o.gain;cost.textContent='Cost: '+o.cost;
+      actual.textContent=`HP ${p.maxHp} → ${Math.round(p.maxHp*o.health)} · Move ${Math.round(p.moveFactor*100)}% → ${Math.round(p.moveFactor*o.move*100)}% · Attack ${Math.round(p.attackFactor*100)}% → ${Math.round(p.attackFactor*o.attack*100)}% of base`;
+      copy.append(title,gain,cost,actual);button.append(portrait,copy);add(button,key);
+    }
+    const decline=document.createElement('button');decline.type='button';decline.textContent='Decline — keep current build';add(decline,'decline');
+    this.dialog.showModal();decline.focus();
+  }
+}
+
+                                           
+export const WORLD = 1200;
+export const RADIUS = 12;
+export const SPEED = 150;
+export const STEP = 1 / 60;
+export function normalize(v     )      {
+  const length = Math.hypot(v.x, v.y);
+  if (!Number.isFinite(length)) return { x: 0, y: 0 };
+  return length > 1 ? { x: v.x / length, y: v.y / length } : { ...v };
+}
+export class Foundation {
+  position      = { x: WORLD / 2, y: WORLD / 2 };
+  elapsed = 0;
+          remainder = 0;
+          reasons = new Set        (['start']);
+  get paused()          { return this.reasons.size > 0; }
+  setPause(reason        , active         )       {
+    if (active) this.reasons.add(reason); else this.reasons.delete(reason);
+    this.remainder = 0;
+  }
+            get movementSpeed()         { return SPEED; }
+            onStep(_delta        )       {}
+  advance(delta        , input     )       {
+    if (this.paused || !Number.isFinite(delta) || delta <= 0) return;
+    this.remainder += Math.min(delta, 0.1);
+    const v = normalize(input);
+    while (this.remainder + 1e-9 >= STEP) {
+      this.remainder -= STEP;
+      this.elapsed += STEP;
+      this.position.x = Math.max(RADIUS, Math.min(WORLD - RADIUS, this.position.x + v.x * this.movementSpeed * STEP));
+      this.position.y = Math.max(RADIUS, Math.min(WORLD - RADIUS, this.position.y + v.y * this.movementSpeed * STEP));
+      this.onStep(STEP);
+      if (this.paused) break;
+    }
+  }
+}
+
+// Pure, unordered recipe resolution. No mutation of the caller's build.
+                                                         
+                                                                                                         
+                                      
+                         
+                                                                     
+                                            
+                                       
+   
+export const MAX_ACTIVE_WEAPONS = 4;
+export function activeWeaponSlots(r            )        {
+  return [r.spit,r.slappy,r.bubble,r.wiring,r.shock].filter(n=>n>0).length;
+}
+export function transferFusionRank(a       ,b       )             {
+  if(![a,b].every(n=>Number.isInteger(n)&&n>=3&&n<=5))return null;
+  return Math.min(3,1+Math.min(a,b)-3+Math.floor(Math.abs(a-b)/2));
+}
+export function resolveFusion(r            ,a             ,b             )                    {
+  if(!((a==='bubble'&&b==='wiring')||(a==='wiring'&&b==='bubble')))return null;
+  if(![r.spit,r.slappy,r.bubble,r.wiring,r.shock].every(n=>Number.isInteger(n)&&n>=0&&n<=5)||r.shock!==0)return null;
+  const rank=transferFusionRank(r.bubble,r.wiring),slotsBefore=activeWeaponSlots(r);
+  if(rank===null||slotsBefore>MAX_ACTIVE_WEAPONS)return null;
+  return Object.freeze({recipe:'shock-bubbles',inputs:Object.freeze([
+    Object.freeze({id:'bubble'         ,rank:r.bubble}),Object.freeze({id:'wiring'         ,rank:r.wiring})
+  ]),result:Object.freeze({id:'shock'         ,rank}),slotsBefore,slotsAfter:slotsBefore-1});
+}
+export function sameFusion(a              ,b              )         {
+  return a.recipe===b.recipe&&a.inputs.every((input,i)=>input.id===b.inputs[i]?.id&&input.rank===b.inputs[i]?.rank)&&
+    a.inputs.length===b.inputs.length&&a.result.id===b.result.id&&a.result.rank===b.result.rank&&a.slotsBefore===b.slotsBefore&&a.slotsAfter===b.slotsAfter;
+}
+
+                                                               
+export const UNSTABLE_OPTIONS = Object.freeze({
+  absolute_unit:Object.freeze({name:'Absolute Unit',gain:'+100% maximum health',cost:'−30% movement speed',health:2,move:.7,attack:1}),
+  badly_overcharged:Object.freeze({name:'Badly Overcharged',gain:'+60% attack frequency',cost:'−25% maximum health',health:.75,move:1,attack:1.6}),
+});
+export const MACHINE_RULES=Object.freeze({appearAt:240,interactRange:90,playerClearance:150,enemyClearance:100});
+export function isUnstableId(id        )                  {return id==='absolute_unit'||id==='badly_overcharged';}
+export function unstableFactors(id                ){return id===null?{health:1,move:1,attack:1}:UNSTABLE_OPTIONS[id];}
+export function preserveHealthFraction(hp       ,oldMax       ,newMax       )        {
+  return hp<=0?0:Math.min(newMax,Math.max(1,Math.round(hp/oldMax*newMax)));
+}
+
+// Authored pacing, independent of player build and viewport.
+export const CHARGER = Object.freeze({hp:48,approach:40,range:125,windup:.9,speed:210,distance:140,recovery:1.05,hitRadius:26,damage:16,concurrent:2});
+                                                                                                                                          
+export function newCharger()             {return {phase:'approach',remaining:0,dx:0,dy:0,distance:0,hit:false};}
+export const SHOOTER=Object.freeze({hp:36,speed:38,minRange:115,maxRange:200,windup:.85,recovery:1.4,shotSpeed:190,shotLife:1.6,hitRadius:18,damage:12,cap:12,concurrent:1});
+                                                                                                     
+export function newShooter()             {return {phase:'position',remaining:0,dx:0,dy:0};}
+export const ELITE=Object.freeze({appearAt:330,hp:180,speed:32,range:78,radius:84,windup:1.3,recovery:1.8,damage:24,threat:10,xp:5});
+                                                                               
+export function newElite()           {return {phase:'approach',remaining:0};}
+export const SPAWN_WARNING=.45;
+export function encounterBand(t       ){return t<90?{threat:18,interval:1.1,chargers:0,shooters:0,every:4}:t<165?{threat:30,interval:.9,chargers:3,shooters:0,every:4}:t<240?{threat:36,interval:.85,chargers:3,shooters:2,every:4}:{threat:42,interval:.72,chargers:4,shooters:3,every:3};}
+export function chargeDistance(x       ,y       ,dx       ,dy       ,world       ,radius       )        {
+  return Math.max(0,Math.min(CHARGER.distance,dx>0?(world-radius-x)/dx:dx<0?(radius-x)/dx:Infinity,dy>0?(world-radius-y)/dy:dy<0?(radius-y)/dy:Infinity));
+}
+export function rayDistance(x       ,y       ,dx       ,dy       ,world       ,limit       )        {
+  return Math.max(0,Math.min(limit,dx>0?(world-x)/dx:dx<0?-x/dx:Infinity,dy>0?(world-y)/dy:dy<0?-y/dy:Infinity));
+}
+export function segmentDistance(px       ,py       ,x       ,y       ,nx       ,ny       )        {
+  const dx=nx-x,dy=ny-y,len=dx*dx+dy*dy;
+  const t=len?Math.max(0,Math.min(1,((px-x)*dx+(py-y)*dy)/len)):0;
+  return Math.hypot(px-x-dx*t,py-y-dy*t);
+}
+
+
+
+                                                                                                                                 
+                                                                                                    
+                                                                                      
+export const BUBBLE_RULES = Object.freeze({damage:18,rankDamage:5,interval:1.7,speed:70,life:2.4,contact:18,radius:62,range:300,cap:12});
+export const WIRING_RULES = Object.freeze({damage:11,rankDamage:4,interval:1.35,range:200,hop:90,visualLife:.18});
+export const SHOCK_RULES = Object.freeze({damage:22,rankDamage:6,chainDamage:10,chainRankDamage:3,interval:1.55,speed:85,radius:66});
+export class Progression {
+  level = 1;
+  xp = 0;
+  spit = 1;
+  slappy = 0;
+  bubble = 0;
+  wiring = 0;
+  shock = 0;
+                   fusionEnabled        ;
+          unstableChoice                =null;
+  get unstableId()                 {return this.unstableChoice;}
+  applyUnstable(id           )         {
+    if(this.unstableChoice!==null||!isUnstableId(id)||this.activeSlots===0)return false;
+    this.unstableChoice=id;return true;
+  }
+          history                 = [];
+  // Until the attack and confirmation UI ship, the normal game never opts in.
+  constructor(fusionEnabled=false){this.fusionEnabled=fusionEnabled;}
+  get fusionHistory()                             {return Object.freeze([...this.history]);}
+  attack = 0;
+  speed = 0;
+  health = 0;
+          nextId = 1;
+          current               = null;
+  get threshold()        {return 4+(this.level-1)*2;}
+  get offer()            {return this.current;}
+  get damage()        {return 10+(this.spit-1)*4;}
+  get activeSlots()        {return activeWeaponSlots(this);}
+  get bubbleDamage()        {return BUBBLE_RULES.damage+Math.max(0,this.bubble-1)*BUBBLE_RULES.rankDamage;}
+  get wiringDamage()        {return WIRING_RULES.damage+Math.max(0,this.wiring-1)*WIRING_RULES.rankDamage;}
+  get wiringTargets()        {return 3+Math.floor(Math.max(0,this.wiring-1)/2);}
+  get shockDamage()        {return SHOCK_RULES.damage+Math.max(0,this.shock-1)*SHOCK_RULES.rankDamage;}
+  get shockChainDamage()        {return SHOCK_RULES.chainDamage+Math.max(0,this.shock-1)*SHOCK_RULES.chainRankDamage;}
+  get shockTargets()        {return 3+Math.floor(Math.max(0,this.shock-1)/2);}
+  get attackFactor()        {return (1+this.attack*.15)*unstableFactors(this.unstableId).attack;}
+  get slapDamage()        {return 12+Math.max(0,this.slappy-1)*6;}
+  get moveFactor()        {return (1+this.speed*.1)*unstableFactors(this.unstableId).move;}
+  get maxHp()        {return Math.round((100+this.health*20)*unstableFactors(this.unstableId).health);}
+  addXp(amount       )      {
+    if (!Number.isSafeInteger(amount)||amount<=0||!Number.isSafeInteger(this.xp+amount)) return;
+    this.xp+=amount;this.prepare();
+  }
+          prepare()      {
+    if(this.current||this.xp<this.threshold)return;
+    const choices          =[];
+    if(this.spit<5&&(this.spit>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'spit',name:'Spit Gland',description:`Rank ${this.spit} → ${this.spit+1}: damage ${this.damage} → ${this.damage+4}`});
+    if(this.slappy<5&&(this.slappy>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'slappy',name:'Slappy Arm',description:this.slappy===0?'New weapon · 12 damage · 120° sweep · 1.2s base interval':`Rank ${this.slappy} → ${this.slappy+1}: damage ${this.slapDamage} → ${this.slapDamage+6}`});
+    if(this.shock===0&&this.bubble<5&&(this.bubble>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'bubble',name:'Bubble Gut',description:this.bubble===0?'New weapon · 18 damage · area burst on contact or expiry':`Rank ${this.bubble} → ${this.bubble+1}: burst damage ${this.bubbleDamage} → ${this.bubbleDamage+BUBBLE_RULES.rankDamage}`});
+    if(this.shock===0&&this.wiring<5&&(this.wiring>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'wiring',name:'Bad Wiring',description:this.wiring===0?'New weapon · 11 damage · up to 3 linked targets':`Rank ${this.wiring} → ${this.wiring+1}: damage ${this.wiringDamage} → ${this.wiringDamage+WIRING_RULES.rankDamage}; targets ${this.wiringTargets} → ${3+Math.floor(this.wiring/2)}`});
+    if(this.speed<3)choices.push({id:'speed',name:'Spring Legs',description:`Movement ${Math.round(this.moveFactor*100)}% → ${Math.round((1+(this.speed+1)*.1)*unstableFactors(this.unstableId).move*100)}% of base`});
+    if(this.health<3)choices.push({id:'health',name:'Thick Skin',description:`Max HP ${this.maxHp} → ${Math.round((120+this.health*20)*unstableFactors(this.unstableId).health)}; preserve health fraction`});
+    if(this.attack<3)choices.push({id:'attack',name:'Hyper Nerves',description:`Attack frequency ${Math.round(this.attackFactor*100)}% → ${Math.round((1+(this.attack+1)*.15)*unstableFactors(this.unstableId).attack*100)}% of base`});
+    if(this.fusionEnabled&&this.shock>0&&this.shock<5)choices.push({id:'shock',name:'Shock Bubbles',description:`Rank ${this.shock} → ${this.shock+1}: burst ${this.shockDamage} → ${this.shockDamage+6}; chain ${this.shockChainDamage} → ${this.shockChainDamage+3}`});
+    const order            =['spit','slappy','speed','health','attack','bubble','wiring'];
+    if(this.fusionEnabled&&this.shock>0)order.push('shock');
+    const start=(this.level-1)*3%order.length;
+    const ordered=order.slice(start).concat(order.slice(0,start)).flatMap(id=>choices.filter(c=>c.id===id)).slice(0,3);
+    const fusion=this.fusionEnabled?resolveFusion(this,'bubble','wiring'):null;
+    if(fusion){
+      ordered.splice(2);
+      if(!ordered.length)ordered.push({id:'recover',name:'Take a Breather',description:'Keep both weapons; recover up to 15 HP.'});
+      ordered.push({id:'fusion',name:'Shock Bubbles',description:`Consume Bubble Gut ${this.bubble} and Bad Wiring ${this.wiring}; gain Shock Bubbles ${fusion.result.rank}; free 1 weapon slot. Charged bubbles burst, then chain to enemies outside the splash.`,fusion});
+    }
+    if(!ordered.length)ordered.push({id:'recover',name:'Take a Breather',description:'Recover up to 15 HP (no additional effect at full health).'});
+    this.current=Object.freeze({id:this.nextId++,level:this.level+1,choices:Object.freeze(ordered.map(c=>Object.freeze(c)))});
+  }
+  accept(offerId       ,choice          ,confirmed=false)         {
+    if(!this.current||this.current.id!==offerId||!this.current.choices.some(c=>c.id===choice))return false;
+    // Validate the exact offered recipe again before touching XP or ranks.
+    const selected=this.current.choices.find(c=>c.id===choice) ;
+    let fusion                   =null;
+    if(choice==='fusion'){
+      if(!this.fusionEnabled||!confirmed||!selected.fusion)return false;
+      fusion=resolveFusion(this,'bubble','wiring');
+      if(!fusion||!sameFusion(selected.fusion,fusion))return false;
+    }
+    if(this.xp<this.threshold)return false;
+    this.xp-=this.threshold;this.level++;
+    if(fusion){this.bubble=0;this.wiring=0;this.shock=fusion.result.rank;this.history.push(fusion);}
+    if(choice==='spit')this.spit++;else if(choice==='slappy')this.slappy++;else if(choice==='bubble')this.bubble++;else if(choice==='wiring')this.wiring++;else if(choice==='shock')this.shock++;else if(choice==='attack')this.attack++;else if(choice==='speed')this.speed++;else if(choice==='health')this.health++;
+    this.current=null;this.prepare();return true;
+  }
+}
+
+
+
+
+
+                                                    
+                                                                                                                                         
+                                                                                             
+                                                                                             
+                                                                             
+                                             
+                                                     
+export class VisualCombat extends Foundation {
+  hp = 100;
+           progression            ;
+  constructor(fusionEnabled=true){super();this.progression=new Progression(fusionEnabled);}
+  pickups           = [];
+          machinePhase                                        ='waiting';
+          machineSite                   =null;
+  get machinePosition()                    {return this.machinePhase==='consumed'?null:this.machineSite;}
+  get machineOpen()         {return this.machinePhase==='open';}
+  get machineDistance()        {return this.machineSite?Math.hypot(this.machineSite.x-this.position.x,this.machineSite.y-this.position.y):Infinity;}
+  get canOpenMachine()         {return this.machinePhase==='available'&&!this.paused&&!this.defeated&&this.machineDistance<=MACHINE_RULES.interactRange&&this.progression.activeSlots>0;}
+  openMachine()         {
+    if(!this.canOpenMachine)return false;
+    this.machinePhase='open';this.setPause('machine',true);return true;
+  }
+  chooseUnstable(id                     )         {
+    if(!this.machineOpen||this.defeated)return false;
+    const oldMax=this.progression.maxHp;
+    if(id!=='decline'){
+      if(!isUnstableId(id)||!this.progression.applyUnstable(id))return false;
+      this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
+    }
+    this.machinePhase='consumed';this.setPause('machine',false);return true;
+  }
+          updateMachine()      {
+    if(this.machinePhase!=='waiting'||this.elapsed+1e-8<MACHINE_RULES.appearAt)return;
+    // Choose an unoccupied, reachable floor landmark; retry later if none is clear.
+    for(const p of [{x:1000,y:760},{x:200,y:440},{x:1000,y:440},{x:200,y:760}]){
+      if(Math.hypot(p.x-this.position.x,p.y-this.position.y)<MACHINE_RULES.playerClearance)continue;
+      if(this.enemies.some(e=>e.hp>0&&Math.hypot(p.x-e.x,p.y-e.y)<MACHINE_RULES.enemyClearance))continue;
+      this.machineSite=Object.freeze(p);this.machinePhase='available';return;
+    }
+  }
+                     get movementSpeed()        {return SPEED*this.progression.moveFactor;}
+  choose(offerId       ,choice          ,confirmed=false)         {
+    if(this.defeated)return false;
+    const oldMax=this.progression.maxHp;
+    if(!this.progression.accept(offerId,choice,confirmed))return false;
+    if(choice==='fusion')this.bubbleTimer=0;
+    if(choice==='health')this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
+    if(choice==='recover')this.hp=Math.min(this.progression.maxHp,this.hp+15);
+    this.setPause('upgrade',!!this.progression.offer);return true;
+  }
+  kills = 0;
+  enemies          = [];
+  shots         = [];
+  hostileShots         = [];
+  bubbles           = [];
+  bursts          = [];
+          bubbleTimer = 0;
+          wiringTimer = 0;
+  arc             = null;
+          nextId = 1;
+          spawnTimer = .5;
+          fireTimer = 0;
+          slapTimer = 0;
+  sweep               = null;
+          hurtTimer = 0;
+          spawnIndex = 0;
+          spawned = 0;
+          eliteSpawned = false;
+  get threat()        {return this.enemies.reduce((sum,e)=>sum+(e.hp>0?(e.elite?ELITE.threat:e.charger||e.shooter?3:1):0),0);}
+  get defeated()          { return this.hp <= 0; }
+                     onStep(dt        )       {
+    if (this.defeated) return;
+    this.spawnTimer -= dt;
+    this.fireTimer = Math.max(0, this.fireTimer - dt*this.progression.attackFactor);
+    this.slapTimer = Math.max(0, this.slapTimer - dt*this.progression.attackFactor);
+    if(this.sweep && this.elapsed-this.sweep.born>=.18)this.sweep=null;
+    this.bubbleTimer = Math.max(0,this.bubbleTimer-dt*this.progression.attackFactor);
+    this.wiringTimer=Math.max(0,this.wiringTimer-dt*this.progression.attackFactor);
+    if(this.arc&&this.elapsed-this.arc.born>=WIRING_RULES.visualLife)this.arc=null;
+    this.bursts=this.bursts.filter(b=>this.elapsed-b.born<.24);
+    this.hurtTimer = Math.max(0, this.hurtTimer - dt);
+    if (this.spawnTimer <= 0) {
+      this.spawnTimer = encounterBand(this.elapsed).interval;
+      if (this.enemies.length < 36) this.spawn();
+    }
+    for (const e of this.enemies) {
+      if(e.hp<=0||(e.emergesAt??0)>this.elapsed)continue;
+      if(e.charger){this.updateCharger(e,e.charger,dt);if(this.defeated)return;continue;}
+      if(e.elite){this.updateElite(e,e.elite,dt);if(this.defeated)return;continue;}
+      if(e.shooter){this.updateShooter(e,e.shooter,dt);continue;}
+      const dx = this.position.x - e.x, dy = this.position.y - e.y, d = Math.hypot(dx, dy);
+      if (d > 20) {
+        const step = Math.min(d - 20, 55 * dt);
+        e.x += dx / d * step; e.y += dy / d * step;
+      }
+      if(d<=23){this.hurtPlayer(8);if(this.defeated)return;}
+    }
+    this.updateHostileShots(dt);
+    if(this.defeated)return;
+    if (this.fireTimer === 0 && this.shots.length < 24) {
+      let target                   , distance = 240;
+      for (const e of this.enemies) {
+        const d = Math.hypot(e.x - this.position.x, e.y - this.position.y);
+        if (d < distance) { target = e; distance = d; }
+      }
+      if (target) {
+        this.shots.push({id:this.nextId++, ...this.position, vx:distance > 0 ? (target.x-this.position.x)/distance*300 : 0, vy:distance > 0 ? (target.y-this.position.y)/distance*300 : 0, life:1,damage:this.progression.damage});
+        this.fireTimer = .55;
+      }
+    }
+    if(this.progression.slappy>0&&this.slapTimer===0){
+      let target                ,nearest=78;
+      for(const e of this.enemies){const d=Math.hypot(e.x-this.position.x,e.y-this.position.y);if(e.hp>0&&d<=nearest&&(!target||d<nearest)){target=e;nearest=d;}}
+      if(target){
+        const angle=Math.atan2(target.y-this.position.y,target.x-this.position.x);
+        const direction={x:Math.cos(angle),y:Math.sin(angle)};
+        this.sweep={...this.position,angle,born:this.elapsed};this.slapTimer=1.2;
+        for(const e of this.enemies){
+          const dx=e.x-this.position.x,dy=e.y-this.position.y,d=Math.hypot(dx,dy);
+          if(d<=78&&(d===0||dx*direction.x+dy*direction.y>=d*.5-1e-9))this.hit(e,this.progression.slapDamage);
+        }
+      }
+    }
+    for (const s of this.shots) {
+      s.x += s.vx*dt; s.y += s.vy*dt; s.life -= dt;
+      if (s.life <= 0) continue;
+      for (const e of this.enemies) {
+        if (e.hp > 0 && Math.hypot(e.x-s.x,e.y-s.y) <= 15) {
+          this.hit(e,s.damage); s.life = 0;
+          break;
+        }
+      }
+    }
+    this.updateBubbles(dt);
+    this.updateWiring();
+    this.enemies = this.enemies.filter(e => e.hp > 0);
+    this.shots = this.shots.filter(s => s.life > 0 && s.x>=0 && s.y>=0 && s.x<=WORLD && s.y<=WORLD);
+    this.collectXp(dt);
+    this.updateMachine();
+  }
+          hurtPlayer(damage       )      {
+    if(this.hurtTimer>0||this.defeated)return;
+    this.hp=Math.max(0,this.hp-damage);this.hurtTimer=.75;
+    if(this.defeated)this.setPause('defeat',true);
+  }
+          updateCharger(e      ,c             ,dt       )      {
+    if(c.phase==='recovery'){c.remaining-=dt;if(c.remaining<=0)c.phase='approach';return;}
+    if(c.phase==='windup'){c.remaining-=dt;if(c.remaining<=0)c.phase='charge';return;}
+    if(c.phase==='charge'){
+      const step=Math.min(c.distance,CHARGER.speed*dt),nx=e.x+c.dx*step,ny=e.y+c.dy*step;
+      if(!c.hit&&segmentDistance(this.position.x,this.position.y,e.x,e.y,nx,ny)<=CHARGER.hitRadius){c.hit=true;this.hurtPlayer(CHARGER.damage);}
+      e.x=Math.max(RADIUS,Math.min(WORLD-RADIUS,nx));e.y=Math.max(RADIUS,Math.min(WORLD-RADIUS,ny));c.distance-=step;
+      if(c.distance<=1e-8){c.phase='recovery';c.remaining=CHARGER.recovery;}return;
+    }
+    const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
+    if(d>CHARGER.range){const step=Math.min(d-CHARGER.range,CHARGER.approach*dt);e.x+=dx/d*step;e.y+=dy/d*step;return;}
+    const busy=this.enemies.filter(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup')).length;
+    if(busy>=CHARGER.concurrent||this.elitePriority())return;
+    c.dx=d?dx/d:1;c.dy=d?dy/d:0;c.distance=chargeDistance(e.x,e.y,c.dx,c.dy,WORLD,RADIUS);c.hit=false;
+    if(c.distance<1){c.phase='recovery';c.remaining=CHARGER.recovery;return;}
+    c.phase='windup';c.remaining=CHARGER.windup;
+  }
+          elitePriority()         {return this.enemies.some(e=>e.hp>0&&(e.emergesAt??0)<=this.elapsed&&(e.elite?.phase==='windup'||(e.elite?.phase==='approach'&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=ELITE.range)));}
+          updateElite(e      ,s           ,dt       )      {
+    if(s.phase==='recovery'){s.remaining-=dt;if(s.remaining<=0)s.phase='approach';return;}
+    if(s.phase==='windup'){
+      s.remaining-=dt;if(s.remaining>1e-8)return;
+      if(Math.hypot(this.position.x-e.x,this.position.y-e.y)<=ELITE.radius)this.hurtPlayer(ELITE.damage);
+      s.phase='recovery';s.remaining=ELITE.recovery;return;
+    }
+    const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
+    if(d>ELITE.range){const step=Math.min(d-ELITE.range,ELITE.speed*dt);e.x+=dx/d*step;e.y+=dy/d*step;return;}
+    if(this.enemies.some(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup'||a.elite?.phase==='windup')))return;
+    if(this.hostileShots.length)return;
+    s.phase='windup';s.remaining=ELITE.windup;
+  }
+          updateShooter(e      ,s             ,dt       )      {
+    if(s.phase==='recovery'){s.remaining-=dt;if(s.remaining<=0)s.phase='position';return;}
+    if(s.phase==='windup'){
+      s.remaining-=dt;if(s.remaining>0)return;
+      if(this.hostileShots.length<SHOOTER.cap)this.hostileShots.push({id:this.nextId++,x:e.x,y:e.y,vx:s.dx*SHOOTER.shotSpeed,vy:s.dy*SHOOTER.shotSpeed,life:SHOOTER.shotLife,damage:SHOOTER.damage});
+      s.phase='recovery';s.remaining=SHOOTER.recovery;return;
+    }
+    const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
+    if(d>SHOOTER.maxRange||d<SHOOTER.minRange){
+      const sign=d>SHOOTER.maxRange?1:-1,step=Math.min(Math.abs(d-(sign===1?SHOOTER.maxRange:SHOOTER.minRange)),SHOOTER.speed*dt);
+      e.x=Math.max(RADIUS,Math.min(WORLD-RADIUS,e.x+(d?dx/d:1)*step*sign));
+      e.y=Math.max(RADIUS,Math.min(WORLD-RADIUS,e.y+(d?dy/d:0)*step*sign));return;
+    }
+    const busy=this.enemies.filter(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup')).length;
+    const aiming=this.enemies.filter(a=>a.hp>0&&a.shooter?.phase==='windup').length;
+    if(this.elitePriority()||busy>=CHARGER.concurrent||aiming>=SHOOTER.concurrent||this.hostileShots.length>=SHOOTER.cap)return;
+    s.dx=dx/d;s.dy=dy/d;s.phase='windup';s.remaining=SHOOTER.windup;
+  }
+          updateHostileShots(dt       )      {
+    this.hostileShots=this.hostileShots.filter(s=>{
+      if(this.defeated)return true;
+      const speed=Math.hypot(s.vx,s.vy),time=Math.min(s.life,dt);
+      if(time<=0||speed===0)return false;
+      const dx=s.vx/speed,dy=s.vy/speed,step=rayDistance(s.x,s.y,dx,dy,WORLD,speed*time);
+      const nx=s.x+dx*step,ny=s.y+dy*step;
+      if(segmentDistance(this.position.x,this.position.y,s.x,s.y,nx,ny)<=SHOOTER.hitRadius){this.hurtPlayer(s.damage);return false;}
+      s.x=nx;s.y=ny;s.life-=time;return s.life>1e-8&&step>=speed*time-1e-8;
+    });
+  }
+          updateBubbles(dt       )      {
+    const rules=BUBBLE_RULES;
+    const fused=this.progression.shock>0;
+    if((fused||this.progression.bubble>0)&&this.bubbleTimer===0&&this.bubbles.length<rules.cap){
+      let target                ,nearest       =rules.range;
+      for(const e of this.enemies){const d=Math.hypot(e.x-this.position.x,e.y-this.position.y);if(e.hp>0&&d<=nearest&&(!target||d<nearest)){target=e;nearest=d;}}
+      if(target){
+        const angle=Math.atan2(target.y-this.position.y,target.x-this.position.x);
+        this.bubbles.push({id:this.nextId++,...this.position,vx:Math.cos(angle)*(fused?SHOCK_RULES.speed:rules.speed),vy:Math.sin(angle)*(fused?SHOCK_RULES.speed:rules.speed),life:rules.life,damage:fused?this.progression.shockDamage:this.progression.bubbleDamage,radius:fused?SHOCK_RULES.radius:rules.radius,...(fused?{charge:Object.freeze({damage:this.progression.shockChainDamage,targets:this.progression.shockTargets})}:{})});
+        this.bubbleTimer=fused?SHOCK_RULES.interval:rules.interval;
+      }
+    }
+    this.bubbles=this.bubbles.filter(b=>{
+      const x=b.x+b.vx*dt,y=b.y+b.vy*dt;
+      b.x=Math.max(0,Math.min(WORLD,x));b.y=Math.max(0,Math.min(WORLD,y));b.life-=dt;
+      const contact=this.enemies.some(e=>e.hp>0&&Math.hypot(e.x-b.x,e.y-b.y)<=rules.contact);
+      if(b.life>0&&!contact&&x===b.x&&y===b.y)return true;
+      const splash=new Set        ();
+      for(const e of this.enemies)if(e.hp>0&&Math.hypot(e.x-b.x,e.y-b.y)<=b.radius){splash.add(e.id);this.hit(e,b.damage);}
+      const chain=b.charge?this.chainFrom(b,b.charge.targets,b.charge.damage,WIRING_RULES.hop,splash):undefined;
+      if(this.bursts.length>=24)this.bursts.shift();
+      this.bursts.push({id:b.id,x:b.x,y:b.y,radius:b.radius,born:this.elapsed,chain});
+      return false;
+    });
+  }
+          updateWiring()      {
+    if(this.progression.wiring===0||this.wiringTimer>0)return;
+    const points=this.chainFrom(this.position,this.progression.wiringTargets,this.progression.wiringDamage,WIRING_RULES.range,new Set        ());
+    if(points.length>1){this.wiringTimer=WIRING_RULES.interval;this.arc={points,born:this.elapsed};}
+  }
+          chainFrom(origin    ,limit       ,damage       ,rangeFirst       ,visited            )       {
+    const points      =[{x:origin.x,y:origin.y}];
+    for(let i=0;i<limit;i++){
+      const from=points[points.length-1],range=i===0?rangeFirst:WIRING_RULES.hop;
+      let target                ,best       =range;
+      for(const e of this.enemies){
+        if(e.hp<=0||visited.has(e.id))continue;
+        const d=Math.hypot(e.x-from.x,e.y-from.y);
+        if(d<=best&&(!target||d<best||e.id<target.id)){target=e;best=d;}
+      }
+      if(!target)break;
+      visited.add(target.id);points.push({x:target.x,y:target.y});this.hit(target,damage);
+    }
+    return points;
+  }
+          hit(e      ,damage       )      {
+    if(e.hp<=0)return;
+    e.hp-=damage;if(e.hp<=0){this.kills++;this.dropXp(e,e.elite?ELITE.xp:1);}
+  }
+          dropXp(p    ,value=1)      {
+    if(this.pickups.length<96){this.pickups.push({id:this.nextId++,x:p.x,y:p.y,value});return;}
+    // At capacity, preserve the XP in the closest existing pickup.
+    let nearest=this.pickups[0],distance=Infinity;
+    for(const item of this.pickups){const d=Math.hypot(p.x-item.x,p.y-item.y);if(d<distance){nearest=item;distance=d;}}
+    nearest.value+=value;
+  }
+          collectXp(dt       )      {
+    let gained=0;
+    this.pickups=this.pickups.filter(p=>{
+      const dx=this.position.x-p.x,dy=this.position.y-p.y,d=Math.hypot(dx,dy);
+      if(d<=32){gained+=p.value;return false;}
+      if(d<=100){const step=Math.min(d,260*dt);p.x+=dx/d*step;p.y+=dy/d*step;}
+      if(Math.hypot(this.position.x-p.x,this.position.y-p.y)<=32){gained+=p.value;return false;}
+      return true;
+    });
+    if(gained){this.progression.addXp(gained);if(this.progression.offer)this.setPause('upgrade',true);}
+  }
+          spawn()       {
+    const band=encounterBand(this.elapsed),threat=this.threat;
+    const eliteDue=!this.eliteSpawned&&this.elapsed>=ELITE.appearAt;
+    // Reserve capacity by deferring ordinary spawns, never despawn existing enemies.
+    if(threat+(eliteDue?ELITE.threat:1)>band.threat)return;
+    const chargers=this.enemies.filter(e=>e.hp>0&&e.charger).length;
+    const shooters=this.enemies.filter(e=>e.hp>0&&e.shooter).length;
+    const shooter=shooters<band.shooters&&threat+3<=band.threat&&this.spawned%5===0;
+    const charger=!shooter&&chargers<band.chargers&&threat+3<=band.threat&&this.spawned%band.every===0;
+    // Deterministic bounded anchor search; no queued backlog.
+    for (let i=0;i<16;i++) {
+      const a = (this.spawnIndex++ % 16) * Math.PI/8;
+      const x = Math.max(RADIUS,Math.min(WORLD-RADIUS,this.position.x+Math.cos(a)*320));
+      const y = Math.max(RADIUS,Math.min(WORLD-RADIUS,this.position.y+Math.sin(a)*320));
+      if (Math.hypot(x-this.position.x,y-this.position.y)<230) continue;
+      if(this.enemies.some(e=>e.hp>0&&Math.hypot(e.x-x,e.y-y)<30))continue;
+      this.enemies.push({id:this.nextId++,x,y,hp:eliteDue?ELITE.hp:shooter?SHOOTER.hp:charger?CHARGER.hp:20,emergesAt:this.elapsed+SPAWN_WARNING,...(eliteDue?{elite:newElite()}:shooter?{shooter:newShooter()}:charger?{charger:newCharger()}:{})});
+      if(eliteDue)this.eliteSpawned=true;
+      this.spawned++;
+      return;
+    }
+  }
+}
+
+// Decorative floor and boundary art; all actors render above props.
+export const labProps = [
+  {key:'portal',x:600,y:423,w:156,h:156,angle:0,alpha:.82},
+  {key:'panel',x:421,y:532,w:110,h:110,angle:0,alpha:.82},
+  {key:'panel',x:779,y:668,w:110,h:110,angle:0,alpha:.82},
+  {key:'drain',x:495,y:740,w:100,h:100,angle:0,alpha:.72},
+  {key:'drain',x:704,y:535,w:94,h:94,angle:0,alpha:.72},
+  {key:'panel',x:243,y:313,w:110,h:110,angle:0,alpha:.82},
+  {key:'drain',x:920,y:392,w:116,h:116,angle:0,alpha:.72},
+  {key:'panel',x:957,y:887,w:110,h:110,angle:0,alpha:.82},
+  {key:'portal',x:600,y:1030,w:156,h:156,angle:0,alpha:.82},
+  ...[120,360,600,840,1080].flatMap(n=>[
+    {key:'wall',x:n,y:23,w:240,h:46,angle:0,alpha:1},
+    {key:'wall',x:n,y:1177,w:240,h:46,angle:Math.PI,alpha:1},
+    {key:'wall',x:23,y:n,w:240,h:46,angle:-Math.PI/2,alpha:1},
+    {key:'wall',x:1177,y:n,w:240,h:46,angle:Math.PI/2,alpha:1},
+  ]),
+  ...[70,240,960,1130].flatMap(x=>[100,1100].map(y=>({key:'tank',x,y,w:95,h:107,angle:0,alpha:1}))),
+]         ;
+export function propPulse(key       , time       )        {
+  return key==='portal' ? 1+Math.sin(time*2.2)*.025 : 1;
+}
+
+// Presentation-only observation: no combat or random-state writes.
+                                 
+                                                                                                                                                
+                                                 
+export class CombatFeedback {
+          previous = new Map                             ();
+          shotIds = new Set        ();
+          hp = 100;
+          lastTime = -1;
+          initialized = false;
+          recoilUntil = 0;
+  impacts           = [];
+  observe(s         )      {
+    if (s.elapsed < this.lastTime) this.reset();
+    if (this.initialized) {
+      const live = new Set(s.enemies.map(e=>e.id));
+      for (const e of s.enemies) {
+        const old=this.previous.get(e.id);
+        if (old && e.hp<old.hp) this.add(e,s.elapsed,false);
+      }
+      for (const [id,e] of this.previous) if (!live.has(id)) this.add(e,s.elapsed,false);
+      if (s.hp<this.hp) this.add(s.position,s.elapsed,true);
+      if (s.shots.some(shot=>!this.shotIds.has(shot.id))) this.recoilUntil=s.elapsed+.11;
+    }
+    this.previous=new Map(s.enemies.map(e=>[e.id,{x:e.x,y:e.y,hp:e.hp}]));
+    this.shotIds=new Set(s.shots.map(shot=>shot.id));
+    this.hp=s.hp; this.lastTime=s.elapsed; this.initialized=true;
+    this.impacts=this.impacts.filter(i=>s.elapsed-i.born<.26);
+  }
+          add(p      ,born       ,hurt        )      {
+    if (this.impacts.length>=32) this.impacts.shift();
+    this.impacts.push({x:p.x,y:p.y,born,hurt});
+  }
+  reset()      {this.previous.clear();this.shotIds.clear();this.impacts=[];this.hp=100;this.lastTime=-1;this.recoilUntil=0;this.initialized=false;}
+  recoil(time       )        {return Math.max(0,Math.min(1,(this.recoilUntil-time)/.11));}
+}
+
+// Full-canvas transparent attachments share Nib's 144x144 art coordinate system.
+                                                                                                                                                                                                      
+                                                                                                                                     
+                                                                   
+export function mutationLayers(ranks      )         {
+  const layers        =[];
+  if(ranks.speed>0)layers.push({key:'legs',scale:1+(ranks.speed-1)*.06,y:.09});
+  layers.push({key:'nib',scale:1,y:0});
+  if(ranks.health>0)layers.push({key:'skin',scale:1+(ranks.health-1)*.05,y:0});
+  if(ranks.spit>1)layers.push({key:'gland',scale:1+(ranks.spit-2)*.035,y:0});
+  if((ranks.slappy??0)>0)layers.push({key:'arm',scale:1+((ranks.slappy??1)-1)*.04,y:0});
+  if((ranks.attack??0)>0)layers.push({key:'nerves',scale:1+((ranks.attack??1)-1)*.04,y:0});
+  if((ranks.bubble??0)>0)layers.push({key:'belly',scale:1+((ranks.bubble??1)-1)*.04,y:.06});
+  if((ranks.wiring??0)>0)layers.push({key:'coil',scale:1+((ranks.wiring??1)-1)*.035,y:0});
+  if((ranks.shock??0)>0)layers.push({key:'shockbody',scale:1+((ranks.shock??1)-1)*.035,y:0});
+  if(ranks.unstableId==='absolute_unit')layers.push({key:'unit',scale:1.13,y:.06});
+  if(ranks.unstableId==='badly_overcharged')layers.push({key:'overcharge',scale:1.08,y:0});
+  return layers;
+}
+export function previewRanks(ranks      ,id       )       {
+  if(id==='fusion'){const a=ranks.bubble??0,b=ranks.wiring??0;return {...ranks,bubble:0,wiring:0,shock:transferFusionRank(a,b)??0,...(ranks.unstableId!==undefined?{unstableId:ranks.unstableId}:{})};}
+  if(id==='shock')return {...ranks,shock:(ranks.shock??0)+1,...(ranks.unstableId!==undefined?{unstableId:ranks.unstableId}:{})};
+  return {spit:ranks.spit+(id==='spit'?1:0),speed:ranks.speed+(id==='speed'?1:0),health:ranks.health+(id==='health'?1:0),...(ranks.slappy!==undefined||id==='slappy'?{slappy:(ranks.slappy??0)+(id==='slappy'?1:0)}:{}),...(ranks.attack!==undefined||id==='attack'?{attack:(ranks.attack??0)+(id==='attack'?1:0)}:{}),...(ranks.bubble!==undefined||id==='bubble'?{bubble:(ranks.bubble??0)+(id==='bubble'?1:0)}:{}),...(ranks.wiring!==undefined||id==='wiring'?{wiring:(ranks.wiring??0)+(id==='wiring'?1:0)}:{}),...(ranks.shock!==undefined?{shock:ranks.shock}:{}),...(ranks.unstableId!==undefined?{unstableId:ranks.unstableId}:{})};
+}
+
+                                                             
+export class ProgressionUI {
+          shown = 0;
+          acceptAfter = 0;
+          dialog = document.querySelector                   ('#upgrade') ;
+          heading = document.querySelector             ('#upgrade-title') ;
+          choices = document.querySelector             ('#choices') ;
+          meter = document.querySelector             ('#xp') ;
+          releaseInput         ;
+          changed         ;
+          art                        ;
+  constructor(releaseInput         , changed         , art                        ) {
+    this.releaseInput=releaseInput;this.changed=changed;this.art=art;
+    this.dialog.addEventListener('cancel',e=>e.preventDefault());
+    this.dialog.addEventListener('keydown',e=>{if(e.repeat)e.preventDefault();});
+  }
+  reset()      {this.shown=0;this.acceptAfter=0;if(this.dialog.open)this.dialog.close();}
+  sync(sim             )      {
+    const p=sim.progression, offer=p.offer;
+    const text=`Lv. ${p.level} · DNA ${p.xp}/${p.threshold} · Weapons ${p.activeSlots}/4`;
+    if(this.meter.textContent!==text)this.meter.textContent=text;
+    this.meter.style.setProperty('--xp',Math.min(100,p.xp/p.threshold*100)+'%');
+    if(!offer){if(this.dialog.open)this.dialog.close();this.shown=0;return;}
+    if(this.shown===offer.id&&this.dialog.open)return;
+    this.shown=offer.id;this.acceptAfter=performance.now()+300;this.releaseInput();
+    this.heading.textContent=`Oh no! Level ${offer.level}!`;
+    this.choices.replaceChildren();
+    for(const c of offer.choices){
+      const button=document.createElement('button');button.type='button';button.className='mutation-card';
+      const visual=document.createElement('span');visual.className='mutation-portrait';visual.setAttribute('aria-hidden','true');
+      for(const part of mutationLayers(previewRanks(p,c.id))){
+        const img=document.createElement('img');img.src=this.art[part.key];img.alt='';img.draggable=false;
+        img.style.transform=`translateY(${part.y*100}%) scale(${part.scale})`;visual.append(img);
+      }
+      const copy=document.createElement('span');copy.className='mutation-copy';
+      const type=document.createElement('small'),title=document.createElement('strong'),desc=document.createElement('span');
+      type.textContent=c.id==='spit'||c.id==='slappy'||c.id==='bubble'||c.id==='wiring'||c.id==='shock'?'Weapon upgrade':c.id==='fusion'?'Fusion · replaces two weapons':c.id==='recover'?'Recovery':'Passive mutation';
+      title.textContent=c.name;desc.textContent=c.description;copy.append(type,title,desc);button.append(visual,copy);
+      let pressed=false;
+      button.addEventListener('pointerdown',()=>{pressed=performance.now()>=this.acceptAfter;});
+      button.addEventListener('pointercancel',()=>{pressed=false;});
+      button.addEventListener('click',e=>{
+        const deliberate=e.detail===0||pressed;pressed=false;
+        if(!deliberate||performance.now()<this.acceptAfter||e.detail>1||document.hidden||!document.hasFocus())return;
+        if(c.fusion){this.confirmFusion(sim,offer.id,c.description);return;}
+        if(!sim.choose(offer.id,c.id))return;
+        this.releaseInput();this.sync(sim);this.changed();
+      });this.choices.append(button);
+    }
+    if(!this.dialog.open)this.dialog.showModal();
+    this.choices.querySelector('button')?.focus();this.changed();
+  }
+          confirmFusion(sim             ,id       ,description       )      {
+    this.acceptAfter=performance.now()+300;this.releaseInput();
+    this.heading.textContent='Confirm Shock Bubbles?';
+    const info=document.createElement('p');info.textContent=description;
+    const confirm=document.createElement('button');confirm.type='button';confirm.textContent='Fuse both weapons';
+    const back=document.createElement('button');back.type='button';back.textContent='Back — keep current offer';
+    const valid=()=>performance.now()>=this.acceptAfter&&!document.hidden&&document.hasFocus()&&sim.progression.offer?.id===id;
+    confirm.addEventListener('click',e=>{if(e.detail>1||!valid()||!sim.choose(id,'fusion',true))return;this.releaseInput();this.sync(sim);this.changed();});
+    back.addEventListener('click',()=>{if(!valid())return;this.shown=0;this.sync(sim);});
+    this.choices.replaceChildren(info,confirm,back);back.focus();
+  }
+}
+
+const sources = {"nib":"./assets/characters/nib.svg","enemy":"./assets/enemies/subject-404.svg","biter":"./assets/enemies/beaker-biter.svg","intern":"./assets/enemies/eyeball-intern.svg","reject":"./assets/enemies/containment-reject.svg","hostile":"./assets/effects/hostile-eye.svg","floor":"./assets/environments/lab-composition.svg","tank":"./assets/environments/containment-tank.svg","goo":"./assets/effects/spit.svg","portal":"./assets/environments/portal.svg","panel":"./assets/environments/floor-console.svg","wall":"./assets/environments/wall-pipe.svg","drain":"./assets/environments/drain.svg","splat":"./assets/effects/impact.svg","legs":"./assets/mutations/spring-legs.svg","skin":"./assets/mutations/thick-skin.svg","gland":"./assets/mutations/spit-gland.svg","arm":"./assets/mutations/slappy-arm.svg","nerves":"./assets/mutations/hyper-nerves.svg","belly":"./assets/mutations/bubble-gut.svg","bubble":"./assets/effects/bubble.svg","coil":"./assets/mutations/bad-wiring.svg","shockbody":"./assets/mutations/shock-bubbles.svg","charged":"./assets/effects/charged-bubble.svg","unit":"./assets/mutations/absolute-unit.svg","overcharge":"./assets/mutations/badly-overcharged.svg","machine":"./assets/environments/safe-machine.svg"};
+
+const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d'), action=document.querySelector('#action'), status=document.querySelector('#status'), stats=document.querySelector('#stats');
+let sim=new VisualCombat(), ready=false, started=false, pointer=null, origin={x:0,y:0}, touch={x:0,y:0}, previous=performance.now();
+const keys=new Set(), imgs={}, feedback=new CombatFeedback();
+const reduced=document.querySelector('#reduced'), health=document.querySelector('#health');reduced.checked=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const codes=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
+function clear(){keys.clear();const p=pointer;pointer=null;touch={x:0,y:0};if(p!==null&&canvas.hasPointerCapture(p))canvas.releasePointerCapture(p);}
+const progressionUI=new ProgressionUI(clear,sync,sources);
+const unstableUI=new UnstableUI(clear,sync,sources);
+function sync(){action.disabled=!ready||document.hidden||!!sim.progression.offer||sim.machineOpen;action.textContent=sim.defeated?'Retry':!started?'Start':sim.paused?'Resume':'Pause';status.textContent=sim.defeated?'Experiment failed':!ready?'Loading artwork':sim.paused?'Paused':'Move · auto-spit · survive';}
+function pause(){sim.setPause('user',true);clear();sync();}
+action.onclick=()=>{if(!ready||document.hidden||sim.progression.offer||sim.machineOpen)return;clear();if(sim.defeated){sim=new VisualCombat();feedback.reset();progressionUI.reset();started=false;}if(sim.paused){started=true;sim.setPause('start',false);sim.setPause('user',false);}else sim.setPause('user',true);previous=performance.now();sync();};
+window.addEventListener('blur',pause);document.addEventListener('visibilitychange',pause);window.addEventListener('resize',clear);
+window.addEventListener('keydown',e=>{if(e.code==='Escape'&&!e.repeat){pause();return;}if(codes.has(e.code)&&!sim.paused&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();if(!e.repeat)keys.add(e.code);}});
+window.addEventListener('keyup',e=>keys.delete(e.code));
+canvas.addEventListener('pointerdown',e=>{if(sim.paused||pointer!==null||e.button!==0)return;pointer=e.pointerId;origin={x:e.clientX,y:e.clientY};canvas.setPointerCapture(pointer);});
+canvas.addEventListener('pointermove',e=>{if(e.pointerId!==pointer)return;const dx=e.clientX-origin.x,dy=e.clientY-origin.y;touch=Math.hypot(dx,dy)<5?{x:0,y:0}:normalize({x:dx/48,y:dy/48});});
+for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>{if(e.pointerId===pointer)clear();});
+function input(){const held=(...c)=>c.some(k=>keys.has(k))?1:0;return pointer!==null?touch:{x:held('KeyD','ArrowRight')-held('KeyA','ArrowLeft'),y:held('KeyS','ArrowDown')-held('KeyW','ArrowUp')};}
+function draw(img,x,y,w,h,angle=0){ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.drawImage(img,-w/2,-h/2,w,h);ctx.restore();}
+function frame(now){const dt=(now-previous)/1000;previous=now;if(ready){sim.advance(dt,input());feedback.observe(sim);progressionUI.sync(sim);unstableUI.sync(sim);const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio||1,2);if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}if(w&&h){ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#352b40';ctx.fillRect(0,0,w,h);const z=Math.max(.1,Math.min(w,h)/420),vw=w/z,vh=h/z;const center=(v,span)=>span>=WORLD?WORLD/2:Math.max(span/2,Math.min(WORLD-span/2,v));const cx=center(sim.position.x,vw),cy=center(sim.position.y,vh);ctx.save();ctx.translate(w/2,h/2);ctx.scale(z,z);ctx.translate(-cx,-cy);ctx.save();ctx.beginPath();ctx.rect(0,0,WORLD,WORLD);ctx.clip();ctx.drawImage(imgs.floor,0,0,WORLD,WORLD);for(const p of labProps){const pulse=reduced.checked?1:propPulse(p.key,sim.elapsed);ctx.globalAlpha=p.alpha;draw(imgs[p.key],p.x,p.y,p.w*pulse,p.h*pulse,p.angle);ctx.globalAlpha=1;}if(sim.machinePosition){const p=sim.machinePosition;draw(imgs.machine,p.x,p.y,116,116);ctx.strokeStyle='#f6d477';ctx.lineWidth=2;ctx.setLineDash([5,5]);ctx.beginPath();ctx.arc(p.x,p.y,MACHINE_RULES.interactRange,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);}for(const p of sim.pickups){ctx.fillStyle='#d8eaa0';ctx.strokeStyle='#35413b';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(p.x,p.y-7);ctx.lineTo(p.x+6,p.y);ctx.lineTo(p.x,p.y+7);ctx.lineTo(p.x-6,p.y);ctx.closePath();ctx.fill();ctx.stroke();}for(const e of sim.enemies){if((e.emergesAt??0)>sim.elapsed){ctx.strokeStyle='#e8d8b0';ctx.lineWidth=2;ctx.setLineDash([4,4]);ctx.beginPath();ctx.arc(e.x,e.y,26,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);}const c=e.charger;if(c?.phase==='windup'){ctx.strokeStyle='#6b4038';ctx.lineWidth=CHARGER.hitRadius*2;ctx.lineCap='round';ctx.globalAlpha=.33;ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(e.x+c.dx*c.distance,e.y+c.dy*c.distance);ctx.stroke();ctx.globalAlpha=1;ctx.strokeStyle='#f5cf88';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.stroke();ctx.setLineDash([]);}const b=reduced.checked?0:Math.sin(sim.elapsed*9+e.id)*.06;const s=e.shooter;if(s?.phase==='windup'){const length=rayDistance(e.x,e.y,s.dx,s.dy,WORLD,SHOOTER.shotSpeed*SHOOTER.shotLife);ctx.strokeStyle='#65424a';ctx.lineWidth=SHOOTER.hitRadius*2;ctx.globalAlpha=.25;ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(e.x+s.dx*length,e.y+s.dy*length);ctx.stroke();ctx.globalAlpha=1;ctx.strokeStyle='#f4afaa';ctx.lineWidth=2;ctx.setLineDash([3,6]);ctx.stroke();ctx.setLineDash([]);}const elite=e.elite;if(elite?.phase==='windup'){ctx.fillStyle='#9d534744';ctx.strokeStyle='#ffe3a4';ctx.lineWidth=3;ctx.beginPath();ctx.arc(e.x,e.y,ELITE.radius,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.strokeStyle='#f5b28d';ctx.lineWidth=2;ctx.beginPath();ctx.arc(e.x,e.y,ELITE.radius*(1-elite.remaining/ELITE.windup),0,Math.PI*2);ctx.stroke();}if(elite?.phase==='recovery'&&elite.remaining>ELITE.recovery-.24){ctx.fillStyle='#e9ac7455';ctx.strokeStyle='#ffdf9b';ctx.lineWidth=3;ctx.beginPath();ctx.arc(e.x,e.y,ELITE.radius,0,Math.PI*2);ctx.fill();ctx.stroke();}const size=elite?100:c?62:s?54:43;draw(imgs[elite?'reject':c?'biter':s?'intern':'enemy'],e.x,e.y-7,size*(1+b),size*(1-b));if(elite){ctx.fillStyle='#3b333c';ctx.fillRect(e.x-35,e.y-65,70,8);ctx.fillStyle='#d5a875';ctx.fillRect(e.x-33,e.y-63,66*Math.max(0,Math.min(1,e.hp/ELITE.hp)),4);}}ctx.strokeStyle='#35413b';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(sim.position.x,sim.position.y+14,24,9.5,0,0,Math.PI*2);ctx.stroke();ctx.strokeStyle='#f6e8cc';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(sim.position.x,sim.position.y+14,22,7.5,0,0,Math.PI*2);ctx.stroke();const b=reduced.checked?0:Math.sin(sim.elapsed*4)*.045,recoil=reduced.checked?0:feedback.recoil(sim.elapsed)*.12;for(const part of mutationLayers(sim.progression)){const w=70*(1+b+recoil),h=70*(1-b-recoil);draw(imgs[part.key],sim.position.x,sim.position.y-12+part.y*h,w*part.scale,h*part.scale);}if(sim.sweep){const a=sim.sweep;ctx.fillStyle='#e8a98955';ctx.strokeStyle='#f4d2a9';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.arc(a.x,a.y,78,a.angle-Math.PI/3,a.angle+Math.PI/3);ctx.closePath();ctx.fill();ctx.stroke();}for(const a of sim.bursts){const age=Math.min(1,(sim.elapsed-a.born)/.24);ctx.globalAlpha=1-age;ctx.fillStyle='#9bcac555';ctx.strokeStyle='#d4f1db';ctx.lineWidth=2;ctx.beginPath();ctx.arc(a.x,a.y,a.radius,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.globalAlpha=1;}for(const bubble of sim.bubbles)draw(imgs[bubble.charge?'charged':'bubble'],bubble.x,bubble.y,36,36);for(const a of [sim.arc,...sim.bursts.map(b=>b.chain?{points:b.chain}:null)].filter(Boolean)){ctx.lineJoin='round';ctx.lineCap='round';for(const [color,width] of [['#435662',5],['#a5dae4',3],['#fff0b5',1.4]]){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(a.points[0].x,a.points[0].y);for(let i=1;i<a.points.length;i++){const u=a.points[i-1],p=a.points[i],dx=p.x-u.x,dy=p.y-u.y;ctx.lineTo(u.x+dx*.35-dy*.10,u.y+dy*.35+dx*.10);ctx.lineTo(u.x+dx*.65+dy*.08,u.y+dy*.65-dx*.08);ctx.lineTo(p.x,p.y);}ctx.stroke();}}for(const s of sim.hostileShots)draw(imgs.hostile,s.x,s.y,34,24,Math.atan2(s.vy,s.vx));for(const s of sim.shots)draw(imgs.goo,s.x,s.y,18,10,Math.atan2(s.vy,s.vx));for(const impact of feedback.impacts){if(reduced.checked&&!impact.hurt)continue;const age=Math.min(1,(sim.elapsed-impact.born)/.26),size=20+age*18;ctx.globalAlpha=1-age;if(impact.hurt){ctx.strokeStyle='#ffb5a3';ctx.lineWidth=2;ctx.beginPath();ctx.arc(impact.x,impact.y,size/2,0,Math.PI*2);ctx.stroke();}else draw(imgs.splat,impact.x,impact.y,size,size);ctx.globalAlpha=1;}ctx.restore();ctx.restore();if(pointer!==null){const r=canvas.getBoundingClientRect(),x=origin.x-r.left,y=origin.y-r.top;ctx.fillStyle='#f6e8cc22';ctx.strokeStyle='#f6e8cc88';ctx.beginPath();ctx.arc(x,y,48,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#f6e8ccaa';ctx.beginPath();ctx.arc(x+touch.x*32,y+touch.y*32,14,0,Math.PI*2);ctx.fill();}}const label=sim.kills+' kills · '+sim.elapsed.toFixed(1)+' s';if(stats.textContent!==label)stats.textContent=label;health.style.setProperty('--hp',sim.hp/sim.progression.maxHp*100+'%');const hpLabel=sim.hp+' / '+sim.progression.maxHp+' HP';if(health.value!==hpLabel)health.value=hpLabel;if(sim.defeated&&action.textContent!=='Retry'){clear();sync();}}requestAnimationFrame(frame);}
+Promise.all(Object.entries(sources).map(([key,src])=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>{imgs[key]=img;resolve();};img.onerror=()=>reject(new Error(key));img.src=src;}))).then(()=>{ready=true;sync();requestAnimationFrame(frame);}).catch(e=>{status.textContent='Artwork load failed: '+e.message;});
+</script></html>

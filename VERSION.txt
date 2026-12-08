@@ -1,0 +1,3 @@
+Mutation Mayhem G01.4C
+Source: d5a050a29fa407c7eb9fa968942576033f23618238d89e2820296aa9cdd5281d
+Standalone Canvas diagnostic (relative SVG URLs)
