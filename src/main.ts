@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { normalize, WORLD, type Vec } from './core/feasibility';
 import { VisualCombat } from './core/visual-combat';
 import { labProps, propPulse, playerFrame, actorPose, enemyFrame, healthRatio, armSwing, bubblePose } from './render/lab-layout';
-import { CombatFeedback } from './render/combat-feedback';
+import { CombatFeedback, cueProgress, cueParticle } from './render/combat-feedback';
 import { ProgressionUI } from './ui/progression-ui';
 import { mutationLayers, type LayerKey } from './render/mutation-layers';
 import { UnstableUI } from './ui/unstable-ui';
@@ -124,6 +124,10 @@ class TestChamber extends Phaser.Scene {
   private dna!: Phaser.GameObjects.Graphics;
   private enemyWarnings!: Phaser.GameObjects.Graphics;
   private enemyHealth!: Phaser.GameObjects.Graphics;
+  private cueFx!: Phaser.GameObjects.Graphics;
+  private cueLabels:Phaser.GameObjects.Text[]=[];
+  private cueGhosts:Phaser.GameObjects.Image[]=[];
+  private cueSplats:Phaser.GameObjects.Image[]=[];
   private enemyLabels = new Map<number,Phaser.GameObjects.Text>();
   private machineSprite!: Phaser.GameObjects.Image;
   private machineRing!: Phaser.GameObjects.Graphics;
@@ -170,6 +174,12 @@ class TestChamber extends Phaser.Scene {
     this.dna = this.add.graphics().setDepth(1.5);
     this.enemyWarnings=this.add.graphics().setDepth(1.6);
     this.enemyHealth=this.add.graphics().setDepth(5.5);
+    this.cueFx=this.add.graphics().setDepth(5.7);
+    for(let i=0;i<32;i++){
+      this.cueLabels.push(this.add.text(0,0,'',{fontFamily:'system-ui',fontSize:'14px',fontStyle:'bold',stroke:'#302d36',strokeThickness:3.5}).setOrigin(.5).setDepth(6).setVisible(false));
+      this.cueGhosts.push(this.add.image(0,0,'subject').setDepth(2).setVisible(false));
+      this.cueSplats.push(this.add.image(0,0,'splat').setDepth(1.7).setVisible(false));
+    }
     this.machineSprite=this.add.image(0,0,'machine').setDisplaySize(116,116).setDepth(1.4).setVisible(false);
     this.machineRing=this.add.graphics().setDepth(1.3);
     this.melee = this.add.graphics().setDepth(4);
@@ -253,12 +263,25 @@ class TestChamber extends Phaser.Scene {
       const pose=actorPose(sim.elapsed,e.id,elite?.phase||c?.phase||s?.phase||'approach',reduced.checked);
       const frame=enemyFrame(elite?'reject':c?'biter':s?'intern':'enemy',elite?.phase||c?.phase||s?.phase||'approach',sim.elapsed,e.id,reduced.checked);
       sprite.setTexture(frame==='enemy'?'subject':frame).setPosition(e.x,e.y-7-pose.lift).setDisplaySize(size*pose.sx,size*pose.sy).setRotation(pose.tilt);
+      if(!reduced.checked&&this.feedback.flash(e.id,sim.elapsed)>0)sprite.setTintFill(0xffe7bc);else sprite.clearTint();
       const max=elite?ELITE.hp:c?CHARGER.hp:s?SHOOTER.hp:20,ratio=healthRatio(e.hp,max),bar=elite?74:Math.max(32,size*.78),x=e.x-bar/2,y=e.y-12-size*.53-pose.lift;
       this.enemyHealth.fillStyle(0x282b32).fillRect(x-1,y-1,bar+2,7).fillStyle(0x68474e).fillRect(x,y,bar,5).fillStyle(ratio>.5?0xc5df83:ratio>.25?0xe4bd71:0xee8e84).fillRect(x,y,bar*ratio,5);
       let label=this.enemyLabels.get(e.id);
       if(!label){label=this.add.text(e.x,y-2,'',{fontFamily:'system-ui',fontSize:elite?'12px':'10px',fontStyle:'bold',color:'#fff0cb',stroke:'#28302e',strokeThickness:3}).setOrigin(.5,1).setDepth(5.6);this.enemyLabels.set(e.id,label);}
       const value=Math.max(0,Math.ceil(e.hp))+'/'+max;
       label.setPosition(e.x,y-2);if(label.text!==value)label.setText(value);
+    }
+    this.cueFx.clear();
+    for(let i=0;i<32;i++){
+      const c=this.feedback.cues[i],label=this.cueLabels[i],ghost=this.cueGhosts[i],splat=this.cueSplats[i];
+      if(!c){label.setVisible(false);ghost.setVisible(false);splat.setVisible(false);continue;}
+      const u=cueProgress(sim.elapsed,c.born),a=1-u,size=c.kind==='reject'?100:c.kind==='biter'?62:c.kind==='intern'?54:43;
+      ghost.setVisible(c.dead&&!reduced.checked);splat.setVisible(c.dead&&!reduced.checked);
+      if(c.dead&&!reduced.checked){const k=Math.min(1,u*2.6);ghost.setTexture(c.kind==='enemy'?'subject':c.kind).setPosition(c.x,c.y-7+k*7).setDisplaySize(size*(1+k*.22),size*(1-k*.8)).setAlpha((1-k)*.8);splat.setPosition(c.x,c.y+7).setDisplaySize(26+u*32,13+u*12).setAlpha(a*.48);}
+      if(!reduced.checked&&!c.hurt)for(let j=0;j<(c.dead?6:3);j++){const p=cueParticle(j,c.id,sim.elapsed,c.born);this.cueFx.fillStyle(c.dead?0xb0b88b:0xf3d49a,p.alpha).fillEllipse(c.x+p.x,c.y-8+p.y,p.r*2,p.r*1.4);}
+      const value=(c.hurt?'-':'')+Math.ceil(c.amount);
+      if(label.text!==value)label.setText(value);
+      label.setVisible(true).setPosition(c.x+(reduced.checked?0:Math.sin(c.id*2.4)*u*14),c.y-(c.hurt?52:size*.65+32)-(reduced.checked?0:Math.sin(u*Math.PI/2)*30)).setAlpha(Math.min(1,a*2.5)).setColor(c.hurt?'#ffac99':c.dead?'#e9f1a5':'#fff0bd').setFontSize(c.hurt?18:14);
     }
     this.melee.clear();
     if(sim.sweep){
