@@ -7,7 +7,7 @@ import { ProgressionUI } from './ui/progression-ui';
 import { mutationLayers, type LayerKey } from './render/mutation-layers';
 import { UnstableUI } from './ui/unstable-ui';
 import { MACHINE_RULES } from './core/unstable';
-import { CHARGER } from './core/encounters';
+import { CHARGER, SHOOTER, rayDistance } from './core/encounters';
 import './style.css';
 
 const arena = document.querySelector<HTMLElement>('#arena')!;
@@ -132,10 +132,13 @@ class TestChamber extends Phaser.Scene {
   private decor: {image: Phaser.GameObjects.Image; prop: (typeof labProps)[number]}[] = [];
   private impacts: Phaser.GameObjects.Image[] = [];
   private feedback = new CombatFeedback();
+  private hostileSprites = new Map<number, Phaser.GameObjects.Image>();
   private enemySprites = new Map<number, Phaser.GameObjects.Image>();
   private shotSprites = new Map<number, Phaser.GameObjects.Image>();
   preload(): void {
     for (const key of Object.keys(mutationArt) as LayerKey[]) this.load.svg(key,mutationArt[key]);
+    this.load.svg('intern', new URL('../assets/enemies/eyeball-intern.svg', import.meta.url).href);
+    this.load.svg('hostile', new URL('../assets/effects/hostile-eye.svg', import.meta.url).href);
     this.load.svg('biter', new URL('../assets/enemies/beaker-biter.svg', import.meta.url).href);
     this.load.svg('subject', new URL('../assets/enemies/subject-404.svg', import.meta.url).href);
     this.load.svg('machine', new URL('../assets/environments/safe-machine.svg', import.meta.url).href);
@@ -209,7 +212,7 @@ class TestChamber extends Phaser.Scene {
     for (const [id,sprite] of this.enemySprites) if (!living.has(id)) { sprite.destroy(); this.enemySprites.delete(id); }
     for (const e of sim.enemies) {
       let sprite=this.enemySprites.get(e.id);
-      if (!sprite) { sprite=this.add.image(e.x,e.y,e.charger?'biter':'subject').setDepth(2); this.enemySprites.set(e.id,sprite); }
+      if (!sprite) { sprite=this.add.image(e.x,e.y,e.charger?'biter':e.shooter?'intern':'subject').setDepth(2); this.enemySprites.set(e.id,sprite); }
       const c=e.charger;
       if((e.emergesAt??0)>sim.elapsed)this.enemyWarnings.lineStyle(2,0xe8d8b0).strokeCircle(e.x,e.y,26);
       if(c?.phase==='windup'){
@@ -219,7 +222,14 @@ class TestChamber extends Phaser.Scene {
         this.enemyWarnings.lineStyle(2,0xf5cf88).lineBetween(e.x,e.y,nx,ny);
       }
       const bounce=reduced.checked?0:Math.sin(sim.elapsed*9+e.id)*.06;
-      const size=c?62:43;
+      const s=e.shooter;
+      if(s?.phase==='windup'){
+        const length=rayDistance(e.x,e.y,s.dx,s.dy,WORLD,SHOOTER.shotSpeed*SHOOTER.shotLife),nx=e.x+s.dx*length,ny=e.y+s.dy*length;
+        this.enemyWarnings.lineStyle(SHOOTER.hitRadius*2,0x65424a,.25).lineBetween(e.x,e.y,nx,ny);
+        this.enemyWarnings.fillStyle(0x65424a,.25).fillCircle(e.x,e.y,SHOOTER.hitRadius).fillCircle(nx,ny,SHOOTER.hitRadius);
+        this.enemyWarnings.lineStyle(2,0xf4afaa).lineBetween(e.x,e.y,nx,ny);
+      }
+      const size=c?62:s?54:43;
       sprite.setPosition(e.x,e.y-7).setDisplaySize(size*(1+bounce),size*(1-bounce));
     }
     this.melee.clear();
@@ -253,6 +263,13 @@ class TestChamber extends Phaser.Scene {
         }
         this.wiringFx.strokePath();
       }
+    }
+    const hostile=new Set(sim.hostileShots.map(s=>s.id));
+    for(const [id,sprite] of this.hostileSprites)if(!hostile.has(id)){sprite.destroy();this.hostileSprites.delete(id);}
+    for(const s of sim.hostileShots){
+      let sprite=this.hostileSprites.get(s.id);
+      if(!sprite){sprite=this.add.image(s.x,s.y,'hostile').setDisplaySize(34,24).setDepth(4.5);this.hostileSprites.set(s.id,sprite);}
+      sprite.setPosition(s.x,s.y).setRotation(Math.atan2(s.vy,s.vx));
     }
     const flying=new Set(sim.shots.map(s=>s.id));
     for (const [id,sprite] of this.shotSprites) if (!flying.has(id)) {sprite.destroy();this.shotSprites.delete(id);}

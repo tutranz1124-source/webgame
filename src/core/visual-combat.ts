@@ -4,10 +4,10 @@ import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, type UpgradeId } 
 
 import { MACHINE_RULES, isUnstableId, preserveHealthFraction, type UnstableId } from './unstable.ts';
 
-import { CHARGER, SPAWN_WARNING, encounterBand, newCharger, chargeDistance, segmentDistance, type ChargerState } from './encounters.ts';
+import { CHARGER, SHOOTER, SPAWN_WARNING, encounterBand, newCharger, newShooter, chargeDistance, rayDistance, segmentDistance, type ChargerState, type ShooterState } from './encounters.ts';
 
 export type Pickup = Vec & {id:number;value:number};
-export type Enemy = Vec & { id: number; hp: number; charger?:ChargerState; emergesAt?:number };
+export type Enemy = Vec & { id: number; hp: number; charger?:ChargerState; shooter?:ShooterState; emergesAt?:number };
 export type Shot = Vec & { id: number; vx: number; vy: number; life: number; damage:number };
 export type Bubble = Shot & {radius:number;charge?:Readonly<{damage:number;targets:number}>};
 export type Burst = Vec & {id:number;radius:number;born:number;chain?:Vec[]};
@@ -59,6 +59,7 @@ export class VisualCombat extends Foundation {
   kills = 0;
   enemies: Enemy[] = [];
   shots: Shot[] = [];
+  hostileShots: Shot[] = [];
   bubbles: Bubble[] = [];
   bursts: Burst[] = [];
   private bubbleTimer = 0;
@@ -72,7 +73,7 @@ export class VisualCombat extends Foundation {
   private hurtTimer = 0;
   private spawnIndex = 0;
   private spawned = 0;
-  get threat():number {return this.enemies.reduce((sum,e)=>sum+(e.hp>0?(e.charger?3:1):0),0);}
+  get threat():number {return this.enemies.reduce((sum,e)=>sum+(e.hp>0?(e.charger||e.shooter?3:1):0),0);}
   get defeated(): boolean { return this.hp <= 0; }
   protected override onStep(dt: number): void {
     if (this.defeated) return;
@@ -92,6 +93,7 @@ export class VisualCombat extends Foundation {
     for (const e of this.enemies) {
       if(e.hp<=0||(e.emergesAt??0)>this.elapsed)continue;
       if(e.charger){this.updateCharger(e,e.charger,dt);if(this.defeated)return;continue;}
+      if(e.shooter){this.updateShooter(e,e.shooter,dt);continue;}
       const dx = this.position.x - e.x, dy = this.position.y - e.y, d = Math.hypot(dx, dy);
       if (d > 20) {
         const step = Math.min(d - 20, 55 * dt);
@@ -99,6 +101,8 @@ export class VisualCombat extends Foundation {
       }
       if(d<=23){this.hurtPlayer(8);if(this.defeated)return;}
     }
+    this.updateHostileShots(dt);
+    if(this.defeated)return;
     if (this.fireTimer === 0 && this.shots.length < 24) {
       let target: Enemy | undefined, distance = 240;
       for (const e of this.enemies) {
@@ -156,11 +160,40 @@ export class VisualCombat extends Foundation {
     }
     const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
     if(d>CHARGER.range){const step=Math.min(d-CHARGER.range,CHARGER.approach*dt);e.x+=dx/d*step;e.y+=dy/d*step;return;}
-    const busy=this.enemies.filter(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge')).length;
+    const busy=this.enemies.filter(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup')).length;
     if(busy>=CHARGER.concurrent)return;
     c.dx=d?dx/d:1;c.dy=d?dy/d:0;c.distance=chargeDistance(e.x,e.y,c.dx,c.dy,WORLD,RADIUS);c.hit=false;
     if(c.distance<1){c.phase='recovery';c.remaining=CHARGER.recovery;return;}
     c.phase='windup';c.remaining=CHARGER.windup;
+  }
+  private updateShooter(e:Enemy,s:ShooterState,dt:number):void {
+    if(s.phase==='recovery'){s.remaining-=dt;if(s.remaining<=0)s.phase='position';return;}
+    if(s.phase==='windup'){
+      s.remaining-=dt;if(s.remaining>0)return;
+      if(this.hostileShots.length<SHOOTER.cap)this.hostileShots.push({id:this.nextId++,x:e.x,y:e.y,vx:s.dx*SHOOTER.shotSpeed,vy:s.dy*SHOOTER.shotSpeed,life:SHOOTER.shotLife,damage:SHOOTER.damage});
+      s.phase='recovery';s.remaining=SHOOTER.recovery;return;
+    }
+    const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
+    if(d>SHOOTER.maxRange||d<SHOOTER.minRange){
+      const sign=d>SHOOTER.maxRange?1:-1,step=Math.min(Math.abs(d-(sign===1?SHOOTER.maxRange:SHOOTER.minRange)),SHOOTER.speed*dt);
+      e.x=Math.max(RADIUS,Math.min(WORLD-RADIUS,e.x+(d?dx/d:1)*step*sign));
+      e.y=Math.max(RADIUS,Math.min(WORLD-RADIUS,e.y+(d?dy/d:0)*step*sign));return;
+    }
+    const busy=this.enemies.filter(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup')).length;
+    const aiming=this.enemies.filter(a=>a.hp>0&&a.shooter?.phase==='windup').length;
+    if(busy>=CHARGER.concurrent||aiming>=SHOOTER.concurrent||this.hostileShots.length>=SHOOTER.cap)return;
+    s.dx=dx/d;s.dy=dy/d;s.phase='windup';s.remaining=SHOOTER.windup;
+  }
+  private updateHostileShots(dt:number):void {
+    this.hostileShots=this.hostileShots.filter(s=>{
+      if(this.defeated)return true;
+      const speed=Math.hypot(s.vx,s.vy),time=Math.min(s.life,dt);
+      if(time<=0||speed===0)return false;
+      const dx=s.vx/speed,dy=s.vy/speed,step=rayDistance(s.x,s.y,dx,dy,WORLD,speed*time);
+      const nx=s.x+dx*step,ny=s.y+dy*step;
+      if(segmentDistance(this.position.x,this.position.y,s.x,s.y,nx,ny)<=SHOOTER.hitRadius){this.hurtPlayer(s.damage);return false;}
+      s.x=nx;s.y=ny;s.life-=time;return s.life>1e-8&&step>=speed*time-1e-8;
+    });
   }
   private updateBubbles(dt:number):void {
     const rules=BUBBLE_RULES;
@@ -233,7 +266,9 @@ export class VisualCombat extends Foundation {
     const band=encounterBand(this.elapsed),threat=this.threat;
     if(threat>=band.threat)return;
     const chargers=this.enemies.filter(e=>e.hp>0&&e.charger).length;
-    const charger=chargers<band.chargers&&threat+3<=band.threat&&this.spawned%band.every===0;
+    const shooters=this.enemies.filter(e=>e.hp>0&&e.shooter).length;
+    const shooter=shooters<band.shooters&&threat+3<=band.threat&&this.spawned%5===0;
+    const charger=!shooter&&chargers<band.chargers&&threat+3<=band.threat&&this.spawned%band.every===0;
     // Deterministic bounded anchor search; no queued backlog.
     for (let i=0;i<16;i++) {
       const a = (this.spawnIndex++ % 16) * Math.PI/8;
@@ -241,7 +276,7 @@ export class VisualCombat extends Foundation {
       const y = Math.max(RADIUS,Math.min(WORLD-RADIUS,this.position.y+Math.sin(a)*320));
       if (Math.hypot(x-this.position.x,y-this.position.y)<230) continue;
       if(this.enemies.some(e=>e.hp>0&&Math.hypot(e.x-x,e.y-y)<30))continue;
-      this.enemies.push({id:this.nextId++,x,y,hp:charger?CHARGER.hp:20,emergesAt:this.elapsed+SPAWN_WARNING,...(charger?{charger:newCharger()}:{})});
+      this.enemies.push({id:this.nextId++,x,y,hp:shooter?SHOOTER.hp:charger?CHARGER.hp:20,emergesAt:this.elapsed+SPAWN_WARNING,...(shooter?{shooter:newShooter()}:charger?{charger:newCharger()}:{})});
       this.spawned++;
       return;
     }
