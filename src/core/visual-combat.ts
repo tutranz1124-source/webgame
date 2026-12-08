@@ -40,8 +40,8 @@ export class VisualCombat extends Foundation {
         const d = Math.hypot(e.x - this.position.x, e.y - this.position.y);
         if (d < distance) { target = e; distance = d; }
       }
-      if (target && distance > 0) {
-        this.shots.push({id:this.nextId++, ...this.position, vx:(target.x-this.position.x)/distance*300, vy:(target.y-this.position.y)/distance*300, life:1});
+      if (target) {
+        this.shots.push({id:this.nextId++, ...this.position, vx:distance > 0 ? (target.x-this.position.x)/distance*300 : 0, vy:distance > 0 ? (target.y-this.position.y)/distance*300 : 0, life:1});
         this.fireTimer = .55;
       }
     }
