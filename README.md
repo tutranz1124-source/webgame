@@ -1,8 +1,8 @@
 # Cartoon Mutant Survivor
 
 **Working title:** Mutation Mayhem (not cleared for commercial use)  
-**Milestone:** G00 — concept and art direction  
-**Status:** Pre-production. No game implementation or engine commitment yet.
+**Milestone:** G00.10 — consolidated pre-production draft  
+**Status:** Design drafted; G01 feasibility and owner review pending. No game implementation or final engine commitment yet.
 
 ## Product vision
 
@@ -17,7 +17,7 @@ A colorful, weird-cute survivor roguelite for web and mobile. Start as a small m
 
 ## Proposed art direction
 
-Organic irregular silhouettes, asymmetry, rounded masses, exaggerated mouths and eyes, floppy appendages, dark uneven outlines, flat color with limited highlights, expressive faces and elastic movement. Weird-cute rather than realistic gore. Character sprites should remain readable at small mobile sizes.
+Richly illustrated organic silhouettes, overlapping anatomical masses, asymmetry, exaggerated mouths and eyes, floppy appendages, uneven dark ink, folds, creases, subtle print texture, expressive faces and elastic movement. Detailed original artwork must appear in actual gameplay, not merely concept sheets or menus. Earlier geometric mockups are wireframes only. Weird-cute rather than realistic gore. Character sprites should remain readable at small mobile sizes.
 
 Suggested palette (not sampled or finalized): coral #F27D63, red #CE494C, teal #57B6A2, peach #F1B69B, cream #F6E8CC, ink #38413B. Use contrasting enemy telegraphs, neutral arena backgrounds, and brighter combat accents. Do not rely on hue alone to communicate attacks or status.
 
@@ -28,10 +28,10 @@ The supplied image is inspiration, not a production asset. Its ownership/license
 | Creature | Silhouette | Starting identity |
 |---|---|---|
 | Nib | Pear-shaped body, two uneven eye stalks, tiny feet | Basic spit projectile |
-| Grumble | Squat bean with a wide jaw and little flipper arms | Short-range bite pulse |
-| Wob | Droplet body with a single large eye and springy tail | Bouncing goo shot |
-| Tangle | Soft triangular head, three curling limbs | Sweeping limb attack |
-| Puff | Inflatable round body, tiny ears and vent-like cheeks | Slow expanding bubble |
+| Grumble | Squat bean with a wide jaw and little flipper arms | Slappy Arm — melee sweep |
+| Wob | Droplet body with a single large eye and springy tail | Bubble Gut — area control |
+| Tangle | Soft triangular head, three curling limbs | Tentacle Sweep (future) |
+| Puff | Inflatable round body, tiny ears and vent-like cheeks | Belly Blast (future) |
 
 Prototype with one creature first. Additional origins are candidates, not launch commitments.
 
@@ -61,15 +61,27 @@ Controls: one-handed touch movement and desktop keyboard/mouse support. Initial 
 - Keep all numerical balance examples provisional.
 - No external reference art committed without documented rights.
 
-## Next design milestones
+## Design documentation
 
-- G00.1: original creature silhouettes, attachment regions, palette and small-screen readability study.
-- G00.2: combat feel, upgrade selection and mutation rules.
-- G00.3: ability families, fusion rules and unstable mutation design.
-- G00.4: enemy ecosystem, bosses and run pacing.
-- G00.5: progression, UI, fair monetization and MVP feasibility.
-- G01: prototype only after the concept is reviewed.
+The [master GDD and technical feasibility review](docs/G00_10_MASTER_GDD_AND_TECHNICAL_FEASIBILITY.md) is the consolidated proposed baseline; earlier drafts remain supporting references.
+
+| Milestone | Document |
+|---|---|
+| G00.1B | [Character and environment art bible](docs/G00_1B_ART_AND_ENVIRONMENT_BIBLE.md) |
+| G00.2 | [Core combat and mutation mechanics](docs/G00_2_CORE_COMBAT_AND_MUTATION_MECHANICS.md) |
+| G00.3 | [Fusion and in-game visual direction](docs/G00_3_FUSION_AND_INGAME_VISUAL_DIRECTION.md) |
+| G00.4 | [Power at a Price](docs/G00_4_POWER_AT_A_PRICE.md) |
+| G00.5 | [Enemy ecosystem and boss mechanics](docs/G00_5_ENEMY_ECOSYSTEM_AND_BOSS_MECHANICS.md) |
+| G00.6 | [Detailed map and environment design](docs/G00_6_DETAILED_MAP_AND_ENVIRONMENT_DESIGN.md) |
+| G00.7 | [Permanent progression and replayability](docs/G00_7_PERMANENT_PROGRESSION_AND_REPLAYABILITY.md) |
+| G00.8 | [UX/UI and in-game interface](docs/G00_8_UX_UI_AND_INGAME_INTERFACE.md) |
+| G00.9 | [Economy and monetization](docs/G00_9_ECONOMY_AND_MONETIZATION.md) |
+| G00.10 | [Master GDD and technical feasibility](docs/G00_10_MASTER_GDD_AND_TECHNICAL_FEASIBILITY.md) |
+
+## Next milestone
+
+G01.0 — reversible browser feasibility spike after owner design review. Candidate stack: Phaser + TypeScript + Vite. Validate toolchain, browser boot, input, pause, viewport and mobile rendering before adoption. G01.1 requires a coherent detailed original in-game art slice, not just a playable geometric graybox.
 
 ## Open decisions
 
-Final title, exact world setting (laboratory, ecosystem or other), initial creature, camera/framing, portrait vs adaptive layout, ability catalog, run duration, art production workflow, and engine. The design choices above marked proposed are not owner-approved commitments. No runtime or gameplay tests have been performed.
+Commercial title clearance, final engine/version, original art workflow and rights, measured device performance budgets, exact balance, launch scope, portal terms, and Vietnam payout/tax feasibility remain open. Design quantities are proposals. No runtime, asset production or playtesting completed; no monetization or release approval.
