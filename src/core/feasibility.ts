@@ -1,5 +1,5 @@
 export type Vec = { x: number; y: number };
-export const WORLD = 1200;
+export const WORLD = 1800;
 export const RADIUS = 12;
 export const SPEED = 150;
 export const STEP = 1 / 60;
@@ -9,7 +9,7 @@ export function normalize(v: Vec): Vec {
   return length > 1 ? { x: v.x / length, y: v.y / length } : { ...v };
 }
 export class Foundation {
-  position: Vec = { x: WORLD / 2, y: WORLD / 2 };
+  position: Vec = { x: 600, y: 600 };
   elapsed = 0;
   private remainder = 0;
   private reasons = new Set<string>(['start']);

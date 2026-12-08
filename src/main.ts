@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { normalize, WORLD, type Vec } from './core/feasibility';
 import { VisualCombat } from './core/visual-combat';
-import { labProps, propPulse } from './render/lab-layout';
+import { labProps, propPulse, playerFrame, actorPose } from './render/lab-layout';
 import { CombatFeedback } from './render/combat-feedback';
 import { ProgressionUI } from './ui/progression-ui';
 import { mutationLayers, type LayerKey } from './render/mutation-layers';
@@ -137,6 +137,9 @@ class TestChamber extends Phaser.Scene {
   private shotSprites = new Map<number, Phaser.GameObjects.Image>();
   preload(): void {
     for (const key of Object.keys(mutationArt) as LayerKey[]) this.load.svg(key,mutationArt[key]);
+    this.load.svg('strideA', new URL('../assets/characters/nib-stride-a.svg', import.meta.url).href);
+    this.load.svg('strideB', new URL('../assets/characters/nib-stride-b.svg', import.meta.url).href);
+    this.load.svg('blink', new URL('../assets/characters/nib-blink.svg', import.meta.url).href);
     this.load.svg('reject', new URL('../assets/enemies/containment-reject.svg', import.meta.url).href);
     this.load.svg('intern', new URL('../assets/enemies/eyeball-intern.svg', import.meta.url).href);
     this.load.svg('hostile', new URL('../assets/effects/hostile-eye.svg', import.meta.url).href);
@@ -192,13 +195,14 @@ class TestChamber extends Phaser.Scene {
       this.dna.beginPath().moveTo(p.x,p.y-7).lineTo(p.x+6,p.y).lineTo(p.x,p.y+7).lineTo(p.x-6,p.y).closePath().fillPath().strokePath();
     }
     const moving = Math.hypot(inputVector().x,inputVector().y)>.05 && !sim.paused;
-    const wobble = reduced.checked ? 0 : Math.sin(sim.elapsed*(moving?13:4))*.045;
+    const wobble = reduced.checked ? 0 : Math.sin(sim.elapsed*(moving?12:4))*(moving?.075:.035);
+    const lift=reduced.checked?0:moving?Math.abs(Math.sin(sim.elapsed*12))*4:0;
     this.feedback.observe(sim);
     const recoil=reduced.checked ? 0 : this.feedback.recoil(sim.elapsed)*.12;
     for (const sprite of this.bodyLayers.values()) sprite.setVisible(false);
     const w=70*(1+wobble+recoil),h=70*(1-wobble-recoil);
     mutationLayers(sim.progression).forEach((part,i)=>{
-      this.bodyLayers.get(part.key)!.setVisible(true).setPosition(sim.position.x,sim.position.y-12+part.y*h).setDisplaySize(w*part.scale,h*part.scale).setDepth(3+i*.1);
+      this.bodyLayers.get(part.key)!.setTexture(part.key==='nib'?playerFrame(sim.elapsed,moving,reduced.checked):part.key).setVisible(true).setPosition(sim.position.x,sim.position.y-12+part.y*h-lift).setDisplaySize(w*part.scale,h*part.scale).setDepth(3+i*.1);
     });
     this.playerRing.clear().lineStyle(2,0x35413b,.95).strokeEllipse(sim.position.x,sim.position.y+14,48,19).lineStyle(1.5,0xf6e8cc,.95).strokeEllipse(sim.position.x,sim.position.y+14,44,15);
     for (const {image,prop} of this.decor) if(prop.key==='portal') {const pulse=reduced.checked?1:propPulse(prop.key,sim.elapsed);image.setDisplaySize(prop.w*pulse,prop.h*pulse);}
@@ -241,7 +245,8 @@ class TestChamber extends Phaser.Scene {
         this.enemyWarnings.fillStyle(0xd5a875).fillRect(e.x-33,e.y-63,66*Math.max(0,Math.min(1,e.hp/ELITE.hp)),4);
       }
       const size=elite?100:c?62:s?54:43;
-      sprite.setPosition(e.x,e.y-7).setDisplaySize(size*(1+bounce),size*(1-bounce));
+      const pose=actorPose(sim.elapsed,e.id,elite?.phase||c?.phase||s?.phase||'approach',reduced.checked);
+      sprite.setPosition(e.x,e.y-7-pose.lift).setDisplaySize(size*pose.sx,size*pose.sy).setRotation(pose.tilt);
     }
     this.melee.clear();
     if(sim.sweep){
