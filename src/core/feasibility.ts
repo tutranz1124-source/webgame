@@ -18,6 +18,7 @@ export class Foundation {
     if (active) this.reasons.add(reason); else this.reasons.delete(reason);
     this.remainder = 0;
   }
+  protected get movementSpeed(): number { return SPEED; }
   protected onStep(_delta: number): void {}
   advance(delta: number, input: Vec): void {
     if (this.paused || !Number.isFinite(delta) || delta <= 0) return;
@@ -26,8 +27,8 @@ export class Foundation {
     while (this.remainder + 1e-9 >= STEP) {
       this.remainder -= STEP;
       this.elapsed += STEP;
-      this.position.x = Math.max(RADIUS, Math.min(WORLD - RADIUS, this.position.x + v.x * SPEED * STEP));
-      this.position.y = Math.max(RADIUS, Math.min(WORLD - RADIUS, this.position.y + v.y * SPEED * STEP));
+      this.position.x = Math.max(RADIUS, Math.min(WORLD - RADIUS, this.position.x + v.x * this.movementSpeed * STEP));
+      this.position.y = Math.max(RADIUS, Math.min(WORLD - RADIUS, this.position.y + v.y * this.movementSpeed * STEP));
       this.onStep(STEP);
       if (this.paused) break;
     }

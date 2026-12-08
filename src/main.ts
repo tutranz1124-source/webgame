@@ -3,6 +3,7 @@ import { normalize, WORLD, type Vec } from './core/feasibility';
 import { VisualCombat } from './core/visual-combat';
 import { labProps, propPulse } from './render/lab-layout';
 import { CombatFeedback } from './render/combat-feedback';
+import { ProgressionUI } from './ui/progression-ui';
 import './style.css';
 
 const arena = document.querySelector<HTMLElement>('#arena')!;
@@ -32,8 +33,9 @@ function clearInput(): void {
   touch = { x: 0, y: 0 };
   joystick.hidden = true;
 }
+const progressionUI = new ProgressionUI(clearInput,updateStatus);
 function updateStatus(): void {
-  button.disabled = !ready || document.hidden || !document.hasFocus();
+  button.disabled = !ready || document.hidden || !document.hasFocus() || !!sim.progression.offer;
   button.textContent = sim.defeated ? 'Retry' : !started ? 'Start' : sim.paused ? 'Resume' : 'Pause';
   status.textContent = sim.defeated ? 'Experiment failed — retry?' : !ready ? 'Loading renderer…' : sim.paused ? 'Paused — input released' : 'The Oops Lab · Spit Gland auto-attacks';
 }
@@ -44,7 +46,7 @@ function interrupt(): void {
   updateStatus();
 }
 button.addEventListener('click', () => {
-  if (!ready || document.hidden || !document.hasFocus()) return;
+  if (!ready || document.hidden || !document.hasFocus() || sim.progression.offer) return;
   if (sim.defeated) { location.reload(); return; }
   clearInput();
   if (sim.paused) {
@@ -101,6 +103,7 @@ function inputVector(): Vec {
 class TestChamber extends Phaser.Scene {
   private marker!: Phaser.GameObjects.Image;
   private playerRing!: Phaser.GameObjects.Graphics;
+  private dna!: Phaser.GameObjects.Graphics;
   private decor: {image: Phaser.GameObjects.Image; prop: (typeof labProps)[number]}[] = [];
   private impacts: Phaser.GameObjects.Image[] = [];
   private feedback = new CombatFeedback();
@@ -122,6 +125,7 @@ class TestChamber extends Phaser.Scene {
     this.add.image(0,0,'floor').setOrigin(0).setDisplaySize(WORLD,WORLD).setDepth(0);
     this.decor = labProps.map(prop=>({prop,image:this.add.image(prop.x,prop.y,prop.key).setDisplaySize(prop.w,prop.h).setRotation(prop.angle).setDepth(1).setAlpha(prop.alpha)}));
     this.playerRing = this.add.graphics().setDepth(2);
+    this.dna = this.add.graphics().setDepth(1.5);
     this.impacts = Array.from({length:32},()=>this.add.image(0,0,'splat').setDepth(5).setVisible(false));
     this.marker = this.add.image(sim.position.x,sim.position.y,'nib').setDisplaySize(70,70).setDepth(3);
     this.cameras.main.setBounds(0, 0, WORLD, WORLD);
@@ -138,6 +142,11 @@ class TestChamber extends Phaser.Scene {
   }
   update(_time: number, delta: number): void {
     sim.advance(delta / 1000, inputVector());
+    progressionUI.sync(sim);
+    this.dna.clear().fillStyle(0xd8eaa0).lineStyle(1.6,0x35413b);
+    for (const p of sim.pickups) {
+      this.dna.beginPath().moveTo(p.x,p.y-7).lineTo(p.x+6,p.y).lineTo(p.x,p.y+7).lineTo(p.x-6,p.y).closePath().fillPath().strokePath();
+    }
     this.marker.setPosition(sim.position.x, sim.position.y-12);
     const moving = Math.hypot(inputVector().x,inputVector().y)>.05 && !sim.paused;
     const wobble = reduced.checked ? 0 : Math.sin(sim.elapsed*(moving?13:4))*.045;
@@ -167,10 +176,10 @@ class TestChamber extends Phaser.Scene {
       if (!sprite) {sprite=this.add.image(s.x,s.y,'goo').setDisplaySize(18,10).setDepth(4);this.shotSprites.set(s.id,sprite);}
       sprite.setPosition(s.x,s.y).setRotation(Math.atan2(s.vy,s.vx));
     }
-    const health = String(sim.hp)+' HP', score = String(sim.kills)+' kills';
+    const health = sim.hp+' / '+sim.progression.maxHp+' HP', score = String(sim.kills)+' kills';
     if (hp.value !== health) hp.value=health;
     if (kills.value !== score) kills.value=score;
-    hp.style.setProperty('--hp', sim.hp+'%');
+    hp.style.setProperty('--hp', sim.hp/sim.progression.maxHp*100+'%');
     if (sim.defeated && button.textContent!=='Retry') {clearInput();updateStatus();}
     this.cameras.main.centerOn(sim.position.x, sim.position.y);
     const value = sim.elapsed.toFixed(1) + ' s';

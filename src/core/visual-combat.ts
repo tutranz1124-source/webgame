@@ -1,9 +1,23 @@
-import { Foundation, WORLD, RADIUS, type Vec } from './feasibility.ts';
+import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 
+import { Progression, type UpgradeId } from './progression.ts';
+
+export type Pickup = Vec & {id:number;value:number};
 export type Enemy = Vec & { id: number; hp: number };
 export type Shot = Vec & { id: number; vx: number; vy: number; life: number };
 export class VisualCombat extends Foundation {
   hp = 100;
+  readonly progression = new Progression();
+  pickups: Pickup[] = [];
+  protected override get movementSpeed():number {return SPEED*this.progression.moveFactor;}
+  choose(offerId:number,choice:UpgradeId):boolean {
+    if(this.defeated)return false;
+    const oldMax=this.progression.maxHp;
+    if(!this.progression.accept(offerId,choice))return false;
+    if(choice==='health')this.hp=Math.min(this.progression.maxHp,Math.max(1,Math.round(this.hp/oldMax*this.progression.maxHp)));
+    if(choice==='recover')this.hp=Math.min(this.progression.maxHp,this.hp+15);
+    this.setPause('upgrade',!!this.progression.offer);return true;
+  }
   kills = 0;
   enemies: Enemy[] = [];
   shots: Shot[] = [];
@@ -50,14 +64,33 @@ export class VisualCombat extends Foundation {
       if (s.life <= 0) continue;
       for (const e of this.enemies) {
         if (e.hp > 0 && Math.hypot(e.x-s.x,e.y-s.y) <= 15) {
-          e.hp -= 10; s.life = 0;
-          if (e.hp <= 0) this.kills++;
+          e.hp -= this.progression.damage; s.life = 0;
+          if (e.hp <= 0) {this.kills++;this.dropXp(e);}
           break;
         }
       }
     }
     this.enemies = this.enemies.filter(e => e.hp > 0);
     this.shots = this.shots.filter(s => s.life > 0 && s.x>=0 && s.y>=0 && s.x<=WORLD && s.y<=WORLD);
+    this.collectXp(dt);
+  }
+  private dropXp(p:Vec):void {
+    if(this.pickups.length<96){this.pickups.push({id:this.nextId++,x:p.x,y:p.y,value:1});return;}
+    // At capacity, preserve the XP in the closest existing pickup.
+    let nearest=this.pickups[0],distance=Infinity;
+    for(const item of this.pickups){const d=Math.hypot(p.x-item.x,p.y-item.y);if(d<distance){nearest=item;distance=d;}}
+    nearest.value++;
+  }
+  private collectXp(dt:number):void {
+    let gained=0;
+    this.pickups=this.pickups.filter(p=>{
+      const dx=this.position.x-p.x,dy=this.position.y-p.y,d=Math.hypot(dx,dy);
+      if(d<=32){gained+=p.value;return false;}
+      if(d<=100){const step=Math.min(d,260*dt);p.x+=dx/d*step;p.y+=dy/d*step;}
+      if(Math.hypot(this.position.x-p.x,this.position.y-p.y)<=32){gained+=p.value;return false;}
+      return true;
+    });
+    if(gained){this.progression.addXp(gained);if(this.progression.offer)this.setPause('upgrade',true);}
   }
   private spawn(): void {
     // Bounded deterministic anchor search; no spawn within 230 units of player.
