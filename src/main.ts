@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { normalize, WORLD, type Vec } from './core/feasibility';
 import { VisualCombat } from './core/visual-combat';
+import { labProps } from './render/lab-layout';
 import './style.css';
 
 const arena = document.querySelector<HTMLElement>('#arena')!;
@@ -103,6 +104,8 @@ class TestChamber extends Phaser.Scene {
     this.load.svg('subject', new URL('../assets/enemies/subject-404.svg', import.meta.url).href);
     this.load.svg('floor', new URL('../assets/environments/lab-floor.svg', import.meta.url).href);
     this.load.svg('tank', new URL('../assets/environments/containment-tank.svg', import.meta.url).href);
+    this.load.svg('portal', new URL('../assets/environments/portal.svg', import.meta.url).href);
+    this.load.svg('panel', new URL('../assets/environments/floor-console.svg', import.meta.url).href);
     this.load.svg('goo', new URL('../assets/effects/spit.svg', import.meta.url).href);
   }
   create(): void {
@@ -110,6 +113,7 @@ class TestChamber extends Phaser.Scene {
     // Decorative edge tanks; no hidden collision footprint.
     for (const x of [70,240,960,1130]) for (const y of [48,1152])
       this.add.image(x,y,'tank').setDisplaySize(95,107).setDepth(1);
+    for (const p of labProps) this.add.image(p.x,p.y,p.key).setDisplaySize(p.size,p.size).setDepth(1).setAlpha(.82);
     this.marker = this.add.image(sim.position.x,sim.position.y,'nib').setDisplaySize(70,70).setDepth(3);
     this.cameras.main.setBounds(0, 0, WORLD, WORLD);
     const frame = () => {
@@ -144,7 +148,10 @@ class TestChamber extends Phaser.Scene {
       if (!sprite) {sprite=this.add.image(s.x,s.y,'goo').setDisplaySize(18,10).setDepth(4);this.shotSprites.set(s.id,sprite);}
       sprite.setPosition(s.x,s.y).setRotation(Math.atan2(s.vy,s.vx));
     }
-    hp.value=String(sim.hp)+' HP'; kills.value=String(sim.kills)+' kills';
+    const health = String(sim.hp)+' HP', score = String(sim.kills)+' kills';
+    if (hp.value !== health) hp.value=health;
+    if (kills.value !== score) kills.value=score;
+    hp.style.setProperty('--hp', sim.hp+'%');
     if (sim.defeated && button.textContent!=='Retry') {clearInput();updateStatus();}
     this.cameras.main.centerOn(sim.position.x, sim.position.y);
     const value = sim.elapsed.toFixed(1) + ' s';
