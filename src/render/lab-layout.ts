@@ -15,6 +15,7 @@ export const labProps = [
     {key:'wall',x:23,y:n,w:240,h:46,angle:-Math.PI/2,alpha:1},
     {key:'wall',x:1177,y:n,w:240,h:46,angle:Math.PI/2,alpha:1},
   ]),
+  ...[70,240,960,1130].flatMap(x=>[100,1100].map(y=>({key:'tank',x,y,w:95,h:107,angle:0,alpha:1}))),
 ] as const;
 export function propPulse(key:string, time:number):number {
   return key==='portal' ? 1+Math.sin(time*2.2)*.025 : 1;

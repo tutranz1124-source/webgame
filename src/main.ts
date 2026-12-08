@@ -118,9 +118,6 @@ class TestChamber extends Phaser.Scene {
   }
   create(): void {
     this.add.tileSprite(0,0,WORLD,WORLD,'floor').setOrigin(0);
-    // Decorative edge tanks; no hidden collision footprint.
-    for (const x of [70,240,960,1130]) for (const y of [48,1152])
-      this.add.image(x,y,'tank').setDisplaySize(95,107).setDepth(1);
     this.decor = labProps.map(prop=>({prop,image:this.add.image(prop.x,prop.y,prop.key).setDisplaySize(prop.w,prop.h).setRotation(prop.angle).setDepth(1).setAlpha(prop.alpha)}));
     this.playerRing = this.add.graphics().setDepth(2);
     this.impacts = Array.from({length:32},()=>this.add.image(0,0,'splat').setDepth(5).setVisible(false));
