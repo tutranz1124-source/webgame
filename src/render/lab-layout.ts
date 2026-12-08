@@ -47,3 +47,19 @@ export function actorPose(time:number,id:number,phase:string,reduced:boolean) {
   if(phase==='recovery')return {sx:1.08,sy:.92,lift:0,tilt:0};
   return {sx:1+w*.055,sy:1-w*.07,lift:Math.abs(w)*4,tilt:w*.045};
 }
+
+// Presentation helpers: all animation clocks use active simulation time.
+export function enemyFrame(kind:string,phase:string,time:number,id:number,reduced:boolean):string {
+  if(phase==='windup'||phase==='charge')return kind==='enemy'?kind:kind+'Tell';
+  return !reduced&&kind==='enemy'&&Math.floor(time*10+id)%2===1?'enemyStep':kind;
+}
+export function healthRatio(hp:number,maxHp:number):number {
+  return Number.isFinite(hp)&&Number.isFinite(maxHp)&&maxHp>0?Math.max(0,Math.min(1,hp/maxHp)):0;
+}
+export function armSwing(time:number,born:number,angle:number,reduced:boolean):number {
+  const u=Math.max(0,Math.min(1,(time-born)/.18));
+  return reduced?angle:angle+(2*u*u*(3-2*u)-1)*Math.PI/3;
+}
+export function bubblePose(time:number,id:number,reduced:boolean):number {
+  return reduced?1:1+Math.sin(time*11+id*1.9)*.085;
+}

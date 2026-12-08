@@ -1,3 +1,3 @@
-Mutation Mayhem G01.V1 — Living Laboratory
-Source: 36d879091125a63ec83e577d0c16e774cabaf2ea3c5e6aa9fe4ac1cf86dd0123
+Mutation Mayhem G01.V2 — Creature Motion
+Source: 375e2ffa1fa29085ceb61dc2a31d782883c35c71b3985a967b3a872927a58cff
 Static Canvas playtest (relative SVG URLs)
