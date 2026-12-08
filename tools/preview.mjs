@@ -6,7 +6,8 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const read = path => readFileSync(resolve(root, path), 'utf8');
 // Strip types from the existing simulation; no second combat implementation.
 const core = stripTypeScriptTypes(read('src/core/feasibility.ts')) + '\n' +
-  stripTypeScriptTypes(read('src/core/progression.ts')) + '\n' +
+  stripTypeScriptTypes(read('src/core/fusion.ts')) + '\n' +
+  stripTypeScriptTypes(read('src/core/progression.ts')).replace(/^import[^\n]*\n/gm, '') + '\n' +
   stripTypeScriptTypes(read('src/core/visual-combat.ts')).replace(/^import[^\n]*\n/gm, '');
 const layout = stripTypeScriptTypes(read('src/render/lab-layout.ts'))+'\n'+stripTypeScriptTypes(read('src/render/combat-feedback.ts'))+'\n'+stripTypeScriptTypes(read('src/render/mutation-layers.ts'));
 const assets = Object.fromEntries(Object.entries({nib:'characters/nib.svg',enemy:'enemies/subject-404.svg',floor:'environments/lab-composition.svg',tank:'environments/containment-tank.svg',goo:'effects/spit.svg',portal:'environments/portal.svg',panel:'environments/floor-console.svg',wall:'environments/wall-pipe.svg',drain:'environments/drain.svg',splat:'effects/impact.svg',legs:'mutations/spring-legs.svg',skin:'mutations/thick-skin.svg',gland:'mutations/spit-gland.svg',arm:'mutations/slappy-arm.svg',nerves:'mutations/hyper-nerves.svg',belly:'mutations/bubble-gut.svg',bubble:'effects/bubble.svg',coil:'mutations/bad-wiring.svg'}).map(([key,path])=>[key,'data:image/svg+xml;base64,'+Buffer.from(read('assets/'+path)).toString('base64')]));
