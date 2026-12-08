@@ -4,8 +4,10 @@ import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, type UpgradeId } 
 
 import { MACHINE_RULES, isUnstableId, preserveHealthFraction, type UnstableId } from './unstable.ts';
 
+import { CHARGER, SPAWN_WARNING, encounterBand, newCharger, chargeDistance, segmentDistance, type ChargerState } from './encounters.ts';
+
 export type Pickup = Vec & {id:number;value:number};
-export type Enemy = Vec & { id: number; hp: number };
+export type Enemy = Vec & { id: number; hp: number; charger?:ChargerState; emergesAt?:number };
 export type Shot = Vec & { id: number; vx: number; vy: number; life: number; damage:number };
 export type Bubble = Shot & {radius:number;charge?:Readonly<{damage:number;targets:number}>};
 export type Burst = Vec & {id:number;radius:number;born:number;chain?:Vec[]};
@@ -69,6 +71,8 @@ export class VisualCombat extends Foundation {
   sweep: Sweep | null = null;
   private hurtTimer = 0;
   private spawnIndex = 0;
+  private spawned = 0;
+  get threat():number {return this.enemies.reduce((sum,e)=>sum+(e.hp>0?(e.charger?3:1):0),0);}
   get defeated(): boolean { return this.hp <= 0; }
   protected override onStep(dt: number): void {
     if (this.defeated) return;
@@ -82,20 +86,18 @@ export class VisualCombat extends Foundation {
     this.bursts=this.bursts.filter(b=>this.elapsed-b.born<.24);
     this.hurtTimer = Math.max(0, this.hurtTimer - dt);
     if (this.spawnTimer <= 0) {
-      this.spawnTimer = 1.1;
+      this.spawnTimer = encounterBand(this.elapsed).interval;
       if (this.enemies.length < 36) this.spawn();
     }
     for (const e of this.enemies) {
+      if(e.hp<=0||(e.emergesAt??0)>this.elapsed)continue;
+      if(e.charger){this.updateCharger(e,e.charger,dt);if(this.defeated)return;continue;}
       const dx = this.position.x - e.x, dy = this.position.y - e.y, d = Math.hypot(dx, dy);
       if (d > 20) {
         const step = Math.min(d - 20, 55 * dt);
         e.x += dx / d * step; e.y += dy / d * step;
       }
-      if (d <= 23 && this.hurtTimer === 0) {
-        this.hp = Math.max(0, this.hp - 8);
-        this.hurtTimer = .75;
-        if (this.defeated) { this.setPause('defeat', true); return; }
-      }
+      if(d<=23){this.hurtPlayer(8);if(this.defeated)return;}
     }
     if (this.fireTimer === 0 && this.shots.length < 24) {
       let target: Enemy | undefined, distance = 240;
@@ -137,6 +139,28 @@ export class VisualCombat extends Foundation {
     this.shots = this.shots.filter(s => s.life > 0 && s.x>=0 && s.y>=0 && s.x<=WORLD && s.y<=WORLD);
     this.collectXp(dt);
     this.updateMachine();
+  }
+  private hurtPlayer(damage:number):void {
+    if(this.hurtTimer>0||this.defeated)return;
+    this.hp=Math.max(0,this.hp-damage);this.hurtTimer=.75;
+    if(this.defeated)this.setPause('defeat',true);
+  }
+  private updateCharger(e:Enemy,c:ChargerState,dt:number):void {
+    if(c.phase==='recovery'){c.remaining-=dt;if(c.remaining<=0)c.phase='approach';return;}
+    if(c.phase==='windup'){c.remaining-=dt;if(c.remaining<=0)c.phase='charge';return;}
+    if(c.phase==='charge'){
+      const step=Math.min(c.distance,CHARGER.speed*dt),nx=e.x+c.dx*step,ny=e.y+c.dy*step;
+      if(!c.hit&&segmentDistance(this.position.x,this.position.y,e.x,e.y,nx,ny)<=CHARGER.hitRadius){c.hit=true;this.hurtPlayer(CHARGER.damage);}
+      e.x=Math.max(RADIUS,Math.min(WORLD-RADIUS,nx));e.y=Math.max(RADIUS,Math.min(WORLD-RADIUS,ny));c.distance-=step;
+      if(c.distance<=1e-8){c.phase='recovery';c.remaining=CHARGER.recovery;}return;
+    }
+    const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
+    if(d>CHARGER.range){const step=Math.min(d-CHARGER.range,CHARGER.approach*dt);e.x+=dx/d*step;e.y+=dy/d*step;return;}
+    const busy=this.enemies.filter(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge')).length;
+    if(busy>=CHARGER.concurrent)return;
+    c.dx=d?dx/d:1;c.dy=d?dy/d:0;c.distance=chargeDistance(e.x,e.y,c.dx,c.dy,WORLD,RADIUS);c.hit=false;
+    if(c.distance<1){c.phase='recovery';c.remaining=CHARGER.recovery;return;}
+    c.phase='windup';c.remaining=CHARGER.windup;
   }
   private updateBubbles(dt:number):void {
     const rules=BUBBLE_RULES;
@@ -206,13 +230,19 @@ export class VisualCombat extends Foundation {
     if(gained){this.progression.addXp(gained);if(this.progression.offer)this.setPause('upgrade',true);}
   }
   private spawn(): void {
-    // Bounded deterministic anchor search; no spawn within 230 units of player.
+    const band=encounterBand(this.elapsed),threat=this.threat;
+    if(threat>=band.threat)return;
+    const chargers=this.enemies.filter(e=>e.hp>0&&e.charger).length;
+    const charger=chargers<band.chargers&&threat+3<=band.threat&&this.spawned%band.every===0;
+    // Deterministic bounded anchor search; no queued backlog.
     for (let i=0;i<16;i++) {
       const a = (this.spawnIndex++ % 16) * Math.PI/8;
       const x = Math.max(RADIUS,Math.min(WORLD-RADIUS,this.position.x+Math.cos(a)*320));
       const y = Math.max(RADIUS,Math.min(WORLD-RADIUS,this.position.y+Math.sin(a)*320));
       if (Math.hypot(x-this.position.x,y-this.position.y)<230) continue;
-      this.enemies.push({id:this.nextId++, x,y,hp:20});
+      if(this.enemies.some(e=>e.hp>0&&Math.hypot(e.x-x,e.y-y)<30))continue;
+      this.enemies.push({id:this.nextId++,x,y,hp:charger?CHARGER.hp:20,emergesAt:this.elapsed+SPAWN_WARNING,...(charger?{charger:newCharger()}:{})});
+      this.spawned++;
       return;
     }
   }

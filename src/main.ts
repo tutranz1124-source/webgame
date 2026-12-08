@@ -7,6 +7,7 @@ import { ProgressionUI } from './ui/progression-ui';
 import { mutationLayers, type LayerKey } from './render/mutation-layers';
 import { UnstableUI } from './ui/unstable-ui';
 import { MACHINE_RULES } from './core/unstable';
+import { CHARGER } from './core/encounters';
 import './style.css';
 
 const arena = document.querySelector<HTMLElement>('#arena')!;
@@ -121,6 +122,7 @@ class TestChamber extends Phaser.Scene {
   private bodyLayers = new Map<LayerKey,Phaser.GameObjects.Image>();
   private playerRing!: Phaser.GameObjects.Graphics;
   private dna!: Phaser.GameObjects.Graphics;
+  private enemyWarnings!: Phaser.GameObjects.Graphics;
   private machineSprite!: Phaser.GameObjects.Image;
   private machineRing!: Phaser.GameObjects.Graphics;
   private melee!: Phaser.GameObjects.Graphics;
@@ -134,6 +136,7 @@ class TestChamber extends Phaser.Scene {
   private shotSprites = new Map<number, Phaser.GameObjects.Image>();
   preload(): void {
     for (const key of Object.keys(mutationArt) as LayerKey[]) this.load.svg(key,mutationArt[key]);
+    this.load.svg('biter', new URL('../assets/enemies/beaker-biter.svg', import.meta.url).href);
     this.load.svg('subject', new URL('../assets/enemies/subject-404.svg', import.meta.url).href);
     this.load.svg('machine', new URL('../assets/environments/safe-machine.svg', import.meta.url).href);
     this.load.svg('floor', new URL('../assets/environments/lab-composition.svg', import.meta.url).href);
@@ -152,6 +155,7 @@ class TestChamber extends Phaser.Scene {
     this.decor = labProps.map(prop=>({prop,image:this.add.image(prop.x,prop.y,prop.key).setDisplaySize(prop.w,prop.h).setRotation(prop.angle).setDepth(1).setAlpha(prop.alpha)}));
     this.playerRing = this.add.graphics().setDepth(2);
     this.dna = this.add.graphics().setDepth(1.5);
+    this.enemyWarnings=this.add.graphics().setDepth(1.6);
     this.machineSprite=this.add.image(0,0,'machine').setDisplaySize(116,116).setDepth(1.4).setVisible(false);
     this.machineRing=this.add.graphics().setDepth(1.3);
     this.melee = this.add.graphics().setDepth(4);
@@ -200,13 +204,23 @@ class TestChamber extends Phaser.Scene {
       const age=Math.min(1,(sim.elapsed-impact.born)/.26), size=20+age*18;
       sprite.setVisible(true).setPosition(impact.x,impact.y).setDisplaySize(size,size).setAlpha(1-age).setTint(impact.hurt?0xffb5a3:0xffffff);
     });
+    this.enemyWarnings.clear();
     const living = new Set(sim.enemies.map(e=>e.id));
     for (const [id,sprite] of this.enemySprites) if (!living.has(id)) { sprite.destroy(); this.enemySprites.delete(id); }
     for (const e of sim.enemies) {
       let sprite=this.enemySprites.get(e.id);
-      if (!sprite) { sprite=this.add.image(e.x,e.y,'subject').setDepth(2); this.enemySprites.set(e.id,sprite); }
+      if (!sprite) { sprite=this.add.image(e.x,e.y,e.charger?'biter':'subject').setDepth(2); this.enemySprites.set(e.id,sprite); }
+      const c=e.charger;
+      if((e.emergesAt??0)>sim.elapsed)this.enemyWarnings.lineStyle(2,0xe8d8b0).strokeCircle(e.x,e.y,26);
+      if(c?.phase==='windup'){
+        const nx=e.x+c.dx*c.distance,ny=e.y+c.dy*c.distance;
+        this.enemyWarnings.lineStyle(CHARGER.hitRadius*2,0x6b4038,.33).lineBetween(e.x,e.y,nx,ny);
+        this.enemyWarnings.fillStyle(0x6b4038,.33).fillCircle(e.x,e.y,CHARGER.hitRadius).fillCircle(nx,ny,CHARGER.hitRadius);
+        this.enemyWarnings.lineStyle(2,0xf5cf88).lineBetween(e.x,e.y,nx,ny);
+      }
       const bounce=reduced.checked?0:Math.sin(sim.elapsed*9+e.id)*.06;
-      sprite.setPosition(e.x,e.y-7).setDisplaySize(43*(1+bounce),43*(1-bounce));
+      const size=c?62:43;
+      sprite.setPosition(e.x,e.y-7).setDisplaySize(size*(1+bounce),size*(1-bounce));
     }
     this.melee.clear();
     if(sim.sweep){
