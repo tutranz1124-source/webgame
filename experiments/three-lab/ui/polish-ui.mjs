@@ -1,6 +1,6 @@
 import {createCombatFeedback,edgeThreat,milestoneKey,fusionGuide} from './game-polish.mjs';
 import {FUSION_CATALOG,resolveFusion} from '../../../src/core/fusion.ts';
-const names={spit:'Spit Gland',slappy:'Slappy Arm',bubble:'Bubble Gut',wiring:'Bad Wiring',shock:'Shock Bubbles',slobber:'Slobber Slapper'};
+const names={spit:'Spit Gland',slappy:'Slappy Arm',bubble:'Bubble Gut',wiring:'Bad Wiring',shock:'Shock Bubbles',slobber:'Slobber Slapper',acid:'Acid Pop',handshake:'Shocking Handshake'};
 const messages={machine:'Unstable Mutation Machine available','boss-emerging':'Professor Blunder is emerging','boss:1':'Professor Blunder has arrived','boss:2':'Boss phase II','boss:3':'Boss phase III',aftermath:'Boss cleared · finish remaining threats',settlement:'Secure your remaining Gold','result:victory':'Victory','result:defeat':'Experiment terminated','result:abandoned':'Run abandoned'};
 export function createPolishUI({document,stage,project,getSim,getJournal,experimental=false,resetClock,releaseInput}){
  const $=id=>document.getElementById(id),feedback=createCombatFeedback(24),layer=$('combat-overlay'),threat=$('edge-threat'),banner=$('milestone'),laboratory=$('laboratory'),history=$('history');
