@@ -1,4 +1,5 @@
 import {createOrganicLimb} from './organic-limb.mjs';
+import {runCreatureCleanup} from './renderer-contract.mjs';
 // G03.B24–B25 — opt-in mesh detail and event-derived feedback, no camera or game writes.
 export function selectCreatureDetail(previous,input={}){
  const {enabled=false,kind='enemy',critical=false,projectedPixels}=input;
@@ -13,7 +14,7 @@ export function createAdaptiveOrganicLimb(THREE,parent,material,pointCount,enabl
  const high=createOrganicLimb(THREE,parent,material,pointCount,8);
  let low=null,active=high,disposed=false;
  try{if(enabled)low=createOrganicLimb(THREE,parent,material,pointCount,6);}
- catch(error){high.dispose();throw error;}
+ catch(error){try{high.dispose();}catch(cleanup){throw new AggregateError([error,cleanup],'Adaptive limb creation failed');}throw error;}
  return {get mesh(){return active.mesh;},update(points,options={}){
   if(disposed)throw new Error('Adaptive limb disposed');
   const next=options.detail==='low'&&low?low:high;
@@ -21,7 +22,7 @@ export function createAdaptiveOrganicLimb(THREE,parent,material,pointCount,enabl
   if(active!==next)active.mesh.visible=false;
   active=next;
  },reset(){if(disposed)return false;high.mesh.visible=false;if(low)low.mesh.visible=false;active=high;return true;},
- dispose(){if(disposed)return;disposed=true;high.dispose();if(low)low.dispose();}};
+ dispose(){if(disposed)return;disposed=true;runCreatureCleanup([()=>high.dispose(),()=>low?.dispose()],'Adaptive limb disposal failed');}};
 }
 
 export function combatFeedback(events,now,reduced=false){
