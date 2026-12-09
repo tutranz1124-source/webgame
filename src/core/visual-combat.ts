@@ -6,7 +6,7 @@ import { CHALLENGES, resolveRunRules, spawnAnchor, type RunOptions, type RunRule
 import { makeRunReport, type RunReport } from './run-report.ts';
 import { difficultyRules, type DifficultyId } from './difficulty.ts';
 import { RunLifecycle, canSettleVictory, type RunPhase, type RunResult, type RunOutcome, type RunStats, type SettlementGate } from './run-lifecycle.ts';
-import { BOSS_RULES, REACTOR_RULES, bossTier, newBoss, beginBossAttack, bossStatus, bossSpawnAllowed, canSpawnBossAdd, type BossState } from './boss-director.ts';
+import { BOSS_RULES, REACTOR_RULES, INSPECTION_RULES, bossTier, newBoss, beginBossAttack, bossStatus, bossSpawnAllowed, canSpawnBossAdd, type BossState } from './boss-director.ts';
 import { steerEnemy, CROWD_RULES, type CrowdEnemy } from './enemy-steering.ts';
 import { AUTO_GOLD_INTERVAL, chooseAutoXp, chooseAutoGold, validPolicy, type AutoUpgradePolicy, type AutoUpgradeResult, type UpgradeContext } from './auto-upgrade.ts';
 
@@ -218,7 +218,8 @@ export class VisualCombat extends Foundation {
   get bossWarning(){
     const actor=this.enemies.find(e=>this.activeEnemy(e)&&e.boss&&e.elite?.phase==='windup');
     if(!actor)return null;
-    const target=actor.boss?.reactorTarget;
+    const target=actor.boss?.reactorTarget,lane=actor.boss?.laneEnd;
+    if(lane)return Object.freeze({id:actor.id,kind:'inspection' as const,x:actor.x,y:actor.y,endX:lane.x,endY:lane.y,radius:INSPECTION_RULES.radius,progress:Math.max(0,Math.min(1,1-actor.elite!.remaining/ELITE.windup))});
     return Object.freeze({id:actor.id,kind:target?'reactor' as const:'slam' as const,x:target?.x??actor.x,y:target?.y??actor.y,radius:target?REACTOR_RULES.radius:ELITE.radius,progress:Math.max(0,Math.min(1,1-actor.elite!.remaining/ELITE.windup))});
   }
   get threat():number {return this.enemies.reduce((sum,e)=>sum+(e.hp>0?(e.elite?ELITE.threat:e.charger||e.shooter||e.exploder?3:1):0),0);}
@@ -370,9 +371,10 @@ export class VisualCombat extends Foundation {
     if(s.phase==='recovery'){s.remaining-=dt;if(s.remaining<=0)s.phase='approach';return;}
     if(s.phase==='windup'){
       s.remaining-=dt;if(s.remaining>1e-8)return;
-      const target=e.boss?.reactorTarget;
+      const target=e.boss?.reactorTarget,lane=e.boss?.laneEnd;
       const center=target??e,radius=target?REACTOR_RULES.radius:ELITE.radius;
-      if(Math.hypot(this.position.x-center.x,this.position.y-center.y)<=radius)this.hurtPlayer(target?REACTOR_RULES.damage:ELITE.damage,center,'blast');
+      if(lane){if(segmentDistance(this.position.x,this.position.y,e.x,e.y,lane.x,lane.y)<=INSPECTION_RULES.radius)this.hurtPlayer(INSPECTION_RULES.damage,e,'blast');}
+      else if(Math.hypot(this.position.x-center.x,this.position.y-center.y)<=radius)this.hurtPlayer(target?REACTOR_RULES.damage:ELITE.damage,center,'blast');
       s.phase='recovery';s.remaining=e.boss?.recoveryDuration??ELITE.recovery;return;
     }
     const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
@@ -380,7 +382,11 @@ export class VisualCombat extends Foundation {
     if(d>ELITE.range&&!reactor){this.moveEnemy(e,crowd,ELITE.speed,dt,ELITE.range,ELITE.range);return;}
     if(this.enemies.some(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup'||a.elite?.phase==='windup')))return;
     if(this.hostileShots.length||this.exploderActive())return;
-    if(e.boss)e.boss=beginBossAttack(e.boss,e.hp,this.bossMaxHp,reactor?this.position:undefined);
+    if(e.boss){
+      const inspection=reactor&&this.runRules.bossLanes&&bossTier(e.hp,this.bossMaxHp)>=2&&e.boss.attacks%2===1;
+      const lane=inspection?{x:e.x+dx/d*rayDistance(e.x,e.y,dx/d,dy/d,WORLD,REACTOR_RULES.range),y:e.y+dy/d*rayDistance(e.x,e.y,dx/d,dy/d,WORLD,REACTOR_RULES.range)}:undefined;
+      e.boss=beginBossAttack(e.boss,e.hp,this.bossMaxHp,reactor?this.position:undefined,lane);
+    }
     s.phase='windup';s.remaining=ELITE.windup;
   }
   private updateShooter(e:Enemy,s:ShooterState,dt:number,crowd:readonly CrowdEnemy[]):void {
