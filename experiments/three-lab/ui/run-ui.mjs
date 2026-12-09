@@ -2,7 +2,7 @@
 import {DEFAULT_AUTO_UPGRADE} from '../../../src/core/auto-upgrade.ts';
 import {UNSTABLE_OPTIONS,MACHINE_RULES} from '../../../src/core/unstable.ts';
 import {BOSS_RULES} from '../../../src/core/boss-director.ts';
-import {MAX_ACTIVE_WEAPONS} from '../../../src/core/fusion.ts';
+import {MAX_ACTIVE_WEAPONS,FUSION_CATALOG} from '../../../src/core/fusion.ts';
 import {hudModel,renderHud,writeChanged} from './hud-model.mjs';
 const HUD_RULES={bossAt:BOSS_RULES.appearAt,machineAt:MACHINE_RULES.appearAt,maxSlots:MAX_ACTIVE_WEAPONS};
 export function createRunUI({document, getRun, getProfile, restart, resetClock, confirm, retry, playSound}){
@@ -34,7 +34,13 @@ export function createRunUI({document, getRun, getProfile, restart, resetClock, 
   const offer=allowed()?s.progression.offer:null,quotes=allowed()&&s.shopOpen?s.shopOffers:null,machine=allowed()&&s.machineOpen;
   if(force||!initialized||s!==lastSim||offer!==lastOffer||quotes!==lastQuotes||machine!==lastMachine||blocked!==lastBlocked||s.gold!==lastBalance&&quotes){
    const panel=$('upgrade');panel.replaceChildren();panel.hidden=!offer&&!quotes&&!machine;
-   if(offer)for(const choice of offer.choices)panel.append(makeButton(choice.name,choice.description,()=>{if(!allowed()||current()!==s||s.progression.offer!==offer||!confirmFusion(choice))return;action(x=>x.choose(offer.id,choice.id,true));}));
+   if(offer)for(const choice of offer.choices){
+    const options=choice.id==='fusion'&&offer.fusionOptions?.length?offer.fusionOptions:[choice.fusion];
+    for(const f of options){
+     const selected=f?{...choice,name:FUSION_CATALOG.find(q=>q.recipe===f.recipe)?.name??choice.name,description:'Consume '+f.inputs.map(q=>q.id+' '+q.rank).join(' + ')+'; result rank '+f.result.rank+'; slots '+f.slotsBefore+' → '+f.slotsAfter+'.',fusion:f}:choice;
+     panel.append(makeButton(selected.name,selected.description,()=>{if(!allowed()||current()!==s||s.progression.offer!==offer||!confirmFusion(selected))return;action(x=>x.choose(offer.id,choice.id,true,f?.recipe));}));
+    }
+   }
    if(quotes)for(const quote of quotes)panel.append(makeButton(quote.name+' · '+quote.cost+' Gold',quote.description,()=>{if(!allowed()||current()!==s||!s.shopOffers.includes(quote))return;if(!confirm(quote.description+' Spend '+quote.cost+' Gold? Upgrade is run-local; no refund on restart.'))return;action(x=>x.buyShopUpgrade(quote,true));},quote.cost>s.gold));
    if(machine){for(const [id,opt] of Object.entries(UNSTABLE_OPTIONS))panel.append(makeButton(opt.name,opt.gain+' / '+opt.cost,()=>{if(current()===s&&s.machineOpen)action(x=>x.chooseUnstable(id));}));panel.append(makeButton('Decline','Consume machine without mutation',()=>{if(current()===s&&s.machineOpen)action(x=>x.chooseUnstable('decline'));}));}
   }
