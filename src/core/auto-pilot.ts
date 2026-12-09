@@ -2,7 +2,7 @@ import { WORLD, RADIUS, type Vec } from './feasibility.ts';
 import { CHARGER, SHOOTER, ELITE, segmentDistance, type ChargerState, type ShooterState, type EliteState } from './encounters.ts';
 
 export type AutoEnemy = Readonly<Vec & {id:number; hp:number; emergesAt?:number; charger?:Readonly<ChargerState>; shooter?:Readonly<ShooterState>; elite?:Readonly<EliteState>}>;
-export type AutoState = Readonly<{position:Readonly<Vec>; elapsed:number; enemies:readonly AutoEnemy[]; pickups:readonly Readonly<Vec & {id:number}>[]; hostileShots:readonly Readonly<Vec & {vx:number;vy:number;life:number}>[]; paused:boolean; defeated:boolean}>;
+export type AutoState = Readonly<{position:Readonly<Vec>; elapsed:number; enemies:readonly AutoEnemy[]; pickups:readonly Readonly<Vec & {id:number}>[]; goldDrops?:readonly Readonly<Vec & {id:number}>[]; hostileShots:readonly Readonly<Vec & {vx:number;vy:number;life:number}>[]; paused:boolean; defeated:boolean}>;
 const LOOK = 48;
 const SAFE = 95;
 const ZERO = Object.freeze({x:0,y:0});
@@ -16,7 +16,7 @@ export function autoPilot(s:AutoState):Vec {
   if(s.paused||s.defeated||!finite(s.position))return {...ZERO};
   const p=s.position;
   const enemies=s.enemies.filter(e=>e.hp>0&&finite(e)&&(e.emergesAt??0)<=s.elapsed);
-  const pickups=s.pickups.filter(q=>finite(q)&&enemies.every(e=>distance(e,q)>=SAFE));
+  const pickups=[...s.pickups,...(s.goldDrops??[])].filter(q=>finite(q)&&enemies.every(e=>distance(e,q)>=SAFE));
   let target:Readonly<Vec>|undefined;
   for(const q of pickups){if(!target||distance(p,q)<distance(p,target))target=q;}
   let nearest:AutoEnemy|undefined;
