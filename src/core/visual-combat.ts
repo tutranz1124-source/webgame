@@ -1,5 +1,6 @@
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
+import {VARIANT_RULES,selectVariant,toxicStep,supportTarget,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
 import type { ShopQuote } from './evolution-shop.ts';
 import { RunLifecycle, canSettleVictory, type RunPhase, type RunResult, type RunOutcome, type RunStats, type SettlementGate } from './run-lifecycle.ts';
 import { BOSS_RULES, bossTier, newBoss, beginBossAttack, bossStatus, bossSpawnAllowed, canSpawnBossAdd, type BossState } from './boss-director.ts';
@@ -13,7 +14,7 @@ import { MACHINE_RULES, isUnstableId, preserveHealthFraction, type UnstableId } 
 import { CHARGER, SHOOTER, ELITE, newElite, type EliteState, SPAWN_WARNING, encounterBand, newCharger, newShooter, chargeDistance, rayDistance, segmentDistance, type ChargerState, type ShooterState } from './encounters.ts';
 
 export type Pickup = Vec & {id:number;value:number};
-export type Enemy = Vec & { id: number; hp: number; charger?:ChargerState; shooter?:ShooterState; elite?:EliteState; boss?:BossState; emergesAt?:number };
+export type Enemy = Vec & { id: number; hp: number; charger?:ChargerState; shooter?:ShooterState; elite?:EliteState; boss?:BossState; emergesAt?:number; variant?:EncounterVariant; variantState?:VariantState };
 export type Shot = Vec & { id: number; vx: number; vy: number; life: number; damage:number };
 export type Bubble = Shot & {radius:number;charge?:Readonly<{damage:number;targets:number}>};
 export type Burst = Vec & {id:number;radius:number;born:number;chain?:Vec[]};
@@ -26,7 +27,8 @@ export class VisualCombat extends Foundation {
   readonly progression:Progression;
   private readonly wallet:GoldWallet;
   private readonly goldLoot=new GoldLoot();
-  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false){super();this.progression=new Progression(fusionEnabled,experimentalFusion);this.wallet=wallet;}
+  private readonly experimentalEncounters:boolean;
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false){super();this.progression=new Progression(fusionEnabled,experimentalFusion);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   private readonly lifecycle=new RunLifecycle();
@@ -198,7 +200,7 @@ export class VisualCombat extends Foundation {
     const boss=this.enemies.find(e=>e.hp>0&&e.boss);
     return Object.freeze({status:bossStatus(this.elapsed,this.bossSpawned,this.bossCleared,!!boss&&(boss.emergesAt??0)>this.elapsed),hp:boss?Math.max(0,boss.hp):null,maxHp:BOSS_RULES.hp,tier:boss?bossTier(boss.hp):null,attackTier:boss?.boss?.tier??null,attacks:boss?.boss?.attacks??0});
   }
-  get threat():number {return this.enemies.reduce((sum,e)=>sum+(e.hp>0?(e.elite?ELITE.threat:e.charger||e.shooter?3:1):0),0);}
+  get threat():number {return this.enemies.reduce((sum,e)=>sum+(e.hp>0?(e.elite?ELITE.threat:e.charger||e.shooter?3:e.variant?VARIANT_RULES[e.variant].threat:1):0),0);}
   // Read-only animation snapshot; these cues never delay or trigger attacks.
   get playerExpression(){
     let aimX=0,aimY=0,nearest=240,melee=false;
@@ -229,6 +231,7 @@ export class VisualCombat extends Foundation {
     const crowd=this.enemies.filter(e=>e.hp>0&&(e.emergesAt??0)<=this.elapsed).map(e=>this.crowdEnemy(e));
     for (const e of this.enemies) {
       if(e.hp<=0||(e.emergesAt??0)>this.elapsed)continue;
+      if(e.variant){this.updateVariant(e,dt,crowd);if(this.defeated)return;continue;}
       if(e.charger){this.updateCharger(e,e.charger,dt,crowd);if(this.defeated)return;continue;}
       if(e.elite){this.updateElite(e,e.elite,dt,crowd);if(this.defeated)return;continue;}
       if(e.shooter){this.updateShooter(e,e.shooter,dt,crowd);continue;}
@@ -306,6 +309,33 @@ export class VisualCombat extends Foundation {
   private moveEnemy(e:Enemy,crowd:readonly CrowdEnemy[],speed:number,dt:number,minRange:number,maxRange:number,orbitAtRest=false):void {
     const p=steerEnemy(this.crowdEnemy(e),this.position,crowd,{speed,dt,minRange,maxRange,orbitAtRest});
     e.x=p.x;e.y=p.y;
+  }
+  private updateVariant(e:Enemy,dt:number,crowd:readonly CrowdEnemy[]):void {
+    const role=e.variant;
+    if(!role)return;
+    const rule=VARIANT_RULES[role],distance=Math.hypot(this.position.x-e.x,this.position.y-e.y);
+    if(role==='toxic'){
+      const state=e.variantState??{phase:'approach',remaining:0};
+      // Preserve the locked tell; move only while approaching.
+      if(state.phase==='approach'&&distance>VARIANT_RULES.toxic.range)this.moveEnemy(e,crowd,rule.speed,dt,VARIANT_RULES.toxic.range,VARIANT_RULES.toxic.range);
+      const next=toxicStep(state,dt,distance);
+      e.variantState={phase:next.phase,remaining:next.remaining};
+      if(next.pulse&&distance<=VARIANT_RULES.toxic.radius)this.hurtPlayer(rule.damage,e,'blast');
+      return;
+    }
+    if(role==='support'){
+      this.moveEnemy(e,crowd,rule.speed,dt,120,170);
+      const state=e.variantState??{phase:'recovery',remaining:VARIANT_RULES.support.interval};
+      state.remaining-=dt;
+      if(state.remaining<=0){
+        const ally=supportTarget(e,this.enemies,this.elapsed);
+        if(ally){const max=ally.variant?VARIANT_RULES[ally.variant].hp:20;ally.hp=Math.min(max,ally.hp+VARIANT_RULES.support.heal);}
+        state.remaining=VARIANT_RULES.support.interval;
+      }
+      e.variantState=state;return;
+    }
+    this.moveEnemy(e,crowd,rule.speed,dt,20,20,true);
+    if(distance<=23)this.hurtPlayer(rule.damage,e);
   }
   private updateCharger(e:Enemy,c:ChargerState,dt:number,crowd:readonly CrowdEnemy[]):void {
     if(c.phase==='recovery'){c.remaining-=dt;if(c.remaining<=0)c.phase='approach';return;}
@@ -448,6 +478,7 @@ export class VisualCombat extends Foundation {
     const ordinary=!bossDue&&!this.bossSpawned&&!eliteDue;
     const shooter=ordinary&&shooters<band.shooters&&threat+3<=band.threat&&this.spawned%5===0;
     const charger=ordinary&&!shooter&&chargers<band.chargers&&threat+3<=band.threat&&this.spawned%band.every===0;
+    const variant=this.experimentalEncounters&&ordinary&&!shooter&&!charger?selectVariant(this.elapsed,this.spawned,band.threat-threat,this.enemies):null;
     // Deterministic bounded anchor search; no queued backlog.
     for (let i=0;i<16;i++) {
       const a = (this.spawnIndex++ % 16) * Math.PI/8;
@@ -455,7 +486,7 @@ export class VisualCombat extends Foundation {
       const y = Math.max(RADIUS,Math.min(WORLD-RADIUS,this.position.y+Math.sin(a)*320));
       if (Math.hypot(x-this.position.x,y-this.position.y)<230) continue;
       if(this.enemies.some(e=>e.hp>0&&Math.hypot(e.x-x,e.y-y)<30))continue;
-      this.enemies.push({id:this.nextId++,x,y,hp:bossDue?BOSS_RULES.hp:eliteDue?ELITE.hp:shooter?SHOOTER.hp:charger?CHARGER.hp:20,emergesAt:this.elapsed+SPAWN_WARNING,...(bossDue?{elite:newElite(),boss:newBoss()}:eliteDue?{elite:newElite()}:shooter?{shooter:newShooter()}:charger?{charger:newCharger()}:{})});
+      this.enemies.push({id:this.nextId++,x,y,hp:bossDue?BOSS_RULES.hp:eliteDue?ELITE.hp:shooter?SHOOTER.hp:charger?CHARGER.hp:variant?VARIANT_RULES[variant].hp:20,emergesAt:this.elapsed+SPAWN_WARNING,...(bossDue?{elite:newElite(),boss:newBoss()}:eliteDue?{elite:newElite()}:shooter?{shooter:newShooter()}:charger?{charger:newCharger()}:variant?{variant}:{})});
       if(bossDue)this.bossSpawned=true;
       if(eliteDue)this.eliteSpawned=true;
       this.spawned++;
