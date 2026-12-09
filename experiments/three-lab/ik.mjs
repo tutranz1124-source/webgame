@@ -21,8 +21,8 @@ export function stepFeet(previous,{x,z,heading,scale,t,count,speed=0,reduced=fal
   const side=i%2?-1:1,row=Math.floor(i/2);
   return footWorld(x,z,heading,scale,side*(16+speed*1.5),5-row*8,world);
  });
- const rest=()=>({t,group:null,feet:desired.map(p=>({...p,y:0,step:null}))});
- if(reduced||!previous||previous.feet.length!==count||t<previous.t||previous.reduced)return {...rest(),reduced};
+ const rest=()=>({t,x,z,heading,scale,group:null,feet:desired.map(p=>({...p,y:0,step:null})),reduced});
+ if(reduced||!previous||previous.feet.length!==count||t<previous.t||previous.reduced)return rest();
  const feet=previous.feet.map(f=>({...f,step:f.step?{...f.step}:null}));
  const error=(f,p)=>Math.hypot(f.x-p.x,f.z-p.z);
  // Explicitly replant on a teleport or unreasonably large pose discontinuity.
@@ -40,13 +40,20 @@ export function stepFeet(previous,{x,z,heading,scale,t,count,speed=0,reduced=fal
   const next=scores[1]>scores[0]?1:0;
   if(scores[next]>scale*(5.5+speed*.6)){
    group=next;
+   const dt=t-previous.t,velocityX=(x-previous.x)/dt,velocityZ=(z-previous.z)/dt,velocity=Math.hypot(velocityX,velocityZ);
+   const turn=Math.atan2(Math.sin(heading-previous.heading),Math.cos(heading-previous.heading))/dt;
+   const anchorSpeed=velocity+Math.abs(turn)*scale*(20+speed*1.5);
+   const duration=clamp(scale*10/Math.max(1,anchorSpeed),.045,Math.max(.09,.16-speed*.015));
+   // Lead the landing by at most eight local units; stance feet do not move.
+   const leadTime=Math.min(duration*.65,scale*8/Math.max(1,velocity));
    for(let i=0;i<count;i++)if((i%2+Math.floor(i/2))%2===group){
-    const f=feet[i],p=desired[i];
-    f.step={x:f.x,z:f.z,tx:p.x,tz:p.z,t,duration:Math.max(.09,.16-speed*.015)};
+    const f=feet[i],side=i%2?-1:1,row=Math.floor(i/2);
+    const p=footWorld(x+velocityX*leadTime,z+velocityZ*leadTime,heading+clamp(turn*leadTime,-.25,.25),scale,side*(16+speed*1.5),5-row*8,world);
+    f.step={x:f.x,z:f.z,tx:p.x,tz:p.z,t,duration};
    }
   }
  }
- return {t,group,feet,reduced:false};
+ return {t,x,z,heading,scale,group,feet,reduced:false};
 }
 // Analytic IK with an outward pole. Preserve exact reachable foot targets;
 // limited elastic extension is cosmetic, then clamp unreachable targets.
