@@ -3,7 +3,7 @@
 const PROFILES=Object.freeze({
  gland:[.12,3,.11], 'lobed-gland':[.22,3,.15], fist:[.10,4,.08],
  club:[.18,4,.16], sac:[.08,2,.08], 'lobed-sac':[.19,3,.10],
- resonator:[.23,5,.12], tip:[.12,3,.10], 'branched-tip':[.20,3,.12],
+ 'acid-sac':[.21,4,.09], resonator:[.23,5,.12], tip:[.12,3,.10], 'branched-tip':[.20,3,.12],
  ridge:[.20,4,.18], lobe:[.09,2,.10], plate:[.20,5,.12],
  node:[.08,3,.06], spur:[.20,3,.16], band:[.07,6,.04]
 });

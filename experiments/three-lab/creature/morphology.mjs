@@ -1,5 +1,5 @@
 // Render-only anatomy recipes. Ranks are read from authoritative progression.
-const WEAPONS = ['spit','slappy','bubble','wiring','shock','slobber'];
+const WEAPONS = ['spit','slappy','bubble','wiring','shock','slobber','acid'];
 const PASSIVES = ['speed','health','attack'];
 export const MORPH_KEYS = Object.freeze([...WEAPONS,...PASSIVES]);
 
@@ -13,6 +13,7 @@ function readRanks(p) {
   }
   if (ranks.shock && (ranks.bubble || ranks.wiring)) throw new RangeError('Conflicting fusion snapshot');
   if(ranks.slobber&&(ranks.spit||ranks.slappy)) throw new RangeError('Conflicting Slobber snapshot');
+  if(ranks.acid&&(ranks.spit||ranks.bubble||ranks.shock||ranks.slobber))throw new RangeError('Conflicting Acid snapshot');
   return ranks;
 }
 
@@ -68,6 +69,7 @@ export function creatureMorphology(progression) {
     organs.push({...g,id:'slobber-gland',neckSize:.55+.06*(ranks.slobber-1)});
   }
   if(ranks.bubble) organs.push(gut(ranks.bubble,false));
+  if(ranks.acid){const a=gut(ranks.acid,false);organs.push({...a,id:'acid-gut',shape:'acid-sac',material:'acid',details:a.details.map(d=>({...d,material:d.material==='bubble'?'acid':d.material}))});}
   if(ranks.shock) organs.push(gut(ranks.shock,true));
   const electric=ranks.shock||ranks.wiring;
   if(electric) for(const side of ['Left','Right']) organs.push(antenna(electric,side,!!ranks.shock));

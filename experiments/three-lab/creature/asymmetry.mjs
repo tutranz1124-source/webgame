@@ -1,7 +1,7 @@
 // Deterministic, render-only torso sculpt. No random seeds or gameplay writes.
 import { sculptPoint } from '../anatomy.mjs';
 
-const KEYS=['spit','slappy','bubble','wiring','shock','slobber','speed','health','attack'];
+const KEYS=['spit','slappy','bubble','wiring','shock','slobber','acid','speed','health','attack'];
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const unit=(x,y,z)=>{const d=Math.hypot(x,y,z);return [x/d,y/d,z/d];};
 const regions=[
@@ -9,6 +9,7 @@ const regions=[
   ['slappy',unit(1,.1,.1),.19,6],
   ['slobber',unit(1,.1,.1),.21,6],
   ['bubble',unit(-1,.15,-.65),.24,4],
+  ['acid',unit(-1,.15,-.65),.27,4],
   ['wiring',unit(-.35,1,0),.07,5],
   ['wiring',unit(.35,1,0),.045,5],
   ['shock',unit(-1,.15,-.65),.19,4],
@@ -29,6 +30,7 @@ export function createBodySurface(ranks) {
   }
   if(r.shock&&(r.bubble||r.wiring)) throw new RangeError('Conflicting fusion snapshot');
   if(r.slobber&&(r.spit||r.slappy)) throw new RangeError('Conflicting Slobber snapshot');
+  if(r.acid&&(r.spit||r.bubble||r.shock||r.slobber))throw new RangeError('Conflicting Acid snapshot');
   return surfaceFromWeights(r);
 }
 

@@ -8,7 +8,7 @@ import { resolveCreatureClearance, adjustExternalTip } from './clearance.mjs';
 
 const clamp=n=>Math.max(0,Math.min(1,Number.isFinite(n)?n:0));
 const same=(a,b)=>!!a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
-const RANK_KEYS=['spit','slappy','bubble','wiring','shock','slobber','speed','health','attack'];
+const RANK_KEYS=['spit','slappy','bubble','wiring','shock','slobber','acid','speed','health','attack'];
 const vec3=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite);
 function freezeTree(o) {
   if(o&&typeof o==='object'&&!Object.isFrozen(o)){
@@ -85,6 +85,7 @@ export function createCreatureController({growthDuration=.65,bodyDuration=0}={})
     // Snapshot-only callers without presentation data keep the old growth path.
     const carry=(from,to)=>{const a=lastVisual.get(from);if(a)migrations.set(to,a);};
     if(current&&!current.ranks.slobber&&next.ranks.slobber&&current.ranks.spit)carry('spit','slobber-gland');
+    if(current&&!current.ranks.acid&&next.ranks.acid&&current.ranks.bubble)carry('bubble','acid-gut');
     if(current&&!current.ranks.shock&&next.ranks.shock){
       if(current.ranks.bubble)carry('bubble','shock-gut');
       if(current.ranks.wiring){carry('wiring-left','shock-left');carry('wiring-right','shock-right');}
@@ -105,7 +106,7 @@ export function createCreatureController({growthDuration=.65,bodyDuration=0}={})
     current=next;time=elapsed;invalidate();
     return synced(delta);
   }
-  function pose({elapsed,coreScale,center=[0,24,0],weapon={},hit=0,reduced=false,protectedBounds,shockProgress,attachment,fusion}){
+  function pose({elapsed,coreScale,center=[0,24,0],weapon={},hit=0,reduced=false,protectedBounds,shockProgress,attachment,fusion,acidMorph}){
     if(!current)throw new Error('Sync progression before posing');
     checkTime(elapsed);
     if(!vec3(coreScale)||coreScale.some(v=>v<=0)||!vec3(center)||!weapon||typeof weapon!=='object')throw new RangeError('Invalid pose input');
@@ -129,8 +130,8 @@ export function createCreatureController({growthDuration=.65,bodyDuration=0}={})
       const node=nodes.get(organ.id);
       const [charge,release]=reduced?[0,0]:cuesFor(organ,weapon);
       const shock=organ.id.startsWith('shock-'),external=shock&&Number.isFinite(shockProgress);
-      const old=migrations.get(organ.id),morph=old&&(organ.id==='slobber-gland'||(shock&&fusion?.fused));
-      const k=morph?smooth(organ.id==='slobber-gland'?attachment.progress:fusion.progress):1;
+      const old=migrations.get(organ.id),acid=organ.id==='acid-gut'&&Number.isFinite(acidMorph?.progress),morph=old&&(organ.id==='slobber-gland'||(shock&&fusion?.fused)||acid);
+      const k=morph?(reduced?1:smooth(organ.id==='slobber-gland'?attachment.progress:acid?acidMorph.progress:fusion.progress)):1;
       const g=organ.id==='slobber-gland'||morph?1:node.complete?1:external?growthProgress(clamp(shockProgress),0,1,reduced):growthProgress(elapsed,node.born,growthDuration,reduced);
       if(g>=1)node.complete=true;
       const flex=release-charge*.45,size=organ.neckSize;
@@ -144,7 +145,7 @@ export function createCreatureController({growthDuration=.65,bodyDuration=0}={})
         const start=attachment.tethers.gland.points[0],end=attachment.glandPosition;
         target=attach(morph?mix(old.root,start,k):start,morph?mix(old.end,end,k):end);
       }
-      if(organ.id==='shock-gut'&&morph&&k<1){
+      if((organ.id==='shock-gut'||acid)&&morph&&k<1){
         const base=frameFor(organ.socket,coreScale,center),end=toBody(base,neckEndpoint(organ.neck,{growth:g,flex,size}));
         // Keep the current torso socket root; move the distal center continuously.
         target=attach(base.position,mix(old.end,end,k));
