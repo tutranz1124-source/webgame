@@ -1,3 +1,3 @@
-Mutation Mayhem G01.V6Q.6 — Glossy Monsters
-Source: 027efa52348b60d56dc5a5a81eb36695500e9156e54cdc611ead448f6e3d2963
+Mutation Mayhem G01.V6Q.7 — Glossy Laboratory
+Source: 7b8ee116dfd208f71d4e3bdd272eb2235b2465a7fbac0b86c3e02d9afb3d6343
 Static Canvas playtest; reference asset rights unverified
