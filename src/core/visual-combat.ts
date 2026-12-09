@@ -1,6 +1,7 @@
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
 import type { ShopQuote } from './evolution-shop.ts';
+import { RunLifecycle, canSettleVictory, type RunPhase, type RunResult, type RunOutcome, type RunStats, type SettlementGate } from './run-lifecycle.ts';
 import { BOSS_RULES, bossTier, newBoss, beginBossAttack, bossStatus, bossSpawnAllowed, canSpawnBossAdd, type BossState } from './boss-director.ts';
 import { steerEnemy, CROWD_RULES, type CrowdEnemy } from './enemy-steering.ts';
 import { AUTO_GOLD_INTERVAL, chooseAutoXp, chooseAutoGold, validPolicy, type AutoUpgradePolicy, type AutoUpgradeResult, type UpgradeContext } from './auto-upgrade.ts';
@@ -28,9 +29,49 @@ export class VisualCombat extends Foundation {
   constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false){super();this.progression=new Progression(fusionEnabled,experimentalFusion);this.wallet=wallet;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
+  private readonly lifecycle=new RunLifecycle();
+  private runGoldCollected=0;
+  private runGoldSpent=0;
+  private runXpCollected=0;
+  get runPhase():RunPhase{return this.lifecycle.phase(this.bossCleared);}
+  get runResult():RunResult|null{return this.lifecycle.result;}
+  get runStats():RunStats{return this.runResult??this.captureRunStats();}
+  private captureRunStats():RunStats {
+    return Object.freeze({elapsed:this.elapsed,kills:this.kills,level:this.progression.level,xpCollected:this.runXpCollected,goldCollected:this.runGoldCollected,goldSpent:this.runGoldSpent,autoGoldSpent:this.automaticGoldSpent,goldPending:this.goldLoot.pendingValue,xpPending:this.pickups.reduce((sum,p)=>sum+p.value,0),walletBalance:this.gold,bossCleared:this.bossCleared});
+  }
+  private settlementGate():SettlementGate {
+    return {bossCleared:this.bossCleared,liveEnemies:this.enemies.filter(e=>e.hp>0).length,hostileShots:this.hostileShots.filter(s=>s.life>0).length,pendingOffer:!!this.progression.offer,defeated:this.defeated};
+  }
+  private prepareSettlement():void {
+    if(this.shopOpen||this.machineOpen||this.lifecycle.settlementReady)return;
+    if(this.lifecycle.prepare(this.settlementGate()))this.setPause('settlement',true);
+  }
+  private finishRun(outcome:RunOutcome):boolean {
+    if(!this.lifecycle.finish(outcome,this.captureRunStats()))return false;
+    this.shopSession=null;
+    if(this.machinePhase==='open')this.machinePhase='consumed';
+    this.setPause('run-ended',true);return true;
+  }
+  /** Host may retry after storage failure. No payout on defeat or abandon. */
+  settleVictory():boolean {
+    if(!this.lifecycle.settlementReady||!canSettleVictory(this.settlementGate()))return false;
+    const gained=this.goldLoot.claimAll(this.wallet);
+    if(gained===null)return false;
+    this.runGoldCollected+=gained;return this.finishRun('victory');
+  }
+  abandonRun():boolean {
+    if(this.runResult)return false;
+    if(this.defeated){this.finishRun('defeat');return false;}
+    return this.finishRun('abandoned');
+  }
+  override advance(delta:number,input:Vec):void {
+    if(this.runResult||this.lifecycle.settlementReady)return;
+    if(this.defeated){this.finishRun('defeat');return;}
+    super.advance(delta,input);
+  }
   private shopSession:readonly ShopQuote[]|null=null;
   get shopOpen():boolean{return this.shopSession!==null;}
-  get canOpenShop():boolean{return !this.shopOpen&&!this.paused&&!this.defeated&&!this.machineOpen&&!this.progression.offer;}
+  get canOpenShop():boolean{return !this.runResult&&!this.lifecycle.settlementReady&&!this.shopOpen&&!this.paused&&!this.defeated&&!this.machineOpen&&!this.progression.offer;}
   get shopOffers():readonly ShopQuote[]{return this.shopSession??Object.freeze([]);}
   openShop():boolean {
     if(!this.canOpenShop)return false;
@@ -43,9 +84,10 @@ export class VisualCombat extends Foundation {
   }
   buyShopUpgrade(quote:ShopQuote,confirmed=false):boolean {
     // Session-owned quote identity rejects stale/repeated requests and quotes from other runs.
-    if(!this.shopSession||this.defeated||this.machineOpen||this.progression.offer||!this.shopSession.includes(quote))return false;
+    if(this.runResult||this.lifecycle.settlementReady||!this.shopSession||this.defeated||this.machineOpen||this.progression.offer||!this.shopSession.includes(quote))return false;
     const oldMax=this.progression.maxHp;
     if(!this.progression.purchaseGold(this.wallet,quote,confirmed))return false;
+    this.runGoldSpent+=quote.cost;
     if(quote.id==='fusion')this.resetFusionTimers(quote.fusion?.result.id);
     if(quote.id==='health')this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
     this.shopSession=this.progression.shopQuotes();return true;
@@ -56,7 +98,7 @@ export class VisualCombat extends Foundation {
   /** Host calls at most once per frame. No direct wallet or mutation writes. */
   autoUpgrade(policy:AutoUpgradePolicy):AutoUpgradeResult {
     if(!validPolicy(policy)||(!policy.xp&&!policy.gold))return {kind:'idle'};
-    if(this.defeated||this.shopOpen||this.machineOpen)return {kind:'blocked'};
+    if(this.runResult||this.lifecycle.settlementReady||this.defeated||this.shopOpen||this.machineOpen)return {kind:'blocked'};
     const offer=this.progression.offer;
     if(offer&&(!policy.xp||!this.pausedOnlyFor('upgrade')))return {kind:'blocked'};
     if(offer?.choices.some(q=>q.id==='fusion'))return {kind:'manual-fusion'};
@@ -83,13 +125,13 @@ export class VisualCombat extends Foundation {
   get machinePosition():Readonly<Vec>|null {return this.machinePhase==='consumed'?null:this.machineSite;}
   get machineOpen():boolean {return this.machinePhase==='open';}
   get machineDistance():number {return this.machineSite?Math.hypot(this.machineSite.x-this.position.x,this.machineSite.y-this.position.y):Infinity;}
-  get canOpenMachine():boolean {return this.machinePhase==='available'&&!this.paused&&!this.defeated&&this.machineDistance<=MACHINE_RULES.interactRange&&this.progression.activeSlots>0;}
+  get canOpenMachine():boolean {return !this.runResult&&!this.lifecycle.settlementReady&&this.machinePhase==='available'&&!this.paused&&!this.defeated&&this.machineDistance<=MACHINE_RULES.interactRange&&this.progression.activeSlots>0;}
   openMachine():boolean {
     if(!this.canOpenMachine)return false;
     this.machinePhase='open';this.setPause('machine',true);return true;
   }
   chooseUnstable(id:UnstableId|'decline'):boolean {
-    if(!this.machineOpen||this.defeated)return false;
+    if(this.runResult||this.lifecycle.settlementReady||!this.machineOpen||this.defeated)return false;
     const oldMax=this.progression.maxHp;
     if(id!=='decline'){
       if(!isUnstableId(id)||!this.progression.applyUnstable(id))return false;
@@ -108,13 +150,13 @@ export class VisualCombat extends Foundation {
   }
   protected override get movementSpeed():number {return SPEED*this.progression.moveFactor;}
   choose(offerId:number,choice:UpgradeId,confirmed=false):boolean {
-    if(this.defeated||this.shopOpen)return false;
+    if(this.runResult||this.lifecycle.settlementReady||this.defeated||this.shopOpen)return false;
     const oldMax=this.progression.maxHp;
     if(!this.progression.accept(offerId,choice,confirmed))return false;
     if(choice==='fusion')this.resetFusionTimers(this.progression.fusionHistory.at(-1)?.result.id);
     if(choice==='health')this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
     if(choice==='recover')this.hp=Math.min(this.progression.maxHp,this.hp+15);
-    this.setPause('upgrade',!!this.progression.offer);return true;
+    this.setPause('upgrade',!!this.progression.offer);this.prepareSettlement();return true;
   }
   private resetFusionTimers(result:'shock'|'slobber'|undefined):void {
     if(result==='shock')this.bubbleTimer=0;
@@ -237,9 +279,10 @@ export class VisualCombat extends Foundation {
     this.updateWiring();
     this.enemies = this.enemies.filter(e => e.hp > 0);
     this.shots = this.shots.filter(s => s.life > 0 && s.x>=0 && s.y>=0 && s.x<=WORLD && s.y<=WORLD);
-    this.goldLoot.collect(this.position,dt,this.wallet);
+    this.runGoldCollected+=this.goldLoot.collect(this.position,dt,this.wallet);
     this.collectXp(dt);
-    this.updateMachine();
+    this.prepareSettlement();
+    if(!this.lifecycle.settlementReady)this.updateMachine();
   }
   private launchSlobber(angle:number):void {
     const r=SLOBBER_RULES;
@@ -255,7 +298,7 @@ export class VisualCombat extends Foundation {
     if(this.hurtTimer>0||this.defeated)return;
     const before=this.hp;this.hp=Math.max(0,this.hp-damage);this.hurtTimer=.75;
     this.recordImpact(-1,this.position,source,before-this.hp,this.hp<=0,kind,'player');
-    if(this.defeated)this.setPause('defeat',true);
+    if(this.defeated){this.setPause('defeat',true);this.finishRun('defeat');}
   }
   private crowdEnemy(e:Enemy):CrowdEnemy {
     return {id:e.id,x:e.x,y:e.y,radius:e.elite?CROWD_RULES.eliteRadius:e.charger||e.shooter?CROWD_RULES.specialRadius:CROWD_RULES.normalRadius};
@@ -388,7 +431,7 @@ export class VisualCombat extends Foundation {
       if(Math.hypot(this.position.x-p.x,this.position.y-p.y)<=32){gained+=p.value;return false;}
       return true;
     });
-    if(gained){this.progression.addXp(gained);if(this.progression.offer)this.setPause('upgrade',true);}
+    if(gained){this.runXpCollected+=gained;this.progression.addXp(gained);if(this.progression.offer)this.setPause('upgrade',true);}
   }
   private spawn(): void {
     if(this.bossCleared)return;
