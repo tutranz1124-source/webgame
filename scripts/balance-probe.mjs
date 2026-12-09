@@ -21,6 +21,8 @@ const cases=[
   {id:'pure-seeded',gold:0,style:'survival',autoGold:false,options:{challenge:'pure',seed:42}},
   {id:'ecosystem-chaos',gold:100,style:'fusion-prep',autoGold:true,confirmFusion:true,difficulty:'chaos',advancedBoss:true,options:{seed:17,exploders:true,synergies:true,bossLanes:true}},
   {id:'experimental-acid',gold:100,style:'balanced',autoGold:false,acid:true},
+  {id:'splitter-standard',gold:0,style:'balanced',autoGold:false,options:{splitters:true,seed:17}},
+  {id:'containment-chaos',gold:100,style:'survival',autoGold:true,difficulty:'chaos',advancedBoss:true,options:{stage:'containment',splitters:true,exploders:true,synergies:true,bossLanes:true,seed:42}},
 ];
 const args=process.argv.slice(2);
 const seconds=args[0]===undefined?720:Number(args[0]);
@@ -38,7 +40,7 @@ function run(c){
   const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:c.autoGold,style:c.style};
   const checkpoints=[];
   let maxEnemies=0,maxThreat=0,damageTaken=0,minHpRatio=1,reason='sample-limit',lastCheckpoint=-1,steps=0;
-  const snapshot=()=>{const s=sim.runStats,p=sim.progression;return {elapsed:Math.round(s.elapsed*1000)/1000,phase:sim.runPhase,hp:sim.hp,maxHp:p.maxHp,kills:s.kills,level:s.level,xpCollected:s.xpCollected,goldCollected:s.goldCollected,goldSpent:s.goldSpent,goldPending:s.goldPending,wallet:s.walletBalance,autoGoldSpent:s.autoGoldSpent,boss:sim.bossEncounter,build:{spit:p.spit,slappy:p.slappy,bubble:p.bubble,wiring:p.wiring,shock:p.shock,slobber:p.slobber,acid:p.acid,attack:p.attack,speed:p.speed,health:p.health,unstable:p.unstableId}};};
+  const snapshot=()=>{const s=sim.runStats,p=sim.progression;return {elapsed:Math.round(s.elapsed*1000)/1000,phase:sim.runPhase,stage:sim.runRules.stage,hp:sim.hp,maxHp:p.maxHp,kills:s.kills,level:s.level,xpCollected:s.xpCollected,goldCollected:s.goldCollected,goldSpent:s.goldSpent,goldPending:s.goldPending,wallet:s.walletBalance,autoGoldSpent:s.autoGoldSpent,boss:sim.bossEncounter,build:{spit:p.spit,slappy:p.slappy,bubble:p.bubble,wiring:p.wiring,shock:p.shock,slobber:p.slobber,acid:p.acid,attack:p.attack,speed:p.speed,health:p.health,unstable:p.unstableId}};};
   const check=()=>{
     const s=sim.runStats,p=sim.progression;
     assert.equal(wallet.balance,c.gold+s.goldCollected-s.goldSpent,'wallet conservation');
