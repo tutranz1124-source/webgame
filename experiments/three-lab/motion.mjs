@@ -1,3 +1,4 @@
+import {bossPatternWarning} from '../../src/core/boss-patterns.mjs';
 // Pure rendering math; no simulation mutation or Three.js dependency.
 const clamp=v=>Math.max(0,Math.min(1,Number.isFinite(v)?v:0));
 const profiles={
@@ -30,11 +31,11 @@ export function enemyAct(e,t,rules,world){
  const recoveryDuration=Number.isFinite(bossDuration)&&bossDuration>0?bossDuration:rule?.recovery;
  const recovery=phase==='recovery'?clamp(s.remaining/recoveryDuration):0;
  const lock=(e.charger||e.shooter)&&(phase==='windup'||phase==='charge'||phase==='recovery');
- const heading=lock&&Math.hypot(s.dx,s.dy)>1e-6?Math.atan2(s.dx,s.dy):null;
+ const heading=phase==='windup'&&e.boss?.pattern?.kind==='lane'?Math.atan2(e.boss.pattern.dx,e.boss.pattern.dy):lock&&Math.hypot(s.dx,s.dy)>1e-6?Math.atan2(s.dx,s.dy):null;
  let warning=null;
  if(emerging)warning={kind:'spawn',radius:26,progress:clamp(1-(e.emergesAt-t)/rules.spawn)};
  else if(phase==='windup'){
-  if(e.elite)warning={kind:'circle',radius:rule.radius,progress:wind};
+  if(e.elite)warning=e.boss?.pattern?bossPatternWarning(e.boss.pattern,wind):{kind:'circle',radius:rule.radius,progress:wind};
   else {
    const dx=s.dx,dy=s.dy;
    const edge=Math.max(0,Math.min(dx>0?(world-e.x)/dx:dx<0?-e.x/dx:Infinity,dy>0?(world-e.y)/dy:dy<0?-e.y/dy:Infinity));
