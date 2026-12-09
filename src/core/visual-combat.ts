@@ -39,8 +39,9 @@ export class VisualCombat extends Foundation {
   private readonly experimentalEncounters:boolean;
   private readonly advancedBoss:boolean;
   private readonly environmentalHazards:boolean;
+  readonly noShop:boolean;
   get labHazard(){return this.environmentalHazards&&!this.runResult&&!this.bossCleared?labHazardAt(this.elapsed,WORLD):null;}
-  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,neuralEnabled=false,advancedBoss=false,environmentalHazards=false,passiveFusionEnabled=false){super();this.progression=new Progression(fusionEnabled,experimentalFusion,neuralEnabled,passiveFusionEnabled);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;this.advancedBoss=advancedBoss;this.environmentalHazards=environmentalHazards;}
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,neuralEnabled=false,advancedBoss=false,environmentalHazards=false,passiveFusionEnabled=false,noShop=false){super();this.progression=new Progression(fusionEnabled,experimentalFusion,neuralEnabled,passiveFusionEnabled);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;this.advancedBoss=advancedBoss;this.environmentalHazards=environmentalHazards;this.noShop=noShop;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   private readonly lifecycle=new RunLifecycle();
@@ -85,7 +86,7 @@ export class VisualCombat extends Foundation {
   }
   private shopSession:readonly ShopQuote[]|null=null;
   get shopOpen():boolean{return this.shopSession!==null;}
-  get canOpenShop():boolean{return !this.runResult&&!this.lifecycle.settlementReady&&!this.shopOpen&&!this.paused&&!this.defeated&&!this.machineOpen&&!this.progression.offer;}
+  get canOpenShop():boolean{return !this.noShop&&!this.runResult&&!this.lifecycle.settlementReady&&!this.shopOpen&&!this.paused&&!this.defeated&&!this.machineOpen&&!this.progression.offer;}
   get shopOffers():readonly ShopQuote[]{return this.shopSession??Object.freeze([]);}
   openShop():boolean {
     if(!this.canOpenShop)return false;
