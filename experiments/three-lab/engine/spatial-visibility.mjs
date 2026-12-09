@@ -5,6 +5,11 @@ export function createCreatureVisibility({THREE, enabled=false}) {
   const projection = new THREE.Matrix4(), frustum = new THREE.Frustum(), sphere = new THREE.Sphere();
   let ready = false;
   const stale = new WeakSet();
+  function intersects(x,y,z,radius) {
+    if (!enabled || !ready || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || !Number.isFinite(radius) || radius < 0) return true;
+    sphere.center.set(x,y,z); sphere.radius=radius;
+    return frustum.intersectsSphere(sphere);
+  }
   return {
     updateCamera(camera) {
       if (!enabled) return;
@@ -15,9 +20,11 @@ export function createCreatureVisibility({THREE, enabled=false}) {
     },
     shouldPose(kind,x,z) {
       const radius = Object.hasOwn(radii,kind) ? radii[kind] : undefined;
-      if (!enabled || !ready || radius === undefined || !Number.isFinite(x) || !Number.isFinite(z)) return true;
-      sphere.center.set(x,30,z); sphere.radius=radius;
-      return frustum.intersectsSphere(sphere);
+      return intersects(x,30,z,radius);
+    },
+    shouldRenderSphere(x,y,z,radius) {
+      // Unit sphere geometry scaled by radius, plus a small edge margin.
+      return intersects(x,y,z,Number.isFinite(radius)&&radius>=0 ? radius+2 : NaN);
     },
     skip(actor) {
       stale.add(actor);
