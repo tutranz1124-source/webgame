@@ -1,10 +1,10 @@
-import { activeWeaponSlots, MAX_ACTIVE_WEAPONS, resolveFusion, sameFusion, type FusionPreview, FUSION_CATALOG } from './fusion.ts';
+import { activeWeaponSlots, MAX_ACTIVE_WEAPONS, sourceConsumed, validFusionRanks, resolveFusion, sameFusion, type FusionPreview, FUSION_CATALOG } from './fusion.ts';
 
 import { unstableFactors, isUnstableId, type UnstableId } from './unstable.ts';
 import { shopPrice, type ShopQuote, type ShopUpgradeId } from './evolution-shop.ts';
 import type { GoldWallet } from './gold-economy.ts';
 
-export type UpgradeId = 'spit' | 'slappy' | 'bubble' | 'wiring' | 'fusion' | 'shock' | 'slobber' | 'acid' | 'attack' | 'speed' | 'health' | 'recover';
+export type UpgradeId = 'spit' | 'slappy' | 'bubble' | 'wiring' | 'fusion' | 'shock' | 'slobber' | 'acid' | 'handshake' | 'attack' | 'speed' | 'health' | 'recover';
 export type Upgrade = Readonly<{id:UpgradeId;name:string;description:string;fusion?:FusionPreview}>;
 export type Offer = Readonly<{id:number;level:number;choices:ReadonlyArray<Upgrade>;fusionOptions?:readonly FusionPreview[]}>;
 export const BUBBLE_RULES = Object.freeze({damage:18,rankDamage:5,interval:1.7,speed:70,life:2.4,contact:18,radius:62,range:300,cap:12});
@@ -12,6 +12,7 @@ export const WIRING_RULES = Object.freeze({damage:11,rankDamage:4,interval:1.35,
 export const SHOCK_RULES = Object.freeze({damage:22,rankDamage:6,chainDamage:10,chainRankDamage:3,interval:1.55,speed:85,radius:66});
 export const SLOBBER_RULES=Object.freeze({damage:18,rankDamage:6,gooDamage:5,gooRankDamage:2,interval:1.2,range:78,fanAngle:Math.PI/8,projectiles:3,tip:24,speed:300,life:.45});
 export const ACID_RULES=Object.freeze({damage:26,rankDamage:7,interval:1.1,speed:150,life:1.2,radius:70});
+export const HANDSHAKE_RULES=Object.freeze({damage:20,rankDamage:6,chainDamage:8,chainRankDamage:3,targets:3,interval:1.2});
 export class Progression {
   level = 1;
   xp = 0;
@@ -22,6 +23,7 @@ export class Progression {
   shock = 0;
   slobber = 0;
   acid = 0;
+  handshake = 0;
   private readonly experimentalFusion:boolean;
   private readonly fusionEnabled:boolean;
   private unstableChoice:UnstableId|null=null;
@@ -50,6 +52,8 @@ export class Progression {
   get shockChainDamage():number {return SHOCK_RULES.chainDamage+Math.max(0,this.shock-1)*SHOCK_RULES.chainRankDamage;}
   get shockTargets():number {return 3+Math.floor(Math.max(0,this.shock-1)/2);}
   get attackFactor():number {return (1+this.attack*.15)*unstableFactors(this.unstableId).attack;}
+  get handshakeDamage():number {return HANDSHAKE_RULES.damage+Math.max(0,this.handshake-1)*HANDSHAKE_RULES.rankDamage;}
+  get handshakeChainDamage():number {return HANDSHAKE_RULES.chainDamage+Math.max(0,this.handshake-1)*HANDSHAKE_RULES.chainRankDamage;}
   get acidDamage():number {return ACID_RULES.damage+Math.max(0,this.acid-1)*ACID_RULES.rankDamage;}
   get slobberDamage():number {return SLOBBER_RULES.damage+Math.max(0,this.slobber-1)*SLOBBER_RULES.rankDamage;}
   get slobberGooDamage():number {return SLOBBER_RULES.gooDamage+Math.max(0,this.slobber-1)*SLOBBER_RULES.gooRankDamage;}
@@ -60,7 +64,7 @@ export class Progression {
   private fusionChoice(fusion:FusionPreview):Upgrade {
     const recipe=FUSION_CATALOG.find(r=>r.recipe===fusion.recipe)!;
     const inputs=fusion.inputs.map(i=>i.id+' '+i.rank).join(' + ');
-    return {id:'fusion',name:recipe.name,description:`Consume ${inputs}; gain ${recipe.name} ${fusion.result.rank}; free 1 weapon slot. ${fusion.recipe==='shock-bubbles'?'Charged bubbles burst then chain.':fusion.recipe==='acid-pop'?'Fast acid glob bursts in an area.':'Sweeping limb ejects a three-shot goo fan.'}`,fusion};
+    return {id:'fusion',name:recipe.name,description:`Consume ${inputs}; gain ${recipe.name} ${fusion.result.rank}; free 1 weapon slot. ${fusion.recipe==='shock-bubbles'?'Charged bubbles burst then chain.':fusion.recipe==='acid-pop'?'Fast acid glob bursts in an area.':fusion.recipe==='shocking-handshake'?'Sweeping strike chains to up to three other targets.':'Sweeping limb ejects a three-shot goo fan.'}`,fusion};
   }
   get slapDamage():number {return 12+Math.max(0,this.slappy-1)*6;}
   get moveFactor():number {return (1+this.speed*.1)*unstableFactors(this.unstableId).move;}
@@ -71,16 +75,17 @@ export class Progression {
   }
   private eligibleChoices():Upgrade[] {
     const choices:Upgrade[]=[];
-    if(this.acid===0&&this.slobber===0&&this.spit<5&&(this.spit>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'spit',name:'Spit Gland',description:`Rank ${this.spit} → ${this.spit+1}: damage ${this.damage} → ${this.damage+4}`});
-    if(this.slobber===0&&this.slappy<5&&(this.slappy>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'slappy',name:'Slappy Arm',description:this.slappy===0?'New weapon · 12 damage · 120° sweep · 1.2s base interval':`Rank ${this.slappy} → ${this.slappy+1}: damage ${this.slapDamage} → ${this.slapDamage+6}`});
-    if(this.acid===0&&this.shock===0&&this.bubble<5&&(this.bubble>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'bubble',name:'Bubble Gut',description:this.bubble===0?'New weapon · 18 damage · area burst on contact or expiry':`Rank ${this.bubble} → ${this.bubble+1}: burst damage ${this.bubbleDamage} → ${this.bubbleDamage+BUBBLE_RULES.rankDamage}`});
-    if(this.shock===0&&this.wiring<5&&(this.wiring>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'wiring',name:'Bad Wiring',description:this.wiring===0?'New weapon · 11 damage · up to 3 linked targets':`Rank ${this.wiring} → ${this.wiring+1}: damage ${this.wiringDamage} → ${this.wiringDamage+WIRING_RULES.rankDamage}; targets ${this.wiringTargets} → ${3+Math.floor(this.wiring/2)}`});
+    if(!sourceConsumed(this,'spit')&&this.spit<5&&(this.spit>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'spit',name:'Spit Gland',description:`Rank ${this.spit} → ${this.spit+1}: damage ${this.damage} → ${this.damage+4}`});
+    if(!sourceConsumed(this,'slappy')&&this.slappy<5&&(this.slappy>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'slappy',name:'Slappy Arm',description:this.slappy===0?'New weapon · 12 damage · 120° sweep · 1.2s base interval':`Rank ${this.slappy} → ${this.slappy+1}: damage ${this.slapDamage} → ${this.slapDamage+6}`});
+    if(!sourceConsumed(this,'bubble')&&this.bubble<5&&(this.bubble>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'bubble',name:'Bubble Gut',description:this.bubble===0?'New weapon · 18 damage · area burst on contact or expiry':`Rank ${this.bubble} → ${this.bubble+1}: burst damage ${this.bubbleDamage} → ${this.bubbleDamage+BUBBLE_RULES.rankDamage}`});
+    if(!sourceConsumed(this,'wiring')&&this.wiring<5&&(this.wiring>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'wiring',name:'Bad Wiring',description:this.wiring===0?'New weapon · 11 damage · up to 3 linked targets':`Rank ${this.wiring} → ${this.wiring+1}: damage ${this.wiringDamage} → ${this.wiringDamage+WIRING_RULES.rankDamage}; targets ${this.wiringTargets} → ${3+Math.floor(this.wiring/2)}`});
     if(this.speed<3)choices.push({id:'speed',name:'Spring Legs',description:`Movement ${Math.round(this.moveFactor*100)}% → ${Math.round((1+(this.speed+1)*.1)*unstableFactors(this.unstableId).move*100)}% of base`});
     if(this.health<3)choices.push({id:'health',name:'Thick Skin',description:`Max HP ${this.maxHp} → ${Math.round((120+this.health*20)*unstableFactors(this.unstableId).health)}; preserve health fraction`});
     if(this.attack<3)choices.push({id:'attack',name:'Hyper Nerves',description:`Attack frequency ${Math.round(this.attackFactor*100)}% → ${Math.round((1+(this.attack+1)*.15)*unstableFactors(this.unstableId).attack*100)}% of base`});
     if(this.fusionEnabled&&this.shock>0&&this.shock<5)choices.push({id:'shock',name:'Shock Bubbles',description:`Rank ${this.shock} → ${this.shock+1}: burst ${this.shockDamage} → ${this.shockDamage+6}; chain ${this.shockChainDamage} → ${this.shockChainDamage+3}`});
     if(this.fusionEnabled&&this.experimentalFusion&&this.slobber>0&&this.slobber<5)choices.push({id:'slobber',name:'Slobber Slapper',description:`Rank ${this.slobber} → ${this.slobber+1}: sweep damage ${this.slobberDamage} → ${this.slobberDamage+6}; goo ${this.slobberGooDamage} → ${this.slobberGooDamage+2}`});
     if(this.fusionEnabled&&this.experimentalFusion&&this.acid>0&&this.acid<5)choices.push({id:'acid',name:'Acid Pop',description:`Rank ${this.acid} → ${this.acid+1}: splash damage ${this.acidDamage} → ${this.acidDamage+ACID_RULES.rankDamage}`});
+    if(this.fusionEnabled&&this.experimentalFusion&&this.handshake>0&&this.handshake<5)choices.push({id:'handshake',name:'Shocking Handshake',description:`Rank ${this.handshake} → ${this.handshake+1}: sweep ${this.handshakeDamage} → ${this.handshakeDamage+6}; chain ${this.handshakeChainDamage} → ${this.handshakeChainDamage+3}`});
     return choices;
   }
   private prepare():void {
@@ -90,6 +95,7 @@ export class Progression {
     if(this.fusionEnabled&&this.shock>0)order.push('shock');
     if(this.fusionEnabled&&this.experimentalFusion&&this.slobber>0)order.push('slobber');
     if(this.fusionEnabled&&this.experimentalFusion&&this.acid>0)order.push('acid');
+    if(this.fusionEnabled&&this.experimentalFusion&&this.handshake>0)order.push('handshake');
     const start=(this.level-1)*3%order.length;
     const ordered=order.slice(start).concat(order.slice(0,start)).flatMap(id=>choices.filter(c=>c.id===id)).slice(0,3);
     const fusionOptions=this.availableFusions(),fusion=fusionOptions[0];
@@ -115,21 +121,19 @@ export class Progression {
       fusion=resolveFusion(this,offered.inputs[0].id,offered.inputs[1].id,this.experimentalFusion);
       if(!fusion||!sameFusion(offered,fusion))return false;
     }
-    if(this.xp<this.threshold)return false;
+    if(this.xp<this.threshold||!validFusionRanks(this))return false;
     this.xp-=this.threshold;this.level++;
     this.applyMutation(choice,fusion);
     this.current=null;this.prepare();return true;
   }
   private applyMutation(choice:UpgradeId,fusion:FusionPreview|null):void {
     if(fusion){for(const input of fusion.inputs)this[input.id]=0;this[fusion.result.id]=fusion.result.rank;this.history.push(fusion);}
-    if(choice==='spit')this.spit++;else if(choice==='slappy')this.slappy++;else if(choice==='bubble')this.bubble++;else if(choice==='wiring')this.wiring++;else if(choice==='shock')this.shock++;else if(choice==='slobber')this.slobber++;else if(choice==='acid')this.acid++;else if(choice==='attack')this.attack++;else if(choice==='speed')this.speed++;else if(choice==='health')this.health++;
+    if(choice==='spit')this.spit++;else if(choice==='slappy')this.slappy++;else if(choice==='bubble')this.bubble++;else if(choice==='wiring')this.wiring++;else if(choice==='shock')this.shock++;else if(choice==='slobber')this.slobber++;else if(choice==='acid')this.acid++;else if(choice==='handshake')this.handshake++;else if(choice==='attack')this.attack++;else if(choice==='speed')this.speed++;else if(choice==='health')this.health++;
   }
   /** Same eligibility as XP upgrades, without rotating the available catalog. */
   shopQuotes():readonly ShopQuote[] {
     if(this.current||this.xp>=this.threshold)return Object.freeze([]);
-    if(![this.spit,this.slappy,this.bubble,this.wiring,this.shock,this.slobber,this.acid].every(n=>Number.isInteger(n)&&n>=0&&n<=5)||
-       ![this.attack,this.speed,this.health].every(n=>Number.isInteger(n)&&n>=0&&n<=3)||
-       this.activeSlots>MAX_ACTIVE_WEAPONS||(this.shock>0&&(this.bubble>0||this.wiring>0))||(this.slobber>0&&(this.spit>0||this.slappy>0))||(this.acid>0&&(this.spit>0||this.bubble>0||this.shock>0||this.slobber>0)))return Object.freeze([]);
+    if(!validFusionRanks(this)||![this.attack,this.speed,this.health].every(n=>Number.isInteger(n)&&n>=0&&n<=3))return Object.freeze([]);
     const quotes:ShopQuote[]=this.eligibleChoices().map(choice=>{
       const id=choice.id as Exclude<ShopUpgradeId,'fusion'>,fromRank=this[id],toRank=fromRank+1;
       return Object.freeze({...choice,id,fromRank,toRank,cost:shopPrice(id,toRank)});
