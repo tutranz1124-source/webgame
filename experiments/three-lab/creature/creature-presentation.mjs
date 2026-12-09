@@ -29,7 +29,7 @@ export function samplePlayerPresentation(previous,input={}){
  let attack=playerAttackPose(progression,cues,heading,reduced,quiet);
  const death=playerDeathPose(old?.death?.state,{defeated,dt:input.dt,reduced,heading,fatalImpact:input.fatalImpact,reset});
  // A frozen simulation clock must not strand a fused organ mid-morph after defeat.
- const fusion=fusionPose(old?.fusion,{time:input.time,shock:progression.shock,charge:attack.shockCharge,release:attack.shockRelease,reduced:reduced||quiet,reset});
+ const fusion=fusionPose(old?.fusion,{time:input.time,shock:attack.gut.acid?0:progression.shock,charge:attack.shockCharge,release:attack.shockRelease,reduced:reduced||quiet,reset});
  const bounce=Number.isFinite(input.bounce)?input.bounce:0;
  const gaitRoll=Number.isFinite(input.gaitRoll)?input.gaitRoll:0;
  const hitTilt=Number.isFinite(input.hitTilt)?input.hitTilt:0;
@@ -39,7 +39,7 @@ export function samplePlayerPresentation(previous,input={}){
  // Mask secondary recoil by installed weapon ranks; never revive stale source cues.
  const secondary=secondaryMotion({time:input.time,id:input.id,gait:input.gait,reduced,defeated:quiet,cues:{
   spitRelease:attack.gland.attachment==='body'&&attack.gland.visible?cues.spitRelease:0,
-  slapReach:progression.slappy>0||progression.slobber>0?cues.slapReach:0,
+  slapReach:progression.slappy>0||(!attack.gut.acid&&progression.slobber>0)?cues.slapReach:0,
   bubbleRelease:attack.gut.visible?cues.bubbleRelease:0,
   electricRelease:attack.antenna.visible&&!fusion.fused?cues.electricRelease:0
  }});
