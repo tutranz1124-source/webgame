@@ -1,13 +1,14 @@
 import type { StageId } from './stages.ts';
-export const SPECIES_IDS=['normal','charger','shooter','elite','exploder','splitter-parent','splitter-child','blunder','overseer'] as const;
+export const SPECIES_IDS=['normal','charger','shooter','elite','exploder','splitter-parent','splitter-child','blunder','overseer','tank','support','controller'] as const;
 export type SpeciesId=typeof SPECIES_IDS[number];
 export type SpeciesKills=Readonly<Partial<Record<SpeciesId,number>>>;
-export type SpeciesActor=Readonly<{boss?:unknown;elite?:unknown;charger?:unknown;shooter?:unknown;exploder?:unknown;splitter?:'parent'|'child'}>;
-export const SPECIES_NAMES:Readonly<Record<SpeciesId,string>>=Object.freeze({normal:'Normal Monster',charger:'Charger',shooter:'Shooter',elite:'Containment Reject',exploder:'Panic Button','splitter-parent':'Gloop Splitter','splitter-child':'Gloop Fragment',blunder:'Professor Blunder',overseer:'Containment Overseer'});
+export type SpeciesActor=Readonly<{boss?:unknown;elite?:unknown;charger?:unknown;shooter?:unknown;exploder?:unknown;splitter?:'parent'|'child';tactical?:Readonly<{kind:'tank'|'support'|'controller'}>}>;
+export const SPECIES_NAMES:Readonly<Record<SpeciesId,string>>=Object.freeze({normal:'Normal Monster',charger:'Charger',shooter:'Shooter',elite:'Containment Reject',exploder:'Panic Button','splitter-parent':'Gloop Splitter','splitter-child':'Gloop Fragment',blunder:'Professor Blunder',overseer:'Containment Overseer',tank:'Intern Supervisor',support:'Lab Medic',controller:'Sticky Situation'});
 export function isSpeciesId(id:unknown):id is SpeciesId{return typeof id==='string'&&(SPECIES_IDS as readonly string[]).includes(id);}
 export function speciesOf(e:SpeciesActor,stage:StageId):SpeciesId {
  if(e.boss)return stage==='containment'?'overseer':'blunder';
  if(e.elite)return 'elite';
+ if(e.tactical)return e.tactical.kind;
  if(e.exploder)return 'exploder';
  if(e.splitter)return e.splitter==='parent'?'splitter-parent':'splitter-child';
  if(e.charger)return 'charger';
