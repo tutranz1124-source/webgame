@@ -218,8 +218,8 @@ async function boot(){
 }
 
 const keys=new Set(),touch={x:0,y:0};let pointer=null,origin={x:0,y:0};
-window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d'].includes(e.key)&&!['SELECT','INPUT','BUTTON','TEXTAREA'].includes(document.activeElement?.tagName)&&!document.activeElement?.isContentEditable){keys.add(e.key.toLowerCase());e.preventDefault();}});
-function resetInput(){keys.clear();touch.x=touch.y=0;pointer=null;}
+window.addEventListener('keydown',e=>{const key=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'].includes(key)&&!['SELECT','INPUT','BUTTON','TEXTAREA'].includes(document.activeElement?.tagName)&&!document.activeElement?.isContentEditable&&ui.allowed()){if(e.ctrlKey||e.metaKey||e.altKey)return;$('auto').checked=false;keys.add(key);e.preventDefault();}});
+function resetInput(){keys.clear();touch.x=touch.y=0;const id=pointer;pointer=null;if(id!==null&&stage.hasPointerCapture(id))stage.releasePointerCapture(id);}
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',resetInput);
 stage.addEventListener('pointerdown',e=>{if(pointer!==null||!sim||runHost.saveBlocked||sim.runResult)return;pointer=e.pointerId;origin={x:e.clientX,y:e.clientY};stage.setPointerCapture(pointer);$('auto').checked=false;});
 stage.addEventListener('pointermove',e=>{if(e.pointerId!==pointer)return;const x=(e.clientX-origin.x)/60,y=(e.clientY-origin.y)/60,d=Math.max(1,Math.hypot(x,y));touch.x=x/d;touch.y=y/d;});
