@@ -5,7 +5,7 @@ export const PROFILE_VERSION=1;
 export type Profile=Readonly<{version:1;revision:number;gold:number}>;
 export type ProfileStorage=Pick<Storage,'getItem'|'setItem'>;
 export type SaveStatus='ready'|'write-failed'|'conflict'|'revision-exhausted';
-export type ProfileSession=Readonly<{wallet:GoldWallet;status:SaveStatus;profile:Profile}>;
+export type ProfileSession=Readonly<{wallet:GoldWallet;status:SaveStatus;profile:Profile;retryStorage:()=>boolean}>;
 export type OpenProfile=Readonly<{ok:true;session:ProfileSession;migrationPending:boolean}|{ok:false;reason:'unavailable'|'corrupt'|'unsupported-version';raw:string|null}>;
 const natural=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;
 const snapshot=(gold:number,revision:number):Profile=>Object.freeze({version:PROFILE_VERSION,revision,gold});
@@ -38,6 +38,17 @@ export function openProfile(storage:ProfileStorage,key=PROFILE_KEY):OpenProfile 
     }catch{status='write-failed';return false;}
     expected=raw;profile=candidate;status='ready';return true;
   });
-  const session:ProfileSession=Object.freeze({wallet,get status(){return status;},get profile(){return profile;}});
+  // Explicit storage recovery only. Never grant gold, advance revision, or overwrite a conflicting profile.
+  const retryStorage=():boolean=>{
+    if(status==='ready')return true;
+    if(status!=='write-failed')return false;
+    try{
+      if(storage.getItem(key)!==expected){status='conflict';return false;}
+      const raw=expected??JSON.stringify(profile);
+      storage.setItem(key,raw);
+      expected=raw;status='ready';return true;
+    }catch{return false;}
+  };
+  const session:ProfileSession=Object.freeze({wallet,get status(){return status;},get profile(){return profile;},retryStorage});
   return {ok:true,session,migrationPending};
 }
