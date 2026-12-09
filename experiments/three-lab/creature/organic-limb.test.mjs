@@ -48,3 +48,17 @@ test('two-anchor limb has nonzero skin radius',()=>{
  const topology=limbTopology(2),pose=sampleOrganicLimb(topology,[[0,0,0],[0,9,0]]);
  assert.ok(topology.rings===4&&pose.positions.some((v,i)=>i%3===0&&Math.abs(v)>.1)&&pose.positions.every(Number.isFinite));
 });
+
+test('angular cache preserves legacy topology output',()=>{
+ for(const sides of [6,8,12,16]){
+  const t=limbTopology(4,sides),{cosines,sines,...legacy}=t,p=[[1,22,0],[5,15,3],[8,10,-2],[15,6,4]];
+  assert.ok(cosines.length===sides&&sines.length===sides);
+  const a=sampleOrganicLimb(t,p,{radiusScale:.6,tension:.8}),b=sampleOrganicLimb(legacy,p,{radiusScale:.6,tension:.8});
+  assert.ok(a.positions.every((v,i)=>Object.is(v,b.positions[i]))&&a.normals.every((v,i)=>Object.is(v,b.normals[i])));
+ }
+});
+test('angular samples stay unchanged across repeated deformation',()=>{
+ const t=limbTopology(3),before=Array.from(t.cosines);
+ for(let i=0;i<100;i++)sampleOrganicLimb(t,[[0,12,0],[Math.sin(i),6,2],[3,0,0]],{type:'leg',floor:0});
+ assert.ok(before.every((v,i)=>Object.is(v,t.cosines[i])));
+});

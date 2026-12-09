@@ -149,10 +149,11 @@ export function createCreatureController({growthDuration=.65}={}) {
       if(organ.id==='shock-gut')gutCenter=toBody(frame,node.neck.tip);
       if(morph&&k>=1)migrations.delete(organ.id);
       const materialCues={charge:Math.max(charge,release),hit,reduced};
+      const shapeMorph=morph&&k<1?{from:old.shape,progress:k}:null;
       organs.push({id:organ.id,descriptor:organ,frame,neck:node.neck,neckDirty:dirty,growth:g,visible:g>0,
         // Shoulder is only a connector; existing arm IK owns distal fist.
         anchorMode:organ.neck==='arm'?'existing-arm-ik':'neck-tip',
-        allowProtected:allowed,externalShift,scale,material:organicMaterialSpec('player',organ.material,materialCues),
+        allowProtected:allowed,externalShift,scale,shapeMorph,material:organicMaterialSpec('player',organ.material,materialCues),
         collar:organicMaterialSpec('player','skin',{hit,reduced}),materialCues});
     }
     // Default proxies use the same sculpt, but actual posed face/IK bounds can override.
@@ -166,7 +167,7 @@ export function createCreatureController({growthDuration=.65}={}) {
     lastVisual=new Map();
     for(const o of organs)if(o.visible&&['spit','bubble','wiring-left','wiring-right'].includes(o.id)){
       const l=clearance.layouts.find(x=>x.id===o.id);
-      lastVisual.set(o.id,{root:o.frame.position.slice(),end:toBody(o.frame,o.neck.tip),scale:l.coreScale.slice()});
+      lastVisual.set(o.id,{root:o.frame.position.slice(),end:toBody(o.frame,o.neck.tip),scale:l.coreScale.slice(),shape:o.descriptor.shape});
     }
     time=elapsed;
     return {organs,clearance,skin:organicMaterialSpec('player','skin',{hit,reduced})};

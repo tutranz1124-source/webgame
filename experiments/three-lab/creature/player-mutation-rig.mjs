@@ -4,15 +4,17 @@ import {createSocketSampler} from './sockets.mjs';
 import {anatomyProfile} from '../anatomy.mjs';
 import {createOrganGeometryBank} from './organ-shapes.mjs';
 import {passiveLayout,createPassiveRig} from './passive-visuals.mjs';
+import {applyLivingSkin} from './living-skin.mjs';
+import {createShapeMorph} from './shape-morph.mjs';
 
-export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank}){
+export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank,torsoMaterial=null}){
  const controller=createCreatureController(),nodes=new Map(),anchors=new Map(),baseAnchors=new Map();
  const geometryBank=createOrganGeometryBank(unitGeometry),passives=createPassiveRig({THREE,actor,geometryBank,bank});
  let surface=null,plan=null,ownedCore=null,disposed=false;
  const basis=new THREE.Matrix4(),x=new THREE.Vector3(),y=new THREE.Vector3(),z=new THREE.Vector3();
  const mesh=(geometry,material,parent)=>{const m=new THREE.Mesh(geometry,material);parent.add(m);return m;};
  const skin=()=>bank.get('player','skin');
- const remove=id=>{const n=nodes.get(id);if(!n)return;actor.body.remove(n.group);n.geometry?.dispose();nodes.delete(id);};
+ const remove=id=>{const n=nodes.get(id);if(!n)return;actor.body.remove(n.group);n.geometry?.dispose();n.morph.dispose();nodes.delete(id);};
  function reset(){
   for(const id of nodes.keys())remove(id);
   if(ownedCore){actor.core.geometry=baseGeometry;ownedCore.dispose();ownedCore=null;}
@@ -25,6 +27,7 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
   if(surface!==result.surface){
    const g=unitGeometry.clone(),p=g.attributes.position;
    for(let i=0;i<p.count;i++)p.setXYZ(i,...result.surface.sculpt(p.getX(i),p.getY(i),p.getZ(i),'player'));
+   if(torsoMaterial)applyLivingSkin(THREE,g,unitGeometry,'player',Math.max(...Object.values(result.plan.ranks)));
    p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();
    actor.core.geometry=g;ownedCore?.dispose();ownedCore=g;
    surface=result.surface;anchors.clear();
@@ -52,13 +55,13 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
    core=mesh(geometryBank.get(o.descriptor.shape),bank.get('player',o.descriptor.material),group);
   }
   const details=new THREE.Group();group.add(details);
-  const n={group,geometry,neck,core,details,parts:new Map(),arm};nodes.set(o.id,n);return n;
+  const n={group,geometry,neck,core,details,parts:new Map(),arm,morph:createShapeMorph(unitGeometry,geometryBank)};nodes.set(o.id,n);return n;
  }
  function pose({elapsed,weapon,hit,reduced,protectedBounds,legAnchors=[],shockProgress,attachment,fusion}){
   if(disposed)throw new Error('Mutation rig disposed');
   const p=controller.pose({elapsed,coreScale:actor.core.scale.toArray(),center:actor.core.position.toArray(),weapon,hit,reduced,protectedBounds,shockProgress,attachment,fusion});
   const skinMat=bank.get('player','skin',{hit,reduced});
-  actor.core.material=skinMat;actor.lip.material=skinMat;
+  actor.core.material=torsoMaterial?torsoMaterial(skinMat):skinMat;actor.lip.material=skinMat;
   for(const m of actor.eyeSockets||[])m.material=skinMat;
   for(const limb of [...actor.legs,...actor.arms])for(const m of limb)m.material=skinMat;
   actor.gland.visible=actor.gut.visible=false;
@@ -79,7 +82,7 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
      n.geometry.attributes.position.needsUpdate=true;n.geometry.computeVertexNormals();n.geometry.computeBoundingSphere();
     }
     n.neck.visible=o.neck.visible;n.neck.material=skinMat;
-    n.core.position.fromArray(o.neck.tip);n.core.scale.set(...layout.coreScale);n.core.geometry=geometryBank.get(o.descriptor.shape);
+    n.core.position.fromArray(o.neck.tip);n.core.scale.set(...layout.coreScale);n.core.geometry=n.morph.sample(o.shapeMorph?.from,o.descriptor.shape,reduced?1:(o.shapeMorph?.progress??1));
     n.core.material=bank.get('player',o.descriptor.material,o.materialCues);
     n.details.position.fromArray(o.neck.tip);
    }
