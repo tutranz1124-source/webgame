@@ -16,6 +16,8 @@ const cases=[
   {id:'chaos-xp-only',gold:0,style:'balanced',autoGold:false,difficulty:'chaos'},
   {id:'chaos-survival',gold:100,style:'survival',autoGold:true,difficulty:'chaos'},
   {id:'chaos-fusion',gold:100,style:'fusion-prep',autoGold:true,confirmFusion:true,difficulty:'chaos'},
+  {id:'reactor-standard',gold:0,style:'balanced',autoGold:false,advancedBoss:true},
+  {id:'reactor-chaos',gold:100,style:'survival',autoGold:true,difficulty:'chaos',advancedBoss:true},
 ];
 const args=process.argv.slice(2);
 const seconds=args[0]===undefined?720:Number(args[0]);
@@ -24,7 +26,7 @@ const selected=args[1]?cases.filter(c=>c.id===args[1]):cases;
 if(!selected.length)throw new Error('Unknown scenario: '+args[1]);
 
 function run(c){
-  const wallet=new GoldWallet(c.gold),sim=new VisualCombat(true,wallet,!!c.melee,c.difficulty??'standard');
+  const wallet=new GoldWallet(c.gold),sim=new VisualCombat(true,wallet,!!c.melee,c.difficulty??'standard',!!c.advancedBoss);
   sim.setPause('start',false);
   // Explicit synthetic fixtures, not achievable-start or production win-rate evidence.
   if(c.melee){Object.assign(sim.progression,{spit:3,slappy:3});assert.ok(sim.openShop());const q=sim.shopOffers.find(q=>q.fusion?.recipe==='slobber-slapper');assert.ok(q&&sim.buyShopUpgrade(q,true));assert.ok(sim.closeShop());}
@@ -66,6 +68,7 @@ function run(c){
   }
   if(sim.runResult)reason=sim.runResult.outcome;
   check();
-  return {id:c.id,fixture:c,reason,hostSteps:steps,damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),checkpoints};
+  if(sim.runReport){assert.equal(sim.runReport.damageTaken,damageTaken,'damage telemetry conservation');assert.equal(Object.values(sim.runReport.killsByType).reduce((a,b)=>a+b,0),sim.runStats.kills,'kill telemetry conservation');}
+  return {id:c.id,fixture:c,reason,hostSteps:steps,damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),terminalReport:sim.runReport,checkpoints};
 }
 console.log(JSON.stringify({schema:1,simulationSecondsLimit:seconds,scenarios:selected.map(run)},null,2));
