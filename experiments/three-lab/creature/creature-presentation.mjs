@@ -1,6 +1,7 @@
 import {playerAttackPose} from './player-attack-pose.mjs';
 import {playerDeathPose,deathArmPose} from './player-death-pose.mjs';
 import {fusionPose} from './fusion-pose.mjs';
+import {blendDeathEntry} from './combat-transition.mjs';
 // G03.B6 — unified render-only composition and object-space skin tint.
 export function handFloorClearance(arm,body,floor=0){
  // Matches Three.js Euler XYZ, y=0, and body-local nonuniform scale.
@@ -26,17 +27,18 @@ export function samplePlayerPresentation(previous,input={}){
  const bounce=Number.isFinite(input.bounce)?input.bounce:0;
  const gaitRoll=Number.isFinite(input.gaitRoll)?input.gaitRoll:0;
  const hitTilt=Number.isFinite(input.hitTilt)?input.hitTilt:0;
- const body=death.active?{y:death.bodyY,pitch:death.pitch,roll:death.roll,scale:death.bodyScale.slice()}:
+ let body=death.active?{y:death.bodyY,pitch:death.pitch,roll:death.roll,scale:death.bodyScale.slice()}:
  {y:(reduced?0:bounce)+attack.body.y,pitch:attack.body.pitch,roll:(reduced?0:gaitRoll+hitTilt)+attack.body.roll,scale:[1,1,1]};
- const arms=attack.arms.map((arm,i)=>{
-  if(!death.active)return arm;
-  return handFloorClearance(deathArmPose(arm,death,i===0?-1:1),body).arm;
- });
+ let arms=attack.arms.map((arm,i)=>death.active?deathArmPose(arm,death,i===0?-1:1):arm);
+ // Capture the last visible living pose once. Do not revive attack cues during the blend.
+ const entry=death.active&&!reduced&&!death.done?(old?.death?.active?old.entry:old?.lastVisual):null;
+ if(entry){const blended=blendDeathEntry(entry,body,arms,death.state.elapsed);body=blended.body;arms=blended.arms;}
+ if(death.active)arms=arms.map(arm=>handFloorClearance(arm,body).arm);
  // The gland tracks the final dominant hand, including death folding and clearance.
  const hand=arms[1];
  const glandPosition=attack.gland.attachment==='dominant-hand'?
  [hand.end[0],hand.end[1]+hand.handRadius*.85,hand.end[2]]:[10,21,5];
- return {state:{death:{state:death.state,active:death.active},fusion:fusion.state,heading},heading,attack,death,fusion,body,arms,glandPosition};
+ return {state:{death:{state:death.state,active:death.active},fusion:fusion.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},heading,attack,death,fusion,body,arms,glandPosition};
 }
 
 export function creatureSurfaceTint(x,y,z,kind='enemy'){
