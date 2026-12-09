@@ -4,7 +4,7 @@ import { CHARGER, SHOOTER, ELITE, segmentDistance, type ChargerState, type Shoot
 import {VARIANT_RULES,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
 
 export type AutoEnemy = Readonly<Vec & {id:number; hp:number; emergesAt?:number; charger?:Readonly<ChargerState>; shooter?:Readonly<ShooterState>; elite?:Readonly<EliteState>;variant?:EncounterVariant;variantState?:Readonly<VariantState>}>;
-export type AutoState = Readonly<{position:Readonly<Vec>; elapsed:number; enemies:readonly AutoEnemy[]; pickups:readonly Readonly<Vec & {id:number}>[]; goldDrops?:readonly Readonly<Vec & {id:number}>[]; hostileShots:readonly Readonly<Vec & {vx:number;vy:number;life:number}>[]; paused:boolean; defeated:boolean; progression?:Readonly<{spit:number;slappy:number;bubble:number;wiring:number;shock:number;slobber?:number}>}>;
+export type AutoState = Readonly<{position:Readonly<Vec>; elapsed:number; enemies:readonly AutoEnemy[]; pickups:readonly Readonly<Vec & {id:number}>[]; goldDrops?:readonly Readonly<Vec & {id:number}>[]; hostileShots:readonly Readonly<Vec & {vx:number;vy:number;life:number}>[]; paused:boolean; defeated:boolean; progression?:Readonly<{spit:number;slappy:number;bubble:number;wiring:number;shock:number;slobber?:number;neural?:number}>}>;
 const LOOK = 48;
 const SAFE = 95;
 const MELEE_DISTANCE=65;
@@ -19,7 +19,7 @@ const finite = (p:Readonly<Vec>)=>Number.isFinite(p.x)&&Number.isFinite(p.y);
 export function autoPilot(s:AutoState):Vec {
   if(s.paused||s.defeated||!finite(s.position))return {...ZERO};
   const p=s.position,build=s.progression;
-  const meleeOnly=!!build&&(build.slappy>0||(build.slobber??0)>0)&&!(build.spit>0||build.bubble>0||build.wiring>0||build.shock>0);
+  const meleeOnly=!!build&&(build.slappy>0||(build.slobber??0)>0)&&!(build.spit>0||build.bubble>0||build.wiring>0||build.shock>0||(build.neural??0)>0);
   const preferred=meleeOnly?MELEE_DISTANCE:170;
   const enemies=s.enemies.filter(e=>e.hp>0&&finite(e)&&(e.emergesAt??0)<=s.elapsed);
   const pickups=[...s.pickups,...(s.goldDrops??[])].filter(q=>finite(q)&&enemies.every(e=>distance(e,q)>=SAFE));
