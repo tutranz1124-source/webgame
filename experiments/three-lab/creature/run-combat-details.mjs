@@ -8,7 +8,7 @@ export function sampleTerminalPose(previous,input={}){
  if(!won)return {...neutral,state:null};
  const dt=Number.isFinite(input.dt)?Math.max(0,Math.min(.1,input.dt)):0;
  const elapsed=reduced?1.2:old?.active?Math.min(1.2,old.elapsed+dt):0;
- const u=elapsed/1.2,s=Math.sin(Math.PI*u),k=u*u*(3-2*u);
+ const u=elapsed/1.2,s=u===1?0:Math.sin(Math.PI*u),k=u*u*(3-2*u);
  return {active:true,done:u>=1,progress:u,state:{active:true,elapsed},bodyY:reduced?0:1.8*s,pitch:reduced?0:-.09*s,roll:0,armLift:reduced?3:3*k+7*s,armSpread:reduced?2:2*k+3*s,eyeOpen:1};
 }
 
@@ -23,7 +23,7 @@ export function sampleBossDetails(boss,act={},reduced=false){
  const active=!!boss&&[1,2,3].includes(boss.tier);
  if(!active)return {active:false,tier:0,cranialScale:1,crestScale:1,eyeOpen:1,tintStrength:0};
  // Locked attack tier, not current HP tier, controls active attack expression.
- const tier=boss.tier,attackTier=[1,2,3].includes(act.attackTier)?act.attackTier:tier;
+ const tier=boss.tier,attackTier=[1,2,3].includes(boss.attackTier)?boss.attackTier:[1,2,3].includes(act.attackTier)?act.attackTier:tier;
  const clamp=v=>Math.max(0,Math.min(1,Number.isFinite(v)?v:0));
  const wind=!reduced&&!act.emerging&&act.phase==='windup'?clamp(act.wind):0;
  const recovery=!reduced&&!act.emerging&&act.phase==='recovery'?clamp(act.recovery):0;
