@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {RollingBlob,ROLL_RADIUS,rollingBase,rollSupport} from '../src/render/rolling.ts';
+const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
+test('distance drives complete rotations, not time or input alone',()=>{const r=new RollingBlob();r.sample(0,0,0,false);let x=0;for(let i=1;i<=8;i++){x+=Math.PI*ROLL_RADIUS/4;close(r.sample(i,x,0,false)%(Math.PI*2),(i*Math.PI/4)%(Math.PI*2));}close(r.sample(9,x,0,false),r.sample(10,x,0,false));});
+test('reverse travel unwinds roll, pause and restart hold or reset',()=>{const r=new RollingBlob();r.sample(0,0,0,false);close(r.sample(1,29,0,false),1);close(r.sample(1,58,0,false),1);close(r.sample(2,0,0,false),0);r.reset();close(r.sample(0,600,600,false),0);});
+test('reduced effects neutral, teleport does not roll',()=>{const r=new RollingBlob();r.sample(0,0,0,false);close(r.sample(1,29,0,true),0);close(r.sample(2,1000,1000,false),0);});
+test('mutation mode and contact support bounded',()=>{assert.ok(rollingBase([{key:'nib'}]));assert.ok(!rollingBase([{key:'nib'},{key:'legs'}]));for(let t=0;t<6.29;t+=.1)assert.ok(rollSupport(t,70,70)>=27.3-1e-8&&rollSupport(t,70,70)<=30.8+1e-8);});

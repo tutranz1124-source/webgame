@@ -1,3 +1,3 @@
-Mutation Mayhem G01.V6P — Living Mutations
-Source: 929e4d9655877ece2245cad3e8bf9328b19861c5f861ebad96edeeb207761a51
-Static Canvas playtest; conditional playtest only
+Mutation Mayhem G01.V6Q.1 — Rolling Blob
+Source: cee21aaf53428097d289d795c3a2cd387e9bfae74e8a396f08a1e1d5e99cb836
+Static Canvas playtest; user reference asset rights unverified
