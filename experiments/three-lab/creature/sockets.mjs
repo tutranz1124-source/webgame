@@ -25,14 +25,15 @@ const vec3 = a => Array.isArray(a)&&a.length===3&&a.every(Number.isFinite);
 // Body-local frame, NOT a world position. The core scale already includes pose
 // deformation. Parent the attachment to body (not the scaled torso mesh).
 // +Y points outward; x,y,z are a right-handed orientation basis.
-export function socketFrame(kind,name,coreScale=anatomyProfile(kind).core,{center=[0,24,0],inset=.75}={}) {
+export function socketFrame(kind,name,coreScale=anatomyProfile(kind).core,{center=[0,24,0],inset=.75,sculpt=sculptPoint}={}) {
   if (!Object.hasOwn(SOCKETS,name)) throw new RangeError('Unknown creature socket: '+name);
   if (!vec3(coreScale)||coreScale.some(s=>s<=0)||!vec3(center)||!Number.isFinite(inset)||inset<0) throw new RangeError('Invalid socket transform');
+  if (typeof sculpt !== 'function') throw new TypeError('Invalid surface sampler');
   const radial=unit(SOCKETS[name]);
   const reference=Math.abs(radial[1])>.9?[1,0,0]:[0,1,0];
   const u=unit(cross(reference,radial));
   const v=cross(radial,u);
-  const sample=d=>sculptPoint(...unit(d),kind).map((x,i)=>x*coreScale[i]);
+  const sample=d=>sculpt(...unit(d),kind).map((x,i)=>x*coreScale[i]);
   const surface=sample(radial);
   const h=.0001;
   const du=sub(sample(add(radial,mul(u,h))),sample(add(radial,mul(u,-h))));
