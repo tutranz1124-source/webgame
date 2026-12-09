@@ -3,6 +3,7 @@ import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
 import {VARIANT_RULES,selectVariant,toxicStep,supportTarget,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
 import type { ShopQuote } from './evolution-shop.ts';
 import { RunLifecycle, canSettleVictory, type RunPhase, type RunResult, type RunOutcome, type RunStats, type SettlementGate } from './run-lifecycle.ts';
+import {chooseBossPattern,bossPatternHits} from './boss-patterns.mjs';
 import { BOSS_RULES, bossTier, newBoss, beginBossAttack, bossStatus, bossSpawnAllowed, canSpawnBossAdd, type BossState } from './boss-director.ts';
 import { steerEnemy, CROWD_RULES, type CrowdEnemy } from './enemy-steering.ts';
 import { AUTO_GOLD_INTERVAL, chooseAutoXp, chooseAutoGold, validPolicy, type AutoUpgradePolicy, type AutoUpgradeResult, type UpgradeContext } from './auto-upgrade.ts';
@@ -28,7 +29,8 @@ export class VisualCombat extends Foundation {
   private readonly wallet:GoldWallet;
   private readonly goldLoot=new GoldLoot();
   private readonly experimentalEncounters:boolean;
-  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,neuralEnabled=false){super();this.progression=new Progression(fusionEnabled,experimentalFusion,neuralEnabled);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
+  private readonly advancedBoss:boolean;
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,neuralEnabled=false,advancedBoss=false){super();this.progression=new Progression(fusionEnabled,experimentalFusion,neuralEnabled);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;this.advancedBoss=advancedBoss;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   private readonly lifecycle=new RunLifecycle();
@@ -365,14 +367,15 @@ export class VisualCombat extends Foundation {
     if(s.phase==='recovery'){s.remaining-=dt;if(s.remaining<=0)s.phase='approach';return;}
     if(s.phase==='windup'){
       s.remaining-=dt;if(s.remaining>1e-8)return;
-      if(Math.hypot(this.position.x-e.x,this.position.y-e.y)<=ELITE.radius)this.hurtPlayer(ELITE.damage,e,'blast');
+      const pattern=e.boss?.pattern;
+      if(pattern?bossPatternHits(pattern,e,this.position):Math.hypot(this.position.x-e.x,this.position.y-e.y)<=ELITE.radius)this.hurtPlayer(pattern?.damage??ELITE.damage,e,'blast');
       s.phase='recovery';s.remaining=e.boss?.recoveryDuration??ELITE.recovery;return;
     }
     const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
     if(d>ELITE.range){this.moveEnemy(e,crowd,ELITE.speed,dt,ELITE.range,ELITE.range);return;}
     if(this.enemies.some(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup'||a.elite?.phase==='windup'||(a.variant==='toxic'&&a.variantState?.phase==='windup'))))return;
     if(this.hostileShots.length)return;
-    if(e.boss)e.boss=beginBossAttack(e.boss,e.hp);
+    if(e.boss){e.boss=beginBossAttack(e.boss,e.hp);if(this.advancedBoss)e.boss.pattern=chooseBossPattern(e.boss.tier,e.boss.attacks,e,this.position,ELITE.radius,ELITE.damage);}
     s.phase='windup';s.remaining=ELITE.windup;
   }
   private updateShooter(e:Enemy,s:ShooterState,dt:number,crowd:readonly CrowdEnemy[]):void {
