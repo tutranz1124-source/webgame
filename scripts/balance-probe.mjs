@@ -18,6 +18,9 @@ const cases=[
   {id:'chaos-fusion',gold:100,style:'fusion-prep',autoGold:true,confirmFusion:true,difficulty:'chaos'},
   {id:'reactor-standard',gold:0,style:'balanced',autoGold:false,advancedBoss:true},
   {id:'reactor-chaos',gold:100,style:'survival',autoGold:true,difficulty:'chaos',advancedBoss:true},
+  {id:'pure-seeded',gold:0,style:'survival',autoGold:false,options:{challenge:'pure',seed:42}},
+  {id:'ecosystem-chaos',gold:100,style:'fusion-prep',autoGold:true,confirmFusion:true,difficulty:'chaos',advancedBoss:true,options:{seed:17,exploders:true,synergies:true,bossLanes:true}},
+  {id:'experimental-acid',gold:100,style:'balanced',autoGold:false,acid:true},
 ];
 const args=process.argv.slice(2);
 const seconds=args[0]===undefined?720:Number(args[0]);
@@ -26,24 +29,26 @@ const selected=args[1]?cases.filter(c=>c.id===args[1]):cases;
 if(!selected.length)throw new Error('Unknown scenario: '+args[1]);
 
 function run(c){
-  const wallet=new GoldWallet(c.gold),sim=new VisualCombat(true,wallet,!!c.melee,c.difficulty??'standard',!!c.advancedBoss);
+  const wallet=new GoldWallet(c.gold),sim=new VisualCombat(true,wallet,!!(c.melee||c.acid),c.difficulty??'standard',!!c.advancedBoss,c.options??{});
   sim.setPause('start',false);
   // Explicit synthetic fixtures, not achievable-start or production win-rate evidence.
   if(c.melee){Object.assign(sim.progression,{spit:3,slappy:3});assert.ok(sim.openShop());const q=sim.shopOffers.find(q=>q.fusion?.recipe==='slobber-slapper');assert.ok(q&&sim.buyShopUpgrade(q,true));assert.ok(sim.closeShop());}
+  if(c.acid){Object.assign(sim.progression,{spit:3,bubble:3});assert.ok(sim.openShop());const q=sim.shopOffers.find(q=>q.fusion?.recipe==='acid-pop');assert.ok(q&&sim.buyShopUpgrade(q,true));assert.ok(sim.closeShop());}
   if(c.unstable){assert.ok(sim.progression.applyUnstable(c.unstable));sim.hp=sim.progression.maxHp;}
   const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:c.autoGold,style:c.style};
   const checkpoints=[];
   let maxEnemies=0,maxThreat=0,damageTaken=0,minHpRatio=1,reason='sample-limit',lastCheckpoint=-1,steps=0;
-  const snapshot=()=>{const s=sim.runStats,p=sim.progression;return {elapsed:Math.round(s.elapsed*1000)/1000,phase:sim.runPhase,hp:sim.hp,maxHp:p.maxHp,kills:s.kills,level:s.level,xpCollected:s.xpCollected,goldCollected:s.goldCollected,goldSpent:s.goldSpent,goldPending:s.goldPending,wallet:s.walletBalance,autoGoldSpent:s.autoGoldSpent,boss:sim.bossEncounter,build:{spit:p.spit,slappy:p.slappy,bubble:p.bubble,wiring:p.wiring,shock:p.shock,slobber:p.slobber,attack:p.attack,speed:p.speed,health:p.health,unstable:p.unstableId}};};
+  const snapshot=()=>{const s=sim.runStats,p=sim.progression;return {elapsed:Math.round(s.elapsed*1000)/1000,phase:sim.runPhase,hp:sim.hp,maxHp:p.maxHp,kills:s.kills,level:s.level,xpCollected:s.xpCollected,goldCollected:s.goldCollected,goldSpent:s.goldSpent,goldPending:s.goldPending,wallet:s.walletBalance,autoGoldSpent:s.autoGoldSpent,boss:sim.bossEncounter,build:{spit:p.spit,slappy:p.slappy,bubble:p.bubble,wiring:p.wiring,shock:p.shock,slobber:p.slobber,acid:p.acid,attack:p.attack,speed:p.speed,health:p.health,unstable:p.unstableId}};};
   const check=()=>{
     const s=sim.runStats,p=sim.progression;
     assert.equal(wallet.balance,c.gold+s.goldCollected-s.goldSpent,'wallet conservation');
     assert.ok(Number.isSafeInteger(wallet.balance)&&wallet.balance>=0);
     assert.ok(p.activeSlots<=4&&sim.enemies.length<=36);
-    assert.ok([p.spit,p.slappy,p.bubble,p.wiring,p.shock,p.slobber].every(v=>Number.isInteger(v)&&v>=0&&v<=5));
+    assert.ok([p.spit,p.slappy,p.bubble,p.wiring,p.shock,p.slobber,p.acid].every(v=>Number.isInteger(v)&&v>=0&&v<=5));
     assert.ok([p.attack,p.speed,p.health].every(v=>Number.isInteger(v)&&v>=0&&v<=3));
     assert.ok(p.shock===0||(p.bubble===0&&p.wiring===0));
     assert.ok(p.slobber===0||(p.spit===0&&p.slappy===0));
+    assert.ok(p.acid===0||(p.spit===0&&p.bubble===0&&p.shock===0&&p.slobber===0));
     assert.ok(s.autoGoldSpent<=policy.maxGoldPerRun);
     assert.ok(Number.isFinite(sim.hp)&&sim.hp>=0&&sim.hp<=p.maxHp);
   };
