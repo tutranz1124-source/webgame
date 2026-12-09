@@ -18,9 +18,9 @@ export function recentChallengeRecords(archive:Archive,stage:StageId='laboratory
 export const CODEX_CATALOG=Object.freeze([
  {id:'spit',name:'Spit Gland',kind:'mutation'}, {id:'slappy',name:'Slappy Arm',kind:'mutation'},
  {id:'bubble',name:'Bubble Gut',kind:'mutation'}, {id:'wiring',name:'Bad Wiring',kind:'mutation'},
- {id:'shock',name:'Shock Bubbles',kind:'mutation'}, {id:'slobber',name:'Slobber Slapper',kind:'mutation'}, {id:'acid',name:'Acid Pop',kind:'mutation'},
+ {id:'shock',name:'Shock Bubbles',kind:'mutation'}, {id:'slobber',name:'Slobber Slapper',kind:'mutation'}, {id:'acid',name:'Acid Pop',kind:'mutation'}, {id:'handshake',name:'Shocking Handshake',kind:'mutation'},
  {id:'absolute_unit',name:'Absolute Unit',kind:'unstable'}, {id:'badly_overcharged',name:'Badly Overcharged',kind:'unstable'},
- {id:'shock-bubbles',name:'Bubble Gut + Bad Wiring',kind:'recipe'}, {id:'slobber-slapper',name:'Spit Gland + Slappy Arm',kind:'recipe'}, {id:'acid-pop',name:'Spit Gland + Bubble Gut',kind:'recipe'},
+ {id:'shock-bubbles',name:'Bubble Gut + Bad Wiring',kind:'recipe'}, {id:'slobber-slapper',name:'Spit Gland + Slappy Arm',kind:'recipe'}, {id:'acid-pop',name:'Spit Gland + Bubble Gut',kind:'recipe'}, {id:'shocking-handshake',name:'Slappy Arm + Bad Wiring',kind:'recipe'},
  {id:'normal',name:'Normal Monsters',kind:'enemy-category'}, {id:'special',name:'Special Monsters',kind:'enemy-category'}, {id:'elite',name:'Elite',kind:'enemy-category'}, {id:'boss',name:'Professor Blunder',kind:'enemy-category'}
 ].map(e=>Object.freeze(e))) as readonly Readonly<{id:DiscoveryId;name:string;kind:'mutation'|'unstable'|'recipe'|'enemy-category'}>[];
 export function readCodex(archive:Archive){return Object.freeze(CODEX_CATALOG.map(e=>Object.freeze({...e,discovered:archive.discoveries.includes(e.id)})));}
