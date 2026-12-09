@@ -10,6 +10,7 @@ import { openProfileHost } from './engine/profile-host.mjs';
 import { createRunHost } from './engine/run-host.mjs';
 import { createRunUI } from './ui/run-ui.mjs';
 import { createCombatAudio } from './audio/combat-audio.mjs';
+import { createArenaDetails } from './world/arena-details.mjs';
 import { WORLD } from '../../src/core/feasibility.ts';
 import { BUBBLE_RULES,WIRING_RULES,SHOCK_RULES } from '../../src/core/progression.ts';
 import { gaitSample,enemyAct } from './motion.mjs';
@@ -63,6 +64,7 @@ const ivory=mat(0xe4e2bd,.35),pupil=mat(0x191d20,.3),mouthMat=mat(0x34212c),orga
 const shadowMat=new THREE.MeshBasicMaterial({color:0x101b19,transparent:true,opacity:.35,depthWrite:false});
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(WORLD,WORLD),mat(0x40534e,.95));floor.rotation.x=-Math.PI/2;floor.position.set(WORLD/2,0,WORLD/2);scene.add(floor);
 const grid=new THREE.GridHelper(WORLD,36,0x6b7c71,0x52675e);grid.position.set(WORLD/2,.12,WORLD/2);scene.add(grid);
+const arenaDetails=createArenaDetails(THREE,scene,WORLD);
 const mesh=(g,m,parent)=>{const o=new THREE.Mesh(g,m);parent.add(o);return o;};
 const orb=(parent,m,x,y,z,sx,sy,sz)=>{const o=mesh(ball,m,parent);o.position.set(x,y,z);o.scale.set(sx,sy,sz);return o;};
 const axis=new THREE.Vector3(0,1,0),delta=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3();
@@ -181,7 +183,7 @@ function clearMap(map){for(const o of map.values())removeActor(o);map.clear();}
 const arcGeo=new THREE.BufferGeometry();const arcPositions=new Float32Array(3*32);arcGeo.setAttribute('position',new THREE.BufferAttribute(arcPositions,3));arcGeo.setDrawRange(0,0);const electricArc=new THREE.Line(arcGeo,new THREE.LineBasicMaterial({color:0xc4f9f3}));electricArc.frustumCulled=false;scene.add(electricArc);
 const sweep=mesh(new THREE.RingGeometry(67,78,32,1,-Math.PI/3,Math.PI*2/3),new THREE.MeshBasicMaterial({color:0xeeb47b,transparent:true,opacity:.55,side:THREE.DoubleSide}),scene);
 sweep.rotation.x=-Math.PI/2;sweep.visible=false;
-let sim,profile,runHost,paused=false,heading=0,frames=9,closed=false;
+let sim,profile,runHost,paused=false,heading=0,frames=9,closed=false,activePreset='base';
 const practice=params.get('practice')==='1';
 const spatialEnabled=params.get('spatial')==='1',spatial=createCreatureVisibility({THREE,enabled:spatialEnabled});
 const itemVisibility=spatialEnabled?spatial.shouldRenderSphere:undefined;
@@ -200,11 +202,11 @@ function resetScene(){
  $('pause').textContent='Pause';frameMetrics.reset();adaptive.resetEvidence();frames=9;frameLoop.resetClock();ui.refresh(true);frameLoop.start();
 }
 function restart(){
- if(!runHost||closed)return;
+ if(!runHost||closed)return false;
  let result=runHost.restart();
  if(result.reason==='confirmation-required'&&window.confirm('Abandon this run and forfeit '+result.goldPending+' uncollected Gold? Spent Gold is not refunded.'))result=runHost.restart({confirmed:true});
- if(!result.ok){if(result.reason!=='confirmation-required')ui.feedback('Restart blocked: '+result.reason);return;}
- sim=runHost.simulation;resetScene();
+ if(!result.ok){frameLoop.resetClock();if(result.reason!=='confirmation-required')ui.feedback('Restart blocked: '+result.reason);return false;}
+ sim=runHost.simulation;activePreset=$('preset').value;resetScene();return true;
 }
 async function boot(){
  $('preset').hidden=!practice;
@@ -212,18 +214,18 @@ async function boot(){
  else profile=await openProfileHost({locks:navigator.locks,getStorage:()=>window.localStorage,openProfile});
  if(closed){if(profile.ok)await profile.close();return;}
  if(!profile.ok){status.textContent='Profile unavailable';const el=$('boot-error');el.hidden=false;el.textContent='Cannot start persistent play: '+profile.reason+'. Existing save is unchanged. Close other game tabs or use an HTTPS browser supporting Web Locks.';const retry=document.createElement('button');retry.textContent='Reload';retry.onclick=()=>location.reload();el.append(' ',retry);const link=document.createElement('a');const url=new URL(location.href);url.searchParams.set('practice','1');link.href=url.href;link.textContent='Open unsaved practice mode';el.append(' ',link);if(profile.raw!==null){const raw=document.createElement('textarea');raw.readOnly=true;raw.value=profile.raw;raw.setAttribute('aria-label','Original save for manual recovery');el.append(raw);}return;}
- runHost=createRunHost({profile,createSimulation:newSimulation});sim=runHost.simulation;resetScene();
+ runHost=createRunHost({profile,createSimulation:newSimulation});sim=runHost.simulation;activePreset=$('preset').value;resetScene();
 }
 
 const keys=new Set(),touch={x:0,y:0};let pointer=null,origin={x:0,y:0};
-window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d'].includes(e.key)&&!['SELECT','INPUT','BUTTON'].includes(document.activeElement?.tagName)){keys.add(e.key.toLowerCase());e.preventDefault();}});
+window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d'].includes(e.key)&&!['SELECT','INPUT','BUTTON','TEXTAREA'].includes(document.activeElement?.tagName)&&!document.activeElement?.isContentEditable){keys.add(e.key.toLowerCase());e.preventDefault();}});
 function resetInput(){keys.clear();touch.x=touch.y=0;pointer=null;}
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',resetInput);
-stage.addEventListener('pointerdown',e=>{if(pointer!==null)return;pointer=e.pointerId;origin={x:e.clientX,y:e.clientY};stage.setPointerCapture(pointer);$('auto').checked=false;});
+stage.addEventListener('pointerdown',e=>{if(pointer!==null||!sim||runHost.saveBlocked||sim.runResult)return;pointer=e.pointerId;origin={x:e.clientX,y:e.clientY};stage.setPointerCapture(pointer);$('auto').checked=false;});
 stage.addEventListener('pointermove',e=>{if(e.pointerId!==pointer)return;const x=(e.clientX-origin.x)/60,y=(e.clientY-origin.y)/60,d=Math.max(1,Math.hypot(x,y));touch.x=x/d;touch.y=y/d;});
 for(const name of ['pointerup','pointercancel','lostpointercapture'])stage.addEventListener(name,e=>{if(e.pointerId===pointer){pointer=null;touch.x=touch.y=0;}});
 function input(){if(!sim||sim.runResult||runHost.saveBlocked)return {x:0,y:0};if($('auto').checked)return autoPilot(sim);return {x:(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+touch.x,y:(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0)+touch.y};}
-$('preset').onchange=()=>{if(practice)restart();};
+$('preset').onchange=()=>{if(practice&&!restart())$('preset').value=activePreset;};
 $('pause').onclick=()=>{if(!ui.allowed())return;paused=!paused;sim.setPause('manual',paused);$('pause').textContent=paused?'Resume':'Pause';frameLoop.resetClock();};
 $('sound').onchange=()=>{if($('sound').checked)void audio.unlock();else audio.suspend();};
 
@@ -236,7 +238,20 @@ document.addEventListener('visibilitychange',onVisibility);onVisibility();
 renderer.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();frameLoop.setBlocked('context',true);resetInput();frameMetrics.reset();adaptive.resetEvidence();status.textContent='WebGL context lost · Waiting for recovery';});
 renderer.domElement.addEventListener('webglcontextrestored',()=>{frames=9;frameLoop.setBlocked('context',false);});
 const observer=new ResizeObserver(resize);observer.observe(stage);resize();
-window.addEventListener('pagehide',()=>{closed=true;frameLoop.stop();resetInput();observer.disconnect();audio.dispose();if(profile?.ok)void profile.close().catch(console.error);});
+// Release the profile first; a cleanup exception must never retain write ownership.
+function teardown(){
+ if(closed)return;closed=true;frameLoop.stop();resetInput();observer.disconnect();
+ if(profile?.ok)void profile.close().catch(console.error);
+ const safely=fn=>{try{fn();}catch(error){console.error(error);}};
+ safely(()=>audio.dispose());safely(()=>clearMap(actors));safely(()=>{for(const id of corpses.keys())removeCorpse(id);});
+ safely(()=>creaturePool.drainIdle());safely(()=>player.attachmentRig.dispose());safely(()=>player.limbRig.dispose());
+ const geometries=new Set([ball,flat,rod,deathRingGeo,warnPlane,...Object.values(cores),...Object.values(teethByKind)]),materials=new Set([ivory,pupil,mouthMat,organMat,bubbleMat,electricMat,shadowMat,warnMat,spawnMat,deathRingMat,...Object.values(mats),...Object.values(coreMats),...Object.values(flashMats)]);
+ scene.traverse(node=>{if(node.geometry)geometries.add(node.geometry);if(node.material)for(const m of Array.isArray(node.material)?node.material:[node.material])materials.add(m);});
+ safely(()=>arenaDetails.dispose());for(const batch of itemBatches)safely(()=>batch.dispose());safely(()=>particles.dispose());
+ for(const g of geometries)safely(()=>g.dispose());for(const m of materials)safely(()=>m.dispose());
+ safely(()=>renderer.dispose());
+}
+window.addEventListener('pagehide',teardown);
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
 void boot().catch(error=>{status.textContent='Startup failed';console.error(error);if(profile?.ok)void profile.close().catch(console.error);});
 function frame(_now,dt,frameMs){
@@ -255,9 +270,9 @@ function frame(_now,dt,frameMs){
  const gold=sim.goldDrops,visibleItems=shotBatch.sync(sim.shots,itemVisibility)+hostileBatch.sync(sim.hostileShots,itemVisibility)+bubbleBatch.sync(sim.bubbles,itemVisibility)+pickupBatch.sync(sim.pickups,itemVisibility)+goldBatch.sync(gold,itemVisibility);
  const totalItems=sim.shots.length+sim.hostileShots.length+sim.bubbles.length+sim.pickups.length+gold.length;
  const machine=sim.machinePosition;machineMarker.visible=machineRing.visible=!!machine&&!sim.runResult;if(machine){machineMarker.position.set(machine.x,16,machine.y);machineRing.position.set(machine.x,.6,machine.y);}
- sweep.visible=!!sim.sweep;if(sim.sweep){sweep.position.set(sim.sweep.x,.4,sim.sweep.y);sweep.rotation.set(-Math.PI/2,0,-sim.sweep.angle);}
- const points=sim.arc?.points||sim.bursts.find(b=>b.chain?.length>1)?.chain||[];const count=Math.min(32,points.length);for(let i=0;i<count;i++){arcPositions[i*3]=points[i].x;arcPositions[i*3+1]=16;arcPositions[i*3+2]=points[i].y;}arcGeo.attributes.position.needsUpdate=true;arcGeo.setDrawRange(0,count);electricArc.visible=count>1;
- const nextRatio=adaptive.sample(frameMs,!sim.paused&&!sim.defeated);if(nextRatio!==null){renderer.setPixelRatio(nextRatio);frameMetrics.reset();frames=9;}
+ sweep.visible=!!sim.sweep&&!sim.runResult;if(sweep.visible){sweep.position.set(sim.sweep.x,.4,sim.sweep.y);sweep.rotation.set(-Math.PI/2,0,-sim.sweep.angle);}
+ const points=sim.arc?.points||sim.bursts.find(b=>b.chain?.length>1)?.chain||[];const count=Math.min(32,points.length);for(let i=0;i<count;i++){arcPositions[i*3]=points[i].x;arcPositions[i*3+1]=16;arcPositions[i*3+2]=points[i].y;}arcGeo.attributes.position.needsUpdate=true;arcGeo.setDrawRange(0,count);electricArc.visible=count>1&&!sim.runResult;
+ const nextRatio=adaptive.sample(frameMs,!sim.paused&&!sim.runResult&&!runHost.saveBlocked);if(nextRatio!==null){renderer.setPixelRatio(nextRatio);frameMetrics.reset();frames=9;}
  renderer.render(scene,camera);ui.refresh();
  if(++frames%10===0||sim.defeated){const stats=profiling?frameMetrics.snapshot():null,poolStats=profiling?creaturePool.snapshot():null;status.textContent=(sim.runResult?sim.runResult.outcome+' · ':runHost.saveBlocked?'Save blocked · ':'')+'HP '+Math.ceil(sim.hp)+'/'+sim.progression.maxHp+' · Kills '+sim.kills+' · '+sim.elapsed.toFixed(1)+'s · '+renderer.info.render.calls+' draw calls'+(stats?' · '+stats.fps.toFixed(1)+' FPS · p95 '+stats.p95Ms.toFixed(1)+' ms · '+renderer.info.render.triangles+' triangles':'')+(poolStats?' · Rigs '+poolStats.created+' new / '+poolStats.reused+' reused / '+poolStats.idle+' idle':'')+(profiling&&spatialEnabled?' · Posed '+posedCount+' / skipped '+skippedCount+' · Items '+visibleItems+'/'+totalItems:'')+(profiling?' · DPR '+adaptive.ratio.toFixed(2)+' ('+resolution.mode+(resolution.mode==='adaptive'?' / '+resolution.targetFps+' FPS target':'')+')':'');}
 }
