@@ -4,7 +4,7 @@ export function weaponPose(sim,expression,reduced,rules){
  const fusedMelee=p.slobber>0,melee=fusedMelee||p.slappy>0;
  const out={spitCharge:0,spitRelease:0,slapCharge:0,slapReach:0,slapX:0,slapY:0,bubbleCharge:0,bubbleRelease:0,electricCharge:0,electricRelease:0,spring:0};
  if(reduced)return out;
- out.spitCharge=!fusedMelee&&p.spit?clamp(expression.charge):0;out.spitRelease=!fusedMelee&&p.spit?clamp(expression.release):0;
+ out.spitCharge=!fusedMelee&&(p.spit||p.neural)?clamp(expression.charge):0;out.spitRelease=!fusedMelee&&(p.spit||p.neural)?clamp(expression.release):0;
  out.slapCharge=melee?clamp(expression.meleeCharge):0;
  if(melee&&sim.sweep){
   const u=clamp((now-sim.sweep.born)/.18),a=sim.sweep.angle+(2*u*u*(3-2*u)-1)*Math.PI/3;
