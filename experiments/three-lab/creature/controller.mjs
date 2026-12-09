@@ -4,6 +4,7 @@ import { createBodySurface } from './asymmetry.mjs';
 import { socketFrame } from './sockets.mjs';
 import { createNeck, poseNeck, growthProgress } from './growth.mjs';
 import { organicMaterialSpec } from './materials.mjs';
+import { resolveCreatureClearance } from './clearance.mjs';
 
 const clamp=n=>Math.max(0,Math.min(1,Number.isFinite(n)?n:0));
 const vec3=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite);
@@ -53,7 +54,7 @@ export function createCreatureController({growthDuration=.65}={}) {
     current=next;surface=nextSurface;time=elapsed;
     return {plan:current,surface,delta};
   }
-  function pose({elapsed,coreScale,center=[0,24,0],weapon={},hit=0,reduced=false}){
+  function pose({elapsed,coreScale,center=[0,24,0],weapon={},hit=0,reduced=false,protectedBounds}){
     if(!current)throw new Error('Sync progression before posing');
     checkTime(elapsed);
     if(!vec3(coreScale)||coreScale.some(v=>v<=0)||!vec3(center)||!weapon||typeof weapon!=='object')throw new RangeError('Invalid pose input');
@@ -76,8 +77,11 @@ export function createCreatureController({growthDuration=.65}={}) {
         scale,material:organicMaterialSpec('player',organ.material,materialCues),
         collar:organicMaterialSpec('player','skin',{hit,reduced}),materialCues});
     }
+    // Default proxies use the same sculpt, but actual posed face/IK bounds can override.
+    const face=protectedBounds??[['eyeLeft',5],['eyeRight',4],['jaw',7]].map(([id,radius])=>({id,radius,center:socketFrame('player',id,coreScale,{center,sculpt:surface.sculpt,inset:0}).position}));
+    const clearance=resolveCreatureClearance(organs,{protectedBounds:face});
     time=elapsed;
-    return {organs,skin:organicMaterialSpec('player','skin',{hit,reduced})};
+    return {organs,clearance,skin:organicMaterialSpec('player','skin',{hit,reduced})};
   }
   function reset(){current=null;surface=null;time=-Infinity;nodes.clear();}
   return Object.freeze({sync,pose,reset});
