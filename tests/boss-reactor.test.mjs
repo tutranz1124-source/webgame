@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {VisualCombat} from '../src/core/visual-combat.ts';
+import {GoldWallet} from '../src/core/gold-economy.ts';
+import {newBoss,REACTOR_RULES} from '../src/core/boss-director.ts';
+import {newElite,newCharger,ELITE} from '../src/core/encounters.ts';
+import {autoPilot} from '../src/core/auto-pilot.ts';
+const start=(enabled=true)=>{const s=new VisualCombat(true,new GoldWallet(),false,'standard',enabled);s.setPause('start',false);s.progression.spit=0;const e={id:100,x:770,y:600,hp:420,elite:newElite(),boss:newBoss()};s.enemies.push(e);return {s,e};};
+const tick=s=>s.advance(1/60,{x:0,y:0});
+test('advanced boss is opt-in, locks distant target and publishes exact warning',()=>{const {s,e}=start();tick(s);const w=s.bossWarning;assert.equal(w.kind,'reactor');assert.deepEqual([w.x,w.y,w.radius],[600,600,REACTOR_RULES.radius]);assert.ok(Object.isFrozen(e.boss.reactorTarget));s.position.x=680;tick(s);assert.equal(s.bossWarning.x,600);assert.equal(s.bossWarning.y,600);const ordinary=start(false);tick(ordinary.s);assert.equal(ordinary.s.bossWarning,null);assert.equal(ordinary.e.elite.phase,'approach');});
+test('locked ground attack hits only at release and not outside circle',()=>{for(const dodge of [false,true]){const {s,e}=start();tick(s);if(dodge)s.position={x:680,y:600};for(let i=0;i<77;i++)tick(s);assert.equal(s.hp,100);tick(s);assert.equal(s.hp,dodge?100:100-REACTOR_RULES.damage);assert.equal(e.elite.phase,'recovery');assert.equal(s.bossWarning,null);}});
+test('near boss keeps original slam contract',()=>{const {s,e}=start();e.x=670;tick(s);assert.equal(s.bossWarning.kind,'slam');assert.equal(s.bossWarning.radius,ELITE.radius);assert.equal(s.bossWarning.x,670);});
+test('auto pilot escapes locked reactor warning',()=>{const {s}=start();tick(s);const w=s.bossWarning;const d=autoPilot(s);assert.ok(Math.hypot(d.x,d.y)>.9);for(let i=0;i<79;i++)s.advance(1/60,autoPilot(s));assert.equal(s.hp,100);assert.ok(Math.hypot(s.position.x-w.x,s.position.y-w.y)>REACTOR_RULES.radius);});
+test('no new boss windup overlaps existing charger lock',()=>{const {s,e}=start();s.enemies.push({id:101,x:650,y:650,hp:48,charger:{...newCharger(),phase:'windup',remaining:.9,dx:0,dy:-1,distance:100}});tick(s);assert.equal(e.elite.phase,'approach');assert.equal(s.bossWarning,null);});
+test('death before release cancels boss warning and damage',()=>{const {s,e}=start();tick(s);e.hp=1;s.shots.push({id:999,x:e.x,y:e.y,vx:0,vy:0,life:1,damage:2});tick(s);assert.equal(s.bossWarning,null);assert.equal(s.hp,100);assert.equal(s.runPhase,'settlement');});
