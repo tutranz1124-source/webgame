@@ -1,3 +1,3 @@
-Mutation Mayhem G01.V6N — Sculpted Nib
-Source: ac0798022f41a88d82de4282eb4aa41a3b911eac89fac876d6639efcc12ebd5d
+Mutation Mayhem G01.V6O — Eight-way Nib
+Source: ccd0d601158c6817d36d8ac2748e638e44cae8522d63753c0ca0d83e34e0d3f5
 Static Canvas playtest; conditional playtest only
