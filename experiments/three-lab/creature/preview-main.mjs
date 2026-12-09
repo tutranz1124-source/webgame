@@ -3,6 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {previewFixtures} from './preview-fixtures.mjs';
 import {createPreviewCrowd} from './preview-crowd.mjs';
 import {createWarningFootprint} from './warning-footprint.mjs';
+import {normalizeCreatureWarning} from './renderer-contract.mjs';
 import {createPreviewRig} from './preview-rig.mjs';
 import {summarizeCreatureBudget} from './visual-polish.mjs';
 import {createBudgetRecorder} from './diagnostic-evidence.mjs';
@@ -35,7 +36,7 @@ function boot(){
   camera.position.set(Math.sin(angle)*d,d*.56+25,Math.cos(angle)*d);camera.lookAt(0,25,0);
   const pixels=(kind,x,z)=>stage.clientHeight*(['reject','professor','overseer'].includes(kind)?100:kind==='gloopChild'?44:65)/(2*Math.tan(camera.fov*Math.PI/360)*Math.hypot(camera.position.x-x,camera.position.y-25,camera.position.z-z));
   const begin=performance.now(),detail=crowd.update({reduced:reduced(),accents:$('accents').checked,projectedPixels:pixels,allowLow:$('lod').checked});
-  warning.update(crowd.primary.warning);
+  warning.update(normalizeCreatureWarning({x:0,y:0},crowd.primary.warning));
   const poseMs=performance.now()-begin,submitStart=performance.now();renderer.render(scene,camera);return {detail,poseMs,submitMs:performance.now()-submitStart};
  };
  function frame(now){
