@@ -1,6 +1,6 @@
 import { WORLD, RADIUS, type Vec } from './feasibility.ts';
 import { EXPLODER, type ExploderState } from './ecosystem.ts';
-import { REACTOR_RULES, type BossState } from './boss-director.ts';
+import { REACTOR_RULES, INSPECTION_RULES, type BossState } from './boss-director.ts';
 import { CHARGER, SHOOTER, ELITE, segmentDistance, type ChargerState, type ShooterState, type EliteState } from './encounters.ts';
 
 export type AutoEnemy = Readonly<Vec & {id:number; hp:number; emergesAt?:number; charger?:Readonly<ChargerState>; shooter?:Readonly<ShooterState>; elite?:Readonly<EliteState>; boss?:Readonly<BossState>; exploder?:Readonly<ExploderState>}>;
@@ -31,6 +31,7 @@ export function autoPilot(s:AutoState):Vec {
   for(const e of enemies){
     const c=e.charger,h=e.shooter,reactor=e.elite?.phase==='windup'?e.boss?.reactorTarget:undefined;
     if(e.exploder?.phase==='windup')hazards.push({start:e,end:e,radius:EXPLODER.radius+18});
+    if(e.elite?.phase==='windup'&&e.boss?.laneEnd)hazards.push({start:e,end:e.boss.laneEnd,radius:INSPECTION_RULES.radius+18});
     if(reactor)hazards.push({start:reactor,end:reactor,radius:REACTOR_RULES.radius+18});
     if(c&&(c.phase==='windup'||c.phase==='charge'))hazards.push({start:e,end:{x:e.x+c.dx*c.distance,y:e.y+c.dy*c.distance},radius:CHARGER.hitRadius+18});
     if(h?.phase==='windup')hazards.push({start:e,end:{x:e.x+h.dx*SHOOTER.shotSpeed*SHOOTER.shotLife,y:e.y+h.dy*SHOOTER.shotSpeed*SHOOTER.shotLife},radius:SHOOTER.hitRadius+18});
@@ -44,7 +45,7 @@ export function autoPilot(s:AutoState):Vec {
     if(target)score+=(distance(p,target)-distance(q,target))*.8;
     else if(nearest)score+=(Math.abs(distance(p,nearest)-preferred)-Math.abs(distance(q,nearest)-preferred))*.45;
     else score+=(distance(p,{x:WORLD/2,y:WORLD/2})-distance(q,{x:WORLD/2,y:WORLD/2}))*.2;
-    for(const e of enemies){const radius=e.elite?.phase==='windup'&&!e.boss?.reactorTarget?ELITE.radius+30:meleeOnly?(e.elite?MELEE_DISTANCE:MELEE_CLEARANCE):SAFE;const d=distance(q,e);score-=Math.max(0,radius-d)*3;}
+    for(const e of enemies){const radius=e.elite?.phase==='windup'&&!e.boss?.reactorTarget&&!e.boss?.laneEnd?ELITE.radius+30:meleeOnly?(e.elite?MELEE_DISTANCE:MELEE_CLEARANCE):SAFE;const d=distance(q,e);score-=Math.max(0,radius-d)*3;}
     for(const h of hazards){const d=segmentDistance(q.x,q.y,h.start.x,h.start.y,h.end.x,h.end.y);score-=Math.max(0,h.radius-d)*8;}
     if(score>best){best=score;result={x:dir.x*scale,y:dir.y*scale};}
   }
