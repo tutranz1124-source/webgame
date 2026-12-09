@@ -37,3 +37,14 @@ node --test experiments/three-lab/motion.test.mjs
 node --check experiments/three-lab/main.mjs
 ```
 Six pure motion/telegraph test callbacks passed in the connector's in-memory JS assertion harness; renderer syntax parsed there. Native test execution, Three.js installation and WebGL browser smoke tests remain unverified because the available local environment cannot resolve GitHub/npm network hosts. Run the commands above and the local browser checklist before making release decisions. No change to main, Canvas arena, or production game.
+
+## G02.I3C — Advanced organic creature anatomy
+
+Five deterministic sculpt profiles deform shared sphere topology into asymmetric, lobed, pear-shaped torsos with distinct base dimensions and roughness. The renderer uses Three.js LatheGeometry for tapered overlapping limb segments, and BufferGeometryUtils.mergeGeometries for a single shared tooth mesh. Eyes sit inside flesh sockets and blink; jaws expand during attacks; skin, gland and gut have bounded breathing/jiggle in simulation time. Reduced motion disables secondary motion. Geometries and materials are created once and reused across actors. No new dependency, external art, or simulation change.
+
+The silhouette remains a lightweight stylized monster design, not a continuous skin or skeletal mesh. Art quality, visibility of facial details, lighting, extra face draw calls and mobile GPU cost need a browser review; these are not measured improvements. Face materials and mouth size are artistic defaults. No browser render has been verified. Five pure anatomy test callbacks passed in a JS assertion harness; renderer syntax parsed. Run:
+```sh
+node --test experiments/three-lab/anatomy.test.mjs experiments/three-lab/motion.test.mjs
+node --check experiments/three-lab/main.mjs
+```
+Next: grounded procedural IK and connected flexible limbs; only add further framework dependencies if a concrete need is demonstrated.
