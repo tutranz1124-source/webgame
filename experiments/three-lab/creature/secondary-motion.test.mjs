@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {secondaryMotion,applyPlayerSecondary} from './secondary-motion.mjs';
+import {playerAttackPose} from './player-attack-pose.mjs';
+import {samplePlayerPresentation} from './creature-presentation.mjs';
+test('simulation-time breathing is deterministic and bounded',()=>{for(let i=0;i<300;i++){const input={time:i/60,id:2,cues:{spitRelease:.4,slapReach:.5,bubbleRelease:.6,electricRelease:.7}};const p=secondaryMotion(input);assert.deepEqual(p,secondaryMotion(input));assert.ok([...p.core,...p.gland,...p.gut].every(x=>x>.9&&x<1.1));}});
+test('reduced motion, emerging and defeat neutralize secondary pose',()=>{const n=secondaryMotion({});for(const key of ['reduced','defeated','emerging'])assert.deepEqual(secondaryMotion({time:1,[key]:true}),n);});
+test('secondary bends midpoints only and preserves shoulder and hand',()=>{const a=playerAttackPose({slappy:3},{slapReach:.5}),s=applyPlayerSecondary(a,a.arms,secondaryMotion({time:1,gait:{moving:true,swing:1}}));for(let i=0;i<2;i++){assert.deepEqual(a.arms[i].start,s.arms[i].start);assert.deepEqual(a.arms[i].end,s.arms[i].end);assert.equal(a.arms[i].handRadius,s.arms[i].handRadius);}assert.notDeepEqual(s.arms[1].middle,a.arms[1].middle);});
+test('uninstalled weapon cues do not drive organ secondary motion',()=>{const a=samplePlayerPresentation(null,{time:1,progression:{},cues:{spitRelease:.5,bubbleRelease:.5,electricRelease:.5,slapReach:.5}});assert.deepEqual(a.secondary,secondaryMotion({time:1}));});
+test('fused gland and gut keep attachment endpoints',()=>{const p=samplePlayerPresentation(null,{time:1,progression:{slobber:3,shock:2},cues:{slapReach:.4,bubbleRelease:.4}});assert.deepEqual(p.attachment.tethers.gland.points[2],p.glandPosition);assert.deepEqual(p.attachment.tethers.gut.points[2],p.fusion.center);});
+test('defeat has no secondary drift',()=>{const p=samplePlayerPresentation(null,{time:1,progression:{slobber:3},defeated:true,reduced:true});assert.deepEqual(p.secondary,secondaryMotion({}));});
