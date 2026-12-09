@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {VisualCombat} from '../src/core/visual-combat.ts';
+import {GoldWallet} from '../src/core/gold-economy.ts';
+import {newElite} from '../src/core/encounters.ts';
+import {newBoss,INSPECTION_RULES} from '../src/core/boss-director.ts';
+const start=(bossLanes=true)=>{const s=new VisualCombat(true,new GoldWallet(),false,'standard',true,{bossLanes});s.setPause('start',false);s.progression.spit=0;const e={id:100,x:770,y:600,hp:200,elite:newElite(),boss:{...newBoss(),attacks:1}};s.enemies.push(e);return {s,e};};
+const tick=s=>s.advance(1/60,{x:0,y:0});
+test('inspection is gated, locks exact lane and alternates with reactor',()=>{const {s,e}=start();tick(s);const w=s.bossWarning;assert.equal(w.kind,'inspection');assert.equal(w.radius,INSPECTION_RULES.radius);assert.ok(w.endX<600);assert.equal(w.endY,600);s.position.y+=50;tick(s);assert.equal(s.bossWarning.endX,w.endX);assert.equal(s.bossWarning.endY,w.endY);const legacy=start(false);tick(legacy.s);assert.equal(legacy.s.bossWarning.kind,'reactor');});
+test('inspection releases once, respects lateral escape',()=>{for(const dodge of [true,false]){const {s}=start();tick(s);if(dodge)s.position.y+=50;for(let i=0;i<79;i++)tick(s);assert.equal(s.hp,dodge?100:100-INSPECTION_RULES.damage);assert.equal(s.bossWarning,null);}});
