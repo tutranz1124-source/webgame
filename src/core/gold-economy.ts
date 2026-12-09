@@ -7,18 +7,24 @@ type MutableDrop = Vec & {id:number;value:number};
 const validAmount=(value:number)=>Number.isSafeInteger(value)&&value>0;
 const finite=(p:Readonly<Vec>)=>Number.isFinite(p.x)&&Number.isFinite(p.y);
 
-/** In-memory wallet. Share this instance across retries; persistence is a separate adapter. */
+/** Wallet with optional synchronous commit gate; share across retries. */
+export type GoldCommit = (previous:number,next:number)=>boolean;
 export class GoldWallet {
   #balance:number;
-  constructor(initial=0){if(!Number.isSafeInteger(initial)||initial<0)throw new RangeError('Invalid gold balance');this.#balance=initial;}
+  private readonly commit?:GoldCommit;
+  constructor(initial=0,commit?:GoldCommit){if(!Number.isSafeInteger(initial)||initial<0)throw new RangeError('Invalid gold balance');this.#balance=initial;this.commit=commit;}
   get balance():number{return this.#balance;}
   credit(amount:number):boolean {
     if(!validAmount(amount)||!Number.isSafeInteger(this.#balance+amount))return false;
-    this.#balance+=amount;return true;
+    return this.change(this.#balance+amount);
   }
   spend(amount:number):boolean {
     if(!validAmount(amount)||amount>this.#balance)return false;
-    this.#balance-=amount;return true;
+    return this.change(this.#balance-amount);
+  }
+  private change(next:number):boolean {
+    try{if(this.commit&&!this.commit(this.#balance,next))return false;}catch{return false;}
+    this.#balance=next;return true;
   }
 }
 
