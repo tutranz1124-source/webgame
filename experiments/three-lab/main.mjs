@@ -17,7 +17,7 @@ import { createArenaDetails } from './world/arena-details.mjs';
 import { WORLD } from '../../src/core/feasibility.ts';
 import {VARIANT_RULES} from '../../src/core/experimental-encounters.mjs';
 import {BOSS_RULES} from '../../src/core/boss-director.ts';
-import { BUBBLE_RULES,WIRING_RULES,SHOCK_RULES } from '../../src/core/progression.ts';
+import { BUBBLE_RULES,WIRING_RULES,SHOCK_RULES,ACID_RULES } from '../../src/core/progression.ts';
 import { gaitSample,enemyAct } from './motion.mjs';
 import { CHARGER,SHOOTER,ELITE,SPAWN_WARNING } from '../../src/core/encounters.ts';
 import { weaponPose } from './weapon-pose.mjs';
@@ -46,7 +46,7 @@ import {enemyArmOffsets} from './creature/enemy-personality.mjs';
 import {creatureVisualKind,faceLayout,facePose,applyFacePose,createSpeciesTeeth} from './creature/species-face.mjs';
 
 const $=id=>document.getElementById(id),stage=$('stage'),status=$('status');
-const rules={bubble:BUBBLE_RULES,wiring:WIRING_RULES,shock:SHOCK_RULES},enemyRules={charger:CHARGER,shooter:SHOOTER,elite:ELITE,spawn:SPAWN_WARNING,variants:VARIANT_RULES};
+const rules={bubble:BUBBLE_RULES,wiring:WIRING_RULES,shock:SHOCK_RULES,acid:ACID_RULES},enemyRules={charger:CHARGER,shooter:SHOOTER,elite:ELITE,spawn:SPAWN_WARNING,variants:VARIANT_RULES};
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x263934);scene.fog=new THREE.FogExp2(0x263934,.00045);
 const camera=new THREE.PerspectiveCamera(43,1,1,4000);
 let cameraState=null;
@@ -165,7 +165,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
   const arm=visual?.arms[i]||{start:[side*9,25,1],middle:[side*23+offset.x,18+offset.y,3+offset.z*.5],end:[side*16+offset.x,15+offset.y,4+offset.z],handRadius:(o.kind==='biter'?7:4)*offset.handScale,tension:offset.tension};
   const d=shift(i?'armRight':'armLeft');armCurve.v0.set(...arm.start.map((v,k)=>v+d[k]));armCurve.v1.set(...arm.middle);armCurve.v2.set(...arm.end);
   const anchors=Array.from({length:4},(_,j)=>armCurve.getPoint(j/3,curveStart).toArray());
-  o.limbRig.arms[i].update(anchors,{type:'arm',kind:o.kind,tension:arm.tension,reduced,detail:o.detail,radiusScale:muscleRadiusScale(arm.tension,isPlayer&&i===1?(p.slobber||p.slappy||0):0,reduced||quiet)});
+  o.limbRig.arms[i].update(anchors,{type:'arm',kind:o.kind,tension:arm.tension,reduced,detail:o.detail,radiusScale:muscleRadiusScale(arm.tension,isPlayer&&i===1?(p.handshake||p.slobber||p.slappy||0):0,reduced||quiet)});
   const hand=o.arms[i][3];hand.position.set(...arm.end);hand.scale.setScalar(arm.handRadius);
  }
  o.gland.visible=!!visual?.attack.gland.visible;o.gut.visible=!!visual?.attack.gut.visible;
