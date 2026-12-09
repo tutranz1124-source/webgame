@@ -7,7 +7,7 @@ const variants=Object.freeze(Object.fromEntries(Object.entries({
 }).map(([species,[visualKind,gaitKind,personalityKind]])=>[species,Object.freeze({species,visualKind,poolKey:visualKind,gaitKind,personalityKind})])));
 export function creatureRenderIdentity(species){
  // Accept the result of A's speciesOf, not a second competing gameplay classifier.
- return Object.hasOwn(variants,species)?variants[species]:variants.normal;
+ return typeof species==='string'&&Object.hasOwn(variants,species)?variants[species]:variants.normal;
 }
 export function indexWarningSnapshots(snapshots){
  const index=new Map(),ambiguous=new Set();
@@ -20,6 +20,7 @@ export function indexWarningSnapshots(snapshots){
 export function normalizeCreatureWarning(actor,w){
  if(!w||!['spawn','circle','lane'].includes(w.kind)||!Number.isFinite(w.radius)||w.radius<=0)return null;
  // Explicit coordinates must be complete. Never move a locked warning back to its actor.
+ if(w.attackKind==='inspection'&&w.kind!=='lane'||['reactor','exploder'].includes(w.attackKind)&&w.kind!=='circle')return null;
  const explicit=w.x!==undefined||w.z!==undefined;
  if(!explicit&&['reactor','inspection','exploder'].includes(w.attackKind))return null;
  const x=explicit?w.x:actor?.x,z=explicit?w.z:actor?.y;
