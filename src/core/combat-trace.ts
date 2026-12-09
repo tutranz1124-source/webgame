@@ -1,8 +1,8 @@
 import { decodeRunDescriptor, encodeRunDescriptor } from './run-descriptor.ts';
 import { validPolicy, type AutoUpgradePolicy, type AutoUpgradeResult } from './auto-upgrade.ts';
 export const TRACE_LIMITS=Object.freeze({frames:120000,segments:30000,actionsPerFrame:8});
-const upgrades=['spit','slappy','bubble','wiring','shock','slobber','acid','attack','speed','health','recover','fusion'] as const;
-const recipes=['shock-bubbles','slobber-slapper','acid-pop'] as const;
+const upgrades=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','attack','speed','health','recover','fusion'] as const;
+const recipes=['shock-bubbles','slobber-slapper','acid-pop','shocking-handshake'] as const;
 type Upgrade=typeof upgrades[number];
 type Recipe=typeof recipes[number];
 export type TraceAction=Readonly<
