@@ -2,10 +2,13 @@
 import {createCreatureController} from './controller.mjs';
 import {createSocketSampler} from './sockets.mjs';
 import {anatomyProfile} from '../anatomy.mjs';
+import {createOrganGeometryBank} from './organ-shapes.mjs';
+import {passiveLayout,createPassiveRig} from './passive-visuals.mjs';
 
 export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank}){
  const controller=createCreatureController(),nodes=new Map(),anchors=new Map(),baseAnchors=new Map();
- let surface=null,ownedCore=null,disposed=false;
+ const geometryBank=createOrganGeometryBank(unitGeometry),passives=createPassiveRig({THREE,actor,geometryBank,bank});
+ let surface=null,plan=null,ownedCore=null,disposed=false;
  const basis=new THREE.Matrix4(),x=new THREE.Vector3(),y=new THREE.Vector3(),z=new THREE.Vector3();
  const mesh=(geometry,material,parent)=>{const m=new THREE.Mesh(geometry,material);parent.add(m);return m;};
  const skin=()=>bank.get('player','skin');
@@ -13,7 +16,8 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
  function reset(){
   for(const id of nodes.keys())remove(id);
   if(ownedCore){actor.core.geometry=baseGeometry;ownedCore.dispose();ownedCore=null;}
-  surface=null;anchors.clear();controller.reset();
+  passives.reset();actor.arms[1][3].geometry=unitGeometry;
+  surface=plan=null;anchors.clear();controller.reset();
  }
  function sync(progression,elapsed,reduced){
   if(disposed)throw new Error('Mutation rig disposed');
@@ -26,7 +30,7 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
    surface=result.surface;anchors.clear();
   }
   for(const id of result.delta?.removed||[])remove(id);
-  return result.plan;
+  plan=result.plan;return plan;
  }
  // Preserve existing rig art offsets while tracking actual torso deformation.
  function anchorDelta(name,scale,center){
@@ -45,14 +49,14 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
    geometry.setAttribute('position',new THREE.BufferAttribute(o.neck.positions,3).setUsage(THREE.DynamicDrawUsage));
    geometry.setIndex(new THREE.BufferAttribute(o.neck.indices,1));
    neck=mesh(geometry,skin(),group);neck.visible=false;
-   core=mesh(unitGeometry,bank.get('player',o.descriptor.material),group);
+   core=mesh(geometryBank.get(o.descriptor.shape),bank.get('player',o.descriptor.material),group);
   }
   const details=new THREE.Group();group.add(details);
   const n={group,geometry,neck,core,details,parts:new Map(),arm};nodes.set(o.id,n);return n;
  }
- function pose({elapsed,weapon,hit,reduced,protectedBounds}){
+ function pose({elapsed,weapon,hit,reduced,protectedBounds,legAnchors=[],shockProgress}){
   if(disposed)throw new Error('Mutation rig disposed');
-  const p=controller.pose({elapsed,coreScale:actor.core.scale.toArray(),center:actor.core.position.toArray(),weapon,hit,reduced,protectedBounds});
+  const p=controller.pose({elapsed,coreScale:actor.core.scale.toArray(),center:actor.core.position.toArray(),weapon,hit,reduced,protectedBounds,shockProgress});
   const skinMat=bank.get('player','skin',{hit,reduced});
   actor.core.material=skinMat;actor.lip.material=skinMat;
   for(const m of actor.eyeSockets||[])m.material=skinMat;
@@ -60,12 +64,13 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
   actor.gland.visible=actor.gut.visible=false;
   for(const pair of actor.antennae)for(const m of pair)m.visible=false;
   const layouts=new Map(p.clearance.layouts.map(l=>[l.id,l]));
+  actor.arms[1][3].geometry=unitGeometry;
   for(const o of p.organs){
    const n=nodes.get(o.id)||create(o),layout=layouts.get(o.id);n.group.visible=o.visible;
    if(n.arm){
     // Existing attack curve owns the fist center. Do not render a second arm or neck.
     const fist=actor.arms[1][3];n.group.position.copy(fist.position);
-    if(o.visible)fist.scale.set(...layout.coreScale);
+    if(o.visible){fist.scale.set(...layout.coreScale);fist.geometry=geometryBank.get(o.descriptor.shape);}
    }else{
     n.group.position.set(...o.frame.position);
     basis.makeBasis(x.set(...o.frame.x),y.set(...o.frame.y),z.set(...o.frame.z));
@@ -74,21 +79,22 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
      n.geometry.attributes.position.needsUpdate=true;n.geometry.computeVertexNormals();n.geometry.computeBoundingSphere();
     }
     n.neck.visible=o.visible;n.neck.material=skinMat;
-    n.core.position.fromArray(o.neck.tip);n.core.scale.set(...layout.coreScale);
+    n.core.position.fromArray(o.neck.tip);n.core.scale.set(...layout.coreScale);n.core.geometry=geometryBank.get(o.descriptor.shape);
     n.core.material=bank.get('player',o.descriptor.material,o.materialCues);
     n.details.position.fromArray(o.neck.tip);
    }
    const wanted=new Set(o.descriptor.details.map(d=>d.id)),visible=new Set(layout.visibleDetailIds);
    for(const [id,m] of n.parts)if(!wanted.has(id)){n.details.remove(m);n.parts.delete(id);}
    for(const d of o.descriptor.details){
-    let m=n.parts.get(d.id);if(!m){m=mesh(unitGeometry,skinMat,n.details);n.parts.set(d.id,m);}
+    let m=n.parts.get(d.id);if(!m){m=mesh(geometryBank.get(d.shape),skinMat,n.details);n.parts.set(d.id,m);}
     m.visible=o.visible&&visible.has(d.id);
     m.position.set(...d.offset.map(v=>v*layout.detailFactor));
     m.scale.set(...d.scale.map(v=>v*layout.detailFactor));
     m.material=bank.get('player',d.material,o.materialCues);
    }
   }
+  passives.update(passiveLayout(plan.body,surface,actor.core.scale.toArray(),actor.core.position.toArray(),legAnchors),{hit,reduced});
   return p.clearance;
  }
- return {sync,anchorDelta,pose,reset,dispose(){if(disposed)return;reset();disposed=true;}};
+ return {sync,anchorDelta,pose,reset,dispose(){if(disposed)return;reset();geometryBank.dispose();disposed=true;}};
 }

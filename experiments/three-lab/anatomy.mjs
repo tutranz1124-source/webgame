@@ -5,7 +5,8 @@ const profiles={
  enemy:{seed:2,pear:.22,lean:-.12,lobes:.10,belly:.08,roughness:.53,core:[10,14,9],jaw:[6,3,3]},
  biter:{seed:3,pear:-.13,lean:.18,lobes:.09,belly:.16,roughness:.43,core:[14,13,12],jaw:[9,4,4]},
  intern:{seed:4,pear:-.20,lean:-.08,lobes:.06,belly:.08,roughness:.33,core:[10,15,9],jaw:[4,2.5,2]},
- reject:{seed:5,pear:.12,lean:.20,lobes:.14,belly:.20,roughness:.48,core:[15,16,13],jaw:[9,4,4]}
+ reject:{seed:5,pear:.12,lean:.20,lobes:.14,belly:.20,roughness:.48,core:[15,16,13],jaw:[9,4,4]},
+ professor:{seed:6,pear:-.15,lean:-.17,lobes:.16,belly:.12,roughness:.43,core:[15,18,13],jaw:[8,3.5,3.8]}
 };
 export function anatomyProfile(kind){return profiles[kind]||profiles.enemy;}
 export function sculptPoint(x,y,z,kind){

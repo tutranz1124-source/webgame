@@ -19,7 +19,10 @@ export function enemyAct(e,t,rules,world){
  const s=e.elite||e.charger||e.shooter,rule=e.elite?rules.elite:e.charger?rules.charger:e.shooter?rules.shooter:null;
  const phase=s?.phase||'approach',emerging=(e.emergesAt??0)>t;
  const wind=phase==='windup'?clamp(1-s.remaining/rule.windup):0;
- const recovery=phase==='recovery'?clamp(s.remaining/rule.recovery):0;
+ // Boss cadence is locked by gameplay at windup; ordinary elite timing is unchanged.
+ const bossDuration=e.elite?e.boss?.recoveryDuration:undefined;
+ const recoveryDuration=Number.isFinite(bossDuration)&&bossDuration>0?bossDuration:rule?.recovery;
+ const recovery=phase==='recovery'?clamp(s.remaining/recoveryDuration):0;
  const lock=(e.charger||e.shooter)&&(phase==='windup'||phase==='charge'||phase==='recovery');
  const heading=lock&&Math.hypot(s.dx,s.dy)>1e-6?Math.atan2(s.dx,s.dy):null;
  let warning=null;

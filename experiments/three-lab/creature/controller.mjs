@@ -70,7 +70,7 @@ export function createCreatureController({growthDuration=.65}={}) {
     current=next;surface=nextSurface;time=elapsed;invalidate();
     return {plan:current,surface,delta};
   }
-  function pose({elapsed,coreScale,center=[0,24,0],weapon={},hit=0,reduced=false,protectedBounds}){
+  function pose({elapsed,coreScale,center=[0,24,0],weapon={},hit=0,reduced=false,protectedBounds,shockProgress}){
     if(!current)throw new Error('Sync progression before posing');
     checkTime(elapsed);
     if(!vec3(coreScale)||coreScale.some(v=>v<=0)||!vec3(center)||!weapon||typeof weapon!=='object')throw new RangeError('Invalid pose input');
@@ -89,7 +89,8 @@ export function createCreatureController({growthDuration=.65}={}) {
     for(const organ of current.organs){
       const node=nodes.get(organ.id);
       const [charge,release]=reduced?[0,0]:cuesFor(organ,weapon);
-      const g=node.complete?1:growthProgress(elapsed,node.born,growthDuration,reduced);
+      const external=organ.id.startsWith('shock-')&&Number.isFinite(shockProgress);
+      const g=node.complete?1:external?growthProgress(clamp(shockProgress),0,1,reduced):growthProgress(elapsed,node.born,growthDuration,reduced);
       if(g>=1)node.complete=true;
       const flex=release-charge*.45,size=organ.neckSize;
       const prev=node.last,dirty=!prev||prev.g!==g||prev.flex!==flex||prev.size!==size;

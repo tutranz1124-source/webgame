@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import {createPlayerMutationRig} from './player-mutation-rig.mjs';
 
 class Vec{constructor(...a){this.set(...(a.length?a:[0,0,0]));}set(...a){this.a=a;return this;}toArray(){return this.a.slice();}fromArray(a){return this.set(...a);}copy(v){return this.fromArray(v.a);}}
-class Group{constructor(){this.children=[];this.position=new Vec();this.scale=new Vec(1,1,1);this.quaternion={setFromRotationMatrix(){}};this.visible=true;}add(o){this.children.push(o);}remove(o){this.children=this.children.filter(c=>c!==o);}}
+class Group{constructor(){this.children=[];this.position=new Vec();this.scale=new Vec(1,1,1);this.quaternion={setFromRotationMatrix(){},setFromUnitVectors(){}};this.visible=true;}add(o){this.children.push(o);}remove(o){this.children=this.children.filter(c=>c!==o);}}
 class Attribute{constructor(array,size){this.array=array;this.itemSize=size;this.count=array.length/size;}setUsage(){return this;}getX(i){return this.array[i*3];}getY(i){return this.array[i*3+1];}getZ(i){return this.array[i*3+2];}setXYZ(i,...v){this.array.set(v,i*3);}}
 class Geometry{constructor(){this.attributes={};this.disposals=0;this.updates=0;}setAttribute(k,v){this.attributes[k]=v;}setIndex(v){this.index=v;}computeVertexNormals(){this.updates++;}computeBoundingSphere(){}dispose(){this.disposals++;}clone(){const g=new Geometry();g.setAttribute('position',new Attribute(this.attributes.position.array.slice(),3));return g;}}
 class Mesh extends Group{constructor(g,m){super();this.geometry=g;this.material=m;}}
 const THREE={Group,Mesh,BufferGeometry:Geometry,BufferAttribute:Attribute,Vector3:Vec,Matrix4:class{makeBasis(){return this;}},DynamicDrawUsage:1};
 function fixture(){
  const base=new Geometry(),unit=new Geometry();unit.setAttribute('position',new Attribute(new Float32Array([1,0,0,0,1,0]),3));
- const m=()=>new Mesh(unit,{}),actor={body:new Group(),core:new Mesh(base,{}),lip:m(),gland:m(),gut:m(),antennae:[[m(),m()],[m(),m()]],legs:[[m(),m()]],arms:[[m(),m(),m(),m()],[m(),m(),m(),m()]]};
+ const m=()=>new Mesh(unit,{}),actor={root:new Group(),body:new Group(),core:new Mesh(base,{}),lip:m(),gland:m(),gut:m(),antennae:[[m(),m()],[m(),m()]],legs:[[m(),m()]],arms:[[m(),m(),m(),m()],[m(),m(),m(),m()]]};
  actor.core.scale.set(12,15,10);actor.core.position.set(0,24,0);
  const rig=createPlayerMutationRig({THREE,actor,unitGeometry:unit,baseGeometry:base,bank:{get:(_k,tag)=>tag}});
  return {rig,actor,base,unit};
@@ -38,4 +38,15 @@ test('fusion removes owned geometry; arm uses existing fist without second neck'
 test('anchor delta follows rank/scale and is finite',()=>{
  const {rig}=fixture();rig.sync({},0);assert.deepEqual(rig.anchorDelta('jaw',[12,15,10],[0,24,0]),[0,0,0]);
  rig.sync({spit:5},1);const d=rig.anchorDelta('gland',[15,12,10],[0,24,0]);assert.ok(d.every(Number.isFinite));assert.ok(d.some(v=>v!==0));
+});
+
+test('semantic shapes swap by rank; passive nodes attach and reset without disposing shared base',()=>{
+ const {rig,actor,unit}=fixture();rig.sync({spit:1,health:1,speed:1,attack:1},0);
+ rig.pose({elapsed:0,weapon:{},protectedBounds:[],legAnchors:[[[0,8,0],[0,4,1],[0,0,2]]]});
+ const group=actor.body.children[0],core=group.children[1],shape=core.geometry;
+ assert.notEqual(shape,unit);assert.equal(actor.root.children.length,1);assert.equal(actor.body.children.length,3);
+ rig.sync({spit:3,health:2,speed:2,attack:2},1);rig.pose({elapsed:1,weapon:{},protectedBounds:[],legAnchors:[[[0,8,0],[0,4,1],[0,0,2]]]});
+ assert.notEqual(core.geometry,shape);assert.equal(actor.root.children.length,2);assert.equal(actor.body.children.length,5);
+ rig.reset();assert.equal(actor.root.children.length,0);assert.equal(actor.body.children.length,0);assert.equal(shape.disposals,0);
+ rig.dispose();assert.equal(shape.disposals,1);assert.equal(unit.disposals,0);
 });
