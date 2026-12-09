@@ -15,8 +15,8 @@ export function beginBossAttack(state:Readonly<BossState>,hp:number,maxHp:number
   return {tier,attacks,recoveryDuration:tier===1?1.8:tier===2?1.35:attacks%2===1?.9:1.8,...(laneEnd?{laneEnd:Object.freeze({...laneEnd})}:reactorTarget?{reactorTarget:Object.freeze({...reactorTarget})}:{})};
 }
 export type BossEncounterStatus='scheduled'|'waiting'|'emerging'|'active'|'cleared';
-export function bossStatus(elapsed:number,spawned:boolean,cleared:boolean,emerging:boolean):BossEncounterStatus {
-  return cleared?'cleared':spawned?(emerging?'emerging':'active'):elapsed>=BOSS_RULES.appearAt?'waiting':'scheduled';
+export function bossStatus(elapsed:number,spawned:boolean,cleared:boolean,emerging:boolean,appearAt:number=BOSS_RULES.appearAt):BossEncounterStatus {
+  return cleared?'cleared':spawned?(emerging?'emerging':'active'):elapsed>=appearAt?'waiting':'scheduled';
 }
 export function bossSpawnAllowed(liveCount:number):boolean{return liveCount<36;}
 /** Boss has separate allocation; existing enemies are never removed to meet the add cap. */
