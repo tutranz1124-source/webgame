@@ -61,3 +61,32 @@ test('invalid limits are rejected',()=>{
   assert.throws(()=>harness({maxIdlePerKind:-1}),RangeError);
   assert.throws(()=>harness({maxIdleTotal:1.5}),RangeError);
 });
+test('reuse hook runs after restore and before attach; discard only on overflow',()=>{
+  const events=[];let h;
+  h=harness({maxIdleTotal:1,onReuse:a=>{assert.equal(a.gait,null);assert.equal(h.attached.has(a.root),false);events.push(['reuse',a]);},onDiscard:a=>events.push(['discard',a])});
+  const a=h.pool.acquire('enemy'),b=h.pool.acquire('enemy');a.gait={old:true};
+  h.pool.release(a);h.pool.release(b);assert.deepEqual(events,[['discard',b]]);
+  assert.equal(h.pool.acquire('enemy'),a);assert.deepEqual(events,[['discard',b],['reuse',a]]);
+});
+test('failed reuse discards detached lease and does not requeue it',()=>{
+  const discarded=[];const h=harness({onReuse:()=>{throw Error('reset');},onDiscard:a=>discarded.push(a)});
+  const a=h.pool.acquire('enemy');h.pool.release(a);assert.throws(()=>h.pool.acquire('enemy'),/reset/);
+  assert.deepEqual(discarded,[a]);assert.equal(h.attached.size,0);assert.equal(h.pool.release(a),false);
+  assert.notEqual(h.pool.acquire('enemy'),a);assert.equal(h.pool.snapshot().reused,0);
+});
+test('drainIdle disposes all idle leases but keeps active ones',()=>{
+  const discarded=[];const h=harness({onDiscard:a=>discarded.push(a)});
+  const a=h.pool.acquire('enemy'),b=h.pool.acquire('intern'),c=h.pool.acquire('reject');
+  h.pool.release(a);h.pool.release(b);h.pool.drainIdle();h.pool.drainIdle();
+  assert.deepEqual(discarded,[a,b]);assert.equal(h.attached.size,2);assert.equal(h.pool.snapshot().idle,0);assert.equal(h.pool.release(c),true);
+});
+test('drainIdle attempts remaining cleanup after one callback fails',()=>{
+  const seen=[];const h=harness({onDiscard:a=>{seen.push(a);if(a.kind==='enemy')throw Error('dispose');}});
+  const a=h.pool.acquire('enemy'),b=h.pool.acquire('intern');h.pool.release(a);h.pool.release(b);
+  assert.throws(()=>h.pool.drainIdle(),AggregateError);assert.deepEqual(seen,[a,b]);assert.equal(h.pool.snapshot().idle,0);h.pool.drainIdle();
+});
+test('cleanup failure during reuse reports both errors and never reuses failed lease',()=>{
+  const h=harness({onReuse:()=>{throw Error('reset');},onDiscard:()=>{throw Error('dispose');}});
+  const a=h.pool.acquire('enemy');h.pool.release(a);assert.throws(()=>h.pool.acquire('enemy'),e=>e instanceof AggregateError&&e.errors.map(x=>x.message).join(',')==='reset,dispose');
+  assert.equal(h.pool.snapshot().idle,0);assert.equal(h.attached.size,0);
+});
