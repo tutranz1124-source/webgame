@@ -1,6 +1,8 @@
 import { activeWeaponSlots, MAX_ACTIVE_WEAPONS, resolveFusion, sameFusion, type FusionPreview } from './fusion.ts';
 
 import { unstableFactors, isUnstableId, type UnstableId } from './unstable.ts';
+import { shopPrice, type ShopQuote, type ShopUpgradeId } from './evolution-shop.ts';
+import type { GoldWallet } from './gold-economy.ts';
 
 export type UpgradeId = 'spit' | 'slappy' | 'bubble' | 'wiring' | 'fusion' | 'shock' | 'attack' | 'speed' | 'health' | 'recover';
 export type Upgrade = Readonly<{id:UpgradeId;name:string;description:string;fusion?:FusionPreview}>;
@@ -50,8 +52,7 @@ export class Progression {
     if (!Number.isSafeInteger(amount)||amount<=0||!Number.isSafeInteger(this.xp+amount)) return;
     this.xp+=amount;this.prepare();
   }
-  private prepare():void {
-    if(this.current||this.xp<this.threshold)return;
+  private eligibleChoices():Upgrade[] {
     const choices:Upgrade[]=[];
     if(this.spit<5&&(this.spit>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'spit',name:'Spit Gland',description:`Rank ${this.spit} → ${this.spit+1}: damage ${this.damage} → ${this.damage+4}`});
     if(this.slappy<5&&(this.slappy>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'slappy',name:'Slappy Arm',description:this.slappy===0?'New weapon · 12 damage · 120° sweep · 1.2s base interval':`Rank ${this.slappy} → ${this.slappy+1}: damage ${this.slapDamage} → ${this.slapDamage+6}`});
@@ -61,6 +62,11 @@ export class Progression {
     if(this.health<3)choices.push({id:'health',name:'Thick Skin',description:`Max HP ${this.maxHp} → ${Math.round((120+this.health*20)*unstableFactors(this.unstableId).health)}; preserve health fraction`});
     if(this.attack<3)choices.push({id:'attack',name:'Hyper Nerves',description:`Attack frequency ${Math.round(this.attackFactor*100)}% → ${Math.round((1+(this.attack+1)*.15)*unstableFactors(this.unstableId).attack*100)}% of base`});
     if(this.fusionEnabled&&this.shock>0&&this.shock<5)choices.push({id:'shock',name:'Shock Bubbles',description:`Rank ${this.shock} → ${this.shock+1}: burst ${this.shockDamage} → ${this.shockDamage+6}; chain ${this.shockChainDamage} → ${this.shockChainDamage+3}`});
+    return choices;
+  }
+  private prepare():void {
+    if(this.current||this.xp<this.threshold)return;
+    const choices=this.eligibleChoices();
     const order:UpgradeId[]=['spit','slappy','speed','health','attack','bubble','wiring'];
     if(this.fusionEnabled&&this.shock>0)order.push('shock');
     const start=(this.level-1)*3%order.length;
@@ -86,8 +92,35 @@ export class Progression {
     }
     if(this.xp<this.threshold)return false;
     this.xp-=this.threshold;this.level++;
+    this.applyMutation(choice,fusion);
+    this.current=null;this.prepare();return true;
+  }
+  private applyMutation(choice:UpgradeId,fusion:FusionPreview|null):void {
     if(fusion){this.bubble=0;this.wiring=0;this.shock=fusion.result.rank;this.history.push(fusion);}
     if(choice==='spit')this.spit++;else if(choice==='slappy')this.slappy++;else if(choice==='bubble')this.bubble++;else if(choice==='wiring')this.wiring++;else if(choice==='shock')this.shock++;else if(choice==='attack')this.attack++;else if(choice==='speed')this.speed++;else if(choice==='health')this.health++;
-    this.current=null;this.prepare();return true;
+  }
+  /** Same eligibility as XP upgrades, without rotating the available catalog. */
+  shopQuotes():readonly ShopQuote[] {
+    if(this.current||this.xp>=this.threshold)return Object.freeze([]);
+    if(![this.spit,this.slappy,this.bubble,this.wiring,this.shock].every(n=>Number.isInteger(n)&&n>=0&&n<=5)||
+       ![this.attack,this.speed,this.health].every(n=>Number.isInteger(n)&&n>=0&&n<=3)||
+       this.activeSlots>MAX_ACTIVE_WEAPONS||(this.shock>0&&(this.bubble>0||this.wiring>0)))return Object.freeze([]);
+    const quotes:ShopQuote[]=this.eligibleChoices().map(choice=>{
+      const id=choice.id as Exclude<ShopUpgradeId,'fusion'>,fromRank=this[id],toRank=fromRank+1;
+      return Object.freeze({...choice,id,fromRank,toRank,cost:shopPrice(id,toRank)});
+    });
+    const fusion=this.fusionEnabled?resolveFusion(this,'bubble','wiring'):null;
+    if(fusion)quotes.push(Object.freeze({id:'fusion',name:'Shock Bubbles',description:'Consume Bubble Gut and Bad Wiring; gain Shock Bubbles and free one weapon slot.',fusion,fromRank:0,toRank:fusion.result.rank,cost:shopPrice('fusion',fusion.result.rank)}));
+    return Object.freeze(quotes);
+  }
+  /** Synchronous transaction: revalidate the quote before debit; no callbacks between debit and mutation. */
+  purchaseGold(wallet:GoldWallet,quote:ShopQuote,confirmed=false):boolean {
+    if(!quote)return false;
+    const current=this.shopQuotes().find(q=>q.id===quote.id);
+    if(!current||current.cost!==quote.cost||current.fromRank!==quote.fromRank||current.toRank!==quote.toRank)return false;
+    if(current.fusion&&(!confirmed||!quote.fusion||!sameFusion(current.fusion,quote.fusion)))return false;
+    if(!wallet.spend(current.cost))return false;
+    this.applyMutation(current.id,current.fusion??null);
+    return true;
   }
 }
