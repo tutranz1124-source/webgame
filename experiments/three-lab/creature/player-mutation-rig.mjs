@@ -54,9 +54,9 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
   const details=new THREE.Group();group.add(details);
   const n={group,geometry,neck,core,details,parts:new Map(),arm};nodes.set(o.id,n);return n;
  }
- function pose({elapsed,weapon,hit,reduced,protectedBounds,legAnchors=[],shockProgress}){
+ function pose({elapsed,weapon,hit,reduced,protectedBounds,legAnchors=[],shockProgress,attachment,fusion}){
   if(disposed)throw new Error('Mutation rig disposed');
-  const p=controller.pose({elapsed,coreScale:actor.core.scale.toArray(),center:actor.core.position.toArray(),weapon,hit,reduced,protectedBounds,shockProgress});
+  const p=controller.pose({elapsed,coreScale:actor.core.scale.toArray(),center:actor.core.position.toArray(),weapon,hit,reduced,protectedBounds,shockProgress,attachment,fusion});
   const skinMat=bank.get('player','skin',{hit,reduced});
   actor.core.material=skinMat;actor.lip.material=skinMat;
   for(const m of actor.eyeSockets||[])m.material=skinMat;
@@ -75,10 +75,10 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
     n.group.position.set(...o.frame.position);
     basis.makeBasis(x.set(...o.frame.x),y.set(...o.frame.y),z.set(...o.frame.z));
     n.group.quaternion.setFromRotationMatrix(basis);
-    if(o.visible&&(o.neckDirty||!n.neck.visible)){
+    if(o.neck.visible&&(o.neckDirty||!n.neck.visible)){
      n.geometry.attributes.position.needsUpdate=true;n.geometry.computeVertexNormals();n.geometry.computeBoundingSphere();
     }
-    n.neck.visible=o.visible;n.neck.material=skinMat;
+    n.neck.visible=o.neck.visible;n.neck.material=skinMat;
     n.core.position.fromArray(o.neck.tip);n.core.scale.set(...layout.coreScale);n.core.geometry=geometryBank.get(o.descriptor.shape);
     n.core.material=bank.get('player',o.descriptor.material,o.materialCues);
     n.details.position.fromArray(o.neck.tip);

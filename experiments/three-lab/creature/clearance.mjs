@@ -45,8 +45,9 @@ export function resolveCreatureClearance(organs,{protectedBounds=[],gap=.3,minSc
   };
   // Reductions are monotonic, so later pair processing cannot create a new
   // core overlap. Preserve root, neck length, tip and minimum visible scale.
+  const protectedFor=(c,b)=>!c.o.allowProtected?.includes(b.id);
   for(const c of cores)for(const b of reserved){
-    if(overlap(c,b,gap)>0)resize(c,(distance(c.center,b.center)-b.radius-gap)/c.baseRadius);
+    if(protectedFor(c,b)&&overlap(c,b,gap)>0)resize(c,(distance(c.center,b.center)-b.radius-gap)/c.baseRadius);
   }
   for(let i=0;i<cores.length;i++)for(let j=i+1;j<cores.length;j++){
     const a=cores[i],b=cores[j];
@@ -61,7 +62,7 @@ export function resolveCreatureClearance(organs,{protectedBounds=[],gap=.3,minSc
     const c=cores[i],l=c.layout;
     l.coreScale=c.o.scale.map(v=>v*l.factor);
     l.detailFactor=Math.sqrt(c.o.growth)*l.factor;
-    for(const b of reserved)record(c,b,'protected');
+    for(const b of reserved)if(protectedFor(c,b))record(c,b,'protected');
     for(let j=i+1;j<cores.length;j++)record(c,cores[j],'organ');
     if(behind(c.o,c.center,c.radius))unresolved.push({a:c.id,b:'socket-plane',kind:'behind-socket'});
   }
@@ -70,7 +71,7 @@ export function resolveCreatureClearance(organs,{protectedBounds=[],gap=.3,minSc
     for(const d of c.o.descriptor.details){
       const f=c.layout.detailFactor,point=Array.from(c.o.neck.tip,(v,i)=>v+d.offset[i]*f);
       const bound={id:c.id+'/'+d.id,owner:c.id,center:localPoint(c.o.frame,point),radius:radius(d.scale)*f};
-      const conflict=reserved.find(b=>overlap(bound,b,gap)>1e-7)||
+      const conflict=reserved.find(b=>protectedFor(c,b)&&overlap(bound,b,gap)>1e-7)||
         cores.find(b=>b!==c&&overlap(bound,b,gap)>1e-7)||
         accepted.find(b=>b.owner!==c.id&&overlap(bound,b,gap)>1e-7);
       if(conflict||behind(c.o,bound.center,bound.radius))c.layout.hiddenDetails.push({id:d.id,reason:conflict?conflict.id:'socket-plane'});

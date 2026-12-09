@@ -87,6 +87,7 @@ function makeCreature(kind){
 // Reuse Three.js curve interpolation and matrices; never allocate geometry in the animation loop.
 const hipScratch=new THREE.Vector3(),armCurve=new THREE.QuadraticBezierCurve3(),curveStart=new THREE.Vector3(),curveEnd=new THREE.Vector3();
 function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wind:0,recovery:0},hit=null,visual=null){
+ if(visual?.death.active)hit=null;
  const player=o.kind==='player',mutation=player?playerMutation:null,plan=mutation?.sync(p,t,reduced),phase=act.phase,gait=o.gait,s=reduced||!moving?0:gait?.swing||0,bounce=(gait?.lift||0)*(.45+(p.speed||0)*.25);
  if(visual)heading=visual.heading;
  o.root.rotation.y=heading;
@@ -147,7 +148,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
   bounds.push({id:'jaw',center:o.jaw.position.toArray(),radius:Math.max(...o.jaw.scale.toArray())});
   // Actual body-local fist envelopes; the active arm's own details remain IK-owned.
   for(let i=0;i<2;i++){const hand=o.arms[i][3];bounds.push({id:'hand'+i,center:hand.position.toArray(),radius:Math.max(...hand.scale.toArray())});}
-  mutation.pose({elapsed:t,weapon:visual?.death.active?{}:w,hit:hit?.flash||0,reduced:reduced||!!visual?.death.active,protectedBounds:bounds,legAnchors,shockProgress:visual?.fusion.progress});
+  mutation.pose({elapsed:t,weapon:visual?.death.active?{}:w,hit:hit?.flash||0,reduced:reduced||!!visual?.death.active,protectedBounds:bounds,legAnchors,shockProgress:visual?.fusion.progress,attachment:visual?.attachment,fusion:visual?.fusion});
   if(o.limbRig)for(const limb of [...o.limbRig.legs,...o.limbRig.arms])limb.mesh.material=o.core.material;
  }
 }
@@ -229,7 +230,7 @@ function frame(_now,dt,frameMs){
  const playerHit=hitFor(-1,heading,reduced);
  const visual=samplePlayerPresentation(presentationState,{progression:sim.progression,cues:w,heading,time:sim.elapsed,dt,reduced,defeated:sim.defeated,fatalImpact:latestHits.get(-1),bounce:(player.gait?.lift||0)*(.45+(sim.progression.speed||0)*.25),gaitRoll:(player.gait?.sway||0)*.035,hitTilt:playerHit?.tilt||0});
  presentationState=visual.state;
- player.root.position.set(sim.position.x,0,sim.position.y);poseCreature(player,sim.elapsed,0,heading,moving,sim.progression,visual.death.active?{}:w,reduced,undefined,playerHit,visual);
+ player.root.position.set(sim.position.x,0,sim.position.y);poseCreature(player,sim.elapsed,0,heading,moving,sim.progression,visual.death.active?{spitCharge:0,spitRelease:0,slapCharge:0,slapReach:0,bubbleCharge:0,bubbleRelease:0,electricCharge:0,electricRelease:0,slapWorldHeading:visual.heading}:w,reduced,undefined,playerHit,visual);
  let posedCount=0,skippedCount=0;
  const live=new Set();for(const e of sim.enemies){if(e.hp<=0)continue;live.add(e.id);let o=actors.get(e.id);if(!o){o=creaturePool.acquire(e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');actors.set(e.id,o);}o.root.position.set(e.x,0,e.y);const act=enemyAct(e,sim.elapsed,enemyRules,WORLD);o.root.visible=!act.emerging;o.gait=gaitSample(o.gait,e.x,e.y,sim.elapsed,act.kind,reduced);updateWarning(o.warning,e,act.warning);if(!spatial.shouldPose(o.kind,e.x,e.y)){spatial.skip(o);skippedCount++;continue;}spatial.consumeStale(o);posedCount++;const face=act.heading??Math.atan2(sim.position.x-e.x,sim.position.y-e.y);poseCreature(o,sim.elapsed,e.id,face,o.gait.moving,{}, {},reduced,act,hitFor(e.id,face,reduced));}
  for(const [id,o] of actors)if(!live.has(id)){removeActor(o);actors.delete(id);}updateCorpses(reduced);

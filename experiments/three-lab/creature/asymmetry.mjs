@@ -1,12 +1,13 @@
 // Deterministic, render-only torso sculpt. No random seeds or gameplay writes.
 import { sculptPoint } from '../anatomy.mjs';
 
-const KEYS=['spit','slappy','bubble','wiring','shock','speed','health','attack'];
+const KEYS=['spit','slappy','bubble','wiring','shock','slobber','speed','health','attack'];
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const unit=(x,y,z)=>{const d=Math.hypot(x,y,z);return [x/d,y/d,z/d];};
 const regions=[
   ['spit',unit(1,-.25,.5),.15,5],
   ['slappy',unit(1,.1,.1),.19,6],
+  ['slobber',unit(1,.1,.1),.21,6],
   ['bubble',unit(-1,-.4,-.1),.24,4],
   ['wiring',unit(-.35,1,0),.07,5],
   ['wiring',unit(.35,1,0),.045,5],
@@ -27,6 +28,7 @@ export function createBodySurface(ranks) {
     r[k]=v/max;
   }
   if(r.shock&&(r.bubble||r.wiring)) throw new RangeError('Conflicting fusion snapshot');
+  if(r.slobber&&(r.spit||r.slappy)) throw new RangeError('Conflicting Slobber snapshot');
   const active=regions.filter(([k])=>r[k]>0).map(([k,dir,amp,power])=>[dir,amp*r[k],power]);
   const key=KEYS.map(k=>r[k]).join(':');
   const sculpt=(x,y,z,kind)=>{

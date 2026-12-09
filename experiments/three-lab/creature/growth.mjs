@@ -39,18 +39,19 @@ export function createNeck(rings=7, sides=10) {
 
 // Update the existing buffer in place. Growth is already eased by growthProgress.
 // The base stays at the inset socket origin, independent of motion and growth.
-export function poseNeck(neck,type,{growth=1, flex=0, size=1}={}) {
+export function poseNeck(neck,type,{growth=1, flex=0, size=1, straightLength}={}) {
   if (!Object.hasOwn(PROFILES,type)) throw new RangeError('Unknown neck type');
   finite(growth,'growth'); finite(flex,'flex'); finite(size,'size');
   if(size<.25||size>3) throw new RangeError('Size outside supported range');
-  const p=PROFILES[type],g=clamp(growth),f=Math.max(-1,Math.min(1,flex));
-  const length=p.length*size*g, bx=(p.bendX+f*p.length*.18)*size*g, bz=p.bendZ*size*g;
+  if(straightLength!==undefined&&(!Number.isFinite(straightLength)||straightLength<0))throw new RangeError('Invalid external neck length');
+  const p=PROFILES[type],g=clamp(growth),f=Math.max(-1,Math.min(1,flex)),straight=straightLength!==undefined;
+  const length=straight?(g>0?straightLength:0):p.length*size*g, bx=straight?0:(p.bendX+f*p.length*.18)*size*g, bz=straight?0:p.bendZ*size*g;
   const {rings,sides,positions,circle,tip}=neck;
-  neck.visible=g>0;
+  neck.visible=g>0&&(!straight||length>1e-6);
   for(let r=0;r<rings;r++) {
     const t=r/(rings-1), cx=bx*t*t, cy=length*t, cz=bz*t*t;
     // Equivalent unscaled tangent avoids singularities at growth=0.
-    const dx=2*(p.bendX+f*p.length*.18)*t,dy=p.length,dz=2*p.bendZ*t;
+    const dx=straight?0:2*(p.bendX+f*p.length*.18)*t,dy=p.length,dz=straight?0:2*p.bendZ*t;
     const inv=1/Math.hypot(dx,dy,dz), tx=dx*inv,ty=dy*inv,tz=dz*inv;
     const h=1/Math.hypot(ty,tz), xx=Math.hypot(ty,tz),xy=-tx*ty*h,xz=-tx*tz*h;
     const zx=0,zy=-tz*h,zz=ty*h;
