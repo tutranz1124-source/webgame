@@ -1,7 +1,10 @@
 import {anatomyProfile,sculptPoint} from '../anatomy.mjs';
 // G03.B12 — species-specific body-local face anatomy and shared tooth geometry.
-export function creatureVisualKind(kind,isBoss=false){
- return kind==='reject'&&isBoss===true?'professor':['player','enemy','biter','intern','reject','professor'].includes(kind)?kind:'enemy';
+export function creatureVisualKind(kind,isBoss=false,stage='laboratory',splitter=null){
+ if(kind==='reject'&&isBoss===true)return stage==='containment'?'overseer':'professor';
+ if(kind==='enemy'&&splitter==='parent')return 'gloopParent';
+ if(kind==='enemy'&&splitter==='child')return 'gloopChild';
+ return ['player','enemy','biter','intern','reject','professor','gloopParent','gloopChild','overseer'].includes(kind)?kind:'enemy';
 }
 
 export function faceLayout(kind){
@@ -12,7 +15,10 @@ export function faceLayout(kind){
   biter:{eyes:[[-.53,.43,3.8],[.51,.37,3.3]],mouth:[.02,-.26],teeth:6,fang:.32},
   intern:{eyes:[[.02,.39,6.0]],mouth:[.12,-.31],teeth:3,fang:0},
   reject:{eyes:[[-.44,.40,3.8],[.31,.58,4.5],[.62,.04,2.7]],mouth:[-.13,-.30],teeth:5,fang:.20},
-  professor:{eyes:[[-.43,.49,4.3],[.42,.50,4.3],[.02,.80,2.1]],mouth:[.04,-.31],teeth:7,fang:.24}
+  professor:{eyes:[[-.43,.49,4.3],[.42,.50,4.3],[.02,.80,2.1]],mouth:[.04,-.31],teeth:7,fang:.24},
+  gloopParent:{eyes:[[-.53,.32,3.6],[.05,.51,4],[.53,.23,3.1]],mouth:[-.06,-.32],teeth:3,fang:0},
+  gloopChild:{eyes:[[.04,.42,4.8]],mouth:[-.10,-.23],teeth:2,fang:0},
+  overseer:{eyes:[[-.52,.45,3.8],[.52,.45,3.8],[-.20,.72,2.6],[.20,.72,2.6]],mouth:[0,-.35],teeth:8,fang:.27}
  };
  const f=layouts[kind]||layouts.enemy;
  return {eyes:f.eyes.map(e=>e.slice()),mouth:f.mouth.slice(),teeth:f.teeth,fang:f.fang};
