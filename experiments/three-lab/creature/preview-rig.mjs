@@ -20,7 +20,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  const mat=(color,extra={})=>own(new THREE.MeshStandardMaterial({color,roughness:.55,...extra}));
  const palette={player:0x687d5d,enemy:0x73766b,biter:0x94664e,intern:0x648a91,reject:0x876277,professor:0x766989};
  const skin=mat(palette[kind]??palette.enemy),coreMat=mat(palette[kind]??palette.enemy,{vertexColors:true});
- const ivory=mat(0xe4e2bd),pupil=mat(0x191d20),mouthMat=mat(0x34212c),glandMat=mat(0x9bbd67),gutMat=mat(0x71c4ac),electricMat=mat(0x93d8e9),scarMat=mat(0x473739);
+ const ivory=mat(0xe4e2bd),pupil=mat(0x191d20),mouthMat=mat(0x34212c),glandMat=mat(0x9bbd67),gutMat=mat(0x71c4ac),acidMat=mat(0xc5b85a),electricMat=mat(0x93d8e9),scarMat=mat(0x473739);
  const ball=own(new THREE.SphereGeometry(1,16,12)),rodGeo=own(new THREE.CylinderGeometry(1,1,1,6)),coreGeo=own(new THREE.SphereGeometry(1,28,20));
  const attr=coreGeo.attributes.position,colors=new Float32Array(attr.count*3);
  for(let i=0;i<attr.count;i++){
@@ -76,7 +76,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
    arms[i].hand.position.set(...arm.end);arms[i].hand.scale.setScalar(arm.handRadius);
   }
   gland.visible=player&&p.attack.gland.visible;gut.visible=player&&p.attack.gut.visible;
-  if(player){gland.position.set(...p.glandPosition);gland.scale.set(...p.attack.gland.scale);gut.scale.set(...p.attack.gut.scale);}
+  if(player){gland.position.set(...p.glandPosition);gland.scale.set(...p.attack.gland.scale);gut.scale.set(...p.attack.gut.scale);gut.material=p.attack.gut.acid?acidMat:gutMat;}
   for(let i=0;i<2;i++){
    const side=i?1:-1,[rod,tip]=antennae[i],enabled=player?p.attack.antenna.visible:gameKind==='intern',spread=player?p.attack.antenna.spread:9,height=player?p.attack.antenna.height:45;
    rod.visible=tip.visible=enabled;bone(rod,side*4,34,0,side*spread,height,0,1.5);tip.position.set(side*spread,height,0);tip.scale.setScalar(player?p.attack.antenna.tipRadius:3);
