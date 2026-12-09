@@ -5,6 +5,8 @@ import { GoldWallet } from '../src/core/gold-economy.ts';
 import { autoPilot } from '../src/core/auto-pilot.ts';
 import { DEFAULT_AUTO_UPGRADE } from '../src/core/auto-upgrade.ts';
 import { STEP } from '../src/core/feasibility.ts';
+import { reservedActorCount } from '../src/core/ecosystem.ts';
+import { validSpeciesKills } from '../src/core/species.ts';
 
 const cases=[
   {id:'ranged-xp-only',gold:0,style:'balanced',autoGold:false},
@@ -45,7 +47,7 @@ function run(c){
     const s=sim.runStats,p=sim.progression;
     assert.equal(wallet.balance,c.gold+s.goldCollected-s.goldSpent,'wallet conservation');
     assert.ok(Number.isSafeInteger(wallet.balance)&&wallet.balance>=0);
-    assert.ok(p.activeSlots<=4&&sim.enemies.length<=36);
+    assert.ok(p.activeSlots<=4&&sim.enemies.length<=36&&reservedActorCount(sim.enemies)<=36);
     assert.ok([p.spit,p.slappy,p.bubble,p.wiring,p.shock,p.slobber,p.acid].every(v=>Number.isInteger(v)&&v>=0&&v<=5));
     assert.ok([p.attack,p.speed,p.health].every(v=>Number.isInteger(v)&&v>=0&&v<=3));
     assert.ok(p.shock===0||(p.bubble===0&&p.wiring===0));
@@ -75,7 +77,7 @@ function run(c){
   }
   if(sim.runResult)reason=sim.runResult.outcome;
   check();
-  if(sim.runReport){assert.equal(sim.runReport.damageTaken,damageTaken,'damage telemetry conservation');assert.equal(Object.values(sim.runReport.killsByType).reduce((a,b)=>a+b,0),sim.runStats.kills,'kill telemetry conservation');}
+  if(sim.runReport){assert.equal(sim.runReport.damageTaken,damageTaken,'damage telemetry conservation');assert.equal(Object.values(sim.runReport.killsByType).reduce((a,b)=>a+b,0),sim.runStats.kills,'kill telemetry conservation');assert.ok(validSpeciesKills(sim.runReport.speciesKills,sim.runStats.kills),'species telemetry conservation');}
   return {id:c.id,fixture:c,reason,hostSteps:steps,damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),terminalReport:sim.runReport,checkpoints};
 }
 console.log(JSON.stringify({schema:1,simulationSecondsLimit:seconds,scenarios:selected.map(run)},null,2));
