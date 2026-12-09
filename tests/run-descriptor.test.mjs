@@ -1,0 +1,6 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRunDescriptor,encodeRunDescriptor,decodeRunDescriptor} from '../src/core/run-descriptor.ts';
+test('classic descriptor has stable canonical code',()=>{const d=createRunDescriptor();assert.equal(encodeRunDescriptor(d),'MM1.standard.classic.00000000.00');assert.deepEqual(decodeRunDescriptor(encodeRunDescriptor(d)),d);assert.ok(Object.isFrozen(d.rules));});
+test('all valid flag masks, challenges and boundary seeds round-trip',()=>{for(const difficulty of ['standard','chaos'])for(const challenge of ['classic','scavenger','stable','pure'])for(const seed of [0,42,0xffffffff])for(let mask=0;mask<32;mask++){if((mask&16)&&!(mask&2))continue;const d=createRunDescriptor(difficulty,!!(mask&1),!!(mask&2),{challenge,seed,exploders:!!(mask&4),synergies:!!(mask&8),bossLanes:!!(mask&16)});assert.deepEqual(decodeRunDescriptor(encodeRunDescriptor(d)),d);}});
+test('malformed and unsupported descriptors fail closed',()=>{for(const code of [null,42,'MM2.standard.classic.00000000.00','MM1.chaos.pure.0000000.00','MM1.chaos.pure.00000000.ff','MM1.chaos.pure.00000000.10','MM1.chaos.pure.00000000.00\n',' '.repeat(81)])assert.equal(decodeRunDescriptor(code),null);assert.throws(()=>createRunDescriptor('standard',false,false,{bossLanes:true}),RangeError);});
