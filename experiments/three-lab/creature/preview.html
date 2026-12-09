@@ -13,5 +13,5 @@
 <label>Camera angle<input id="angle" type="range" min="-180" max="180" value="30"></label>
 <label>Camera distance<input id="distance" type="range" min="95" max="850" value="160"></label>
 <fieldset><legend>Preview options</legend><label><input id="reduced" type="checkbox">Reduced motion</label><label><input id="accents" type="checkbox" checked>Rank accents / synergy</label><label><input id="lod" type="checkbox">Experimental enemy LOD</label></fieldset>
-<button id="capture" type="button">Capture PNG</button><div id="metrics" aria-live="off"></div><div id="error" role="alert"></div>
+<button id="capture" type="button">Capture PNG</button><button id="benchmark" type="button">Run benchmark (60 warm-up + 180 frames)</button><button id="export" type="button" disabled>Export benchmark JSON</button><output id="benchmark-status" aria-live="off">Not started</output><div id="metrics" aria-live="off"></div><div id="error" role="alert"></div>
 </aside></main><script type="module" src="./preview-main.mjs"></script></body></html>
