@@ -109,7 +109,7 @@ export class Progression {
     if(choice!=='fusion'&&choice!=='recover'&&!this.eligibleChoices().some(q=>q.id===choice))return false;
     let fusion:FusionPreview|null=null;
     if(choice==='fusion'){
-      if(!this.fusionEnabled||!confirmed||!selected.fusion)return false;
+      if(!this.fusionEnabled||confirmed!==true||!selected.fusion)return false;
       const offered=recipe===undefined?selected.fusion:this.current.fusionOptions?.find(f=>f.recipe===recipe);
       if(!offered)return false;
       fusion=resolveFusion(this,offered.inputs[0].id,offered.inputs[1].id,this.experimentalFusion);
@@ -142,7 +142,7 @@ export class Progression {
     if(!quote)return false;
     const current=this.shopQuotes().find(q=>q.id===quote.id&&(q.id!=='fusion'||sameFusion(q.fusion!,quote.fusion)));
     if(!current||current.cost!==quote.cost||current.fromRank!==quote.fromRank||current.toRank!==quote.toRank)return false;
-    if(current.fusion&&(!confirmed||!quote.fusion||!sameFusion(current.fusion,quote.fusion)))return false;
+    if(current.fusion&&(confirmed!==true||!quote.fusion||!sameFusion(current.fusion,quote.fusion)))return false;
     if(!wallet.spend(current.cost))return false;
     this.applyMutation(current.id,current.fusion??null);
     return true;
