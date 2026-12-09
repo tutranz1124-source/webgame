@@ -13,6 +13,7 @@ export type Bubble = Shot & {radius:number;charge?:Readonly<{damage:number;targe
 export type Burst = Vec & {id:number;radius:number;born:number;chain?:Vec[]};
 export type Arc = {points:Vec[];born:number};
 export type Sweep = Vec & {angle:number;born:number};
+export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean}>;
 export class VisualCombat extends Foundation {
   hp = 100;
   readonly progression:Progression;
@@ -55,6 +56,16 @@ export class VisualCombat extends Foundation {
     if(choice==='health')this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
     if(choice==='recover')this.hp=Math.min(this.progression.maxHp,this.hp+15);
     this.setPause('upgrade',!!this.progression.offer);return true;
+  }
+  // Bounded presentation journal: independent of entity IDs, damage and RNG.
+  private impactEvents: ImpactEvent[] = [];
+  private impactSequence = 0;
+  drainImpacts(): ImpactEvent[] {const out=this.impactEvents;this.impactEvents=[];return out;}
+  private recordImpact(target:number,p:Vec,source:Vec,amount:number,dead:boolean):void {
+    if(!(amount>0)||!Number.isFinite(amount))return;
+    const dx=p.x-source.x,dy=p.y-source.y,n=Math.hypot(dx,dy);
+    if(this.impactEvents.length>=128)this.impactEvents.shift();
+    this.impactEvents.push({id:++this.impactSequence,born:this.elapsed,target,x:p.x,y:p.y,amount,dx:n>1e-8?dx/n:0,dy:n>1e-8?dy/n:0,dead});
   }
   kills = 0;
   enemies: Enemy[] = [];
@@ -113,7 +124,7 @@ export class VisualCombat extends Foundation {
         const step = Math.min(d - 20, 55 * dt);
         e.x += dx / d * step; e.y += dy / d * step;
       }
-      if(d<=23){this.hurtPlayer(8);if(this.defeated)return;}
+      if(d<=23){this.hurtPlayer(8,e);if(this.defeated)return;}
     }
     this.updateHostileShots(dt);
     if(this.defeated)return;
@@ -139,7 +150,7 @@ export class VisualCombat extends Foundation {
         this.sweep={...this.position,angle,born:this.elapsed};this.slapTimer=1.2;
         for(const e of this.enemies){
           const dx=e.x-this.position.x,dy=e.y-this.position.y,d=Math.hypot(dx,dy);
-          if(d<=78&&(d===0||dx*direction.x+dy*direction.y>=d*.5-1e-9))this.hit(e,this.progression.slapDamage);
+          if(d<=78&&(d===0||dx*direction.x+dy*direction.y>=d*.5-1e-9))this.hit(e,this.progression.slapDamage,this.position);
         }
       }
     }
@@ -148,7 +159,7 @@ export class VisualCombat extends Foundation {
       if (s.life <= 0) continue;
       for (const e of this.enemies) {
         if (e.hp > 0 && Math.hypot(e.x-s.x,e.y-s.y) <= 15) {
-          this.hit(e,s.damage); s.life = 0;
+          this.hit(e,s.damage,{x:s.x-s.vx*dt,y:s.y-s.vy*dt}); s.life = 0;
           break;
         }
       }
@@ -160,9 +171,10 @@ export class VisualCombat extends Foundation {
     this.collectXp(dt);
     this.updateMachine();
   }
-  private hurtPlayer(damage:number):void {
+  private hurtPlayer(damage:number,source:Vec=this.position):void {
     if(this.hurtTimer>0||this.defeated)return;
-    this.hp=Math.max(0,this.hp-damage);this.hurtTimer=.75;
+    const before=this.hp;this.hp=Math.max(0,this.hp-damage);this.hurtTimer=.75;
+    this.recordImpact(-1,this.position,source,before-this.hp,this.hp<=0);
     if(this.defeated)this.setPause('defeat',true);
   }
   private updateCharger(e:Enemy,c:ChargerState,dt:number):void {
@@ -170,7 +182,7 @@ export class VisualCombat extends Foundation {
     if(c.phase==='windup'){c.remaining-=dt;if(c.remaining<=0)c.phase='charge';return;}
     if(c.phase==='charge'){
       const step=Math.min(c.distance,CHARGER.speed*dt),nx=e.x+c.dx*step,ny=e.y+c.dy*step;
-      if(!c.hit&&segmentDistance(this.position.x,this.position.y,e.x,e.y,nx,ny)<=CHARGER.hitRadius){c.hit=true;this.hurtPlayer(CHARGER.damage);}
+      if(!c.hit&&segmentDistance(this.position.x,this.position.y,e.x,e.y,nx,ny)<=CHARGER.hitRadius){c.hit=true;this.hurtPlayer(CHARGER.damage,e);}
       e.x=Math.max(RADIUS,Math.min(WORLD-RADIUS,nx));e.y=Math.max(RADIUS,Math.min(WORLD-RADIUS,ny));c.distance-=step;
       if(c.distance<=1e-8){c.phase='recovery';c.remaining=CHARGER.recovery;}return;
     }
@@ -187,7 +199,7 @@ export class VisualCombat extends Foundation {
     if(s.phase==='recovery'){s.remaining-=dt;if(s.remaining<=0)s.phase='approach';return;}
     if(s.phase==='windup'){
       s.remaining-=dt;if(s.remaining>1e-8)return;
-      if(Math.hypot(this.position.x-e.x,this.position.y-e.y)<=ELITE.radius)this.hurtPlayer(ELITE.damage);
+      if(Math.hypot(this.position.x-e.x,this.position.y-e.y)<=ELITE.radius)this.hurtPlayer(ELITE.damage,e);
       s.phase='recovery';s.remaining=ELITE.recovery;return;
     }
     const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
@@ -221,7 +233,7 @@ export class VisualCombat extends Foundation {
       if(time<=0||speed===0)return false;
       const dx=s.vx/speed,dy=s.vy/speed,step=rayDistance(s.x,s.y,dx,dy,WORLD,speed*time);
       const nx=s.x+dx*step,ny=s.y+dy*step;
-      if(segmentDistance(this.position.x,this.position.y,s.x,s.y,nx,ny)<=SHOOTER.hitRadius){this.hurtPlayer(s.damage);return false;}
+      if(segmentDistance(this.position.x,this.position.y,s.x,s.y,nx,ny)<=SHOOTER.hitRadius){this.hurtPlayer(s.damage,s);return false;}
       s.x=nx;s.y=ny;s.life-=time;return s.life>1e-8&&step>=speed*time-1e-8;
     });
   }
@@ -243,7 +255,7 @@ export class VisualCombat extends Foundation {
       const contact=this.enemies.some(e=>e.hp>0&&Math.hypot(e.x-b.x,e.y-b.y)<=rules.contact);
       if(b.life>0&&!contact&&x===b.x&&y===b.y)return true;
       const splash=new Set<number>();
-      for(const e of this.enemies)if(e.hp>0&&Math.hypot(e.x-b.x,e.y-b.y)<=b.radius){splash.add(e.id);this.hit(e,b.damage);}
+      for(const e of this.enemies)if(e.hp>0&&Math.hypot(e.x-b.x,e.y-b.y)<=b.radius){splash.add(e.id);this.hit(e,b.damage,b);}
       const chain=b.charge?this.chainFrom(b,b.charge.targets,b.charge.damage,WIRING_RULES.hop,splash):undefined;
       if(this.bursts.length>=24)this.bursts.shift();
       this.bursts.push({id:b.id,x:b.x,y:b.y,radius:b.radius,born:this.elapsed,chain});
@@ -266,13 +278,13 @@ export class VisualCombat extends Foundation {
         if(d<=best&&(!target||d<best||e.id<target.id)){target=e;best=d;}
       }
       if(!target)break;
-      visited.add(target.id);points.push({x:target.x,y:target.y});this.hit(target,damage);
+      visited.add(target.id);points.push({x:target.x,y:target.y});this.hit(target,damage,from);
     }
     return points;
   }
-  private hit(e:Enemy,damage:number):void {
+  private hit(e:Enemy,damage:number,source:Vec=this.position):void {
     if(e.hp<=0)return;
-    e.hp-=damage;if(e.hp<=0){this.kills++;this.dropXp(e,e.elite?ELITE.xp:1);}
+    const before=e.hp;e.hp-=damage;this.recordImpact(e.id,e,source,before-Math.max(0,e.hp),e.hp<=0);if(e.hp<=0){this.kills++;this.dropXp(e,e.elite?ELITE.xp:1);}
   }
   private dropXp(p:Vec,value=1):void {
     if(this.pickups.length<96){this.pickups.push({id:this.nextId++,x:p.x,y:p.y,value});return;}
