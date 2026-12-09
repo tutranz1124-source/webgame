@@ -13,10 +13,16 @@ export function createPolishUI({document,stage,project,getSim,getJournal,experim
  $('plan-shock').onclick=()=>{$('strategy').value='fusion-prep';$('plan-status').textContent='Shock Bubbles target selected. Auto XP and Gold settings unchanged.';};
  $('plan-slobber').hidden=!experimental;$('plan-slobber').onclick=()=>{if(!experimental)return;$('strategy').value='slobber-prep';$('plan-status').textContent='Slobber Slapper target selected. Auto XP and Gold settings unchanged.';};
  $('plan-neural').hidden=!neural;$('plan-neural').onclick=()=>{if(!neural)return;$('strategy').value='neural-prep';$('plan-status').textContent='Neural Venom target selected. Auto XP and Gold settings unchanged.';};
+ const preference=$('fusion-preference');
+ for(const recipe of FUSION_CATALOG){
+  const enabled=recipe.gate==='standard'||recipe.gate==='slobber'&&experimental||recipe.gate==='neural'&&neural||recipe.gate==='passive'&&passive;
+  if(enabled){const option=document.createElement('option');option.value=recipe.recipe;option.textContent=recipe.name;preference.append(option);}
+ }
+ preference.onchange=()=>{const s=getSim();if(!s||s.shopOpen||s.runResult){preference.value=s?.progression?.preferredFusion??'';return;}s.progression.setFusionPreference(preference.value||null);};
  const put=(n,k,v)=>{if(n[k]!==v)n[k]=v;};
  function reset(){
   feedback.clear();for(const node of labels)node.hidden=true;threat.hidden=true;banner.hidden=true;lastMilestone=null;bannerLife=0;
-  laboratory.open=history.open=false;lastGuide='';lastHistory='';
+  laboratory.open=history.open=false;preference.value='';lastGuide='';lastHistory='';
  }
  return {
   push:events=>feedback.push(events),
@@ -39,6 +45,7 @@ export function createPolishUI({document,stage,project,getSim,getJournal,experim
    if(key!==lastMilestone){lastMilestone=key;bannerLife=messages[key]?2.5:0;if(bannerLife)put(banner,'textContent',messages[key]);}
    bannerLife=Math.max(0,bannerLife-Math.max(0,Math.min(.1,dt||0)));put(banner,'hidden',bannerLife===0);
    if(laboratory.open){
+    preference.disabled=sim.shopOpen||!!sim.runResult;
     const guide=fusionGuide(sim.progression,FUSION_CATALOG,resolveFusion,experimental,neural,passive);
     const discoveries=getJournal()?.discoveries()??[];
     const text=guide.map(r=>r.name+' · '+r.status+(discoveries.includes(r.recipe)?' · Discovered':'')+'\n'+r.ranks.map(x=>names[x.id]+' '+x.rank+'/3').join(' + ')+(r.preview?' → Rank '+r.preview.result.rank+' · slots '+r.preview.slotsBefore+' → '+r.preview.slotsAfter:r.resultRank?' · Equipped rank '+r.resultRank:'')).join('\n\n');
