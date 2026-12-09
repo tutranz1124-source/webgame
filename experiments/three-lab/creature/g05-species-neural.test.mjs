@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {anatomyProfile} from '../anatomy.mjs';
+import {faceLayout,facePose,creatureVisualKind} from './species-face.mjs';
+import {playerAttackPose} from './player-attack-pose.mjs';
+import {sampleMutationAttachments} from './mutation-attachment.mjs';
+test('all four ecosystem species have distinct finite anatomy and face sockets',()=>{const kinds=['swarm','armored','toxic','support'];assert.equal(new Set(kinds.map(k=>anatomyProfile(k).core.join(','))).size,4);for(const k of kinds){assert.equal(creatureVisualKind(k),k);const p=anatomyProfile(k),f=facePose(k,p.core,p.jaw);assert.equal(f.eyes.length,faceLayout(k).eyes.length);assert.ok(f.eyes.every(e=>e.center.every(Number.isFinite)));}});
+test('Neural antenna tips and organic tethers share endpoints through morph and reduced motion',()=>{const oldAttack=playerAttackPose({spit:3,wiring:3}),attack=playerAttackPose({neural:2},{spitRelease:1}),fusion={fused:false,center:[-10,20,-1]};const previous=sampleMutationAttachments(null,{time:1,attack:oldAttack,arms:oldAttack.arms,fusion});const start=sampleMutationAttachments(previous.state,{time:1,attack,arms:attack.arms,fusion});assert.equal(start.neuralProgress,0);const end=sampleMutationAttachments(start.state,{time:2,attack,arms:attack.arms,fusion});assert.equal(end.neuralProgress,1);assert.deepEqual(end.antennaTips[0],end.tethers.antennaLeft.points[2]);assert.deepEqual(end.antennaTips[1],end.tethers.antennaRight.points[2]);assert.equal(attack.gland.visible,true);assert.equal(attack.antenna.visible,true);assert.equal(sampleMutationAttachments(start.state,{time:1,attack,arms:attack.arms,fusion,reduced:true}).neuralProgress,1);});
