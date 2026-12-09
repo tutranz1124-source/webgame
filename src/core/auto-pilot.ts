@@ -1,7 +1,9 @@
 import { WORLD, RADIUS, type Vec } from './feasibility.ts';
 import { CHARGER, SHOOTER, ELITE, segmentDistance, type ChargerState, type ShooterState, type EliteState } from './encounters.ts';
 
-export type AutoEnemy = Readonly<Vec & {id:number; hp:number; emergesAt?:number; charger?:Readonly<ChargerState>; shooter?:Readonly<ShooterState>; elite?:Readonly<EliteState>}>;
+import {VARIANT_RULES,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
+
+export type AutoEnemy = Readonly<Vec & {id:number; hp:number; emergesAt?:number; charger?:Readonly<ChargerState>; shooter?:Readonly<ShooterState>; elite?:Readonly<EliteState>;variant?:EncounterVariant;variantState?:Readonly<VariantState>}>;
 export type AutoState = Readonly<{position:Readonly<Vec>; elapsed:number; enemies:readonly AutoEnemy[]; pickups:readonly Readonly<Vec & {id:number}>[]; goldDrops?:readonly Readonly<Vec & {id:number}>[]; hostileShots:readonly Readonly<Vec & {vx:number;vy:number;life:number}>[]; paused:boolean; defeated:boolean; progression?:Readonly<{spit:number;slappy:number;bubble:number;wiring:number;shock:number;slobber?:number}>}>;
 const LOOK = 48;
 const SAFE = 95;
@@ -28,6 +30,7 @@ export function autoPilot(s:AutoState):Vec {
   const hazards:{start:Readonly<Vec>;end:Readonly<Vec>;radius:number}[]=[];
   for(const e of enemies){
     const c=e.charger,h=e.shooter;
+    if(e.variant==='toxic'&&e.variantState?.phase==='windup')hazards.push({start:e,end:e,radius:VARIANT_RULES.toxic.radius+18});
     if(c&&(c.phase==='windup'||c.phase==='charge'))hazards.push({start:e,end:{x:e.x+c.dx*c.distance,y:e.y+c.dy*c.distance},radius:CHARGER.hitRadius+18});
     if(h?.phase==='windup')hazards.push({start:e,end:{x:e.x+h.dx*SHOOTER.shotSpeed*SHOOTER.shotLife,y:e.y+h.dy*SHOOTER.shotSpeed*SHOOTER.shotLife},radius:SHOOTER.hitRadius+18});
   }
