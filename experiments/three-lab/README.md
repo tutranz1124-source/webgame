@@ -22,3 +22,18 @@ Open the nested path /experiments/three-lab/ on the Vite dev URL printed by the 
 
 ## Acceptance gate before renderer migration
 Confirm install/lockfile, real browser startup, WebGL2 support/fallback, mobile touch/manual movement, pause/restart, all presets, actual attack and XP flow; compare GPU draw calls, frame time and memory at representative enemy counts on desktop and target mobile. Current mesh-per-part implementation prioritizes shape and rig exploration, not optimized horde rendering. Add instancing or mesh merging only when profiling shows the need. Existing Canvas build remains the fallback. 3D warning telegraphs, damage feedback, full death/fusion animation, UI parity and production build pipeline are incomplete. Do not ship as main. Syntax parsed via JS harness; no browser/runtime or native package install verification.
+
+## G02.I3B — Enemy combat personality and telegraphs
+
+- Distance-driven gait profiles for five creature types, retaining the previous movement state between fixed simulation steps. Restart resets player gait; enemy rigs keep their own state.
+- Enemy animation uses actual windup and recovery remaining times. Charger leans and opens its jaw, elite changes body proportions, and shooter uses a smaller windup deformation.
+- Charger and shooter face the locked attack direction instead of rotating toward the moving player during a committed attack.
+- Ground telegraphs follow actual spawn timing, charger distance and hit radius, shooter ray length clipped to arena boundaries, and elite blast radius. These are render-only; existing damage and hit tests are unchanged. Warning groups are removed along with enemy rigs and on restart.
+- No extra dependencies beyond Three.js. Warning lanes use overlapping translucent primitive meshes, so the visual fill can be brighter at joins. Gait is procedural, not foot-plant IK.
+
+### Checks
+```sh
+node --test experiments/three-lab/motion.test.mjs
+node --check experiments/three-lab/main.mjs
+```
+Six pure motion/telegraph test callbacks passed in the connector's in-memory JS assertion harness; renderer syntax parsed there. Native test execution, Three.js installation and WebGL browser smoke tests remain unverified because the available local environment cannot resolve GitHub/npm network hosts. Run the commands above and the local browser checklist before making release decisions. No change to main, Canvas arena, or production game.
