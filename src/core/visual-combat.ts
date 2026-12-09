@@ -3,7 +3,7 @@ import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
 import type { ShopQuote } from './evolution-shop.ts';
 import { difficultyRules, type DifficultyId } from './difficulty.ts';
 import { RunLifecycle, canSettleVictory, type RunPhase, type RunResult, type RunOutcome, type RunStats, type SettlementGate } from './run-lifecycle.ts';
-import { BOSS_RULES, bossTier, newBoss, beginBossAttack, bossStatus, bossSpawnAllowed, canSpawnBossAdd, type BossState } from './boss-director.ts';
+import { BOSS_RULES, REACTOR_RULES, bossTier, newBoss, beginBossAttack, bossStatus, bossSpawnAllowed, canSpawnBossAdd, type BossState } from './boss-director.ts';
 import { steerEnemy, CROWD_RULES, type CrowdEnemy } from './enemy-steering.ts';
 import { AUTO_GOLD_INTERVAL, chooseAutoXp, chooseAutoGold, validPolicy, type AutoUpgradePolicy, type AutoUpgradeResult, type UpgradeContext } from './auto-upgrade.ts';
 
@@ -28,7 +28,8 @@ export class VisualCombat extends Foundation {
   private readonly wallet:GoldWallet;
   private readonly goldLoot=new GoldLoot();
   private readonly difficultyId:DifficultyId;
-  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,difficulty:DifficultyId='standard'){super();difficultyRules(difficulty);this.difficultyId=difficulty;this.progression=new Progression(fusionEnabled,experimentalFusion);this.wallet=wallet;}
+  private readonly advancedBoss:boolean;
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,difficulty:DifficultyId='standard',advancedBoss=false){super();difficultyRules(difficulty);this.difficultyId=difficulty;this.advancedBoss=advancedBoss;this.progression=new Progression(fusionEnabled,experimentalFusion);this.wallet=wallet;}
   get difficulty():DifficultyId{return this.difficultyId;}
   private get bossMaxHp():number{return Math.round(BOSS_RULES.hp*difficultyRules(this.difficulty).bossHp);}
   get gold():number{return this.wallet.balance;}
@@ -204,6 +205,13 @@ export class VisualCombat extends Foundation {
     const boss=this.enemies.find(e=>e.hp>0&&e.boss);
     return Object.freeze({status:bossStatus(this.elapsed,this.bossSpawned,this.bossCleared,!!boss&&(boss.emergesAt??0)>this.elapsed),hp:boss?Math.max(0,boss.hp):null,maxHp:this.bossMaxHp,tier:boss?bossTier(boss.hp,this.bossMaxHp):null,attackTier:boss?.boss?.tier??null,attacks:boss?.boss?.attacks??this.clearedBossAttacks});
   }
+  /** Presentation must use this locked warning instead of inventing a hit area. */
+  get bossWarning(){
+    const actor=this.enemies.find(e=>this.activeEnemy(e)&&e.boss&&e.elite?.phase==='windup');
+    if(!actor)return null;
+    const target=actor.boss?.reactorTarget;
+    return Object.freeze({id:actor.id,kind:target?'reactor' as const:'slam' as const,x:target?.x??actor.x,y:target?.y??actor.y,radius:target?REACTOR_RULES.radius:ELITE.radius,progress:Math.max(0,Math.min(1,1-actor.elite!.remaining/ELITE.windup))});
+  }
   get threat():number {return this.enemies.reduce((sum,e)=>sum+(e.hp>0?(e.elite?ELITE.threat:e.charger||e.shooter?3:1):0),0);}
   // Read-only animation snapshot; these cues never delay or trigger attacks.
   get playerExpression(){
@@ -331,19 +339,22 @@ export class VisualCombat extends Foundation {
     if(c.distance<1){c.phase='recovery';c.remaining=CHARGER.recovery;return;}
     c.phase='windup';c.remaining=CHARGER.windup;
   }
-  private elitePriority():boolean {return this.enemies.some(e=>e.hp>0&&(e.emergesAt??0)<=this.elapsed&&(e.elite?.phase==='windup'||(e.elite?.phase==='approach'&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=ELITE.range)));}
+  private elitePriority():boolean {return this.enemies.some(e=>e.hp>0&&(e.emergesAt??0)<=this.elapsed&&(e.elite?.phase==='windup'||(e.elite?.phase==='approach'&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=(e.boss&&this.advancedBoss?REACTOR_RULES.range:ELITE.range))));}
   private updateElite(e:Enemy,s:EliteState,dt:number,crowd:readonly CrowdEnemy[]):void {
     if(s.phase==='recovery'){s.remaining-=dt;if(s.remaining<=0)s.phase='approach';return;}
     if(s.phase==='windup'){
       s.remaining-=dt;if(s.remaining>1e-8)return;
-      if(Math.hypot(this.position.x-e.x,this.position.y-e.y)<=ELITE.radius)this.hurtPlayer(ELITE.damage,e,'blast');
+      const target=e.boss?.reactorTarget;
+      const center=target??e,radius=target?REACTOR_RULES.radius:ELITE.radius;
+      if(Math.hypot(this.position.x-center.x,this.position.y-center.y)<=radius)this.hurtPlayer(target?REACTOR_RULES.damage:ELITE.damage,center,'blast');
       s.phase='recovery';s.remaining=e.boss?.recoveryDuration??ELITE.recovery;return;
     }
     const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
-    if(d>ELITE.range){this.moveEnemy(e,crowd,ELITE.speed,dt,ELITE.range,ELITE.range);return;}
+    const reactor=!!e.boss&&this.advancedBoss&&d>ELITE.range&&d<=REACTOR_RULES.range;
+    if(d>ELITE.range&&!reactor){this.moveEnemy(e,crowd,ELITE.speed,dt,ELITE.range,ELITE.range);return;}
     if(this.enemies.some(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup'||a.elite?.phase==='windup')))return;
     if(this.hostileShots.length)return;
-    if(e.boss)e.boss=beginBossAttack(e.boss,e.hp,this.bossMaxHp);
+    if(e.boss)e.boss=beginBossAttack(e.boss,e.hp,this.bossMaxHp,reactor?this.position:undefined);
     s.phase='windup';s.remaining=ELITE.windup;
   }
   private updateShooter(e:Enemy,s:ShooterState,dt:number,crowd:readonly CrowdEnemy[]):void {
