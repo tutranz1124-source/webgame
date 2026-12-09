@@ -1,3 +1,3 @@
-Mutation Mayhem G01.V6Q.4 — Glossy Mutations
-Source: b9902f98b341f0a65b3e8017c489263be9437cb92506253cc688f7cfebfb851e
+Mutation Mayhem G01.V6Q.5 — Organic Anatomy
+Source: a8505c624a08de0c3200872fc2d7027be678de8bcac36b6b3376503fe19608ab
 Static Canvas playtest; reference asset rights unverified
