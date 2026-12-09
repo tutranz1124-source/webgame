@@ -1,5 +1,5 @@
 // Presentation snapshots only: no mutation, currency or damage calculations.
-const weapons=[['spit','Spit Gland'],['slappy','Slappy Arm'],['bubble','Bubble Gut'],['wiring','Bad Wiring'],['shock','Shock Bubbles'],['slobber','Slobber Slapper'],['neural','Neural Venom']];
+const weapons=[['spit','Spit Gland'],['slappy','Slappy Arm'],['bubble','Bubble Gut'],['wiring','Bad Wiring'],['shock','Shock Bubbles'],['slobber','Slobber Slapper'],['neural','Neural Venom'],['kinetic','Kinetic Slam'],['fortress','Living Fortress']];
 const passives=[['attack','Hyper Nerves'],['speed','Spring Legs'],['health','Thick Skin']];
 const finite=n=>Number.isFinite(n)?Math.max(0,n):0;
 function meter(value,max){const ceiling=Math.max(1,finite(max)),current=finite(value);return {value:Math.min(current,ceiling),max:ceiling,text:Math.ceil(current)+' / '+Math.ceil(ceiling)};}
@@ -8,6 +8,8 @@ export function hudModel(sim,{bossAt,machineAt,maxSlots}){
  const p=sim.progression,boss=sim.bossEncounter;
  const build=weapons.filter(([id])=>p[id]>0).map(([id,name])=>name+' '+p[id]);
  const bonuses=passives.filter(([id])=>p[id]>0).map(([id,name])=>name+' '+p[id]);
+ if(p.kinetic>0)bonuses.push('Momentum '+Math.round(finite(sim.kineticCharge)*100)+'% · Spring Legs retained');
+ if(p.fortress>0)bonuses.push('Shield '+Math.ceil(finite(sim.shield))+'/'+sim.maxShield+' · Thick Skin retained');
  if(p.unstableId)bonuses.push(p.unstableId==='absolute_unit'?'Absolute Unit':p.unstableId==='badly_overcharged'?'Badly Overcharged':p.unstableId);
  let objective;
  if(sim.runResult)objective='Run '+sim.runResult.outcome;
