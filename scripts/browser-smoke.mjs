@@ -44,9 +44,16 @@ try{
  await owner.locator('#shop').click();await owner.locator('#pause').click();await owner.waitForTimeout(300);
  const time=await owner.locator('#status').innerText();await owner.waitForTimeout(500);assert.equal((await owner.locator('#status').innerText()).match(/(\d+\.\d+)s/)[1],time.match(/(\d+\.\d+)s/)[1]);await owner.locator('#pause').click();pass('pause freezes simulation clock');
  const second=await context.newPage();observe(second);await second.goto(host);await second.locator('#boot-error').waitFor();assert.match(await second.locator('#boot-error').innerText(),/lock-busy/);pass('second same-origin tab denied profile ownership');
- await second.goto(host+'/?practice=1&profile=1&spatial=1&adaptive=1&targetfps=30');await gameReady(second);assert.match(await second.locator('#notice').innerText(),/Practice mode/);pass('practice isolated from persistent wallet');
+ await second.goto(host+'/?practice=1&fusion=1&profile=1&spatial=1&adaptive=1&targetfps=30');await gameReady(second);assert.match(await second.locator('#notice').innerText(),/Practice mode/);pass('practice isolated from persistent wallet');
  await owner.bringToFront();await owner.locator('#restart').click();await gameReady(owner);await owner.locator('#history summary').click();await owner.waitForFunction(()=>document.querySelector('#run-history').textContent.includes('abandoned'));await owner.locator('#history summary').click();const journalBefore=await owner.evaluate(()=>localStorage.getItem('mutation-mayhem:run-journal:v1'));assert.ok(journalBefore);await owner.close();await second.bringToFront();
- second.on('dialog',d=>d.accept());await second.locator('#preset').selectOption('shock');await second.locator('#preset').selectOption('all');
+ second.on('dialog',d=>d.accept());
+ for(const [preset,names] of [['acid',['Acid Pop 3']],['handshake',['Shocking Handshake 3']],['dual-fusion',['Acid Pop 3','Shocking Handshake 3']]]){
+  await second.locator('#preset').selectOption(preset);await gameReady(second);
+  const text=await second.locator('#build').innerText();for(const name of names)assert.ok(text.includes(name),'missing equipped '+name);
+  assert.ok(!text.includes('Spit Gland 1'),'consumed source appears equipped');
+ }
+ pass('experimental fusion presets and authoritative dual-build HUD');
+ await second.locator('#preset').selectOption('shock');await second.locator('#preset').selectOption('all');
  await second.locator('#restart').click();await gameReady(second);pass('practice preset and restart');
  await second.locator('#advanced-settings summary').click();await second.locator('#quality').selectOption('low');await second.locator('#reduced').check();await second.setViewportSize({width:390,height:844});await second.waitForTimeout(500);
  assert.ok(await second.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));pass('portrait viewport without horizontal overflow');
