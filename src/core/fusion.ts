@@ -37,5 +37,5 @@ export function sameFusion(a:FusionPreview,b:unknown):boolean {
   const inputs=candidate.inputs;
   if(!Array.isArray(inputs)||!candidate.result)return false;
   return a.recipe===candidate.recipe&&a.inputs.every((input,i)=>input.id===inputs[i]?.id&&input.rank===inputs[i]?.rank)&&
-    a.inputs.length===candidate.inputs.length&&a.result.id===candidate.result.id&&a.result.rank===candidate.result.rank&&a.slotsBefore===candidate.slotsBefore&&a.slotsAfter===candidate.slotsAfter;
+    a.inputs.length===inputs.length&&a.result.id===candidate.result.id&&a.result.rank===candidate.result.rank&&a.slotsBefore===candidate.slotsBefore&&a.slotsAfter===candidate.slotsAfter;
 }
