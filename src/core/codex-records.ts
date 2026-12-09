@@ -1,13 +1,14 @@
 import type { Archive, ArchiveEntry, DiscoveryId } from './run-archive.ts';
 import { CHALLENGES, type ChallengeId } from './challenges.ts';
 import type { DifficultyId } from './difficulty.ts';
+import type { StageId } from './stages.ts';
 
 export type RecentRecord=Readonly<{difficulty:DifficultyId;challenge:ChallengeId;runs:number;wins:number;bestVictorySeconds:number|null;mostKills:number}>;
 /** Recent records intentionally describe retained entries, not all-time challenge records. */
-export function recentChallengeRecords(archive:Archive):readonly RecentRecord[]{
+export function recentChallengeRecords(archive:Archive,stage:StageId='laboratory'):readonly RecentRecord[]{
  const results:RecentRecord[]=[];
  for(const difficulty of ['standard','chaos'] as const)for(const challenge of Object.keys(CHALLENGES) as ChallengeId[]){
-  const entries=archive.entries.filter(e=>e.difficulty===difficulty&&e.challenge===challenge);
+  const entries=archive.entries.filter(e=>e.difficulty===difficulty&&e.challenge===challenge&&(e.stage??'laboratory')===stage);
   const victories=entries.filter(e=>e.outcome==='victory');
   results.push(Object.freeze({difficulty,challenge,runs:entries.length,wins:victories.length,bestVictorySeconds:victories.length?Math.min(...victories.map(e=>e.elapsed)):null,mostKills:entries.reduce((max,e)=>Math.max(max,e.kills),0)}));
  }
