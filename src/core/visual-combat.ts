@@ -1,6 +1,6 @@
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
-import {VARIANT_RULES,selectVariant,toxicStep,supportTarget,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
+import {VARIANT_RULES,selectVariant,toxicStep,supportTarget,priorityTarget,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
 import type { ShopQuote } from './evolution-shop.ts';
 import { RunLifecycle, canSettleVictory, type RunPhase, type RunResult, type RunOutcome, type RunStats, type SettlementGate } from './run-lifecycle.ts';
 import {chooseBossPattern,bossPatternHits} from './boss-patterns.mjs';
@@ -254,6 +254,7 @@ export class VisualCombat extends Foundation {
         const d = Math.hypot(e.x - this.position.x, e.y - this.position.y);
         if (d < distance) { target = e; distance = d; }
       }
+      if(this.experimentalEncounters){target=priorityTarget(this.enemies,this.position,this.elapsed,240)??undefined;distance=target?Math.hypot(target.x-this.position.x,target.y-this.position.y):240;}
       if (target) {
         this.shots.push({id:this.nextId++, ...this.position, vx:distance > 0 ? (target.x-this.position.x)/distance*300 : 0, vy:distance > 0 ? (target.y-this.position.y)/distance*300 : 0, life:1,damage:this.progression.neural>0?this.progression.neuralDamage:this.progression.damage,...(this.progression.neural>0?{neural:Object.freeze({damage:this.progression.neuralChainDamage,targets:this.progression.neuralTargets})}:{})});
         this.lastSpitAt=this.elapsed;
@@ -415,6 +416,7 @@ export class VisualCombat extends Foundation {
     if((fused||this.progression.bubble>0)&&this.bubbleTimer===0&&this.bubbles.length<rules.cap){
       let target:Enemy|undefined,nearest:number=rules.range;
       for(const e of this.enemies){const d=Math.hypot(e.x-this.position.x,e.y-this.position.y);if(e.hp>0&&d<=nearest&&(!target||d<nearest)){target=e;nearest=d;}}
+      if(this.experimentalEncounters)target=priorityTarget(this.enemies,this.position,this.elapsed,rules.range)??undefined;
       if(target){
         const angle=Math.atan2(target.y-this.position.y,target.x-this.position.x);
         this.bubbles.push({id:this.nextId++,...this.position,vx:Math.cos(angle)*(fused?SHOCK_RULES.speed:rules.speed),vy:Math.sin(angle)*(fused?SHOCK_RULES.speed:rules.speed),life:rules.life,damage:fused?this.progression.shockDamage:this.progression.bubbleDamage,radius:fused?SHOCK_RULES.radius:rules.radius,...(fused?{charge:Object.freeze({damage:this.progression.shockChainDamage,targets:this.progression.shockTargets})}:{})});
