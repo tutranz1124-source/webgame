@@ -70,7 +70,7 @@ function makeCreature(kind){
  const gland=orb(body,organMat,10,21,5,5,5,5),gut=orb(body,bubbleMat,-10,20,-1,7,8,7);
  const antennae=[-1,1].map(side=>[mesh(rod,skin,body),orb(body,electricMat,side*7,43,0,3,3,3)]);
  const shadow=mesh(flat,shadowMat,root);shadow.rotation.x=-Math.PI/2;shadow.position.y=.25;shadow.scale.set(22,15,1);
- return {root,body,core,lip,jaw,eyeRigs,legs,arms,gland,gut,antennae,kind,gait:null,feet:null,warning:kind==='player'?null:makeWarning()};
+ return {root,body,core,lip,jaw,eyeRigs,legs,arms,gland,gut,antennae,kind,shadow,gait:null,feet:null,warning:kind==='player'?null:makeWarning()};
 }
 // Reuse Three.js curve interpolation and matrices; never allocate geometry in the animation loop.
 const hipScratch=new THREE.Vector3(),armCurve=new THREE.QuadraticBezierCurve3(),curveStart=new THREE.Vector3(),curveEnd=new THREE.Vector3();
@@ -114,12 +114,13 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
  for(let i=0;i<2;i++){const [r,tip]=o.antennae[i],side=i?1:-1,enabled=!!(p.wiring||p.shock||o.kind==='intern');r.visible=tip.visible=enabled;const x=side*(9+er*4);bone(r,side*4,34,0,x,45,0,1.5);tip.position.set(x,45,0);tip.scale.setScalar(3+er*2);}
 }
 const actors=new Map(),corpses=new Map(),shots=new Map(),pickups=new Map(),player=makeCreature('player');
+const deathRingGeo=new THREE.RingGeometry(.82,1,32),deathRingMat=new THREE.MeshBasicMaterial({color:0xd0b58e,transparent:true,opacity:.5,depthWrite:false,side:THREE.DoubleSide});
 let impacts=[];const latestHits=new Map();const particles=new THREE.InstancedMesh(ball,new THREE.MeshBasicMaterial({color:0xd4bf8a}),MAX_IMPACTS*6);particles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);particles.frustumCulled=false;particles.count=0;scene.add(particles);const particleTransform=new THREE.Object3D();
 function updateImpacts(reduced){const events=sim.drainImpacts();queueDeaths(events,reduced);impacts=activeImpacts(impacts,events,sim.elapsed);latestHits.clear();let count=0;for(const event of impacts){latestHits.set(event.target,event);if(reduced)continue;for(let i=0;i<6;i++){const p=impactParticle(event,i,sim.elapsed);particleTransform.position.set(p.x,p.y,p.z);particleTransform.scale.setScalar(p.size);particleTransform.updateMatrix();particles.setMatrixAt(count++,particleTransform.matrix);}}particles.count=count;particles.instanceMatrix.needsUpdate=true;}
 function hitFor(id,heading,reduced){const e=latestHits.get(id);return e?impactPose(e,sim.elapsed,heading,reduced):null;}
 const shotMat=mat(0xadd96b,.32),hostileMat=mat(0xf19677,.45),coinMat=mat(0xe1c36c,.4);
 function removeActor(o){scene.remove(o.root||o);if(o.warning)scene.remove(o.warning.root);}
-function removeCorpse(id){const c=corpses.get(id);if(c){removeActor(c.actor);corpses.delete(id);}}
+function removeCorpse(id){const c=corpses.get(id);if(c){removeActor(c.actor);if(c.ring)scene.remove(c.ring);corpses.delete(id);}}
 function queueDeaths(events,reduced){
  for(const e of deathEvents(events)){
   if(corpses.has(e.target))continue;
@@ -127,13 +128,16 @@ function queueDeaths(events,reduced){
   if(reduced){if(o)removeActor(o);continue;}
   if(!o){o=makeCreature(e.creature);o.root.position.set(e.x,0,e.y);poseCreature(o,e.born,e.target,Math.atan2(e.dx,e.dy),false,{}, {},false);}
   if(o.warning){scene.remove(o.warning.root);o.warning=null;}
-  o.root.visible=true;corpses.set(e.target,{event:e,actor:o,heading:o.root.rotation.y,scale:o.root.scale.x,bodyY:o.body.position.y,bodyRoll:o.body.rotation.z});
+  o.root.visible=true;o.shadow.visible=false;
+  const style=deathPose(e,e.born).style,ring=style==='heavy'||style==='burst'?mesh(deathRingGeo,deathRingMat,scene):null;if(ring){ring.rotation.x=-Math.PI/2;ring.position.set(e.x,.65,e.y);}
+  corpses.set(e.target,{event:e,actor:o,ring,heading:o.root.rotation.y,scale:o.root.scale.x,bodyY:o.body.position.y,bodyRoll:o.body.rotation.z});
  }
  for(const id of corpseEvictions([...corpses.values()].map(c=>c.event)))removeCorpse(id);
 }
 function updateCorpses(reduced){
  for(const [id,c] of corpses){const p=deathPose(c.event,sim.elapsed);if(reduced||p.done){removeCorpse(id);continue;}const o=c.actor;
   o.root.position.set(c.event.x+p.x,p.y,c.event.y+p.z);o.root.rotation.set(p.pitch,c.heading,p.roll);o.root.scale.set(c.scale*p.sx,c.scale*p.sy,c.scale*p.sz);
+  if(c.ring){const radius=(p.style==='heavy'?48:32)*Math.min(1,p.u*1.7)+4;c.ring.scale.set(radius,radius,1);c.ring.visible=p.u<.72;}
   o.body.position.y=c.bodyY*(1-p.curl);o.body.rotation.z=c.bodyRoll*(1-p.curl);for(const eye of o.eyeRigs)eye.scale.y=Math.max(.12,1-p.curl);o.core.material=mats[o.kind];
  }
 }
