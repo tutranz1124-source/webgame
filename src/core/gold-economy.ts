@@ -12,6 +12,7 @@ const finite=(p:Readonly<Vec>)=>Number.isFinite(p.x)&&Number.isFinite(p.y);
 export type GoldCommit = (previous:number,next:number)=>boolean;
 export class GoldWallet {
   #balance:number;
+  #committing=false;
   private readonly commit?:GoldCommit;
   constructor(initial=0,commit?:GoldCommit){if(!Number.isSafeInteger(initial)||initial<0)throw new RangeError('Invalid gold balance');this.#balance=initial;this.commit=commit;}
   get balance():number{return this.#balance;}
@@ -24,8 +25,12 @@ export class GoldWallet {
     return this.change(this.#balance-amount);
   }
   private change(next:number):boolean {
-    try{if(this.commit&&!this.commit(this.#balance,next))return false;}catch{return false;}
-    this.#balance=next;return true;
+    if(this.#committing)return false;
+    this.#committing=true;
+    try{
+      if(this.commit&&this.commit(this.#balance,next)!==true)return false;
+      this.#balance=next;return true;
+    }catch{return false;}finally{this.#committing=false;}
   }
 }
 
@@ -56,12 +61,15 @@ export class GoldLoot {
   collect(position:Readonly<Vec>,dt:number,wallet:GoldWallet):number {
     if(!finite(position)||!Number.isFinite(dt)||dt<=0)return 0;
     let gained=0;
-    this.#drops=this.#drops.filter(d=>{
+    const remaining:MutableDrop[]=[];
+    for(const d of this.#drops){
       const dx=position.x-d.x,dy=position.y-d.y,dist=Math.hypot(dx,dy);
       if(dist>GOLD_RULES.collectRadius&&dist<=GOLD_RULES.magnetRadius){const step=Math.min(dist,GOLD_RULES.magnetSpeed*dt);d.x+=dx/dist*step;d.y+=dy/dist*step;}
-      if(Math.hypot(position.x-d.x,position.y-d.y)>GOLD_RULES.collectRadius||!wallet.credit(d.value))return true;
-      gained+=d.value;return false;
-    });
-    return gained;
+      if(Math.hypot(position.x-d.x,position.y-d.y)>GOLD_RULES.collectRadius)remaining.push(d);
+      else gained+=d.value;
+    }
+    // One durable wallet transaction per fixed step. Failure retains all eligible drops.
+    if(gained===0||!Number.isSafeInteger(gained)||!wallet.credit(gained))return 0;
+    this.#drops=remaining;return gained;
   }
 }
