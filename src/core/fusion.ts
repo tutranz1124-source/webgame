@@ -31,7 +31,10 @@ export function resolveFusion(r:FusionRanks,a:FusionWeapon,b:FusionWeapon,experi
     Object.freeze({id:first,rank:r[first]}),Object.freeze({id:second,rank:r[second]})
   ]),result:Object.freeze({id:recipe.result,rank}),slotsBefore,slotsAfter:slotsBefore-1});
 }
-export function sameFusion(a:FusionPreview,b:FusionPreview):boolean {
-  return a.recipe===b.recipe&&a.inputs.every((input,i)=>input.id===b.inputs[i]?.id&&input.rank===b.inputs[i]?.rank)&&
-    a.inputs.length===b.inputs.length&&a.result.id===b.result.id&&a.result.rank===b.result.rank&&a.slotsBefore===b.slotsBefore&&a.slotsAfter===b.slotsAfter;
+export function sameFusion(a:FusionPreview,b:unknown):boolean {
+  if(!b||typeof b!=='object')return false;
+  const candidate=b as Partial<FusionPreview>;
+  if(!Array.isArray(candidate.inputs)||!candidate.result)return false;
+  return a.recipe===candidate.recipe&&a.inputs.every((input,i)=>input.id===candidate.inputs[i]?.id&&input.rank===candidate.inputs[i]?.rank)&&
+    a.inputs.length===candidate.inputs.length&&a.result.id===candidate.result.id&&a.result.rank===candidate.result.rank&&a.slotsBefore===candidate.slotsBefore&&a.slotsAfter===candidate.slotsAfter;
 }
