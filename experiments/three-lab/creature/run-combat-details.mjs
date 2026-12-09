@@ -2,7 +2,7 @@
 export function sampleTerminalPose(previous,input={}){
  const {outcome,phase,reduced=false,reset=false}=input;
  // Only immutable victory receipt authorizes celebration, never boss HP or settlement alone.
- const won=outcome==='victory'&&phase==='victory';
+ const won=outcome==='victory'&&phase==='victory'&&!input.defeated;
  const old=reset?null:previous;
  const neutral={active:false,done:false,progress:0,bodyY:0,pitch:0,roll:0,armLift:0,armSpread:0,eyeOpen:1};
  if(!won)return {...neutral,state:null};
