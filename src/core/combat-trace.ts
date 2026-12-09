@@ -1,4 +1,5 @@
 import { decodeRunDescriptor, encodeRunDescriptor } from './run-descriptor.ts';
+import { validPolicy, type AutoUpgradePolicy, type AutoUpgradeResult } from './auto-upgrade.ts';
 export const TRACE_LIMITS=Object.freeze({frames:120000,segments:30000,actionsPerFrame:8});
 const upgrades=['spit','slappy','bubble','wiring','shock','slobber','acid','attack','speed','health','recover','fusion'] as const;
 const recipes=['shock-bubbles','slobber-slapper','acid-pop'] as const;
@@ -9,6 +10,7 @@ export type TraceAction=Readonly<
  {kind:'shop';id:Exclude<Upgrade,'recover'>;cost:number;toRank:number;recipe?:Recipe}|
  {kind:'unstable';id:'absolute_unit'|'badly_overcharged'}|
  {kind:'pause';paused:boolean}|
+ {kind:'auto';policy:AutoUpgradePolicy;expected:AutoUpgradeResult}|
  {kind:'start'|'shop-open'|'shop-close'|'machine-open'|'machine-close'|'settle'|'abandon'}>;
 export type TraceFrame=Readonly<{delta:number;x:number;y:number;actions:readonly TraceAction[]}>;
 export type TraceSegment=Readonly<TraceFrame & {repeat:number}>;
@@ -27,6 +29,16 @@ function action(v:unknown):TraceAction|null {
   return null;
  }
  if(kind==='unstable'&&(v.id==='absolute_unit'||v.id==='badly_overcharged'))return Object.freeze({kind,id:v.id});
+ if(kind==='auto'&&obj(v.policy)&&obj(v.expected)){
+  const p=v.policy as unknown as AutoUpgradePolicy,e=v.expected;
+  if(!validPolicy(p))return null;
+  const k=e.kind,id=e.id as Upgrade;
+  if(k==='xp'){if(!upgrades.includes(id)||id==='fusion'||e.cost!==undefined)return null;}
+  else if(k==='gold'||k==='purchase-failed'){if(!upgrades.includes(id)||id==='fusion'||id==='recover'||!nat(e.cost)||e.cost===0)return null;}
+  else if(k==='idle'||k==='blocked'||k==='manual-fusion'){if(e.id!==undefined||e.cost!==undefined)return null;}
+  else return null;
+  return Object.freeze({kind,policy:Object.freeze({xp:p.xp,gold:p.gold,style:p.style,reserveGold:p.reserveGold,maxGoldPerRun:p.maxGoldPerRun}),expected:Object.freeze({kind:k,...(e.id!==undefined?{id}:{}),...(e.cost!==undefined?{cost:e.cost as number}:{})})});
+ }
  if(kind==='pause'&&typeof v.paused==='boolean')return Object.freeze({kind,paused:v.paused});
  if(kind==='start'||kind==='shop-open'||kind==='shop-close'||kind==='machine-open'||kind==='machine-close'||kind==='settle'||kind==='abandon')return Object.freeze({kind});
  return null;
