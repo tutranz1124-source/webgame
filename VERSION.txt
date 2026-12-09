@@ -1,3 +1,3 @@
-Mutation Mayhem G01.V5B — Visual Depth
-Source: 59b522885c5df0564613b119db6b041fc9135ee10e59b822842361734bdf234a
+Mutation Mayhem G01.V5C — Optimized Renderer
+Source: 144bebf6f4f631b02cb05a01c36e02ab9005b60d774097966c65c5529ea21de6
 Static Canvas playtest (relative SVG URLs)
