@@ -20,24 +20,40 @@ function restore(actor, states) {
   actor.gait = null;
   actor.feet = null;
 }
-export function createCreaturePool({scene, create, maxIdlePerKind=8, maxIdleTotal=24}) {
+export function createCreaturePool({scene, create, maxIdlePerKind=8, maxIdleTotal=24, onReuse=()=>{}, onDiscard=()=>{}}) {
   for (const limit of [maxIdlePerKind,maxIdleTotal]) {
     if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError('Invalid idle limit');
   }
+  if (typeof onReuse !== 'function' || typeof onDiscard !== 'function') throw new TypeError('Invalid lifecycle callback');
   const idle = new Map(), active = new WeakMap();
   let idleCount=0, created=0, reused=0, discarded=0;
+  function discard(entry) {
+    discarded++;
+    onDiscard(entry.actor);
+  }
+  function rejectEntry(entry, error) {
+    try { discard(entry); }
+    catch (cleanupError) { throw new AggregateError([error,cleanupError], 'Creature rig cleanup failed'); }
+    throw error;
+  }
   return {
     acquire(kind) {
       const bucket = idle.get(kind);
       let entry = bucket?.pop();
       if (entry) {
-        idleCount--; reused++;
+        idleCount--;
         if (!bucket.length) idle.delete(kind);
-        restore(entry.actor, entry.states);
+        try {
+          restore(entry.actor, entry.states);
+          onReuse(entry.actor);
+        } catch (error) { rejectEntry(entry,error); }
+        reused++;
       } else {
         const actor = create(kind);
-        entry = {actor, kind, states:capture(actor)};
+        entry = {actor, kind};
         created++;
+        try { entry.states=capture(actor); }
+        catch (error) { rejectEntry(entry,error); }
       }
       const {actor} = entry;
       active.set(actor, entry);
@@ -54,9 +70,18 @@ export function createCreaturePool({scene, create, maxIdlePerKind=8, maxIdleTota
       const bucket = idle.get(entry.kind) || [];
       if (bucket.length < maxIdlePerKind && idleCount < maxIdleTotal) {
         bucket.push(entry); idle.set(entry.kind,bucket); idleCount++;
-      } else discarded++;
-      // Geometry/material belong to the renderer, never dispose them here.
+      } else discard(entry);
+      // Only the callback can dispose actor-owned resources, never shared assets.
       return true;
+    },
+    drainIdle() {
+      // Remove entries before callbacks so failed cleanup cannot resurrect a lease.
+      const entries = [...idle.values()].flat(), errors=[];
+      idle.clear(); idleCount=0;
+      for (const entry of entries) {
+        try { discard(entry); } catch (error) { errors.push(error); }
+      }
+      if (errors.length) throw new AggregateError(errors,'Idle creature cleanup failed');
     },
     snapshot() { return {created,reused,discarded,idle:idleCount}; }
   };
