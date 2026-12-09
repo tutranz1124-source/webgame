@@ -1,13 +1,14 @@
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
 import {VARIANT_RULES,selectVariant,toxicStep,supportTarget,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
+import type { FusionPreview } from './fusion.ts';
 import type { ShopQuote } from './evolution-shop.ts';
 import { RunLifecycle, canSettleVictory, type RunPhase, type RunResult, type RunOutcome, type RunStats, type SettlementGate } from './run-lifecycle.ts';
 import { BOSS_RULES, bossTier, newBoss, beginBossAttack, bossStatus, bossSpawnAllowed, canSpawnBossAdd, type BossState } from './boss-director.ts';
 import { steerEnemy, CROWD_RULES, type CrowdEnemy } from './enemy-steering.ts';
 import { AUTO_GOLD_INTERVAL, chooseAutoXp, chooseAutoGold, validPolicy, type AutoUpgradePolicy, type AutoUpgradeResult, type UpgradeContext } from './auto-upgrade.ts';
 
-import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, SLOBBER_RULES, type UpgradeId } from './progression.ts';
+import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, SLOBBER_RULES, ACID_RULES, HANDSHAKE_RULES, type UpgradeId } from './progression.ts';
 
 import { MACHINE_RULES, isUnstableId, preserveHealthFraction, type UnstableId } from './unstable.ts';
 
@@ -16,7 +17,7 @@ import { CHARGER, SHOOTER, ELITE, newElite, type EliteState, SPAWN_WARNING, enco
 export type Pickup = Vec & {id:number;value:number};
 export type Enemy = Vec & { id: number; hp: number; charger?:ChargerState; shooter?:ShooterState; elite?:EliteState; boss?:BossState; emergesAt?:number; variant?:EncounterVariant; variantState?:VariantState };
 export type Shot = Vec & { id: number; vx: number; vy: number; life: number; damage:number };
-export type Bubble = Shot & {radius:number;charge?:Readonly<{damage:number;targets:number}>};
+export type Bubble = Shot & {radius:number;acid?:boolean;charge?:Readonly<{damage:number;targets:number}>};
 export type Burst = Vec & {id:number;radius:number;born:number;chain?:Vec[]};
 export type Arc = {points:Vec[];born:number};
 export type Sweep = Vec & {angle:number;born:number};
@@ -151,17 +152,19 @@ export class VisualCombat extends Foundation {
     }
   }
   protected override get movementSpeed():number {return SPEED*this.progression.moveFactor;}
-  choose(offerId:number,choice:UpgradeId,confirmed=false):boolean {
+  choose(offerId:number,choice:UpgradeId,confirmed=false,recipe?:FusionPreview['recipe']):boolean {
     if(this.runResult||this.lifecycle.settlementReady||this.defeated||this.shopOpen)return false;
     const oldMax=this.progression.maxHp;
-    if(!this.progression.accept(offerId,choice,confirmed))return false;
+    if(!this.progression.accept(offerId,choice,confirmed,recipe))return false;
     if(choice==='fusion')this.resetFusionTimers(this.progression.fusionHistory.at(-1)?.result.id);
     if(choice==='health')this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
     if(choice==='recover')this.hp=Math.min(this.progression.maxHp,this.hp+15);
     this.setPause('upgrade',!!this.progression.offer);this.prepareSettlement();return true;
   }
-  private resetFusionTimers(result:'shock'|'slobber'|undefined):void {
-    if(result==='shock')this.bubbleTimer=0;
+  private resetFusionTimers(result:'shock'|'slobber'|'acid'|'handshake'|undefined):void {
+    if(result==='shock'||result==='acid')this.bubbleTimer=0;
+    if(result==='acid')this.lastSpitAt=-Infinity;
+    if(result==='handshake')this.slapTimer=0;
     if(result==='slobber'){this.slapTimer=0;this.lastSpitAt=-Infinity;}
   }
   // Bounded presentation journal: independent of entity IDs, damage and RNG.
@@ -208,7 +211,7 @@ export class VisualCombat extends Foundation {
     const release=Math.max(0,1-(this.elapsed-this.lastSpitAt)/.24);
     const ready=this.fireTimer/this.progression.attackFactor,slap=this.slapTimer/this.progression.attackFactor;
     const charge=!this.defeated&&this.progression.spit>0&&nearest<240&&this.shots.length<24&&ready>0&&ready<.18?1-ready/.18:0;
-    const meleeCharge=!this.defeated&&(this.progression.slappy>0||this.progression.slobber>0)&&melee&&!this.sweep&&slap>0&&slap<.18?1-slap/.18:0;
+    const meleeCharge=!this.defeated&&(this.progression.slappy>0||this.progression.slobber>0||this.progression.handshake>0)&&melee&&!this.sweep&&slap>0&&slap<.18?1-slap/.18:0;
     return {charge,release,hurt:Math.max(0,(this.hurtTimer-.49)/.26),aimX:release>0?this.spitDirection.x:aimX,aimY:release>0?this.spitDirection.y:aimY,aiming:release>0||nearest<240,meleeCharge};
   }
   get defeated(): boolean { return this.hp <= 0; }
@@ -254,17 +257,20 @@ export class VisualCombat extends Foundation {
         this.fireTimer = .55;
       }
     }
-    if((this.progression.slappy>0||this.progression.slobber>0)&&this.slapTimer===0){
+    if((this.progression.slappy>0||this.progression.slobber>0||this.progression.handshake>0)&&this.slapTimer===0){
       let target:Enemy|undefined,nearest=78;
-      for(const e of this.enemies){const d=Math.hypot(e.x-this.position.x,e.y-this.position.y);if(e.hp>0&&d<=nearest&&(!target||d<nearest)){target=e;nearest=d;}}
+      for(const e of this.enemies){const d=Math.hypot(e.x-this.position.x,e.y-this.position.y);if(e.hp>0&&(e.emergesAt??0)<=this.elapsed&&d<=nearest&&(!target||d<nearest)){target=e;nearest=d;}}
       if(target){
         const angle=Math.atan2(target.y-this.position.y,target.x-this.position.x);
         const direction={x:Math.cos(angle),y:Math.sin(angle)};
         this.sweep={...this.position,angle,born:this.elapsed};this.slapTimer=1.2;
+        const handshake=this.progression.handshake>0,visited=new Set<number>(),origin={x:target.x,y:target.y};
         for(const e of this.enemies){
+          if(e.hp<=0||(e.emergesAt??0)>this.elapsed)continue;
           const dx=e.x-this.position.x,dy=e.y-this.position.y,d=Math.hypot(dx,dy);
-          if(d<=78&&(d===0||dx*direction.x+dy*direction.y>=d*.5-1e-9))this.hit(e,this.progression.slobber>0?this.progression.slobberDamage:this.progression.slapDamage,this.position,'slap');
+          if(d<=78&&(d===0||dx*direction.x+dy*direction.y>=d*.5-1e-9)){if(handshake)visited.add(e.id);this.hit(e,handshake?this.progression.handshakeDamage:this.progression.slobber>0?this.progression.slobberDamage:this.progression.slapDamage,this.position,'slap');}
         }
+        if(handshake){const points=this.chainFrom(origin,HANDSHAKE_RULES.targets,this.progression.handshakeChainDamage,WIRING_RULES.hop,visited);if(points.length>1)this.arc={points,born:this.elapsed};}
         if(this.progression.slobber>0)this.launchSlobber(angle);
       }
     }
@@ -402,23 +408,23 @@ export class VisualCombat extends Foundation {
   }
   private updateBubbles(dt:number):void {
     const rules=BUBBLE_RULES;
-    const fused=this.progression.shock>0;
-    if((fused||this.progression.bubble>0)&&this.bubbleTimer===0&&this.bubbles.length<rules.cap){
+    const fused=this.progression.shock>0,acid=this.progression.acid>0;
+    if((fused||acid||this.progression.bubble>0)&&this.bubbleTimer===0&&this.bubbles.length<rules.cap){
       let target:Enemy|undefined,nearest:number=rules.range;
-      for(const e of this.enemies){const d=Math.hypot(e.x-this.position.x,e.y-this.position.y);if(e.hp>0&&d<=nearest&&(!target||d<nearest)){target=e;nearest=d;}}
+      for(const e of this.enemies){const d=Math.hypot(e.x-this.position.x,e.y-this.position.y);if(e.hp>0&&(e.emergesAt??0)<=this.elapsed&&d<=nearest&&(!target||d<nearest)){target=e;nearest=d;}}
       if(target){
         const angle=Math.atan2(target.y-this.position.y,target.x-this.position.x);
-        this.bubbles.push({id:this.nextId++,...this.position,vx:Math.cos(angle)*(fused?SHOCK_RULES.speed:rules.speed),vy:Math.sin(angle)*(fused?SHOCK_RULES.speed:rules.speed),life:rules.life,damage:fused?this.progression.shockDamage:this.progression.bubbleDamage,radius:fused?SHOCK_RULES.radius:rules.radius,...(fused?{charge:Object.freeze({damage:this.progression.shockChainDamage,targets:this.progression.shockTargets})}:{})});
-        this.bubbleTimer=fused?SHOCK_RULES.interval:rules.interval;
+        this.bubbles.push({id:this.nextId++,...this.position,vx:Math.cos(angle)*(acid?ACID_RULES.speed:fused?SHOCK_RULES.speed:rules.speed),vy:Math.sin(angle)*(acid?ACID_RULES.speed:fused?SHOCK_RULES.speed:rules.speed),life:acid?ACID_RULES.life:rules.life,damage:acid?this.progression.acidDamage:fused?this.progression.shockDamage:this.progression.bubbleDamage,radius:acid?ACID_RULES.radius:fused?SHOCK_RULES.radius:rules.radius,...(acid?{acid:true}:{}),...(fused?{charge:Object.freeze({damage:this.progression.shockChainDamage,targets:this.progression.shockTargets})}:{})});
+        this.bubbleTimer=acid?ACID_RULES.interval:fused?SHOCK_RULES.interval:rules.interval;
       }
     }
     this.bubbles=this.bubbles.filter(b=>{
       const x=b.x+b.vx*dt,y=b.y+b.vy*dt;
       b.x=Math.max(0,Math.min(WORLD,x));b.y=Math.max(0,Math.min(WORLD,y));b.life-=dt;
-      const contact=this.enemies.some(e=>e.hp>0&&Math.hypot(e.x-b.x,e.y-b.y)<=rules.contact);
+      const contact=this.enemies.some(e=>e.hp>0&&(e.emergesAt??0)<=this.elapsed&&Math.hypot(e.x-b.x,e.y-b.y)<=rules.contact);
       if(b.life>0&&!contact&&x===b.x&&y===b.y)return true;
       const splash=new Set<number>();
-      for(const e of this.enemies)if(e.hp>0&&Math.hypot(e.x-b.x,e.y-b.y)<=b.radius){splash.add(e.id);this.hit(e,b.damage,b,'bubble');}
+      for(const e of this.enemies)if(e.hp>0&&(e.emergesAt??0)<=this.elapsed&&Math.hypot(e.x-b.x,e.y-b.y)<=b.radius){splash.add(e.id);this.hit(e,b.damage,b,'bubble');}
       const chain=b.charge?this.chainFrom(b,b.charge.targets,b.charge.damage,WIRING_RULES.hop,splash):undefined;
       if(this.bursts.length>=24)this.bursts.shift();
       this.bursts.push({id:b.id,x:b.x,y:b.y,radius:b.radius,born:this.elapsed,chain});
@@ -436,7 +442,7 @@ export class VisualCombat extends Foundation {
       const from=points[points.length-1],range=i===0?rangeFirst:WIRING_RULES.hop;
       let target:Enemy|undefined,best:number=range;
       for(const e of this.enemies){
-        if(e.hp<=0||visited.has(e.id))continue;
+        if(e.hp<=0||(e.emergesAt??0)>this.elapsed||visited.has(e.id))continue;
         const d=Math.hypot(e.x-from.x,e.y-from.y);
         if(d<=best&&(!target||d<best||e.id<target.id)){target=e;best=d;}
       }
