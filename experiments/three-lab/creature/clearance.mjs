@@ -54,6 +54,10 @@ export function resolveCreatureClearance(organs,{protectedBounds=[],gap=.3,minSc
     if(overlap(a,b,gap)>0){
       const f=Math.max(0,(distance(a.center,b.center)-gap)/(a.radius+b.radius));
       resize(a,a.layout.factor*f);resize(b,b.layout.factor*f);
+      // When one organ reaches its floor, use remaining reducible radius
+      // from the other before reporting an unavoidable overlap.
+      if(overlap(a,b,gap)>1e-7)resize(a,(distance(a.center,b.center)-gap-b.radius)/a.baseRadius);
+      if(overlap(a,b,gap)>1e-7)resize(b,(distance(a.center,b.center)-gap-a.radius)/b.baseRadius);
     }
   }
   const unresolved=[];
