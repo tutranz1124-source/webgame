@@ -2,7 +2,7 @@ import {createOrganicLimb} from './organic-limb.mjs';
 // G03.B24–B25 — opt-in mesh detail and event-derived feedback, no camera or game writes.
 export function selectCreatureDetail(previous,input={}){
  const {enabled=false,kind='enemy',critical=false,projectedPixels}=input;
- if(!enabled||critical||kind==='player'||kind==='professor'||!Number.isFinite(projectedPixels)||projectedPixels<0)return 'high';
+ if(!enabled||critical||!['enemy','biter','intern','reject'].includes(kind)||!Number.isFinite(projectedPixels)||projectedPixels<0)return 'high';
  // A narrow deadband prevents toggling around the distance threshold.
  if(previous==='low')return projectedPixels<64?'low':'high';
  return projectedPixels<=48?'low':'high';
