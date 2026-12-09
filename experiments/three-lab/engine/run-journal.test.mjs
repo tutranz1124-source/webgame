@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRunJournal,JOURNAL_KEY} from './run-journal.mjs';
+const receipt=(extra={})=>Object.freeze({outcome:'defeat',elapsed:30,kills:8,level:3,goldCollected:12,goldSpent:2,...extra});
+function fixture(raw=null){let owned=true,writes=0;const storage={getItem(key){assert.equal(key,JOURNAL_KEY);return raw;},setItem(key,value){assert.equal(key,JOURNAL_KEY);writes++;raw=value;}};return {storage,owns:()=>owned,revoke:()=>owned=false,raw:()=>raw,writes:()=>writes,external:v=>raw=v};}
+test('receipt is recorded once and reopened locally without wallet writes',()=>{const f=fixture(),j=createRunJournal(f),r=receipt();assert.equal(j.record(r),true);assert.equal(j.record(r),false);assert.equal(f.writes(),1);assert.deepEqual(createRunJournal(f).entries(),[r]);});
+test('practice never reads or writes persistent history',()=>{const j=createRunJournal({practice:true,owns:()=>true,storage:{getItem(){throw Error('read');},setItem(){throw Error('write');}}});assert.equal(j.status,'practice');j.record(receipt());assert.equal(j.entries().length,1);});
+test('corrupt journal preserved, session entries still visible',()=>{const f=fixture('bad'),j=createRunJournal(f);j.record(receipt());assert.equal(j.status,'unavailable');assert.equal(f.raw(),'bad');assert.equal(f.writes(),0);assert.equal(j.entries().length,1);});
+test('ownership loss and external edits never overwrite',()=>{for(const lose of [f=>f.revoke(),f=>f.external('other')]){const f=fixture(),j=createRunJournal(f);lose(f);j.record(receipt());assert.equal(j.status,'conflict');assert.equal(f.writes(),0);}});
+test('bounded history, best ignores abandoned runs, copies are detached',()=>{const j=createRunJournal();for(let i=0;i<35;i++)j.record(receipt({kills:i}));j.record(receipt({outcome:'abandoned',kills:100}));j.record(receipt({outcome:'victory',kills:40}));assert.equal(j.entries().length,30);assert.equal(j.best().bestKills,40);assert.equal(j.best().victories,1);j.entries()[0].kills=0;assert.equal(j.entries()[0].kills,40);assert.equal(j.record(receipt({kills:-1})),false);});
