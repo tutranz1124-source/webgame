@@ -77,6 +77,9 @@ jobs:
           node --experimental-strip-types scripts/balance-probe.mjs 60 ranged-xp-only > preview/probe-a.json
           node --experimental-strip-types scripts/balance-probe.mjs 60 ranged-xp-only > preview/probe-b.json
           cmp preview/probe-a.json preview/probe-b.json
+          node --experimental-strip-types scripts/balance-probe.mjs 180 experimental-ecosystem > preview/ecosystem-a.json
+          node --experimental-strip-types scripts/balance-probe.mjs 180 experimental-ecosystem > preview/ecosystem-b.json
+          cmp preview/ecosystem-a.json preview/ecosystem-b.json
       - name: Install browser
         if: github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
         run: npm exec -- playwright install --with-deps chromium
