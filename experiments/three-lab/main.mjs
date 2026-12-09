@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { VisualCombat } from '../../src/core/visual-combat.ts';
 import { WORLD } from '../../src/core/feasibility.ts';
 import { BUBBLE_RULES,WIRING_RULES,SHOCK_RULES } from '../../src/core/progression.ts';
+import { gaitSample,enemyAct } from './motion.mjs';
+import { CHARGER,SHOOTER,ELITE,SPAWN_WARNING } from '../../src/core/encounters.ts';
 import { weaponPose } from '../idle-arena/combat-animation.mjs';
 
 const $=id=>document.getElementById(id),stage=$('stage'),status=$('status');
-const rules={bubble:BUBBLE_RULES,wiring:WIRING_RULES,shock:SHOCK_RULES};
+const rules={bubble:BUBBLE_RULES,wiring:WIRING_RULES,shock:SHOCK_RULES},enemyRules={charger:CHARGER,shooter:SHOOTER,elite:ELITE,spawn:SPAWN_WARNING};
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x263934);scene.fog=new THREE.FogExp2(0x263934,.00045);
 const camera=new THREE.PerspectiveCamera(43,1,1,4000);
 let renderer;
@@ -27,6 +29,9 @@ const mesh=(g,m,parent)=>{const o=new THREE.Mesh(g,m);parent.add(o);return o;};
 const orb=(parent,m,x,y,z,sx,sy,sz)=>{const o=mesh(ball,m,parent);o.position.set(x,y,z);o.scale.set(sx,sy,sz);return o;};
 const axis=new THREE.Vector3(0,1,0),delta=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3();
 function bone(o,x1,y1,z1,x2,y2,z2,width){a.set(x1,y1,z1);b.set(x2,y2,z2);delta.subVectors(b,a);const length=Math.max(.01,delta.length());o.position.copy(a).addScaledVector(delta,.5);o.quaternion.setFromUnitVectors(axis,delta.normalize());o.scale.set(width,length,width);}
+const warnPlane=new THREE.PlaneGeometry(1,1),warnMat=new THREE.MeshBasicMaterial({color:0xf2aa77,transparent:true,opacity:.28,depthWrite:false,side:THREE.DoubleSide}),spawnMat=new THREE.MeshBasicMaterial({color:0xd5ddb4,transparent:true,opacity:.32,depthWrite:false,side:THREE.DoubleSide});
+function makeWarning(){const root=new THREE.Group();scene.add(root);root.visible=false;const parts=[mesh(warnPlane,warnMat,root),mesh(flat,warnMat,root),mesh(flat,warnMat,root)];for(const p of parts)p.rotation.x=-Math.PI/2;return {root,parts};}
+function updateWarning(o,e,w){const {root,parts}=o;root.visible=!!w;if(!w)return;root.position.set(e.x,.55,e.y);root.rotation.y=w.heading||0;const [lane,near,far]=parts,r=w.radius;lane.visible=far.visible=w.kind==='lane';near.material=w.kind==='spawn'?spawnMat:warnMat;near.scale.set(r,r,1);near.position.set(0,0,0);if(w.kind==='lane'){lane.scale.set(r*2,w.length,1);lane.position.set(0,0,w.length/2);far.position.set(0,0,w.length);far.scale.set(r,r,1);}}
 function makeCreature(kind){
  const root=new THREE.Group();scene.add(root);
  const skin=mats[kind],body=new THREE.Group();root.add(body);
@@ -38,17 +43,20 @@ function makeCreature(kind){
  const gland=orb(body,organMat,10,21,5,5,5,5),gut=orb(body,bubbleMat,-10,20,-1,7,8,7);
  const antennae=[-1,1].map(side=>[mesh(rod,skin,body),orb(body,electricMat,side*7,43,0,3,3,3)]);
  const shadow=mesh(flat,shadowMat,root);shadow.rotation.x=-Math.PI/2;shadow.position.y=.25;shadow.scale.set(22,15,1);
- return {root,body,core,jaw,legs,arms,gland,gut,antennae,kind};
+ return {root,body,core,jaw,legs,arms,gland,gut,antennae,kind,gait:null,warning:kind==='player'?null:makeWarning()};
 }
-function poseCreature(o,t,id,heading,moving,p,w,reduced,phase='approach'){
- const player=o.kind==='player',s=reduced?0:Math.sin(t*12+id*1.5)*(moving?1:0),bounce=Math.abs(s)*(1+(p.speed||0));
+function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wind:0,recovery:0}){
+ const player=o.kind==='player',phase=act.phase,gait=o.gait,s=reduced||!moving?0:gait?.swing||0,bounce=(gait?.lift||0)*(.45+(p.speed||0)*.25);
  o.root.rotation.y=heading;
  const bulk=o.kind==='reject'?1.65:o.kind==='biter'?1.15:o.kind==='intern'?.9:1;
  o.root.scale.setScalar(bulk);o.body.position.y=bounce;
- const charge=reduced?0:player?w.spitCharge:phase==='windup'?1:0,release=reduced?0:player?w.spitRelease:phase==='charge'?1:0;
+ const charge=reduced?0:player?w.spitCharge:act.wind,release=reduced?0:player?w.spitRelease:phase==='charge'?1:act.recovery;
+ o.body.rotation.x=reduced||player?0:o.kind==='biter'?-charge*.28+release*.22:o.kind==='reject'?charge*.16:0;
+ o.body.rotation.z=reduced?0:(gait?.sway||0)*.035;
  const bc=w.bubbleCharge||0,br=w.bubbleRelease||0,er=w.electricRelease||0;
  o.core.scale.set(12+bc*2+br*2+(p.health||0),15+charge*2-release*2,10+release*2);
- o.jaw.scale.set(7+release*3,3+release*4,3);
+ o.jaw.scale.set(7+release*3+(o.kind==='biter'?charge*3:0),3+release*4+(o.kind==='biter'?charge*5:0),3);
+ if(!player){o.core.scale.x*=1+(o.kind==='reject'?charge*.34:o.kind==='intern'?charge*.13:0);o.core.scale.y*=1-(o.kind==='biter'?charge*.22:o.kind==='reject'?charge*.14:0);}
  for(let i=0;i<o.legs.length;i++){
   const side=i%2?-1:1,row=Math.floor(i/2),z=5-row*8,stride=s*side*(row%2?-1:1),fx=side*(15+(p.speed||0)*2),fz=z+stride*5,fy=Math.max(0,stride*3);
   bone(o.legs[i][0],side*6,17+bounce,z,side*16,9+bounce,z+stride*2,2);
@@ -56,7 +64,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,phase='approach'){
  }
  for(let i=0;i<2;i++){
   const side=i?1:-1,sw=player&&p.slappy?w.slapReach:0,wind=player&&p.slappy?w.slapCharge:0,active=i===1;
-  const reach=active?sw*20:0,angle=active&&sw>0?w.slapWorldHeading-heading:side*.9;
+  const reach=player?(active?sw*20:0):o.kind==='biter'?release*14:o.kind==='reject'?charge*7:0,angle=active&&sw>0?w.slapWorldHeading-heading:side*.9;
   const tx=side*(16-wind*4)+Math.sin(angle)*reach,tz=4+Math.cos(angle)*reach-wind*6,ty=15+sw*6;
   bone(o.arms[i][0],side*9,25,1,side*17,20,3,2.5);
   bone(o.arms[i][1],side*17,20,3,tx,ty,tz,2.1);
@@ -68,13 +76,14 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,phase='approach'){
 }
 const actors=new Map(),shots=new Map(),pickups=new Map(),player=makeCreature('player');
 const shotMat=mat(0xadd96b,.32),hostileMat=mat(0xf19677,.45),coinMat=mat(0xe1c36c,.4);
-function clearMap(map){for(const o of map.values())scene.remove(o.root||o);map.clear();}
+function removeActor(o){scene.remove(o.root||o);if(o.warning)scene.remove(o.warning.root);}
+function clearMap(map){for(const o of map.values())removeActor(o);map.clear();}
 function syncItems(map,list,material,size){const live=new Set();for(const s of list){live.add(s.id);let o=map.get(s.id);if(!o){o=mesh(ball,material,scene);map.set(s.id,o);}o.position.set(s.x,8,s.y);o.scale.setScalar(size);}for(const [id,o] of map)if(!live.has(id)){scene.remove(o);map.delete(id);}}
 const arcGeo=new THREE.BufferGeometry();const arcPositions=new Float32Array(3*32);arcGeo.setAttribute('position',new THREE.BufferAttribute(arcPositions,3));arcGeo.setDrawRange(0,0);const electricArc=new THREE.Line(arcGeo,new THREE.LineBasicMaterial({color:0xc4f9f3}));electricArc.frustumCulled=false;scene.add(electricArc);
 const sweep=mesh(new THREE.RingGeometry(67,78,32,1,-Math.PI/3,Math.PI*2/3),new THREE.MeshBasicMaterial({color:0xeeb47b,transparent:true,opacity:.55,side:THREE.DoubleSide}),scene);
 sweep.rotation.x=-Math.PI/2;sweep.visible=false;
 let sim,paused=false,previous=performance.now(),lastOffer=null,heading=0,frames=0;
-function restart(){clearMap(actors);clearMap(shots);clearMap(pickups);sim=new VisualCombat();heading=0;const preset=$('preset').value;if(preset==='all')Object.assign(sim.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(sim.progression,{slappy:1,shock:1,speed:2});sim.setPause('start',false);paused=false;$('pause').textContent='Pause';lastOffer=null;$('upgrade').replaceChildren();$('upgrade').hidden=true;previous=performance.now();}
+function restart(){clearMap(actors);clearMap(shots);clearMap(pickups);sim=new VisualCombat();heading=0;player.gait=null;const preset=$('preset').value;if(preset==='all')Object.assign(sim.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(sim.progression,{slappy:1,shock:1,speed:2});sim.setPause('start',false);paused=false;$('pause').textContent='Pause';lastOffer=null;$('upgrade').replaceChildren();$('upgrade').hidden=true;previous=performance.now();}
 const keys=new Set(),touch={x:0,y:0};let pointer=null,origin={x:0,y:0};
 window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d'].includes(e.key)&&!['SELECT','INPUT','BUTTON'].includes(document.activeElement?.tagName)){keys.add(e.key.toLowerCase());e.preventDefault();}});
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',()=>{keys.clear();touch.x=touch.y=0;pointer=null;});
@@ -90,13 +99,13 @@ const observer=new ResizeObserver(resize);observer.observe(stage);resize();resta
 function frame(now){
  const dt=Math.min(.1,Math.max(0,(now-previous)/1000));previous=now;
  const move=input(),oldX=sim.position.x,oldY=sim.position.y;if(!sim.defeated)sim.advance(dt,move);
- const moving=Math.hypot(sim.position.x-oldX,sim.position.y-oldY)>.001,exp=sim.playerExpression,reduced=$('reduced').checked,w=weaponPose(sim,exp,reduced,rules);
- if(exp.aiming&&Math.hypot(exp.aimX,exp.aimY)>.01)heading=Math.atan2(exp.aimX,exp.aimY);else if(moving)heading=Math.atan2(sim.position.x-oldX,sim.position.y-oldY);
+ const exp=sim.playerExpression,reduced=$('reduced').checked,w=weaponPose(sim,exp,reduced,rules);player.gait=gaitSample(player.gait,sim.position.x,sim.position.y,sim.elapsed,'player',reduced);const moving=player.gait.moving;
+ if(exp.aiming&&Math.hypot(exp.aimX,exp.aimY)>.01)heading=Math.atan2(exp.aimX,exp.aimY);else if(Math.hypot(sim.position.x-oldX,sim.position.y-oldY)>.001)heading=Math.atan2(sim.position.x-oldX,sim.position.y-oldY);
  // Three.js uses world X/Z; the Canvas sweep vector is projected, so use the actual world angle.
  if(sim.sweep){const u=Math.max(0,Math.min(1,(sim.elapsed-sim.sweep.born)/.18)),a=sim.sweep.angle+(2*u*u*(3-2*u)-1)*Math.PI/3;w.slapWorldHeading=Math.atan2(Math.cos(a),Math.sin(a));}else w.slapWorldHeading=heading;
  player.root.position.set(sim.position.x,0,sim.position.y);poseCreature(player,sim.elapsed,0,heading,moving,sim.progression,w,reduced);
- const live=new Set();for(const e of sim.enemies){live.add(e.id);let o=actors.get(e.id);if(!o){o=makeCreature(e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');actors.set(e.id,o);}o.root.position.set(e.x,0,e.y);o.root.visible=(e.emergesAt??0)<=sim.elapsed;const phase=e.elite?.phase||e.charger?.phase||e.shooter?.phase||'approach';poseCreature(o,sim.elapsed,e.id,Math.atan2(sim.position.x-e.x,sim.position.y-e.y),phase==='approach'||phase==='charge',{}, {},reduced,phase);}
- for(const [id,o] of actors)if(!live.has(id)){scene.remove(o.root);actors.delete(id);}
+ const live=new Set();for(const e of sim.enemies){live.add(e.id);let o=actors.get(e.id);if(!o){o=makeCreature(e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');actors.set(e.id,o);}o.root.position.set(e.x,0,e.y);const act=enemyAct(e,sim.elapsed,enemyRules,WORLD);o.root.visible=!act.emerging;o.gait=gaitSample(o.gait,e.x,e.y,sim.elapsed,act.kind,reduced);updateWarning(o.warning,e,act.warning);poseCreature(o,sim.elapsed,e.id,act.heading??Math.atan2(sim.position.x-e.x,sim.position.y-e.y),o.gait.moving,{}, {},reduced,act);}
+ for(const [id,o] of actors)if(!live.has(id)){removeActor(o);actors.delete(id);}
  // Unified projectile pool; IDs are globally unique in VisualCombat.
  const projectileLists=[[sim.shots,shotMat,2.8],[sim.hostileShots,hostileMat,4],[sim.bubbles,bubbleMat,7]],projectileIds=new Set();
  for(const [list,material,size] of projectileLists)for(const p of list){projectileIds.add(p.id);let o=shots.get(p.id);if(!o){o=mesh(ball,material,scene);shots.set(p.id,o);}o.position.set(p.x,12,p.y);o.scale.setScalar(size);}
