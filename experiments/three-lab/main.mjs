@@ -59,7 +59,7 @@ function sculptGeometry(kind){
  for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);colors.set(creatureSurfaceTint(x,y,z,kind),i*3);p.setXYZ(i,...sculptPoint(x,y,z,kind));}
  g.setAttribute('color',new THREE.BufferAttribute(colors,3));p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();return g;
 }
-const palettes={player:0x687d5d,enemy:0x73766b,biter:0x94664e,intern:0x648a91,reject:0x876277,professor:0x766989};
+const palettes={player:0x687d5d,enemy:0x73766b,biter:0x94664e,intern:0x648a91,reject:0x876277,professor:0x766989,swarm:0xa08b58,armored:0x87969b,toxic:0x749b50,support:0xa58bbc};
 const mats=Object.fromEntries(Object.entries(palettes).map(([k,v])=>[k,mat(v,anatomyProfile(k).roughness)]));
 const coreMats=Object.fromEntries(Object.entries(mats).map(([k,v])=>{const m=v.clone();m.vertexColors=true;return [k,m];}));
 const flashMats=Object.fromEntries(Object.entries(coreMats).map(([k,v])=>{const m=v.clone();m.color.lerp(new THREE.Color(0xffe1b9),.55);return [k,m];}));
@@ -78,18 +78,23 @@ const warnPlane=new THREE.PlaneGeometry(1,1),warnMat=new THREE.MeshBasicMaterial
 function makeWarning(){const root=new THREE.Group();root.visible=false;const parts=[mesh(warnPlane,warnMat,root),mesh(flat,warnMat,root),mesh(flat,warnMat,root)];for(const p of parts)p.rotation.x=-Math.PI/2;return {root,parts};}
 function updateWarning(o,e,w){const {root,parts}=o;root.visible=!!w;if(!w)return;root.position.set(e.x,.55,e.y);root.rotation.y=w.heading||0;const [lane,near,far]=parts,r=w.radius;lane.visible=far.visible=w.kind==='lane';near.material=w.kind==='spawn'?spawnMat:warnMat;near.scale.set(r,r,1);near.position.set(0,0,0);if(w.kind==='lane'){lane.scale.set(r*2,w.length,1);lane.position.set(0,0,w.length/2);far.position.set(0,0,w.length);far.scale.set(r,r,1);}}
 function makeCreature(visualKind){
- const kind=visualKind==='professor'?'reject':visualKind,root=new THREE.Group();
+ const kind=visualKind==='professor'||visualKind==='armored'?'reject':visualKind==='swarm'?'biter':visualKind==='support'?'intern':visualKind==='toxic'?'enemy':visualKind,root=new THREE.Group();
  const skin=mats[visualKind],body=new THREE.Group();root.add(body);
  const core=mesh(cores[visualKind],coreMats[visualKind],body);core.position.set(0,24,0);core.scale.set(...anatomyProfile(visualKind).core);
  const lip=orb(body,skin,0,20,11,8,4,3.5),jaw=orb(body,mouthMat,0,20,12,7,3,3);
  mesh(teethByKind[visualKind],ivory,jaw);
  const eyeRigs=[],eyeSockets=[];
  for(const [,,r] of faceLayout(visualKind).eyes){eyeSockets.push(orb(body,skin,0,0,0,r*1.22,r*1.18,r*.86));const eye=new THREE.Group();body.add(eye);orb(eye,ivory,0,0,0,r,r,r*.85);orb(eye,pupil,0,0,r*.75,r*.38,r*.5,r*.30);eyeRigs.push(eye);}
- const legs=Array.from({length:kind==='reject'?6:4},()=>[mesh(rod,skin,root),mesh(rod,skin,root)]);
+ const legs=Array.from({length:kind==='reject'||visualKind==='swarm'?6:4},()=>[mesh(rod,skin,root),mesh(rod,skin,root)]);
  const arms=Array.from({length:2},()=>[mesh(rod,skin,body),mesh(rod,skin,body),mesh(rod,skin,body),orb(body,skin,0,0,0,4,4,4)]);
  const gland=orb(body,organMat,10,21,5,5,5,5),gut=orb(body,bubbleMat,-10,20,-1,7,8,7);
  const antennae=[-1,1].map(side=>[mesh(rod,skin,body),orb(body,electricMat,side*7,43,0,3,3,3)]);
  const shadow=mesh(flat,shadowMat,root);shadow.rotation.x=-Math.PI/2;shadow.position.y=.25;shadow.scale.set(22,15,1);
+ // Attached shared-geometry anatomy. All protrusions move with the body.
+ if(visualKind==='swarm')for(const side of [-1,1])orb(body,skin,side*7,23,-7,4,5,9);
+ if(visualKind==='armored')for(const side of [-1,1])for(let i=0;i<3;i++){const plate=orb(body,ivory,side*(12-i*2),25+i*5,-4-i*2,6,4,9);plate.rotation.z=side*.25;}
+ if(visualKind==='toxic')for(const [x,y,z,r] of [[-10,30,-4,6],[8,37,-5,7],[4,24,-11,5],[-8,18,-7,4]])orb(body,bubbleMat,x,y,z,r,r*1.1,r);
+ if(visualKind==='support')for(const side of [-1,1]){orb(body,electricMat,side*9,36,-2,4,8,4);orb(body,skin,side*7,26,-3,5,9,5);}
  const actor={root,body,core,lip,jaw,eyeRigs,eyeSockets,legs,arms,gland,gut,antennae,kind,visualKind,shadow,gait:null,feet:null,presentationState:null,enemyTransition:null,warning:kind==='player'?null:makeWarning()};
  actor.limbRig=createCreatureLimbRig(actor,(parent,count)=>createOrganicLimb(THREE,parent,skin,count));
  try{if(kind==='player')actor.attachmentRig=createMutationAttachmentRig(actor,(parent,count)=>createOrganicLimb(THREE,parent,skin,count,6));}
@@ -109,7 +114,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
   const transition=sampleEnemyTransition(o.enemyTransition,{kind:o.kind,act,gait:gait||{},time:t,reduced});
   o.enemyTransition=transition.state;enemy=transition.pose;
  }
- const bulk=o.kind==='reject'?1.65:o.kind==='biter'?1.15:o.kind==='intern'?.9:1;
+ const bulk=o.visualKind==='swarm'?.68:o.visualKind==='armored'?1.32:o.visualKind==='toxic'?1.12:o.visualKind==='support'?1:o.kind==='reject'?1.65:o.kind==='biter'?1.15:o.kind==='intern'?.9:1;
  o.root.rotation.set(0,heading,0);o.root.scale.setScalar(bulk);
  const body=visual?.body||{y:(reduced?0:bounce)+enemy.bodyY,pitch:enemy.pitch,roll:enemy.roll+(reduced?0:(hit?.tilt||0)),scale:[1,1,1]};
  o.body.position.set(defeated?0:hit?.offsetX||0,body.y,defeated?0:hit?.offsetZ||0);
@@ -178,7 +183,7 @@ function queueDeaths(events,reduced){
   if(corpses.has(e.target))continue;
   let o=actors.get(e.target);actors.delete(e.target);
   if(reduced){if(o)removeActor(o);continue;}
-  if(!o)o=creaturePool.acquire(e.creature);
+  if(!o)o=creaturePool.acquire(e.visualKind||e.creature);
   if(spatial.consumeStale(o)||!o.gait){o.gait=null;o.feet=null;o.root.position.set(e.x,0,e.y);poseCreature(o,e.born,e.target,Math.atan2(e.dx,e.dy),false,{}, {},false);}
   if(o.warning)o.warning.root.visible=false;
   o.root.visible=true;o.shadow.visible=false;
@@ -310,7 +315,7 @@ function frame(_now,dt,frameMs){
  if(sim.sweep){const u=Math.max(0,Math.min(1,(sim.elapsed-sim.sweep.born)/.18)),a=sim.sweep.angle+(2*u*u*(3-2*u)-1)*Math.PI/3;w.slapWorldHeading=Math.atan2(Math.cos(a),Math.sin(a));}else w.slapWorldHeading=heading;
  player.root.position.set(sim.position.x,0,sim.position.y);poseCreature(player,sim.elapsed,0,heading,moving,sim.progression,w,reduced,undefined,hitFor(-1,heading,reduced),dt,sim.defeated,latestHits.get(-1));
  let posedCount=0,skippedCount=0;
- const live=new Set();for(const e of sim.enemies){if(e.hp<=0)continue;live.add(e.id);let o=actors.get(e.id);if(!o){o=creaturePool.acquire(creatureVisualKind(e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy',!!e.boss));actors.set(e.id,o);}o.root.position.set(e.x,0,e.y);const act=enemyAct(e,sim.elapsed,enemyRules,WORLD);o.root.visible=!act.emerging;o.gait=gaitSample(o.gait,e.x,e.y,sim.elapsed,act.kind,reduced);updateWarning(o.warning,e,act.warning);if(!spatial.shouldPose(o.visualKind,e.x,e.y)){spatial.skip(o);o.enemyTransition=null;skippedCount++;continue;}spatial.consumeStale(o);posedCount++;const face=act.heading??Math.atan2(sim.position.x-e.x,sim.position.y-e.y);poseCreature(o,sim.elapsed,e.id,face,o.gait.moving,{}, {},reduced,act,hitFor(e.id,face,reduced));}
+ const live=new Set();for(const e of sim.enemies){if(e.hp<=0)continue;live.add(e.id);let o=actors.get(e.id);if(!o){o=creaturePool.acquire(creatureVisualKind(e.variant|| (e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy'),!!e.boss));actors.set(e.id,o);}o.root.position.set(e.x,0,e.y);const act=enemyAct(e,sim.elapsed,enemyRules,WORLD);o.root.visible=!act.emerging;o.gait=gaitSample(o.gait,e.x,e.y,sim.elapsed,e.variant||act.kind,reduced);updateWarning(o.warning,e,act.warning);if(!spatial.shouldPose(o.visualKind,e.x,e.y)){spatial.skip(o);o.enemyTransition=null;skippedCount++;continue;}spatial.consumeStale(o);posedCount++;const face=act.heading??Math.atan2(sim.position.x-e.x,sim.position.y-e.y);poseCreature(o,sim.elapsed,e.id,face,o.gait.moving,{}, {},reduced,act,hitFor(e.id,face,reduced));}
  for(const [id,o] of actors)if(!live.has(id)){removeActor(o);actors.delete(id);}updateCorpses(reduced);
  // Presentation-only batches; gameplay arrays remain authoritative.
  for(const list of Object.values(roleItems))list.length=0;for(const e of sim.enemies)if(e.variant&&e.hp>0&&(e.emergesAt??0)<=sim.elapsed)roleItems[e.variant].push(e);
