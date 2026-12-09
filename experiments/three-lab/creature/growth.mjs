@@ -58,6 +58,9 @@ export function poseNeck(neck,type,{growth=1, flex=0, size=1, straightLength}={}
   const [bx,length,bz]=neckEndpoint(type,{growth:g,flex:f,size,straightLength});
   const {rings,sides,positions,circle,tip}=neck;
   neck.visible=g>0&&(!straight||length>1e-6);
+  // Bounded volume-inspired strain on the middle rings of an external tether.
+  // Endpoint rings stay exact so the socket and organ intersections do not open.
+  const strain=straight&&g>0&&length>1e-6?Math.max(.84,Math.min(1.10,Math.sqrt(p.length*size*g/length))):1;
   for(let r=0;r<rings;r++) {
     const t=r/(rings-1), cx=bx*t*t, cy=length*t, cz=bz*t*t;
     // Equivalent unscaled tangent avoids singularities at growth=0.
@@ -65,7 +68,8 @@ export function poseNeck(neck,type,{growth=1, flex=0, size=1, straightLength}={}
     const inv=1/Math.hypot(dx,dy,dz), tx=dx*inv,ty=dy*inv,tz=dz*inv;
     const h=1/Math.hypot(ty,tz), xx=Math.hypot(ty,tz),xy=-tx*ty*h,xz=-tx*tz*h;
     const zx=0,zy=-tz*h,zz=ty*h;
-    const radius=p.radius*size*Math.sqrt(g)*(1+(p.tip-1)*t+.32*(1-t)**3+.13*Math.sin(Math.PI*t));
+    const middle=r===0||r===rings-1?0:Math.sin(Math.PI*t)**2;
+    const radius=p.radius*size*Math.sqrt(g)*(1+(p.tip-1)*t+.32*(1-t)**3+.13*Math.sin(Math.PI*t))*(1+(strain-1)*middle);
     for(let s=0;s<sides;s++) {
       const a=radius*circle[s*2],b=radius*circle[s*2+1],i=(r*sides+s)*3;
       positions[i]=cx+a*xx+b*zx; positions[i+1]=cy+a*xy+b*zy; positions[i+2]=cz+a*xz+b*zz;

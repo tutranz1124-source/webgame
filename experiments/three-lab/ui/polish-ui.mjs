@@ -1,11 +1,12 @@
 import {createCombatFeedback,edgeThreat,milestoneKey,fusionGuide} from './game-polish.mjs';
+import {mutationAtlas,atlasText} from './mutation-atlas.mjs';
 import {FUSION_CATALOG,resolveFusion} from '../../../src/core/fusion.ts';
 const names={spit:'Spit Gland',slappy:'Slappy Arm',bubble:'Bubble Gut',wiring:'Bad Wiring',shock:'Shock Bubbles',slobber:'Slobber Slapper'};
 const messages={machine:'Unstable Mutation Machine available','boss-emerging':'Professor Blunder is emerging','boss:1':'Professor Blunder has arrived','boss:2':'Boss phase II','boss:3':'Boss phase III',aftermath:'Boss cleared · finish remaining threats',settlement:'Secure your remaining Gold','result:victory':'Victory','result:defeat':'Experiment terminated','result:abandoned':'Run abandoned'};
 export function createPolishUI({document,stage,project,getSim,getJournal,experimental=false,resetClock,releaseInput}){
  const $=id=>document.getElementById(id),feedback=createCombatFeedback(24),layer=$('combat-overlay'),threat=$('edge-threat'),banner=$('milestone'),laboratory=$('laboratory'),history=$('history');
  const labels=Array.from({length:24},()=>{const node=document.createElement('span');node.className='damage-label';node.hidden=true;layer.append(node);return node;});
- let lastMilestone=null,bannerLife=0,lastGuide='',lastHistory='';
+ let lastMilestone=null,bannerLife=0,lastGuide='',lastHistory='',lastAtlas='';
  function togglePanel(){
   const s=getSim();if(s&&!s.runResult){s.setPause('reference-panel',laboratory.open||history.open);releaseInput();resetClock();}
  }
@@ -15,7 +16,7 @@ export function createPolishUI({document,stage,project,getSim,getJournal,experim
  const put=(n,k,v)=>{if(n[k]!==v)n[k]=v;};
  function reset(){
   feedback.clear();for(const node of labels)node.hidden=true;threat.hidden=true;banner.hidden=true;lastMilestone=null;bannerLife=0;
-  laboratory.open=history.open=false;lastGuide='';lastHistory='';
+  laboratory.open=history.open=false;lastGuide='';lastHistory='';lastAtlas='';
  }
  return {
   push:events=>feedback.push(events),
@@ -42,6 +43,7 @@ export function createPolishUI({document,stage,project,getSim,getJournal,experim
     const discoveries=getJournal()?.discoveries()??[];
     const text=guide.map(r=>r.name+' · '+r.status+(discoveries.includes(r.recipe)?' · Discovered':'')+'\n'+r.ranks.map(x=>names[x.id]+' '+x.rank+'/3').join(' + ')+(r.preview?' → Rank '+r.preview.result.rank+' · slots '+r.preview.slotsBefore+' → '+r.preview.slotsAfter:r.resultRank?' · Equipped rank '+r.resultRank:'')).join('\n\n');
     if(text!==lastGuide){put($('fusion-guide'),'textContent',text);lastGuide=text;}
+    if($('mutation-atlas-panel').open){const atlas=atlasText(mutationAtlas(sim.progression,FUSION_CATALOG,experimental));if(atlas!==lastAtlas){put($('mutation-atlas'),'textContent',atlas);lastAtlas=atlas;}}
    }
    const journal=getJournal();if(history.open&&journal){
     const best=journal.best(),text='History: '+journal.status+' · last 30 runs\nLifetime runs '+best.totalRuns+' · Best kills '+best.bestKills+' · Longest survival '+best.bestTime+'s · Victories '+best.victories+'\n\n'+journal.entries().map(r=>r.outcome+' · '+r.elapsed+'s · '+r.kills+' kills · Lv '+r.level+' · Gold +'+r.goldCollected+' / -'+r.goldSpent).join('\n');
