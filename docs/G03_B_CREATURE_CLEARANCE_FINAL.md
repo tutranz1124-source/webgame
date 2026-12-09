@@ -1,0 +1,5 @@
+# G03-B / Branch 3.9E — external organ clearance
+
+Parent a28e0a4cd064aee09ea0a247cd4ea580caaaf7e8ca2604870f2de7581b9436a5. Synthetic sweep of 1,681 rank combinations across idle/charge/compressed-defeat (5,043 poses, max passives) found 219 unresolved poses, all in two face-proxy pair categories: shock-right/eyeLeft (179 records) and slobber-gland/eyeRight (41 records). No nonfinite data.
+
+Add bounded external-tip correction before regular clearance: minimum retained core radius plus protected proxy margin, at most 3 body-local units of displacement, fixed tether root, exact original endpoint when clear. Up to three deterministic passes; own hand exemption only for Slobber gland. Recompute tether frame/length from adjusted endpoint. Never move authoritative hitboxes, attacks or organ root; residual overlaps still reported. No change to normal socket placement. The prior exact endpoint contract is now conditional on no protected conflict. Art defaults and possible frame-to-frame jitter require browser review. This is not a camera or mesh collision solver. Further sweep and regression evidence pending after commit.

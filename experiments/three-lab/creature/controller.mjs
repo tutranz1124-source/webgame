@@ -4,7 +4,7 @@ import { createBodySurface } from './asymmetry.mjs';
 import { createSocketSampler } from './sockets.mjs';
 import { createNeck, poseNeck, growthProgress } from './growth.mjs';
 import { organicMaterialSpec } from './materials.mjs';
-import { resolveCreatureClearance } from './clearance.mjs';
+import { resolveCreatureClearance, adjustExternalTip } from './clearance.mjs';
 
 const clamp=n=>Math.max(0,Math.min(1,Number.isFinite(n)?n:0));
 const same=(a,b)=>!!a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
@@ -96,6 +96,8 @@ export function createCreatureController({growthDuration=.65}={}) {
     if(fusion?.fused&&(!vec3(fusion.center)||!Array.isArray(fusion.tips)||fusion.tips.length!==2||fusion.tips.some(v=>!v||!vec3(v.start)||!vec3(v.end))))throw new RangeError('Invalid fusion attachment');
     let geometryChanged=!same(lastScale,coreScale)||!same(lastCenter,center);
     if(geometryChanged){frames.clear();lastScale=coreScale.slice();lastCenter=center.slice();}
+    const custom=protectedBounds!==undefined&&protectedBounds!==null;
+    const face=protectedBounds??(current.organs.length?[['eyeLeft',5],['eyeRight',4],['jaw',7]].map(([id,radius])=>({id,radius,center:frameFor(id,coreScale,center,0).position})):[]);
     const organs=[];let gutCenter=null;
     for(const organ of current.organs){
       const node=nodes.get(organ.id);
@@ -104,11 +106,15 @@ export function createCreatureController({growthDuration=.65}={}) {
       const g=organ.id==='slobber-gland'?1:node.complete?1:external?growthProgress(clamp(shockProgress),0,1,reduced):growthProgress(elapsed,node.born,growthDuration,reduced);
       if(g>=1)node.complete=true;
       const flex=release-charge*.45,size=organ.neckSize;
-      let target=null;
-      if(organ.id==='slobber-gland')target=externalFrame(attachment.tethers.gland.points[0],attachment.glandPosition);
+      const pulse=1+charge*.12+release*.08;
+      const scale=organ.id==='slobber-gland'?attachment.glandScale.slice():organ.scale.map((v,i)=>v*Math.sqrt(g)*(i===1?pulse:1+charge*.06));
+      const allowed=organ.id==='slobber-gland'?['hand1']:[];
+      let target=null,externalShift=0;
+      const attach=(start,end)=>{const a=g>0?adjustExternalTip(end,Math.max(...scale),face,{ignore:allowed}):{position:end,shift:0};externalShift=a.shift;return externalFrame(start,a.position);};
+      if(organ.id==='slobber-gland')target=attach(attachment.tethers.gland.points[0],attachment.glandPosition);
       if(fusion?.fused&&gutCenter&&(organ.id==='shock-left'||organ.id==='shock-right')){
         const p=fusion.tips[organ.id==='shock-left'?0:1],u=clamp(fusion.progress),k=u*u*(3-2*u),delta=gutCenter.map((v,i)=>(v-fusion.center[i])*k);
-        target=externalFrame(p.start.map((v,i)=>v+delta[i]),p.end.map((v,i)=>v+delta[i]));
+        target=attach(p.start.map((v,i)=>v+delta[i]),p.end.map((v,i)=>v+delta[i]));
       }
       const length=target?.length,prev=node.last,dirty=!prev||prev.g!==g||prev.flex!==flex||prev.size!==size||prev.length!==length;
       if(dirty){poseNeck(node.neck,organ.neck,{growth:g,flex,size,straightLength:length});node.last={g,flex,size,length};}
@@ -117,21 +123,17 @@ export function createCreatureController({growthDuration=.65}={}) {
       const frame=target?.frame??frameFor(organ.socket,coreScale,center);
       if(target)geometryChanged=true;
       if(organ.id==='shock-gut')gutCenter=frame.position.map((v,i)=>v+frame.x[i]*node.neck.tip[0]+frame.y[i]*node.neck.tip[1]+frame.z[i]*node.neck.tip[2]);
-      const pulse=1+charge*.12+release*.08;
-      const scale=organ.id==='slobber-gland'?attachment.glandScale.slice():organ.scale.map((v,i)=>v*Math.sqrt(g)*(i===1?pulse:1+charge*.06));
       const materialCues={charge:Math.max(charge,release),hit,reduced};
       organs.push({id:organ.id,descriptor:organ,frame,neck:node.neck,neckDirty:dirty,growth:g,visible:g>0,
         // Shoulder is only a connector; existing arm IK owns distal fist.
         anchorMode:organ.neck==='arm'?'existing-arm-ik':'neck-tip',
-        allowProtected:organ.id==='slobber-gland'?['hand1']:[],scale,material:organicMaterialSpec('player',organ.material,materialCues),
+        allowProtected:allowed,externalShift,scale,material:organicMaterialSpec('player',organ.material,materialCues),
         collar:organicMaterialSpec('player','skin',{hit,reduced}),materialCues});
     }
     // Default proxies use the same sculpt, but actual posed face/IK bounds can override.
-    const custom=protectedBounds!==undefined&&protectedBounds!==null;
     let clearance;
     if(!custom&&!geometryChanged&&lastClearance)clearance=lastClearance;
     else{
-      const face=protectedBounds??(organs.length?[['eyeLeft',5],['eyeRight',4],['jaw',7]].map(([id,radius])=>({id,radius,center:frameFor(id,coreScale,center,0).position})):[]);
       clearance=freezeTree(resolveCreatureClearance(organs,{protectedBounds:face}));
     }
     // Custom bounds may change in place. Never reuse their results.

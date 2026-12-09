@@ -80,3 +80,19 @@ export function resolveCreatureClearance(organs,{protectedBounds=[],gap=.3,minSc
   }
   return {layouts,unresolved,excluded};
 }
+
+// Only external fused tips may move, and only when minimum visual size cannot
+// clear a protected proxy. Keep the original tether root and bound displacement.
+export function adjustExternalTip(end,radius,bounds,{ignore=[],maxShift=3,gap=.3,minScale=.72}={}){
+ if(!vec3(end)||!Number.isFinite(radius)||radius<0||!Array.isArray(bounds)||!Number.isFinite(maxShift)||maxShift<0)throw new RangeError('Invalid external tip');
+ const p=end.slice(),sorted=bounds.filter(b=>!ignore.includes(b.id)).slice().sort(compare);
+ for(let pass=0;pass<3;pass++)for(const b of sorted){
+  const d=sub(p,b.center),len=Math.hypot(...d),need=radius*minScale+b.radius+gap-len;
+  if(need<=1e-7)continue;
+  const dir=len>1e-8?d.map(v=>v/len):[0,0,-1];
+  for(let i=0;i<3;i++)p[i]+=dir[i]*(need+.001);
+  const delta=sub(p,end),shift=Math.hypot(...delta);
+  if(shift>maxShift)for(let i=0;i<3;i++)p[i]=end[i]+delta[i]*maxShift/shift;
+ }
+ return {position:p,shift:distance(p,end)};
+}
