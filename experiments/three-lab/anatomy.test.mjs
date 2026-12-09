@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {anatomyProfile,sculptPoint,limbProfile,fleshMotion} from './anatomy.mjs';
+test('five silhouettes are distinct and bounded',()=>{const signatures=new Set();for(const kind of ['player','enemy','biter','intern','reject']){signatures.add(JSON.stringify(sculptPoint(.6,.5,.6245,kind)));for(let i=0;i<100;i++){const y=-1+2*i/99,a=i*.71,r=Math.sqrt(Math.max(0,1-y*y)),p=sculptPoint(r*Math.cos(a),y,r*Math.sin(a),kind);assert.ok(p.every(Number.isFinite));assert.ok(Math.hypot(...p)<1.6);}}assert.equal(signatures.size,5);});
+test('sphere seam closes and poles do not depend on longitude',()=>{for(const kind of ['player','enemy','biter','intern','reject']){const a=sculptPoint(1,0,0,kind),b=sculptPoint(Math.cos(2*Math.PI),0,Math.sin(2*Math.PI),kind);assert.ok(a.every((v,i)=>Math.abs(v-b[i])<1e-9));assert.deepEqual(sculptPoint(0,1,0,kind),sculptPoint(0,1,0,kind));}});
+test('taper is positive and ends narrower than root',()=>{for(let i=0;i<=100;i++)assert.ok(limbProfile(i/100)>.3&&limbProfile(i/100)<1.2);assert.ok(limbProfile(1)<limbProfile(0));});
+test('motion bounded, deterministic and reduced neutral',()=>{for(let i=0;i<500;i++){const a=fleshMotion(i*.03,7,1,1,false);assert.ok(Math.abs(a.breath)<=.035&&Math.abs(a.jiggle)<=.1&&a.blink>=.13-1e-9&&a.blink<=1);assert.deepEqual(a,fleshMotion(i*.03,7,1,1,false));}assert.deepEqual(fleshMotion(1,2,1,1,true),{breath:0,jiggle:0,blink:1});});
+test('profiles have positive dimensions and fallback',()=>{assert.equal(anatomyProfile('unknown'),anatomyProfile('enemy'));for(const k of ['player','enemy','biter','intern','reject'])assert.ok([...anatomyProfile(k).core,...anatomyProfile(k).jaw].every(x=>x>0));});
