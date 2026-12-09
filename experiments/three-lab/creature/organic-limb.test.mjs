@@ -43,3 +43,8 @@ function verify(limbTopology,sampleOrganicLimb,createOrganicLimb,check){
  check('disposal is idempotent; shared material retained',disposals===1&&removals===1&&limb.mesh.material===material);
 }
 verify(limbTopology,sampleOrganicLimb,createOrganicLimb,(name,ok)=>test(name,()=>assert.ok(ok)));
+
+test('two-anchor limb has nonzero skin radius',()=>{
+ const topology=limbTopology(2),pose=sampleOrganicLimb(topology,[[0,0,0],[0,9,0]]);
+ assert.ok(topology.rings===4&&pose.positions.some((v,i)=>i%3===0&&Math.abs(v)>.1)&&pose.positions.every(Number.isFinite));
+});
