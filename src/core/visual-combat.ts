@@ -1,5 +1,6 @@
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
+import type { ShopQuote } from './evolution-shop.ts';
 
 import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, type UpgradeId } from './progression.ts';
 
@@ -24,6 +25,28 @@ export class VisualCombat extends Foundation {
   constructor(fusionEnabled=true,wallet=new GoldWallet()){super();this.progression=new Progression(fusionEnabled);this.wallet=wallet;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
+  private shopSession:readonly ShopQuote[]|null=null;
+  get shopOpen():boolean{return this.shopSession!==null;}
+  get canOpenShop():boolean{return !this.shopOpen&&!this.paused&&!this.defeated&&!this.machineOpen&&!this.progression.offer;}
+  get shopOffers():readonly ShopQuote[]{return this.shopSession??Object.freeze([]);}
+  openShop():boolean {
+    if(!this.canOpenShop)return false;
+    this.shopSession=this.progression.shopQuotes();
+    this.setPause('shop',true);return true;
+  }
+  closeShop():boolean {
+    if(!this.shopOpen)return false;
+    this.shopSession=null;this.setPause('shop',false);return true;
+  }
+  buyShopUpgrade(quote:ShopQuote,confirmed=false):boolean {
+    // Session-owned quote identity rejects stale/repeated requests and quotes from other runs.
+    if(!this.shopSession||this.defeated||this.machineOpen||this.progression.offer||!this.shopSession.includes(quote))return false;
+    const oldMax=this.progression.maxHp;
+    if(!this.progression.purchaseGold(this.wallet,quote,confirmed))return false;
+    if(quote.id==='fusion')this.bubbleTimer=0;
+    if(quote.id==='health')this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
+    this.shopSession=this.progression.shopQuotes();return true;
+  }
   pickups: Pickup[] = [];
   private machinePhase:'waiting'|'available'|'open'|'consumed'='waiting';
   private machineSite:Readonly<Vec>|null=null;
@@ -55,7 +78,7 @@ export class VisualCombat extends Foundation {
   }
   protected override get movementSpeed():number {return SPEED*this.progression.moveFactor;}
   choose(offerId:number,choice:UpgradeId,confirmed=false):boolean {
-    if(this.defeated)return false;
+    if(this.defeated||this.shopOpen)return false;
     const oldMax=this.progression.maxHp;
     if(!this.progression.accept(offerId,choice,confirmed))return false;
     if(choice==='fusion')this.bubbleTimer=0;
