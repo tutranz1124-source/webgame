@@ -48,3 +48,14 @@ node --test experiments/three-lab/anatomy.test.mjs experiments/three-lab/motion.
 node --check experiments/three-lab/main.mjs
 ```
 Next: grounded procedural IK and connected flexible limbs; only add further framework dependencies if a concrete need is demonstrated.
+
+## G02.I3D — Grounded procedural IK and curved appendages
+
+Render-only diagonal pairs (four legs) and alternating tripods (six legs) hold world-space stance anchors until a step is needed. Step duration adapts to travel and turn speed; bounded landing prediction helps at high movement speeds. Simulation time drives swing and pause; restart/reduced motion reset stance. Feet are constrained to the arena. Hip locations use the actual Three.js body transform, and an analytic two-link solver sets knees with an outward pole, allowing up to 1.3x elastic extension before clamping unreachable targets. Large discontinuities explicitly replant. Attack appendages now sample a shared Three.js QuadraticBezierCurve3 across three overlapping tapered segments; no new geometry per frame. No extra dependency or changes to authoritative gameplay.
+
+Eight IK test callbacks passed in the in-memory JS harness. A separate 54,000-sample synthetic curved-path run (4/6 legs, scale 1/1.65, speeds 38/150/210 world units/s and speed ranks 0/1/3) found 265 clamped targets and 564 large-replant detections before the adaptive timing change, and zero of either afterwards. This uses fixed flat hip positions, not the complete animated body or browser; the replant detector counts only a particular large discontinuity during a stepping group. It is not a proof of zero foot sliding in real gameplay or a performance benchmark. Segmented limbs remain separate meshes, not a SkinnedMesh; extreme heading changes or unreachable goals may still replant or clamp. Additional arm segments add draw calls. Native Node and WebGL runtime/visual/FPS acceptance remain open.
+```sh
+node --test experiments/three-lab/ik.test.mjs experiments/three-lab/anatomy.test.mjs experiments/three-lab/motion.test.mjs
+node --check experiments/three-lab/main.mjs
+```
+Next: event-driven impact and hit reactions; keep physics cosmetic until authoritative parity is demonstrated.
