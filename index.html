@@ -1,20 +1,8 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#352b40">
-  <title>Mutation Mayhem — G01.V5B</title>
-</head>
-<body>
-  <main id="app">
-    <header><div><strong>Mutation Mayhem</strong><small>G01.V5B · The Oops Lab</small></div><label class="effects"><input id="reduced" type="checkbox"> Reduced effects</label><output id="hp" aria-label="Health">100 HP</output><output id="kills" aria-label="Enemies defeated">0 kills</output><output id="xp">Lv. 1 · DNA 0/4 · Weapons 1/4</output><output id="clock" aria-label="Active seconds">0.0 s</output><output id="unstable-status" hidden></output><button id="machine" hidden>Machine</button><button id="pause" disabled>Start</button></header>
-    <section id="arena" aria-label="Illustrated combat test arena"></section>
-    <div id="joystick" hidden aria-hidden="true"><span></span></div>
-    <footer><span id="status" role="status">Loading renderer…</span><span>WASD / arrows · drag the arena on touch</span></footer>
-  </main>
-  <dialog id="upgrade" aria-labelledby="upgrade-title"><h2 id="upgrade-title">Oh no! Level up!</h2><p>Choose one mutation. Combat is paused.</p><div id="choices"></div></dialog>
-  <dialog id="unstable" aria-labelledby="unstable-title"><h2 id="unstable-title">Definitely Safe Machine</h2><p>One optional experiment. Gain and cost last for this run. Health fraction is preserved. Combat is paused.</p><div id="unstable-choices"></div></dialog>
-  <script type="module" src="/src/main.ts"></script>
-</body>
-</html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mutation Mayhem — 3D Combat</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#121c1c;color:#e1e9db;font:15px system-ui,sans-serif;display:flex;flex-direction:column;min-height:100dvh}header{padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}h1{font-size:16px;margin:0}button,select{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid #687c70;background:#273b35;color:#e1e9db;min-height:40px}#stage{position:relative;flex:1;min-height:300px;height:calc(100dvh - 170px);touch-action:none;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:none}#hud{padding:8px 16px}#status{color:#b4d6bc}#notice{font-size:12px;padding:0 16px 10px;color:#b2bdb1}label{display:flex;gap:6px;align-items:center}#upgrade{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px}#upgrade[hidden]{display:none}
+</style></head><body>
+<header><h1>Mutation Mayhem · 3D Combat</h1><select id="preset" aria-label="Mutation preset"><option value="all">Organic arsenal</option><option value="shock">Shock fusion</option><option value="base">Base creature</option></select><button id="restart">Restart</button><button id="pause">Pause</button><label><input type="checkbox" id="auto" checked>Auto</label><label><input type="checkbox" id="reduced">Reduced motion</label></header>
+<div id="stage" aria-label="3D arena"></div><div id="hud"><output id="status" aria-live="off">Loading renderer…</output></div><div id="upgrade" hidden></div><div id="notice">Experimental 3D renderer · no saved progress · WASD / arrows or touch drag · existing combat simulation</div>
+<script type="module" src="./experiments/three-lab/main.mjs"></script></body></html>
