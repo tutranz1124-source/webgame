@@ -46,6 +46,7 @@ test('reactor warning uses exact locked world-space center, radius and progress'
  assert.equal(enemyAct(e,1,rules,900,null).warning,null);
  assert.equal(enemyAct(e,1,rules,900,{...w,id:8}).warning,null);
  assert.equal(enemyAct(e,1,rules,900,{...w,x:NaN}).warning,null);
+ assert.equal(enemyAct(e,1,rules,900,{...w,kind:'slam'}).warning,null);
  assert.equal(enemyAct({...e,elite:{phase:'recovery',remaining:.9}},1,rules,900,w).warning,null);
 });
 test('slam snapshot works without altering ordinary elite warning',()=>{
