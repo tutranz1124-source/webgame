@@ -5,10 +5,10 @@ export function playerAttackPose(progression={},cues={},heading=0,reduced=false,
  const rank=k=>clamp(progression[k],0,5);
  const active=!reduced&&!defeated;
  const envelope=(enabled,k)=>active&&enabled?clamp(cues[k]):0;
- const shock=rank('shock')>0,slobber=rank('slobber')>0;
- const spit=!slobber&&rank('spit')>0,slap=slobber||rank('slappy')>0;
+ const shock=rank('shock')>0,slobber=rank('slobber')>0,neural=rank('neural')>0;
+ const spit=neural||!slobber&&rank('spit')>0,slap=slobber||rank('slappy')>0;
  // The accepted fusion consumes both source weapons; stale source fields cannot double the pose.
- const bubble=!shock&&rank('bubble')>0,wiring=!shock&&rank('wiring')>0;
+ const bubble=!shock&&rank('bubble')>0,wiring=!shock&&!neural&&rank('wiring')>0;
  const sc=envelope(spit,'spitCharge'),sr=envelope(spit,'spitRelease');
  const mc=envelope(slap,'slapCharge'),mr=envelope(slap,'slapReach');
  const bc=envelope(bubble||shock,'bubbleCharge'),br=envelope(bubble||shock,'bubbleRelease');
@@ -26,9 +26,9 @@ export function playerAttackPose(progression={},cues={},heading=0,reduced=false,
  const core=[1+.08*sc+.09*bc+.04*er,1+.06*sc-.09*sr+.08*bc-.07*br,1+.09*sc+.12*sr+.05*bc];
  const jaw=[1+.10*sc+.28*sr,1+.13*sc+.65*sr,1+.15*sr];
  const gland=slobber?{visible:true,attachment:'dominant-hand',scale:[3.6+.35*rank('slobber')+1.8*mc,3.2+.30*rank('slobber')+1.6*mc,3.8+.30*rank('slobber')+2.2*mr]}:
- {visible:spit,attachment:'body',scale:[5+3.5*sc,5+4*sc-1.2*sr,5+2*sc+5*sr]};
+ {visible:spit,attachment:'body',scale:[5+3.5*sc+(neural?1.2:0),5+4*sc-1.2*sr,5+2*sc+5*sr+(neural?1.2:0)]};
  const gut={visible:bubble||shock,scale:[7+4*bc-1.5*br,8+4*bc-2.4*br,7+3*bc+1.5*br]};
- const antenna={visible:wiring||shock,spread:9+2*ec+4*er,height:45+3*ec-2*er,tipRadius:3+1.4*ec+2*er};
+ const antenna={visible:wiring||shock||neural,...(neural?{neural:true}:{}),spread:9+2*ec+4*er,height:45+3*ec-2*er,tipRadius:3+1.4*ec+2*er};
  // Fused socket positioning is exclusively owned by fusionPose; only base tip radius is supplied here.
  const arms=[-1,1].map(side=>{
   const attack=side===1,wind=attack?mc:0,reach=attack?mr:0;
