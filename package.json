@@ -12,7 +12,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "test:3d": "node --test experiments/three-lab/*.test.mjs experiments/three-lab/engine/*.test.mjs"
+    "test:3d": "node experiments/three-lab/engine/run-tests.mjs",
+    "test:3d:integration": "node experiments/three-lab/engine/run-tests.mjs --integration"
   },
   "dependencies": {
     "phaser": "3.90.0",
