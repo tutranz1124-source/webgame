@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {VisualCombat} from '../src/core/visual-combat.ts';
+import {GoldWallet} from '../src/core/gold-economy.ts';
+import {newElite} from '../src/core/encounters.ts';
+import {newBoss,BOSS_RULES} from '../src/core/boss-director.ts';
+import {validSpeciesKills} from '../src/core/species.ts';
+test('terminal species counts preserve stage boss identity and reward authority',()=>{
+ const s=new VisualCombat(true,new GoldWallet(),false,'standard',false,{stage:'containment'});
+ s.setPause('start',false);s.progression.spit=0;
+ s.enemies.push({id:100,x:740,y:600,hp:1,elite:newElite(),boss:newBoss()});
+ s.shots.push({id:101,x:740,y:600,vx:0,vy:0,life:1,damage:2});
+ s.advance(1/60,{x:0,y:0});
+ assert.equal(s.runPhase,'settlement');assert.equal(s.runStats.goldPending,BOSS_RULES.gold);
+ assert.equal(s.settleVictory(),true);
+ const report=s.runReport;
+ assert.deepEqual(report.speciesKills,{overseer:1});
+ assert.equal(report.killsByType.boss,1);
+ assert.ok(validSpeciesKills(report.speciesKills,report.result.kills));
+ assert.equal(s.gold,BOSS_RULES.gold);
+ assert.equal(s.settleVictory(),false);
+});
