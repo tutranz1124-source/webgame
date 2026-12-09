@@ -26,10 +26,9 @@ export function createRunJournal({storage=null,owns=()=>false,practice=false}={}
     if(data?.version!==1||!Array.isArray(data.entries)||data.entries.length>LIMIT||data.entries.some(r=>!clean(r)))throw Error('Invalid journal');
     if(data.discoveries!==undefined&&(!Array.isArray(data.discoveries)||data.discoveries.some(id=>!knownRecipes.includes(id))))throw Error('Invalid discoveries');
     if(data.bossOrgans!==undefined&&(!Array.isArray(data.bossOrgans)||data.bossOrgans.some(id=>id!=='professor-core')))throw Error('Invalid boss organs');
-    bossOrgans=new Set(data.bossOrgans??[]);
     const loaded=data.entries.map(clean),minimum=loaded.reduce(accumulate,emptyRecords());
     if(data.records!==undefined&&!validRecords(data.records,minimum))throw Error('Invalid records');
-    rows=loaded;discovered=new Set(data.discoveries??[]);records=data.records?{totalRuns:data.records.totalRuns,victories:data.records.victories,bestKills:data.records.bestKills,bestTime:data.records.bestTime}:minimum;
+    rows=loaded;bossOrgans=new Set(data.bossOrgans??[]);discovered=new Set(data.discoveries??[]);records=data.records?{totalRuns:data.records.totalRuns,victories:data.records.victories,bestKills:data.records.bestKills,bestTime:data.records.bestTime}:minimum;
    }
    status='local';
   }catch{status='unavailable';}
