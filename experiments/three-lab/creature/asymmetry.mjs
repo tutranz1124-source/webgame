@@ -5,13 +5,13 @@ const KEYS=['spit','slappy','bubble','wiring','shock','slobber','speed','health'
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const unit=(x,y,z)=>{const d=Math.hypot(x,y,z);return [x/d,y/d,z/d];};
 const regions=[
-  ['spit',unit(1,-.25,.5),.15,5],
+  ['spit',unit(1,.45,.1),.15,5],
   ['slappy',unit(1,.1,.1),.19,6],
   ['slobber',unit(1,.1,.1),.21,6],
-  ['bubble',unit(-1,-.4,-.1),.24,4],
+  ['bubble',unit(-1,.15,-.65),.24,4],
   ['wiring',unit(-.35,1,0),.07,5],
   ['wiring',unit(.35,1,0),.045,5],
-  ['shock',unit(-1,-.4,-.1),.19,4],
+  ['shock',unit(-1,.15,-.65),.19,4],
   ['shock',unit(-.35,1,0),.10,5],
   ['shock',unit(.35,1,0),.07,5],
   ['attack',unit(.2,.4,-1),.08,5]

@@ -37,6 +37,16 @@ export function createNeck(rings=7, sides=10) {
   return {rings,sides,indices,circle,positions:new Float32Array((count+2)*3),tip:new Float32Array(3),visible:false};
 }
 
+// Exact local endpoint without building vertex buffers; used for morph targets.
+export function neckEndpoint(type,{growth=1,flex=0,size=1,straightLength}={}){
+  if(!Object.hasOwn(PROFILES,type))throw new RangeError('Unknown neck type');
+  finite(growth,'growth');finite(flex,'flex');finite(size,'size');
+  if(size<.25||size>3)throw new RangeError('Size outside supported range');
+  if(straightLength!==undefined&&(!Number.isFinite(straightLength)||straightLength<0))throw new RangeError('Invalid external neck length');
+  const p=PROFILES[type],g=clamp(growth),f=Math.max(-1,Math.min(1,flex));
+  return straightLength!==undefined?[0,g>0?straightLength:0,0]:
+    [(p.bendX+f*p.length*.18)*size*g,p.length*size*g,p.bendZ*size*g];
+}
 // Update the existing buffer in place. Growth is already eased by growthProgress.
 // The base stays at the inset socket origin, independent of motion and growth.
 export function poseNeck(neck,type,{growth=1, flex=0, size=1, straightLength}={}) {
@@ -45,7 +55,7 @@ export function poseNeck(neck,type,{growth=1, flex=0, size=1, straightLength}={}
   if(size<.25||size>3) throw new RangeError('Size outside supported range');
   if(straightLength!==undefined&&(!Number.isFinite(straightLength)||straightLength<0))throw new RangeError('Invalid external neck length');
   const p=PROFILES[type],g=clamp(growth),f=Math.max(-1,Math.min(1,flex)),straight=straightLength!==undefined;
-  const length=straight?(g>0?straightLength:0):p.length*size*g, bx=straight?0:(p.bendX+f*p.length*.18)*size*g, bz=straight?0:p.bendZ*size*g;
+  const [bx,length,bz]=neckEndpoint(type,{growth:g,flex:f,size,straightLength});
   const {rings,sides,positions,circle,tip}=neck;
   neck.visible=g>0&&(!straight||length>1e-6);
   for(let r=0;r<rings;r++) {

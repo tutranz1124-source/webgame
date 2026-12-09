@@ -8,7 +8,7 @@ const SOCKETS = Object.freeze({
   hipRearLeft: [-1,-.65,-.65], hipRearRight: [1,-.65,-.65],
   jaw: [0,-.3,1], eyeLeft: [-.5,.65,1], eyeRight: [.5,.35,1],
   eyeCenter: [0,.5,1], eyeExtra: [.8,.1,1],
-  gland: [1,-.25,.5], gut: [-1,-.4,-.1],
+  gland: [1,.45,.1], gut: [-1,.15,-.65],
   antennaLeft: [-.35,1,0], antennaRight: [.35,1,0]
 });
 for (const direction of Object.values(SOCKETS)) Object.freeze(direction);

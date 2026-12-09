@@ -17,9 +17,9 @@ test('Slobber snapshot consumes source IDs, preserves other weapons and rejects 
 });
 test('accepted Slobber organ follows exact moving Branch 2 hand gland endpoint',()=>{
  const c=createCreatureController(),initial={spit:3,slappy:3},fused={slobber:1};
- let v=samplePlayerPresentation(null,{progression:initial,time:0});c.sync(initial,0);pose(c,0,v);
+ let v=samplePlayerPresentation(null,{progression:initial,time:0});c.sync(initial,0);const before=pose(c,0,v,{protectedBounds:[]}).organs.find(o=>o.id==='spit'),origin=center(before);
  v=samplePlayerPresentation(v.state,{progression:fused,time:1});const change=c.sync(fused,1);assert.deepEqual(change.delta.removed,['spit','slappy']);
- const p=pose(c,1,v,{protectedBounds:[]}),g=p.organs.find(o=>o.id==='slobber-gland');near(center(g),v.attachment.glandPosition);
+ const p=pose(c,1,v,{protectedBounds:[]}),g=p.organs.find(o=>o.id==='slobber-gland');near(center(g),origin);
  v=samplePlayerPresentation(v.state,{progression:fused,time:2,cues:{slapReach:1,slapWorldHeading:1}});
  const q=pose(c,2,v,{protectedBounds:[{id:'hand1',center:v.attachment.glandPosition,radius:20}]});
  const n=q.organs.find(o=>o.id==='slobber-gland');near(center(n),v.attachment.glandPosition);
@@ -58,4 +58,18 @@ test('blocked Slobber endpoint moves with connected neck and leaves root fixed',
  const o=r.organs.find(o=>o.id==='slobber-gland');
  assert.ok(o.externalShift>0&&o.externalShift<=3+1e-9);near(o.frame.position,v.attachment.tethers.gland.points[0]);
  assert.ok(Math.abs(Math.hypot(...center(o).map((n,i)=>n-v.attachment.glandPosition[i]))-o.externalShift)<1e-5);
+});
+
+test('observed Shock fusion retains the last visible source centers at morph entry',()=>{
+ const c=createCreatureController(),initial={bubble:3,wiring:3},fused={shock:1};
+ let v=samplePlayerPresentation(null,{progression:initial,time:0});c.sync(initial,0);
+ const prior=pose(c,0,v,{protectedBounds:[]}).organs.map(o=>({id:o.id,center:center(o)}));
+ v=samplePlayerPresentation(v.state,{progression:fused,time:1});c.sync(fused,1);
+ const a=pose(c,1,v,{protectedBounds:[]}).organs;
+ for(const [old,id] of [['bubble','shock-gut'],['wiring-left','shock-left'],['wiring-right','shock-right']]){
+  const o=a.find(x=>x.id===id);assert.equal(o.growth,1);near(center(o),prior.find(x=>x.id===old).center);
+ }
+ v=samplePlayerPresentation(v.state,{progression:fused,time:2});
+ const b=pose(c,2,v,{protectedBounds:[]}).organs,gut=center(b.find(o=>o.id==='shock-gut'));
+ for(const [i,id] of ['shock-left','shock-right'].entries())near(center(b.find(o=>o.id===id)),v.fusion.tips[i].end.map((x,k)=>x+gut[k]-v.fusion.center[k]));
 });

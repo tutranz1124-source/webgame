@@ -2,7 +2,7 @@
 import { creatureMorphology, morphologyDelta } from './morphology.mjs';
 import { createBodySurface } from './asymmetry.mjs';
 import { createSocketSampler } from './sockets.mjs';
-import { createNeck, poseNeck, growthProgress } from './growth.mjs';
+import { createNeck, poseNeck, growthProgress, neckEndpoint } from './growth.mjs';
 import { organicMaterialSpec } from './materials.mjs';
 import { resolveCreatureClearance, adjustExternalTip } from './clearance.mjs';
 
@@ -31,6 +31,9 @@ function cuesFor(organ,w) {
 // Convert Branch 2 body-local endpoints into a socket-style frame.
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const norm=(a,f=[0,1,0])=>{const d=Math.hypot(...a);return d>1e-8?a.map(v=>v/d):f.slice();};
+const smooth=v=>{const u=clamp(v);return u*u*(3-2*u);};
+const mix=(a,b,k)=>k===0?a.slice():k===1?b.slice():a.map((v,i)=>v+(b[i]-v)*k);
+const toBody=(frame,p)=>frame.position.map((v,i)=>v+frame.x[i]*p[0]+frame.y[i]*p[1]+frame.z[i]*p[2]);
 function externalFrame(start,end){
  const d=end.map((v,i)=>v-start[i]),length=Math.hypot(...d),y=norm(d);
  const ref=Math.abs(y[0])<.9?[1,0,0]:[0,0,1],z=norm(cross(ref,y)),x=norm(cross(y,z));
@@ -42,7 +45,8 @@ function externalFrame(start,end){
 export function createCreatureController({growthDuration=.65}={}) {
   if(!Number.isFinite(growthDuration)||growthDuration<0)throw new RangeError('Invalid growth duration');
   let current=null,surface=null,time=-Infinity;
-  const nodes=new Map(),samplers=new Map(),frames=new Map();
+  const nodes=new Map(),samplers=new Map(),frames=new Map(),migrations=new Map();
+  let lastVisual=new Map();
   let lastScale=null,lastCenter=null,lastClearance=null;
   const invalidate=()=>{samplers.clear();frames.clear();lastScale=lastCenter=lastClearance=null;};
   function frameFor(name,scale,center,inset=.75){
@@ -71,7 +75,15 @@ export function createCreatureController({growthDuration=.65}={}) {
     }
     const initial=current===null;
     const delta=morphologyDelta(current||creatureMorphology({}),next);
-    for(const id of delta.removed)nodes.delete(id);
+    // Capture the last actually posed source organ before its ID is retired.
+    // Snapshot-only callers without presentation data keep the old growth path.
+    const carry=(from,to)=>{const a=lastVisual.get(from);if(a)migrations.set(to,a);};
+    if(current&&!current.ranks.slobber&&next.ranks.slobber&&current.ranks.spit)carry('spit','slobber-gland');
+    if(current&&!current.ranks.shock&&next.ranks.shock){
+      if(current.ranks.bubble)carry('bubble','shock-gut');
+      if(current.ranks.wiring){carry('wiring-left','shock-left');carry('wiring-right','shock-right');}
+    }
+    for(const id of delta.removed){nodes.delete(id);migrations.delete(id);}
     for(const organ of next.organs){
       if(!nodes.has(organ.id))nodes.set(organ.id,{neck:createNeck(),born:elapsed,complete:initial||reduced||growthDuration===0,last:null});
     }
@@ -102,19 +114,31 @@ export function createCreatureController({growthDuration=.65}={}) {
     for(const organ of current.organs){
       const node=nodes.get(organ.id);
       const [charge,release]=reduced?[0,0]:cuesFor(organ,weapon);
-      const external=organ.id.startsWith('shock-')&&Number.isFinite(shockProgress);
-      const g=organ.id==='slobber-gland'?1:node.complete?1:external?growthProgress(clamp(shockProgress),0,1,reduced):growthProgress(elapsed,node.born,growthDuration,reduced);
+      const shock=organ.id.startsWith('shock-'),external=shock&&Number.isFinite(shockProgress);
+      const old=migrations.get(organ.id),morph=old&&(organ.id==='slobber-gland'||(shock&&fusion?.fused));
+      const k=morph?smooth(organ.id==='slobber-gland'?attachment.progress:fusion.progress):1;
+      const g=organ.id==='slobber-gland'||morph?1:node.complete?1:external?growthProgress(clamp(shockProgress),0,1,reduced):growthProgress(elapsed,node.born,growthDuration,reduced);
       if(g>=1)node.complete=true;
       const flex=release-charge*.45,size=organ.neckSize;
       const pulse=1+charge*.12+release*.08;
-      const scale=organ.id==='slobber-gland'?attachment.glandScale.slice():organ.scale.map((v,i)=>v*Math.sqrt(g)*(i===1?pulse:1+charge*.06));
+      const rawScale=organ.id==='slobber-gland'?attachment.glandScale.slice():organ.scale.map((v,i)=>v*Math.sqrt(g)*(i===1?pulse:1+charge*.06));
+      const scale=morph?mix(old.scale,rawScale,k):rawScale;
       const allowed=organ.id==='slobber-gland'?['hand1']:[];
       let target=null,externalShift=0;
       const attach=(start,end)=>{const a=g>0?adjustExternalTip(end,Math.max(...scale),face,{ignore:allowed}):{position:end,shift:0};externalShift=a.shift;return externalFrame(start,a.position);};
-      if(organ.id==='slobber-gland')target=attach(attachment.tethers.gland.points[0],attachment.glandPosition);
+      if(organ.id==='slobber-gland'){
+        const start=attachment.tethers.gland.points[0],end=attachment.glandPosition;
+        target=attach(morph?mix(old.root,start,k):start,morph?mix(old.end,end,k):end);
+      }
+      if(organ.id==='shock-gut'&&morph&&k<1){
+        const base=frameFor(organ.socket,coreScale,center),end=toBody(base,neckEndpoint(organ.neck,{growth:g,flex,size}));
+        // Keep the current torso socket root; move the distal center continuously.
+        target=attach(base.position,mix(old.end,end,k));
+      }
       if(fusion?.fused&&gutCenter&&(organ.id==='shock-left'||organ.id==='shock-right')){
-        const p=fusion.tips[organ.id==='shock-left'?0:1],u=clamp(fusion.progress),k=u*u*(3-2*u),delta=gutCenter.map((v,i)=>(v-fusion.center[i])*k);
-        target=attach(p.start.map((v,i)=>v+delta[i]),p.end.map((v,i)=>v+delta[i]));
+        const p=fusion.tips[organ.id==='shock-left'?0:1],f=smooth(fusion.progress),delta=gutCenter.map((v,i)=>(v-fusion.center[i])*f);
+        const start=p.start.map((v,i)=>v+delta[i]),end=p.end.map((v,i)=>v+delta[i]);
+        target=attach(morph?mix(old.root,start,k):start,morph?mix(old.end,end,k):end);
       }
       const length=target?.length,prev=node.last,dirty=!prev||prev.g!==g||prev.flex!==flex||prev.size!==size||prev.length!==length;
       if(dirty){poseNeck(node.neck,organ.neck,{growth:g,flex,size,straightLength:length});node.last={g,flex,size,length};}
@@ -122,7 +146,8 @@ export function createCreatureController({growthDuration=.65}={}) {
       node.charge=charge;node.release=release;
       const frame=target?.frame??frameFor(organ.socket,coreScale,center);
       if(target)geometryChanged=true;
-      if(organ.id==='shock-gut')gutCenter=frame.position.map((v,i)=>v+frame.x[i]*node.neck.tip[0]+frame.y[i]*node.neck.tip[1]+frame.z[i]*node.neck.tip[2]);
+      if(organ.id==='shock-gut')gutCenter=toBody(frame,node.neck.tip);
+      if(morph&&k>=1)migrations.delete(organ.id);
       const materialCues={charge:Math.max(charge,release),hit,reduced};
       organs.push({id:organ.id,descriptor:organ,frame,neck:node.neck,neckDirty:dirty,growth:g,visible:g>0,
         // Shoulder is only a connector; existing arm IK owns distal fist.
@@ -138,9 +163,14 @@ export function createCreatureController({growthDuration=.65}={}) {
     }
     // Custom bounds may change in place. Never reuse their results.
     lastClearance=custom?null:clearance;
+    lastVisual=new Map();
+    for(const o of organs)if(o.visible&&['spit','bubble','wiring-left','wiring-right'].includes(o.id)){
+      const l=clearance.layouts.find(x=>x.id===o.id);
+      lastVisual.set(o.id,{root:o.frame.position.slice(),end:toBody(o.frame,o.neck.tip),scale:l.coreScale.slice()});
+    }
     time=elapsed;
     return {organs,clearance,skin:organicMaterialSpec('player','skin',{hit,reduced})};
   }
-  function reset(){current=null;surface=null;time=-Infinity;nodes.clear();invalidate();}
+  function reset(){current=null;surface=null;time=-Infinity;nodes.clear();migrations.clear();lastVisual.clear();invalidate();}
   return Object.freeze({sync,pose,reset});
 }
