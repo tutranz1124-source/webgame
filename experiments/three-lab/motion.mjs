@@ -2,7 +2,7 @@
 const clamp=v=>Math.max(0,Math.min(1,Number.isFinite(v)?v:0));
 const profiles={
  player:{step:20,lift:5,sway:1},enemy:{step:14,lift:4,sway:2},
- biter:{step:25,lift:6,sway:1},intern:{step:18,lift:3,sway:2.5},reject:{step:32,lift:3,sway:.6}
+ biter:{step:25,lift:6,sway:1},intern:{step:18,lift:3,sway:2.5},reject:{step:32,lift:3,sway:.6},swarm:{step:12,lift:4,sway:2},armored:{step:36,lift:2,sway:.5},toxic:{step:22,lift:2,sway:2},support:{step:26,lift:3,sway:1}
 };
 export function gaitSample(previous,x,y,t,kind,reduced=false){
  const p=profiles[kind]||profiles.enemy;
