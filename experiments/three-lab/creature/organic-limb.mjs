@@ -68,7 +68,7 @@ export function createOrganicLimb(THREE,parent,material,pointCount,sides=8){
  geometry.setIndex(new THREE.BufferAttribute(topology.indices,1));
  const mesh=new THREE.Mesh(geometry,material);mesh.visible=false;parent.add(mesh);
  let disposed=false,previous=null;
- const signature=(points,options={})=>[...points.flat(),options.type,options.kind,options.reduced,options.radiusScale,options.stretch,options.tension,options.floor];
+ const signature=(points,options={})=>[points.length,...points.flatMap(p=>[p.length,...p]),options.type,options.kind,options.reduced,options.radiusScale,options.stretch,options.tension,options.floor];
  return {mesh,update(points,options){
   if(disposed)throw new Error('Organic limb disposed');
   const next=signature(points,options);
