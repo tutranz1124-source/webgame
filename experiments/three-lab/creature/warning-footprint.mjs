@@ -22,6 +22,6 @@ export function createWarningFootprint(THREE,parent){
  let disposed=false;
  return {mesh,reset(){if(disposed)return false;mesh.visible=false;return true;},update(w){if(disposed)throw Error('Warning footprint disposed');const points=warningPolygon(w);mesh.visible=!!points;if(!points)return;
   for(let i=0;i<points.length;i++){positions[i*3]=points[i][0];positions[i*3+1]=.5;positions[i*3+2]=points[i][1];}
-  attr.needsUpdate=true;geo.computeBoundingSphere();material.opacity=.18+.32*Math.max(0,Math.min(1,Number.isFinite(w.progress)?w.progress:0));
+  attr.needsUpdate=true;geo.computeBoundingSphere();material.color.setHex(w.style==='spawn'?0xd5ddb4:0xf2aa77);material.opacity=.18+.32*Math.max(0,Math.min(1,Number.isFinite(w.progress)?w.progress:0));
  },dispose(){if(disposed)return;disposed=true;runCreatureCleanup([()=>parent.remove(mesh),()=>geo.dispose(),()=>material.dispose()],'Warning footprint disposal failed');}};
 }
