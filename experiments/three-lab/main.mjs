@@ -206,7 +206,7 @@ const sweep=mesh(new THREE.RingGeometry(67,78,32,1,-Math.PI/3,Math.PI*2/3),new T
 sweep.rotation.x=-Math.PI/2;sweep.visible=false;
 let sim,profile,runHost,journal,paused=false,heading=0,frames=9,closed=false,activePreset='base';
 const practice=params.get('practice')==='1',ecosystem=practice&&params.get('ecosystem')==='1';
-const experimentalFusion=practice&&params.get('slobber')==='1',neuralEnabled=practice&&params.get('neural')==='1',advancedBoss=practice&&params.get('boss-patterns')==='1',environmentalHazards=practice&&params.get('hazards')==='1',passiveFusionEnabled=practice&&params.get('passive')==='1';
+const experimentalFusion=practice&&params.get('slobber')==='1',neuralEnabled=practice&&params.get('neural')==='1',advancedBoss=practice&&params.get('boss-patterns')==='1',environmentalHazards=practice&&params.get('hazards')==='1',passiveFusionEnabled=practice&&params.get('passive')==='1',noShop=practice&&params.get('no-shop')==='1';
 for(const id of ['kinetic-preset','fortress-preset'])$(id).hidden=$(id).disabled=!passiveFusionEnabled;
 $('neural-preset').hidden=$('neural-preset').disabled=!neuralEnabled;
 $('neural-plan-option').hidden=$('neural-plan-option').disabled=!neuralEnabled;
@@ -233,9 +233,9 @@ function refreshCosmetics(){
  skin.value=available.includes(previous)?previous:'base';skin.disabled=false;applySkin();
 }
 skin.onchange=applySkin;
-function practiceCategory(preset){return practice?[preset,...(ecosystem?['ecosystem']:[]),...(experimentalFusion?['slobber']:[]),...(neuralEnabled?['neural']:[]),...(advancedBoss?['boss-patterns']:[]),...(environmentalHazards?['hazards']:[]),...(passiveFusionEnabled?['passive']:[])].join('+'):undefined;}
+function practiceCategory(preset){return practice?[preset,...(ecosystem?['ecosystem']:[]),...(experimentalFusion?['slobber']:[]),...(neuralEnabled?['neural']:[]),...(advancedBoss?['boss-patterns']:[]),...(environmentalHazards?['hazards']:[]),...(passiveFusionEnabled?['passive']:[]),...(noShop?['no-shop']:[])].join('+'):undefined;}
 function newSimulation(wallet){
- const s=new VisualCombat(true,wallet,experimentalFusion,ecosystem,neuralEnabled,advancedBoss,environmentalHazards,passiveFusionEnabled);
+ const s=new VisualCombat(true,wallet,experimentalFusion,ecosystem,neuralEnabled,advancedBoss,environmentalHazards,passiveFusionEnabled,noShop);
  if(practice){const preset=$('preset').value;if(preset==='all')Object.assign(s.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(s.progression,{slappy:1,shock:1,speed:2});if(preset==='melee')Object.assign(s.progression,{spit:0,slappy:3,speed:1});if(preset==='tank'){Object.assign(s.progression,{health:3,speed:1});s.hp=s.progression.maxHp;}if(preset==='boss'){Object.assign(s.progression,{spit:3,slappy:2,shock:2,health:2,speed:2});s.hp=s.progression.maxHp;s.elapsed=BOSS_RULES.appearAt;}if(preset==='slobber'&&experimentalFusion)Object.assign(s.progression,{spit:0,slappy:0,slobber:3,speed:2});if(preset==='neural'&&neuralEnabled)Object.assign(s.progression,{spit:0,wiring:0,neural:3,speed:2});if(preset==='kinetic'&&passiveFusionEnabled)Object.assign(s.progression,{spit:0,slappy:0,speed:0,kinetic:3});if(preset==='fortress'&&passiveFusionEnabled){Object.assign(s.progression,{bubble:0,health:0,fortress:3});s.hp=s.progression.maxHp;}}
  s.setPause('start',false);return s;
 }
