@@ -318,6 +318,7 @@ export class VisualCombat extends Foundation {
       const state:VariantState=e.variantState??{phase:'approach',remaining:0};
       // Preserve the locked tell; move only while approaching.
       if(state.phase==='approach'&&distance>VARIANT_RULES.toxic.range)this.moveEnemy(e,crowd,rule.speed,dt,VARIANT_RULES.toxic.range,VARIANT_RULES.toxic.range);
+      if(state.phase==='approach'&&distance<=VARIANT_RULES.toxic.range&&(this.elitePriority()||this.activeSpecialTells()>=CHARGER.concurrent))return;
       const next=toxicStep(state,dt,distance);
       e.variantState={phase:next.phase,remaining:next.remaining};
       if(next.pulse&&distance<=VARIANT_RULES.toxic.radius)this.hurtPlayer(rule.damage,e,'blast');
@@ -348,11 +349,14 @@ export class VisualCombat extends Foundation {
     }
     const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
     if(d>CHARGER.range){this.moveEnemy(e,crowd,CHARGER.approach,dt,CHARGER.range,CHARGER.range);return;}
-    const busy=this.enemies.filter(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup')).length;
+    const busy=this.activeSpecialTells();
     if(busy>=CHARGER.concurrent||this.elitePriority())return;
     c.dx=d?dx/d:1;c.dy=d?dy/d:0;c.distance=chargeDistance(e.x,e.y,c.dx,c.dy,WORLD,RADIUS);c.hit=false;
     if(c.distance<1){c.phase='recovery';c.remaining=CHARGER.recovery;return;}
     c.phase='windup';c.remaining=CHARGER.windup;
+  }
+  private activeSpecialTells():number {
+    return this.enemies.filter(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup'||(a.variant==='toxic'&&a.variantState?.phase==='windup'))).length;
   }
   private elitePriority():boolean {return this.enemies.some(e=>e.hp>0&&(e.emergesAt??0)<=this.elapsed&&(e.elite?.phase==='windup'||(e.elite?.phase==='approach'&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=ELITE.range)));}
   private updateElite(e:Enemy,s:EliteState,dt:number,crowd:readonly CrowdEnemy[]):void {
@@ -364,7 +368,7 @@ export class VisualCombat extends Foundation {
     }
     const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
     if(d>ELITE.range){this.moveEnemy(e,crowd,ELITE.speed,dt,ELITE.range,ELITE.range);return;}
-    if(this.enemies.some(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup'||a.elite?.phase==='windup')))return;
+    if(this.enemies.some(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup'||a.elite?.phase==='windup'||(a.variant==='toxic'&&a.variantState?.phase==='windup'))))return;
     if(this.hostileShots.length)return;
     if(e.boss)e.boss=beginBossAttack(e.boss,e.hp);
     s.phase='windup';s.remaining=ELITE.windup;
@@ -380,7 +384,7 @@ export class VisualCombat extends Foundation {
     if(d>SHOOTER.maxRange||d<SHOOTER.minRange){
       this.moveEnemy(e,crowd,SHOOTER.speed,dt,SHOOTER.minRange,SHOOTER.maxRange);return;
     }
-    const busy=this.enemies.filter(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup')).length;
+    const busy=this.activeSpecialTells();
     const aiming=this.enemies.filter(a=>a.hp>0&&a.shooter?.phase==='windup').length;
     if(this.elitePriority()||busy>=CHARGER.concurrent||aiming>=SHOOTER.concurrent||this.hostileShots.length>=SHOOTER.cap)return;
     s.dx=dx/d;s.dy=dy/d;s.phase='windup';s.remaining=SHOOTER.windup;
