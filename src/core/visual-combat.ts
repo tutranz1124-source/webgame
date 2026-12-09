@@ -1,6 +1,7 @@
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
 import type { ShopQuote } from './evolution-shop.ts';
+import { BOSS_RULES, bossTier, newBoss, beginBossAttack, bossStatus, bossSpawnAllowed, canSpawnBossAdd, type BossState } from './boss-director.ts';
 import { steerEnemy, CROWD_RULES, type CrowdEnemy } from './enemy-steering.ts';
 import { AUTO_GOLD_INTERVAL, chooseAutoXp, chooseAutoGold, validPolicy, type AutoUpgradePolicy, type AutoUpgradeResult, type UpgradeContext } from './auto-upgrade.ts';
 
@@ -11,7 +12,7 @@ import { MACHINE_RULES, isUnstableId, preserveHealthFraction, type UnstableId } 
 import { CHARGER, SHOOTER, ELITE, newElite, type EliteState, SPAWN_WARNING, encounterBand, newCharger, newShooter, chargeDistance, rayDistance, segmentDistance, type ChargerState, type ShooterState } from './encounters.ts';
 
 export type Pickup = Vec & {id:number;value:number};
-export type Enemy = Vec & { id: number; hp: number; charger?:ChargerState; shooter?:ShooterState; elite?:EliteState; emergesAt?:number };
+export type Enemy = Vec & { id: number; hp: number; charger?:ChargerState; shooter?:ShooterState; elite?:EliteState; boss?:BossState; emergesAt?:number };
 export type Shot = Vec & { id: number; vx: number; vy: number; life: number; damage:number };
 export type Bubble = Shot & {radius:number;charge?:Readonly<{damage:number;targets:number}>};
 export type Burst = Vec & {id:number;radius:number;born:number;chain?:Vec[]};
@@ -145,6 +146,12 @@ export class VisualCombat extends Foundation {
   private spawnIndex = 0;
   private spawned = 0;
   private eliteSpawned = false;
+  private bossSpawned=false;
+  private bossCleared=false;
+  get bossEncounter(){
+    const boss=this.enemies.find(e=>e.hp>0&&e.boss);
+    return Object.freeze({status:bossStatus(this.elapsed,this.bossSpawned,this.bossCleared,!!boss&&(boss.emergesAt??0)>this.elapsed),hp:boss?Math.max(0,boss.hp):null,maxHp:BOSS_RULES.hp,tier:boss?bossTier(boss.hp):null,attackTier:boss?.boss?.tier??null,attacks:boss?.boss?.attacks??0});
+  }
   get threat():number {return this.enemies.reduce((sum,e)=>sum+(e.hp>0?(e.elite?ELITE.threat:e.charger||e.shooter?3:1):0),0);}
   // Read-only animation snapshot; these cues never delay or trigger attacks.
   get playerExpression(){
@@ -169,8 +176,8 @@ export class VisualCombat extends Foundation {
     this.bursts=this.bursts.filter(b=>this.elapsed-b.born<.24);
     this.hurtTimer = Math.max(0, this.hurtTimer - dt);
     if (this.spawnTimer <= 0) {
-      this.spawnTimer = encounterBand(this.elapsed).interval;
-      if (this.enemies.length < 36) this.spawn();
+      this.spawnTimer = this.bossSpawned?BOSS_RULES.addInterval:encounterBand(this.elapsed).interval;
+      if (!this.bossCleared&&bossSpawnAllowed(this.enemies.length)) this.spawn();
     }
     // Snapshot positions before steering so earlier actors do not move later actors' obstacles.
     const crowd=this.enemies.filter(e=>e.hp>0&&(e.emergesAt??0)<=this.elapsed).map(e=>this.crowdEnemy(e));
@@ -265,12 +272,13 @@ export class VisualCombat extends Foundation {
     if(s.phase==='windup'){
       s.remaining-=dt;if(s.remaining>1e-8)return;
       if(Math.hypot(this.position.x-e.x,this.position.y-e.y)<=ELITE.radius)this.hurtPlayer(ELITE.damage,e,'blast');
-      s.phase='recovery';s.remaining=ELITE.recovery;return;
+      s.phase='recovery';s.remaining=e.boss?.recoveryDuration??ELITE.recovery;return;
     }
     const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
     if(d>ELITE.range){this.moveEnemy(e,crowd,ELITE.speed,dt,ELITE.range,ELITE.range);return;}
     if(this.enemies.some(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup'||a.elite?.phase==='windup')))return;
     if(this.hostileShots.length)return;
+    if(e.boss)e.boss=beginBossAttack(e.boss,e.hp);
     s.phase='windup';s.remaining=ELITE.windup;
   }
   private updateShooter(e:Enemy,s:ShooterState,dt:number,crowd:readonly CrowdEnemy[]):void {
@@ -347,7 +355,7 @@ export class VisualCombat extends Foundation {
   }
   private hit(e:Enemy,damage:number,source:Vec=this.position,kind:ImpactKind='contact'):void {
     if(e.hp<=0)return;
-    const before=e.hp;e.hp-=damage;this.recordImpact(e.id,e,source,before-Math.max(0,e.hp),e.hp<=0,kind,e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');if(e.hp<=0){this.kills++;this.dropXp(e,e.elite?ELITE.xp:1);this.goldLoot.drop(e,e.elite?'elite':e.charger||e.shooter?'special':'normal');}
+    const before=e.hp;e.hp-=damage;this.recordImpact(e.id,e,source,before-Math.max(0,e.hp),e.hp<=0,kind,e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');if(e.hp<=0){this.kills++;this.dropXp(e,e.boss?BOSS_RULES.xp:e.elite?ELITE.xp:1);this.goldLoot.drop(e,e.boss?'boss':e.elite?'elite':e.charger||e.shooter?'special':'normal');if(e.boss)this.bossCleared=true;}
   }
   private dropXp(p:Vec,value=1):void {
     if(this.pickups.length<96){this.pickups.push({id:this.nextId++,x:p.x,y:p.y,value});return;}
@@ -368,14 +376,20 @@ export class VisualCombat extends Foundation {
     if(gained){this.progression.addXp(gained);if(this.progression.offer)this.setPause('upgrade',true);}
   }
   private spawn(): void {
+    if(this.bossCleared)return;
     const band=encounterBand(this.elapsed),threat=this.threat;
-    const eliteDue=!this.eliteSpawned&&this.elapsed>=ELITE.appearAt;
-    // Reserve capacity by deferring ordinary spawns, never despawn existing enemies.
-    if(threat+(eliteDue?ELITE.threat:1)>band.threat)return;
+    const bossDue=!this.bossSpawned&&this.elapsed>=BOSS_RULES.appearAt;
+    const eliteDue=!bossDue&&!this.bossSpawned&&!this.eliteSpawned&&this.elapsed>=ELITE.appearAt;
+    // Boss uses a separate threat allocation, but never exceeds the global actor cap.
+    if(!bossDue){
+      if(this.bossSpawned){if(!canSpawnBossAdd(threat-ELITE.threat))return;}
+      else if(threat+(eliteDue?ELITE.threat:1)>band.threat)return;
+    }
     const chargers=this.enemies.filter(e=>e.hp>0&&e.charger).length;
     const shooters=this.enemies.filter(e=>e.hp>0&&e.shooter).length;
-    const shooter=shooters<band.shooters&&threat+3<=band.threat&&this.spawned%5===0;
-    const charger=!shooter&&chargers<band.chargers&&threat+3<=band.threat&&this.spawned%band.every===0;
+    const ordinary=!bossDue&&!this.bossSpawned&&!eliteDue;
+    const shooter=ordinary&&shooters<band.shooters&&threat+3<=band.threat&&this.spawned%5===0;
+    const charger=ordinary&&!shooter&&chargers<band.chargers&&threat+3<=band.threat&&this.spawned%band.every===0;
     // Deterministic bounded anchor search; no queued backlog.
     for (let i=0;i<16;i++) {
       const a = (this.spawnIndex++ % 16) * Math.PI/8;
@@ -383,7 +397,8 @@ export class VisualCombat extends Foundation {
       const y = Math.max(RADIUS,Math.min(WORLD-RADIUS,this.position.y+Math.sin(a)*320));
       if (Math.hypot(x-this.position.x,y-this.position.y)<230) continue;
       if(this.enemies.some(e=>e.hp>0&&Math.hypot(e.x-x,e.y-y)<30))continue;
-      this.enemies.push({id:this.nextId++,x,y,hp:eliteDue?ELITE.hp:shooter?SHOOTER.hp:charger?CHARGER.hp:20,emergesAt:this.elapsed+SPAWN_WARNING,...(eliteDue?{elite:newElite()}:shooter?{shooter:newShooter()}:charger?{charger:newCharger()}:{})});
+      this.enemies.push({id:this.nextId++,x,y,hp:bossDue?BOSS_RULES.hp:eliteDue?ELITE.hp:shooter?SHOOTER.hp:charger?CHARGER.hp:20,emergesAt:this.elapsed+SPAWN_WARNING,...(bossDue?{elite:newElite(),boss:newBoss()}:eliteDue?{elite:newElite()}:shooter?{shooter:newShooter()}:charger?{charger:newCharger()}:{})});
+      if(bossDue)this.bossSpawned=true;
       if(eliteDue)this.eliteSpawned=true;
       this.spawned++;
       return;
