@@ -42,7 +42,7 @@ const camera=new THREE.PerspectiveCamera(43,1,1,4000);
 let renderer;
 try{renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}catch(error){status.textContent='WebGL 2 unavailable: '+error.message;throw error;}
 const params=new URLSearchParams(window.location.search),profiling=params.get('profile')==='1';
-const resolution=resolutionConfig(params,window.devicePixelRatio),adaptive=createAdaptiveResolution(resolution);
+let resolution=resolutionConfig(params,window.devicePixelRatio),adaptive=createAdaptiveResolution(resolution);
 renderer.setPixelRatio(adaptive.ratio);stage.append(renderer.domElement);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 scene.add(new THREE.HemisphereLight(0xe4f8df,0x55464c,2.1));
@@ -196,6 +196,8 @@ const sweep=mesh(new THREE.RingGeometry(67,78,32,1,-Math.PI/3,Math.PI*2/3),new T
 sweep.rotation.x=-Math.PI/2;sweep.visible=false;
 let sim,profile,runHost,journal,paused=false,heading=0,frames=9,closed=false,activePreset='base';
 const practice=params.get('practice')==='1',ecosystem=practice&&params.get('ecosystem')==='1';
+const experimentalFusion=practice&&params.get('slobber')==='1';
+$('slobber-plan-option').hidden=$('slobber-plan-option').disabled=!experimentalFusion;
 const spatialEnabled=params.get('spatial')==='1',spatial=createCreatureVisibility({THREE,enabled:spatialEnabled});
 const itemVisibility=spatialEnabled?spatial.shouldRenderSphere:undefined;
 const frameMetrics=createFrameMetrics();
@@ -219,7 +221,7 @@ function restart(){
  const previous=sim;let result=runHost.restart();
  if(result.reason==='confirmation-required'&&window.confirm('Abandon this run and forfeit '+result.goldPending+' uncollected Gold? Spent Gold is not refunded.'))result=runHost.restart({confirmed:true});
  if(!result.ok){frameLoop.resetClock();if(result.reason!=='confirmation-required')ui.feedback('Restart blocked: '+result.reason);return false;}
- journal?.record(previous.runResult);sim=runHost.simulation;activePreset=$('preset').value;resetScene();return true;
+ journal?.record(previous.runResult,previous.progression.fusionHistory);sim=runHost.simulation;activePreset=$('preset').value;resetScene();return true;
 }
 async function boot(){
  $('preset').hidden=!practice;
@@ -243,6 +245,15 @@ function input(){if(!sim||sim.runResult||runHost.saveBlocked)return {x:0,y:0};if
 $('preset').onchange=()=>{if(practice&&!restart())$('preset').value=activePreset;};
 $('pause').onclick=()=>{if(!ui.allowed())return;paused=!paused;sim.setPause('manual',paused);$('pause').textContent=paused?'Resume':'Pause';frameLoop.resetClock();};
 $('sound').onchange=()=>{if($('sound').checked)void audio.unlock();else audio.suspend();};
+ const quality=$('quality'),initialQuality=resolution.mode==='manual'?'custom':resolution.mode==='adaptive'?'adaptive'+resolution.targetFps:'default';
+ quality.querySelector('[value="custom"]').hidden=initialQuality!=='custom';quality.value=initialQuality;
+ quality.onchange=()=>{
+  const q=new URLSearchParams();
+  if(quality.value==='custom'){if(params.has('dpr'))q.set('dpr',params.get('dpr'));}else if(quality.value==='low')q.set('dpr','.75');
+  else if(quality.value==='adaptive30'||quality.value==='adaptive60'){q.set('adaptive','1');q.set('targetfps',quality.value.slice(8));}
+  resolution=resolutionConfig(q,window.devicePixelRatio);adaptive=createAdaptiveResolution(resolution);
+  renderer.setPixelRatio(adaptive.ratio);frameMetrics.reset();frames=9;frameLoop.resetClock();
+ };
 
 $('reduced').checked=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let viewportWidth=0,viewportHeight=0;
@@ -291,6 +302,6 @@ function frame(_now,dt,frameMs){
  sweep.visible=!!sim.sweep&&!sim.runResult;if(sweep.visible){sweep.position.set(sim.sweep.x,.4,sim.sweep.y);sweep.rotation.set(-Math.PI/2,0,-sim.sweep.angle);}
  const points=sim.arc?.points||sim.bursts.find(b=>b.chain?.length>1)?.chain||[];const count=Math.min(32,points.length);for(let i=0;i<count;i++){arcPositions[i*3]=points[i].x;arcPositions[i*3+1]=16;arcPositions[i*3+2]=points[i].y;}arcGeo.attributes.position.needsUpdate=true;arcGeo.setDrawRange(0,count);electricArc.visible=count>1&&!sim.runResult;
  const nextRatio=adaptive.sample(frameMs,!sim.paused&&!sim.runResult&&!runHost.saveBlocked);if(nextRatio!==null){renderer.setPixelRatio(nextRatio);frameMetrics.reset();frames=9;}
- renderer.render(scene,camera);if(sim.runResult)journal?.record(sim.runResult);ui.refresh();polish.refresh(sim,dt,reduced);
+ renderer.render(scene,camera);if(sim.runResult)journal?.record(sim.runResult,sim.progression.fusionHistory);ui.refresh();polish.refresh(sim,dt,reduced);
  if(++frames%10===0||sim.defeated){const stats=profiling?frameMetrics.snapshot():null,poolStats=profiling?creaturePool.snapshot():null;status.textContent=(sim.runResult?sim.runResult.outcome+' · ':runHost.saveBlocked?'Save blocked · ':'')+'HP '+Math.ceil(sim.hp)+'/'+sim.progression.maxHp+' · Kills '+sim.kills+' · '+sim.elapsed.toFixed(1)+'s · '+renderer.info.render.calls+' draw calls'+(stats?' · '+stats.fps.toFixed(1)+' FPS · p95 '+stats.p95Ms.toFixed(1)+' ms · '+renderer.info.render.triangles+' triangles':'')+(poolStats?' · Rigs '+poolStats.created+' new / '+poolStats.reused+' reused / '+poolStats.idle+' idle':'')+(profiling&&spatialEnabled?' · Posed '+posedCount+' / skipped '+skippedCount+' · Items '+visibleItems+'/'+totalItems:'')+(profiling?' · DPR '+adaptive.ratio.toFixed(2)+' ('+resolution.mode+(resolution.mode==='adaptive'?' / '+resolution.targetFps+' FPS target':'')+')':'');}
 }
