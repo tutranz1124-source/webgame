@@ -1,0 +1,7 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {SPLITTER,reservedActorCount,splitPositions} from '../src/core/ecosystem.ts';
+import {VisualCombat} from '../src/core/visual-combat.ts';
+import {GoldWallet} from '../src/core/gold-economy.ts';
+test('parents reserve both child slots, dead parents do not reserve',()=>{assert.equal(reservedActorCount([{hp:10},{hp:1,splitter:'parent'},{hp:0,splitter:'parent'},{hp:1,splitter:'child'}]),4);const p=splitPositions(12,12,1,1800,12);assert.equal(p.length,SPLITTER.children);assert.ok(p.every(x=>x.x>=12&&x.y>=12));assert.ok(Object.isFrozen(p[0]));});
+test('splitter creates two warning children, grants only parent reward, children never split',()=>{const s=new VisualCombat(true,new GoldWallet(),false,'standard',false,{splitters:true});s.setPause('start',false);s.progression.spit=0;const e={id:100,x:770,y:600,hp:1,splitter:'parent'};s.enemies.push(e);s.shots.push({id:101,x:e.x,y:e.y,vx:0,vy:0,life:1,damage:2});s.advance(1/60,{x:0,y:0});assert.equal(s.enemies.length,2);assert.ok(s.enemies.every(e=>e.splitter==='child'&&e.emergesAt>s.elapsed));assert.equal(s.runStats.goldPending,4);assert.equal(s.runStats.xpPending,1);s.elapsed+=.5;for(const child of s.enemies)s.shots.push({id:200+child.id,x:child.x,y:child.y,vx:0,vy:0,life:1,damage:100});s.advance(1/60,{x:0,y:0});assert.equal(s.enemies.filter(e=>e.splitter).length,0);assert.equal(s.kills,3);assert.equal(s.runStats.goldPending,4);assert.equal(s.runStats.xpPending,1);});
