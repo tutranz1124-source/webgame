@@ -33,3 +33,9 @@ test('cleanup attempts every owned adapter even when another throws',()=>{
  const calls=[],a={reset(){calls.push('ar');throw Error('reset');},dispose(){calls.push('ad');throw Error('dispose');}},b={reset(){calls.push('br');},dispose(){calls.push('bd');}};
  const life=createPresentationLifecycle({},[a,b]);assert.throws(()=>life.reset(),AggregateError);assert.deepEqual(calls,['ar','br']);assert.throws(()=>life.dispose(),AggregateError);assert.deepEqual(calls,['ar','br','bd','ad']);assert.equal(life.disposed,true);assert.equal(life.dispose(),false);
 });
+
+test('wrong shape for locked attack identity is rejected',()=>{
+ const actor={x:0,y:0};
+ for(const attackKind of ['reactor','exploder'])assert.equal(normalizeCreatureWarning(actor,{kind:'lane',attackKind,x:1,z:2,endX:3,endZ:4,radius:5}),null);
+ assert.equal(normalizeCreatureWarning(actor,{kind:'circle',attackKind:'inspection',x:1,z:2,radius:5}),null);
+});
