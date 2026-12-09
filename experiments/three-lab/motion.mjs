@@ -30,7 +30,7 @@ export function enemyAct(e,t,rules,world,bossWarning=null){
  else if(phase==='windup'){
   if(e.elite){
    const w=bossWarning;
-   if(e.boss&&w&&Number.isSafeInteger(w.id)&&w.id===e.id&&['reactor','slam'].includes(w.kind)&&[w.x,w.y,w.radius,w.progress].every(Number.isFinite)&&w.radius>0){
+   if(e.boss&&w&&Number.isSafeInteger(w.id)&&w.id===e.id&&w.kind===(e.boss.reactorTarget?'reactor':'slam')&&[w.x,w.y,w.radius,w.progress].every(Number.isFinite)&&w.radius>0){
     warning={kind:'circle',attackKind:w.kind,x:w.x,z:w.y,radius:w.radius,progress:clamp(w.progress)};
    }else if(!e.boss?.reactorTarget)warning={kind:'circle',radius:rule.radius,progress:wind};
    // A reactor without its authoritative warning snapshot must not show a false boss-centered slam.
