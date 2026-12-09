@@ -1,6 +1,7 @@
 import {samplePlayerPresentation} from './creature-presentation.mjs';
 import {sampleEnemyTransition} from './combat-transition.mjs';
 import {sampleBossDetails} from './run-combat-details.mjs';
+import {enemyAct} from '../motion.mjs';
 import {anatomyProfile} from '../anatomy.mjs';
 import {sampleCreatureDetails} from './creature-details.mjs';
 import {sampleDetailGrowth,silhouetteScale,fusionSynergy} from './visual-polish.mjs';
@@ -17,6 +18,7 @@ export function previewFixtures(){
  {id:'victory',kind:'player',progression:{shock:5,slobber:5},mode:'victory'});
  for(const kind of kinds)for(const mode of ['idle','windup','recovery',...(kind==='biter'?['charge']:[])])out.push({id:kind+'-'+mode,kind,mode,progression:{}});
  for(const tier of [2,3])out.push({id:'professor-tier-'+tier,kind:'professor',mode:'windup',tier,progression:{}});
+ out.push({id:'professor-reactor',kind:'professor',mode:'reactor',tier:3,progression:{}});
  return out;
 }
 export function sampleFixture(previous,fixture,time,reduced=false){
@@ -36,14 +38,16 @@ export function sampleFixture(previous,fixture,time,reduced=false){
   return {id:fixture.id,time:t,kind:fixture.kind,progression,visual:p,coreScale,growth,synergy:fusionSynergy(p,progression,reduced)};
  }
  const kind=fixture.kind==='professor'?'reject':fixture.kind;
- const phase=fixture.mode==='idle'?'approach':fixture.mode;
+ const phase=fixture.mode==='idle'?'approach':fixture.mode==='reactor'?'windup':fixture.mode;
  const act={phase,wind:phase==='windup'?q:0,recovery:phase==='recovery'?1-q:0};
  const visual=sampleEnemyTransition(old?.visual?.state,{kind,act,time:t,reduced});
  const bossDetail=fixture.kind==='professor'?sampleBossDetails({tier:fixture.tier||1,attackTier:fixture.tier||1},act,reduced):null;
  const variation=silhouetteScale(fixture.kind,7);
  const coreScale=anatomyProfile(fixture.kind).core.map((v,i)=>v*visual.pose.core[i]*variation[i]*(i===1?(bossDetail?.cranialScale??1):1));
  const growth=sampleDetailGrowth(old?.growth?.state,sampleCreatureDetails({kind:fixture.kind,id:7,coreScale,bossDetail,hp:100,maxHp:100}),t,reduced);
- return {id:fixture.id,time:t,kind:fixture.kind,progression:{},visual,bossDetail,coreScale,growth};
+ // Synthetic preview-only snapshot models the real A14 warning contract, not a live attack.
+ const warning=fixture.mode==='reactor'?enemyAct({id:7,x:0,y:0,elite:{phase:'windup',remaining:1.3*(1-q)},boss:{reactorTarget:{x:76,y:30}}},t,{elite:{windup:1.3,recovery:1.8,radius:84}},900,{id:7,kind:'reactor',x:76,y:30,radius:62,progress:q}).warning:null;
+ return {id:fixture.id,time:t,kind:fixture.kind,progression:{},visual,bossDetail,coreScale,growth,warning};
 }
 export function seekFixture(fixture,time,reduced=false){
  // Reconstruct transitions instead of jumping into their settled first-sample pose.
