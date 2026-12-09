@@ -1,6 +1,7 @@
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
 import type { ShopQuote } from './evolution-shop.ts';
+import { AUTO_GOLD_INTERVAL, chooseAutoXp, chooseAutoGold, validPolicy, type AutoUpgradePolicy, type AutoUpgradeResult, type UpgradeContext } from './auto-upgrade.ts';
 
 import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, type UpgradeId } from './progression.ts';
 
@@ -46,6 +47,33 @@ export class VisualCombat extends Foundation {
     if(quote.id==='fusion')this.bubbleTimer=0;
     if(quote.id==='health')this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
     this.shopSession=this.progression.shopQuotes();return true;
+  }
+  private automaticGoldSpent=0;
+  private nextAutomaticGoldAt=AUTO_GOLD_INTERVAL;
+  get autoGoldSpent():number{return this.automaticGoldSpent;}
+  /** Host calls at most once per frame. No direct wallet or mutation writes. */
+  autoUpgrade(policy:AutoUpgradePolicy):AutoUpgradeResult {
+    if(!validPolicy(policy)||(!policy.xp&&!policy.gold))return {kind:'idle'};
+    if(this.defeated||this.shopOpen||this.machineOpen)return {kind:'blocked'};
+    const offer=this.progression.offer;
+    if(offer&&(!policy.xp||!this.pausedOnlyFor('upgrade')))return {kind:'blocked'};
+    if(offer?.choices.some(q=>q.id==='fusion'))return {kind:'manual-fusion'};
+    if(!offer&&(!policy.gold||!this.canOpenShop||this.elapsed<this.nextAutomaticGoldAt))return {kind:'idle'};
+    const context:UpgradeContext={progression:this.progression,hp:this.hp,nearbyEnemies:this.enemies.filter(e=>e.hp>0&&(e.emergesAt??0)<=this.elapsed&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=120).length};
+    if(offer){
+      const id=chooseAutoXp(offer,context,policy);
+      return id&&this.choose(offer.id,id)?{kind:'xp',id}:{kind:'blocked'};
+    }
+    this.nextAutomaticGoldAt=this.elapsed+AUTO_GOLD_INTERVAL;
+    if(!chooseAutoGold(this.progression.shopQuotes(),context,policy,this.gold,this.automaticGoldSpent))return {kind:'idle'};
+    if(!this.openShop())return {kind:'blocked'};
+    try{
+      const quote=chooseAutoGold(this.shopOffers,context,policy,this.gold,this.automaticGoldSpent);
+      if(!quote)return {kind:'idle'};
+      if(!this.buyShopUpgrade(quote))return {kind:'purchase-failed',id:quote.id,cost:quote.cost};
+      this.automaticGoldSpent+=quote.cost;
+      return {kind:'gold',id:quote.id,cost:quote.cost};
+    }finally{this.closeShop();}
   }
   pickups: Pickup[] = [];
   private machinePhase:'waiting'|'available'|'open'|'consumed'='waiting';
