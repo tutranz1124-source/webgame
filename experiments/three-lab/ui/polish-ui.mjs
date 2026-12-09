@@ -44,7 +44,7 @@ export function createPolishUI({document,stage,project,getSim,getJournal,experim
     if(text!==lastGuide){put($('fusion-guide'),'textContent',text);lastGuide=text;}
    }
    const journal=getJournal();if(history.open&&journal){
-    const best=journal.best(),text='History: '+journal.status+' · last 30 runs\nBest kills '+best.bestKills+' · Longest survival '+best.bestTime+'s · Victories '+best.victories+'\n\n'+journal.entries().map(r=>r.outcome+' · '+r.elapsed+'s · '+r.kills+' kills · Lv '+r.level+' · Gold +'+r.goldCollected+' / -'+r.goldSpent).join('\n');
+    const best=journal.best(),text='History: '+journal.status+' · last 30 runs\nLifetime runs '+best.totalRuns+' · Best kills '+best.bestKills+' · Longest survival '+best.bestTime+'s · Victories '+best.victories+'\n\n'+journal.entries().map(r=>r.outcome+' · '+r.elapsed+'s · '+r.kills+' kills · Lv '+r.level+' · Gold +'+r.goldCollected+' / -'+r.goldSpent).join('\n');
     if(text!==lastHistory){put($('run-history'),'textContent',text);lastHistory=text;}
    }
   }
