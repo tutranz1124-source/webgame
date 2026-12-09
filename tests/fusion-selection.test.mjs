@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Progression} from '../src/core/progression.ts';
+import {GoldWallet} from '../src/core/gold-economy.ts';
+const build=()=>{const p=new Progression(true,true);Object.assign(p,{spit:3,slappy:3,bubble:3,wiring:3});return p;};
+test('shop lists competing recipes and purchases selected recipe only',()=>{const p=build(),w=new GoldWallet(100),q=p.shopQuotes().filter(x=>x.id==='fusion');assert.deepEqual(q.map(x=>x.fusion.recipe),['shock-bubbles','slobber-slapper','acid-pop']);assert.equal(p.purchaseGold(w,q[2],true),true);assert.deepEqual([p.spit,p.slappy,p.bubble,p.wiring,p.acid,p.activeSlots],[0,3,0,3,1,3]);assert.equal(w.balance,40);assert.equal(p.purchaseGold(w,q[0],true),false);});
+test('XP exposes immutable alternatives without adding extra choice slots',()=>{const p=build();p.addXp(4);const o=p.offer;assert.ok(o.choices.length<=3);assert.equal(o.fusionOptions.length,3);assert.ok(Object.isFrozen(o.fusionOptions));assert.equal(p.accept(o.id,'fusion',false,'acid-pop'),false);assert.equal(p.accept(o.id,'fusion',true,'missing'),false);assert.equal(p.accept(o.id,'fusion',true,'acid-pop'),true);assert.equal(p.acid,1);assert.equal(p.shock,0);});
+test('malformed fusion quote and stale XP choices fail without debit',()=>{const p=build(),w=new GoldWallet(100),q=p.shopQuotes().find(x=>x.id==='fusion');assert.equal(p.purchaseGold(w,{...q,fusion:{}},true),false);assert.equal(w.balance,100);const a=new Progression();a.addXp(4);a.spit=5;assert.equal(a.accept(a.offer.id,'spit'),false);assert.equal(a.xp,4);assert.equal(a.level,1);});
