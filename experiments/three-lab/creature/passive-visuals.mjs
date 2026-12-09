@@ -1,0 +1,39 @@
+// Passive details remain cosmetic. Body-local dorsal details and root-local
+// leg bands are attached to actual posed geometry, never gameplay hitboxes.
+const unit=v=>{const n=Math.hypot(...v);return n>1e-8?v.map(x=>x/n):[0,1,0];};
+export function passiveLayout(body,surface,scale,center,legs=[]){
+ const out=[];
+ const add=(id,shape,material,d,dimensions)=>{
+  const dir=unit(d),p=surface.sculpt(...dir,'player').map((v,i)=>v*scale[i]+center[i]);
+  const axis=unit(dir.map((v,i)=>v/scale[i]));
+  out.push({id,shape,material,parent:'body',position:p,axis,scale:dimensions});
+ };
+ for(let i=0;i<body.skinPlates;i++)add('plate-'+i,'plate','plate',[(i-1)*.40,.36+i*.13,-1],[3.7,1.3,3]);
+ for(let i=0;i<body.nerveRidges;i++)add('nerve-'+i,'ridge','gland',[(i-1)*.38,-.38,-1],[1.5,.8,3.7]);
+ for(let i=0;i<legs.length;i++){
+  const [hip,knee,foot]=legs[i];if(!hip||!knee||!foot)continue;
+  for(let j=0;j<body.legBands;j++){
+   const a=j===0?hip:knee,b=j===0?knee:foot,t=j===0?.58:j===1?.23:.62;
+   out.push({id:'band-'+i+'-'+j,shape:'band',material:'plate',parent:'root',
+    position:a.map((v,k)=>v+(b[k]-v)*t),axis:unit(b.map((v,k)=>v-a[k])),
+    scale:[j===0?2.65:2.05,.75,j===0?2.65:2.05]});
+  }
+ }
+ return out;
+}
+export function createPassiveRig({THREE,actor,geometryBank,bank}){
+ const nodes=new Map(),axis=new THREE.Vector3(0,1,0),normal=new THREE.Vector3();
+ const parentFor=d=>d.parent==='root'?actor.root:actor.body;
+ function remove(id){const n=nodes.get(id);n.parent.remove(n.mesh);nodes.delete(id);}
+ return {update(layout,cues){
+  const wanted=new Set(layout.map(d=>d.id));
+  for(const id of nodes.keys())if(!wanted.has(id))remove(id);
+  for(const d of layout){
+   let n=nodes.get(d.id);
+   if(!n){const parent=parentFor(d),mesh=new THREE.Mesh(geometryBank.get(d.shape),bank.get('player',d.material,cues));parent.add(mesh);n={parent,mesh};nodes.set(d.id,n);}
+   const m=n.mesh;m.position.set(...d.position);m.scale.set(...d.scale);
+   m.quaternion.setFromUnitVectors(axis,normal.set(...d.axis));
+   m.material=bank.get('player',d.material,cues);
+  }
+ },reset(){for(const id of nodes.keys())remove(id);},get size(){return nodes.size;}};
+}

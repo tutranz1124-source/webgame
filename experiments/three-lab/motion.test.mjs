@@ -37,3 +37,21 @@ test('boss duration cannot affect charger or shooter',()=>{
   assert.equal(enemyAct(e,1,rules,900).recovery,.5);
  }
 });
+
+test('reactor warning uses exact locked world-space center, radius and progress',()=>{
+ const e={id:7,x:20,y:20,elite:{phase:'windup',remaining:.65},boss:{reactorTarget:{x:100,y:200}}};
+ const w=Object.freeze({id:7,kind:'reactor',x:100,y:200,radius:62,progress:.4});
+ const p=enemyAct(e,1,rules,900,w);
+ assert.deepEqual(p.warning,{kind:'circle',attackKind:'reactor',x:100,z:200,radius:62,progress:.4});
+ assert.equal(enemyAct(e,1,rules,900,null).warning,null);
+ assert.equal(enemyAct(e,1,rules,900,{...w,id:8}).warning,null);
+ assert.equal(enemyAct(e,1,rules,900,{...w,x:NaN}).warning,null);
+ assert.equal(enemyAct(e,1,rules,900,{...w,kind:'slam'}).warning,null);
+ assert.equal(enemyAct({...e,elite:{phase:'recovery',remaining:.9}},1,rules,900,w).warning,null);
+});
+test('slam snapshot works without altering ordinary elite warning',()=>{
+ const e={id:7,x:20,y:20,elite:{phase:'windup',remaining:.65},boss:{}};
+ const w={id:7,kind:'slam',x:20,y:20,radius:84,progress:.5};
+ assert.equal(enemyAct(e,1,rules,900,w).warning.attackKind,'slam');
+ assert.equal(enemyAct({...e,boss:undefined},1,rules,900,w).warning.attackKind,undefined);
+});

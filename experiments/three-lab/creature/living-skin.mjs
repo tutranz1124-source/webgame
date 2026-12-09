@@ -1,0 +1,40 @@
+import {creatureSurfaceTint} from './creature-presentation.mjs';
+import {creatureVariation} from './creature-details.mjs';
+// Linear vertex color multiplier on original unit directions; no UV seams,
+// texture allocation, clock, shader patch or per-actor geometry.
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+export function livingSkinTint(x,y,z,kind='enemy',rank=0){
+ const base=creatureSurfaceTint(x,y,z,kind);
+ if(![x,y,z].every(Number.isFinite))return base;
+ const r=clamp(Number.isFinite(rank)?rank:0,0,5)/5;
+ const vein=Math.pow(.5+.5*Math.cos(9*x+5*y+2*Math.sin(6*z-3*y)),12);
+ const pores=Math.sin(23*x+17*z)*Math.sin(19*y-11*z);
+ const weight=vein*(.025+.06*r)*(.5+.5*Math.max(0,-z));
+ return base.map((v,i)=>clamp(v+pores*.018-weight*[1,.55,.24][i],.70,1));
+}
+export function applyLivingSkin(THREE,target,unit,kind,rank=0){
+ const p=unit.attributes.position,q=target.attributes.position;
+ if(p.count!==q.count)throw new RangeError('Skin topology mismatch');
+ const colors=new Float32Array(p.count*3);
+ for(let i=0;i<p.count;i++)colors.set(livingSkinTint(p.getX(i),p.getY(i),p.getZ(i),kind,rank),i*3);
+ target.setAttribute('color',new THREE.BufferAttribute(colors,3));
+ return target;
+}
+export function skinTone(kind,id){
+ if(kind==='player'||kind==='professor')return 1;
+ const t=creatureVariation(kind,id).tint[0];
+ return t<.98?.94:t>1.02?1.06:1;
+}
+// Cache by actual base material identity and three quantized tones. Caller
+// supplies a fixed bank of base materials, never per-actor materials.
+export function createTorsoMaterialBank(){
+ const cache=new Map();let disposed=false;
+ return {get(base,kind,id){
+  if(disposed)throw new Error('Torso material bank disposed');
+  const tone=skinTone(kind,id);
+  let variants=cache.get(base);if(!variants){variants=new Map();cache.set(base,variants);}
+  if(!variants.has(tone)){const m=base.clone();m.vertexColors=true;m.color.multiplyScalar(tone);variants.set(tone,m);}
+  return variants.get(tone);
+ },get size(){return [...cache.values()].reduce((s,v)=>s+v.size,0);},
+ dispose(){if(disposed)return;disposed=true;for(const v of cache.values())for(const m of v.values())m.dispose();cache.clear();}};
+}

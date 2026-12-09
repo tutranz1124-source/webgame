@@ -1,0 +1,48 @@
+// Deterministic, render-only torso sculpt. No random seeds or gameplay writes.
+import { sculptPoint } from '../anatomy.mjs';
+
+const KEYS=['spit','slappy','bubble','wiring','shock','slobber','speed','health','attack'];
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+const unit=(x,y,z)=>{const d=Math.hypot(x,y,z);return [x/d,y/d,z/d];};
+const regions=[
+  ['spit',unit(1,.45,.1),.15,5],
+  ['slappy',unit(1,.1,.1),.19,6],
+  ['slobber',unit(1,.1,.1),.21,6],
+  ['bubble',unit(-1,.15,-.65),.24,4],
+  ['wiring',unit(-.35,1,0),.07,5],
+  ['wiring',unit(.35,1,0),.045,5],
+  ['shock',unit(-1,.15,-.65),.19,4],
+  ['shock',unit(-.35,1,0),.10,5],
+  ['shock',unit(.35,1,0),.07,5],
+  ['attack',unit(.2,.4,-1),.08,5]
+];
+
+// Pass the authoritative ranks (or morphology.ranks). Capture once per change.
+// Sampler uses unit-sphere inputs, as does the existing sculptPoint.
+export function createBodySurface(ranks) {
+  if (!ranks||typeof ranks!=='object'||Array.isArray(ranks)) throw new TypeError('Expected ranks');
+  const r={};
+  for(const k of KEYS) {
+    const v=ranks[k]===undefined?0:ranks[k],max=['speed','health','attack'].includes(k)?3:5;
+    if(!Number.isInteger(v)||v<0||v>max) throw new RangeError('Invalid visual rank: '+k);
+    r[k]=v/max;
+  }
+  if(r.shock&&(r.bubble||r.wiring)) throw new RangeError('Conflicting fusion snapshot');
+  if(r.slobber&&(r.spit||r.slappy)) throw new RangeError('Conflicting Slobber snapshot');
+  const active=regions.filter(([k])=>r[k]>0).map(([k,dir,amp,power])=>[dir,amp*r[k],power]);
+  const key=KEYS.map(k=>r[k]).join(':');
+  const sculpt=(x,y,z,kind)=>{
+    const base=sculptPoint(x,y,z,kind);
+    if(kind!=='player') return base;
+    let bulge=0;
+    for(const [[dx,dy,dz],amp,power] of active) {
+      const weight=clamp((1+x*dx+y*dy+z*dz)*.5,0,1);
+      bulge+=amp*weight**power;
+    }
+    // Passive shape bias only; uniform health scaling is handled by morphology.
+    const waist=.06*r.speed*(1-y*y),shell=.045*r.health*(x*x-z*z);
+    const f=1+clamp(bulge-waist+shell,-.08,.32);
+    return base.map(v=>v*f);
+  };
+  return Object.freeze({key,sculpt});
+}

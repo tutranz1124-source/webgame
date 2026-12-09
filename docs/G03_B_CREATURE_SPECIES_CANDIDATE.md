@@ -1,0 +1,7 @@
+# G03-B / Branch 3.9D3 — species and enemy pose candidate
+
+Parent 8ad4c97b24adff1ce6668bb10723870f26ec49c67441aca40a082a33e87ad06f. Scope topic/g03-b-renderer-integration. Enemy body/arm/jaw pose comes from B sampleEnemyTransition and enemyArmOffsets, replacing old overlapping phase-specific transforms. Retain authoritative enemy phase, gait, warning, bulk, leg count, collision and death events. Reset transition state on pool reuse and stale offscreen re-entry. Player remains on B player presentation and Branch 3 socket face layout.
+
+Enemy species use B facePose and merged species tooth geometry, with separate professor visualKind only when authoritative reject boss flag is true. No inferred boss. Professor keeps reject gameplay-facing kind, own pool bucket, own palette and geometry; professor spatial culling deliberately fails open pending bounds validation. Corpse retains actor visual kind; missing actor death fallback remains original kind. Enemy legacy rods retained (organic limb skin only player) until measured. New source wiring is not a runtime claim.
+
+Brainstorm: readability before extra complexity; species silhouette and attack posture are now distinct, avoid every enemy sharing an identical pose. Next after actual runtime: assess visual contrast, vertex skin mottling, safe animated enemy LOD and camera-aware detail tiers, and confirm Professor availability from the latest gameplay contract. No new gameplay or deployment.

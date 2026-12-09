@@ -1,0 +1,39 @@
+// Unit-sphere-contained organic shapes. A posed ellipsoid remains inside its
+// max-axis clearance sphere. Geometry is static and shared across player organs.
+const PROFILES=Object.freeze({
+ gland:[.12,3,.11], 'lobed-gland':[.22,3,.15], fist:[.10,4,.08],
+ club:[.18,4,.16], sac:[.08,2,.08], 'lobed-sac':[.19,3,.10],
+ resonator:[.23,5,.12], tip:[.12,3,.10], 'branched-tip':[.20,3,.12],
+ ridge:[.20,4,.18], lobe:[.09,2,.10], plate:[.20,5,.12],
+ node:[.08,3,.06], spur:[.20,3,.16], band:[.07,6,.04]
+});
+export const ORGAN_SHAPES=Object.freeze(Object.keys(PROFILES));
+export function organPoint(shape,x,y,z){
+ if(!Object.hasOwn(PROFILES,shape))throw new RangeError('Unknown organ shape '+shape);
+ if(![x,y,z].every(Number.isFinite))throw new RangeError('Invalid organ vertex');
+ const [depth,lobes,taper]=PROFILES[shape],belt=Math.max(0,1-y*y);
+ const angle=Math.atan2(z,x);
+ const groove=depth*belt*(.5+.5*Math.cos(lobes*angle+1.5*y));
+ const f=Math.max(.55,1-groove-taper*(1-y)*.5);
+ // Keep the poles distinct; local +Y is the distal organ axis.
+ return [x*f,y*f,z*f];
+}
+export function createOrganGeometryBank(unit){
+ if(!unit||typeof unit.clone!=='function')throw new TypeError('Unit geometry required');
+ const cache=new Map();let disposed=false;
+ return {
+  get(shape){
+   if(disposed)throw new Error('Organ geometry bank disposed');
+   if(!Object.hasOwn(PROFILES,shape))throw new RangeError('Unknown organ shape '+shape);
+   if(!cache.has(shape)){
+    const g=unit.clone(),p=g.attributes.position;
+    try{for(let i=0;i<p.count;i++)p.setXYZ(i,...organPoint(shape,p.getX(i),p.getY(i),p.getZ(i)));
+     p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();cache.set(shape,g);
+    }catch(e){g.dispose();throw e;}
+   }
+   return cache.get(shape);
+  },
+  get size(){return cache.size;},
+  dispose(){if(disposed)return;disposed=true;for(const g of cache.values())g.dispose();cache.clear();}
+ };
+}
