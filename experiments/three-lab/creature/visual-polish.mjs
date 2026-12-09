@@ -28,7 +28,7 @@ export function sampleDetailGrowth(previous,details,time,reduced=false,reset=fal
  return {state:{time:t,tracks},details:{...details,slots}};
 }
 export function fusionSynergy(visual,progression={},reduced=false){
- const active=progression.shock>0&&progression.slobber>0&&visual?.fusion?.fused&&visual?.attack?.gland?.visible;
+ const active=!(progression.acid>0)&&progression.shock>0&&progression.slobber>0&&visual?.fusion?.fused&&visual?.attack?.gland?.visible;
  if(!active)return {active:false,energy:0,anchors:[]};
  const energy=reduced||visual.death.active||visual.terminal.active?0:clamp(visual.attack.shockCharge*.65+visual.arms[1].tension*.35,0,1);
  return {active:true,energy,anchors:[visual.fusion.center.slice(),visual.arms[1].middle.slice(),visual.glandPosition.slice()]};
