@@ -10,6 +10,7 @@ import { CHARGER,SHOOTER,ELITE,SPAWN_WARNING } from '../../src/core/encounters.t
 import { weaponPose } from './weapon-pose.mjs';
 import { impactPose,activeImpacts,impactParticle,MAX_IMPACTS } from './impact.mjs';
 import {deathPose,deathEvents,corpseEvictions} from './death.mjs';
+import {createFrameLoop,createFrameMetrics} from './engine/frame-loop.mjs';
 
 const $=id=>document.getElementById(id),stage=$('stage'),status=$('status');
 const rules={bubble:BUBBLE_RULES,wiring:WIRING_RULES,shock:SHOCK_RULES},enemyRules={charger:CHARGER,shooter:SHOOTER,elite:ELITE,spawn:SPAWN_WARNING};
@@ -146,11 +147,14 @@ function syncItems(map,list,material,size){const live=new Set();for(const s of l
 const arcGeo=new THREE.BufferGeometry();const arcPositions=new Float32Array(3*32);arcGeo.setAttribute('position',new THREE.BufferAttribute(arcPositions,3));arcGeo.setDrawRange(0,0);const electricArc=new THREE.Line(arcGeo,new THREE.LineBasicMaterial({color:0xc4f9f3}));electricArc.frustumCulled=false;scene.add(electricArc);
 const sweep=mesh(new THREE.RingGeometry(67,78,32,1,-Math.PI/3,Math.PI*2/3),new THREE.MeshBasicMaterial({color:0xeeb47b,transparent:true,opacity:.55,side:THREE.DoubleSide}),scene);
 sweep.rotation.x=-Math.PI/2;sweep.visible=false;
-let sim,paused=false,previous=performance.now(),lastOffer=null,heading=0,frames=0;
-function restart(){clearMap(actors);for(const id of corpses.keys())removeCorpse(id);clearMap(shots);clearMap(pickups);sim=new VisualCombat();impacts=[];latestHits.clear();particles.count=0;heading=0;player.gait=null;player.feet=null;const preset=$('preset').value;if(preset==='all')Object.assign(sim.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(sim.progression,{slappy:1,shock:1,speed:2});sim.setPause('start',false);paused=false;$('pause').textContent='Pause';lastOffer=null;$('upgrade').replaceChildren();$('upgrade').hidden=true;previous=performance.now();}
+let sim,paused=false,lastOffer=null,heading=0,frames=9;
+const profiling=new URLSearchParams(window.location.search).get('profile')==='1';
+const frameMetrics=createFrameMetrics();
+function restart(){clearMap(actors);for(const id of corpses.keys())removeCorpse(id);clearMap(shots);clearMap(pickups);sim=new VisualCombat();impacts=[];latestHits.clear();particles.count=0;heading=0;player.gait=null;player.feet=null;const preset=$('preset').value;if(preset==='all')Object.assign(sim.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(sim.progression,{slappy:1,shock:1,speed:2});sim.setPause('start',false);paused=false;$('pause').textContent='Pause';lastOffer=null;$('upgrade').replaceChildren();$('upgrade').hidden=true;frameMetrics.reset();frames=9;frameLoop.resetClock();frameLoop.start();}
 const keys=new Set(),touch={x:0,y:0};let pointer=null,origin={x:0,y:0};
 window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d'].includes(e.key)&&!['SELECT','INPUT','BUTTON'].includes(document.activeElement?.tagName)){keys.add(e.key.toLowerCase());e.preventDefault();}});
-window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',()=>{keys.clear();touch.x=touch.y=0;pointer=null;});
+function resetInput(){keys.clear();touch.x=touch.y=0;pointer=null;}
+window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',resetInput);
 stage.addEventListener('pointerdown',e=>{if(pointer!==null)return;pointer=e.pointerId;origin={x:e.clientX,y:e.clientY};stage.setPointerCapture(pointer);$('auto').checked=false;});
 stage.addEventListener('pointermove',e=>{if(e.pointerId!==pointer)return;const x=(e.clientX-origin.x)/60,y=(e.clientY-origin.y)/60,d=Math.max(1,Math.hypot(x,y));touch.x=x/d;touch.y=y/d;});
 for(const name of ['pointerup','pointercancel','lostpointercapture'])stage.addEventListener(name,e=>{if(e.pointerId===pointer){pointer=null;touch.x=touch.y=0;}});
@@ -159,9 +163,14 @@ function upgrades(){const offer=sim.progression.offer;if(offer===lastOffer)retur
 $('restart').onclick=restart;$('preset').onchange=restart;$('pause').onclick=()=>{paused=!paused;sim.setPause('manual',paused);$('pause').textContent=paused?'Resume':'Pause';};
 $('reduced').checked=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function resize(){const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+const frameLoop=createFrameLoop({request:fn=>requestAnimationFrame(fn),cancel:id=>cancelAnimationFrame(id),step:frame,onError:error=>{status.textContent='Renderer stopped · Restart to retry';console.error(error);}});
+function onVisibility(){frameLoop.setBlocked('hidden',document.hidden);resetInput();frameMetrics.reset();frames=9;}
+document.addEventListener('visibilitychange',onVisibility);onVisibility();
+renderer.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();frameLoop.setBlocked('context',true);resetInput();frameMetrics.reset();status.textContent='WebGL context lost · Waiting for recovery';});
+renderer.domElement.addEventListener('webglcontextrestored',()=>{frames=9;frameLoop.setBlocked('context',false);});
 const observer=new ResizeObserver(resize);observer.observe(stage);resize();restart();
-function frame(now){
- const dt=Math.min(.1,Math.max(0,(now-previous)/1000));previous=now;
+function frame(_now,dt,frameMs){
+ if(profiling)frameMetrics.record(frameMs);
  const move=input(),oldX=sim.position.x,oldY=sim.position.y;if(!sim.defeated)sim.advance(dt,move);
  const exp=sim.playerExpression,reduced=$('reduced').checked,w=weaponPose(sim,exp,reduced,rules);updateImpacts(reduced);player.gait=gaitSample(player.gait,sim.position.x,sim.position.y,sim.elapsed,'player',reduced);const moving=player.gait.moving;
  if(exp.aiming&&Math.hypot(exp.aimX,exp.aimY)>.01)heading=Math.atan2(exp.aimX,exp.aimY);else if(Math.hypot(sim.position.x-oldX,sim.position.y-oldY)>.001)heading=Math.atan2(sim.position.x-oldX,sim.position.y-oldY);
@@ -179,7 +188,5 @@ function frame(now){
  const points=sim.arc?.points||sim.bursts.find(b=>b.chain?.length>1)?.chain||[];const count=Math.min(32,points.length);for(let i=0;i<count;i++){arcPositions[i*3]=points[i].x;arcPositions[i*3+1]=16;arcPositions[i*3+2]=points[i].y;}arcGeo.attributes.position.needsUpdate=true;arcGeo.setDrawRange(0,count);electricArc.visible=count>1;
  camera.position.set(sim.position.x,410,sim.position.y+385);camera.lookAt(sim.position.x,0,sim.position.y);
  renderer.render(scene,camera);upgrades();
- if(++frames%10===0||sim.defeated){status.textContent=(sim.defeated?'Defeated · Restart to retry · ':'')+'HP '+Math.ceil(sim.hp)+' · Kills '+sim.kills+' · '+sim.elapsed.toFixed(1)+'s · '+renderer.info.render.calls+' draw calls';}
- requestAnimationFrame(frame);
+ if(++frames%10===0||sim.defeated){const stats=profiling?frameMetrics.snapshot():null;status.textContent=(sim.defeated?'Defeated · Restart to retry · ':'')+'HP '+Math.ceil(sim.hp)+' · Kills '+sim.kills+' · '+sim.elapsed.toFixed(1)+'s · '+renderer.info.render.calls+' draw calls'+(stats?' · '+stats.fps.toFixed(1)+' FPS · p95 '+stats.p95Ms.toFixed(1)+' ms · '+renderer.info.render.triangles+' triangles':'');}
 }
-requestAnimationFrame(frame);
