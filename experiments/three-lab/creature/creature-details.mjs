@@ -9,7 +9,7 @@ export function creatureVariation(kind,id){
 }
 
 export function detailSlots(kind){
- return kind==='player'?['gland1','gland2','gut1','gut2','hand1','hand2','antenna1','antenna2','scar1','scar2']:kind==='professor'?['crest1','crest2','scar1','scar2']:['scar1','scar2'];
+ return kind==='player'?['gland1','gland2','gut1','gut2','hand1','hand2','antenna1','antenna2','scar1','scar2']:['professor','overseer'].includes(kind)?['crest1','crest2','scar1','scar2']:['scar1','scar2'];
 }
 
 export function sampleCreatureDetails(input={}){
@@ -34,7 +34,7 @@ export function sampleCreatureDetails(input={}){
   }
  }
  const scale=anatomyProfile(kind).core.map((v,i)=>Number.isFinite(coreScale?.[i])&&coreScale[i]>0?coreScale[i]:v);
- if(kind==='professor'&&bossDetail?.active){
+ if(['professor','overseer'].includes(kind)&&bossDetail?.active){
   const crest=bossDetail.crestScale;
   for(const [i,x] of [-.31,.31].entries()){
    const p=sculptPoint(x,.86,Math.sqrt(1-x*x-.86*.86),kind);
