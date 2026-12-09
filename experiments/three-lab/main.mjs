@@ -32,6 +32,7 @@ import {resolutionConfig,createAdaptiveResolution} from './engine/adaptive-resol
 import {samplePlayerPresentation,creatureSurfaceTint} from './creature/creature-presentation.mjs';
 import {createOrganicLimb} from './creature/organic-limb.mjs';
 import {createCreatureLimbRig} from './creature/creature-rig-lifecycle.mjs';
+import {normalizeCreatureWarning,runCreatureCleanup} from './creature/renderer-contract.mjs';
 import {createPlayerMutationRig} from './creature/player-mutation-rig.mjs';
 import {createOrganicMaterialBank} from './creature/materials.mjs';
 import {applyLivingSkin,createTorsoMaterialBank} from './creature/living-skin.mjs';
@@ -85,7 +86,7 @@ const axis=new THREE.Vector3(0,1,0),delta=new THREE.Vector3(),a=new THREE.Vector
 function bone(o,x1,y1,z1,x2,y2,z2,width){a.set(x1,y1,z1);b.set(x2,y2,z2);delta.subVectors(b,a);const length=Math.max(.01,delta.length());o.position.copy(a).addScaledVector(delta,.5);o.quaternion.setFromUnitVectors(axis,delta.normalize());o.scale.set(width,length,width);}
 const warnPlane=new THREE.PlaneGeometry(1,1),warnMat=new THREE.MeshBasicMaterial({color:0xf2aa77,transparent:true,opacity:.28,depthWrite:false,side:THREE.DoubleSide}),spawnMat=new THREE.MeshBasicMaterial({color:0xd5ddb4,transparent:true,opacity:.32,depthWrite:false,side:THREE.DoubleSide});
 function makeWarning(){const root=new THREE.Group();root.visible=false;const parts=[mesh(warnPlane,warnMat,root),mesh(flat,warnMat,root),mesh(flat,warnMat,root)];for(const p of parts)p.rotation.x=-Math.PI/2;return {root,parts};}
-function updateWarning(o,e,w){const {root,parts}=o;root.visible=!!w;if(!w)return;root.position.set(e.x,.55,e.y);root.rotation.y=w.heading||0;const [lane,near,far]=parts,r=w.radius;lane.visible=far.visible=w.kind==='lane';near.material=w.kind==='spawn'?spawnMat:warnMat;near.scale.set(r,r,1);near.position.set(0,0,0);if(w.kind==='lane'){lane.scale.set(r*2,w.length,1);lane.position.set(0,0,w.length/2);far.position.set(0,0,w.length);far.scale.set(r,r,1);}}
+function updateWarning(o,e,raw){const {root,parts}=o,w=normalizeCreatureWarning(e,raw);root.visible=!!w;if(!w)return;root.position.set(w.x,.55,w.z);root.rotation.y=w.heading||0;const [lane,near,far]=parts,r=w.radius;lane.visible=far.visible=w.kind==='lane';near.material=w.style==='spawn'?spawnMat:warnMat;near.scale.set(r,r,1);near.position.set(0,0,0);if(w.kind==='lane'){lane.scale.set(r*2,w.length,1);lane.position.set(0,0,w.length/2);far.position.set(0,0,w.length);far.scale.set(r,r,1);}}
 function makeCreature(visualKind){
  const kind=visualRigKind(visualKind),root=new THREE.Group();
  const skin=mats[visualKind],body=new THREE.Group();root.add(body);
@@ -187,7 +188,7 @@ const playerSkin={get(kind,tag,cues){return tag==='skin'?(cues?.hit>.22?playerFl
 const playerMutation=createPlayerMutationRig({THREE,actor:player,unitGeometry:ball,baseGeometry:cores.player,bank:playerSkin,bodyDuration:.45,torsoMaterial:base=>base===playerFlashSkin?flashMats.player:coreMats.player});
 // Only detached enemy rigs are pooled; corpses keep their lease until removal.
 const creaturePool=createCreaturePool({scene,create:makeCreature,
- onReuse:actor=>{actor.limbRig.reset();actor.detailRig?.reset();actor.detail='high';actor.enemyTransition=null;},onDiscard:actor=>{actor.limbRig.dispose();actor.detailRig?.dispose();}});
+ onReuse:actor=>runCreatureCleanup([()=>actor.limbRig.reset(),()=>actor.detailRig?.reset(),()=>{actor.detail='high';actor.enemyTransition=null;}],'Creature reuse failed'),onDiscard:actor=>runCreatureCleanup([()=>actor.limbRig.dispose(),()=>actor.detailRig?.dispose()],'Creature discard failed')});
 const deathRingGeo=new THREE.RingGeometry(.82,1,32),deathRingMat=new THREE.MeshBasicMaterial({color:0xd0b58e,transparent:true,opacity:.5,depthWrite:false,side:THREE.DoubleSide});
 let impacts=[],impactGroups=new Map();const latestHits=new Map();const particles=new THREE.InstancedMesh(ball,new THREE.MeshBasicMaterial({color:0xd4bf8a}),MAX_IMPACTS*6);particles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);particles.frustumCulled=false;particles.count=0;scene.add(particles);const particleTransform=new THREE.Object3D();
 function updateImpacts(reduced){const events=sim.drainImpacts();polish.push(events);const impact=events.find(e=>e.target===-1)||events.at(-1);if(impact)audio.cue(impact.target===-1?'hurt':impact.kind);queueDeaths(events,reduced);impacts=activeImpacts(impacts,events,sim.elapsed);impactGroups=indexImpactsByTarget(impacts);latestHits.clear();let count=0;for(const event of impacts){latestHits.set(event.target,event);if(reduced)continue;for(let i=0;i<6;i++){const p=impactParticle(event,i,sim.elapsed);particleTransform.position.set(p.x,p.y,p.z);particleTransform.scale.setScalar(p.size);particleTransform.updateMatrix();particles.setMatrixAt(count++,particleTransform.matrix);}}particles.count=count;particles.instanceMatrix.needsUpdate=true;}
