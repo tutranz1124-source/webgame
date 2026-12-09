@@ -40,7 +40,7 @@ export function samplePlayerPresentation(previous,input={}){
  // Mask secondary recoil by installed weapon ranks; never revive stale source cues.
  const secondary=secondaryMotion({time:input.time,id:input.id,gait:input.gait,reduced,defeated:quiet,cues:{
   spitRelease:attack.gland.attachment==='body'&&attack.gland.visible?cues.spitRelease:0,
-  slapReach:progression.slappy>0||(!attack.gut.acid&&progression.slobber>0)?cues.slapReach:0,
+  slapReach:progression.handshake>0||progression.slappy>0||(!attack.gut.acid&&progression.slobber>0)?cues.slapReach:0,
   bubbleRelease:attack.gut.visible?cues.bubbleRelease:0,
   electricRelease:attack.antenna.visible&&!fusion.fused?cues.electricRelease:0
  }});
