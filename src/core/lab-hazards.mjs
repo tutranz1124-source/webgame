@@ -11,5 +11,5 @@ export function labHazardAt(elapsed,world=1800){
 export function crossedLabPulse(previous,current,world=1800){
  if(!Number.isFinite(previous)||!Number.isFinite(current)||current<=previous||current-previous>.11)return null;
  const hazard=labHazardAt(previous,world);
- return hazard&&current+1e-9>=hazard.resolveAt?hazard:null;
+ return hazard&&current>=hazard.resolveAt?hazard:null;
 }
