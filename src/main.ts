@@ -9,7 +9,7 @@ import { UnstableUI } from './ui/unstable-ui';
 import { MACHINE_RULES } from './core/unstable';
 import { CHARGER, SHOOTER, ELITE, rayDistance } from './core/encounters';
 import { BUBBLE_RULES } from './core/progression';
-import { PlayerMotion, playerRig, RIG_KEYS, ORGAN_KEYS, organActivity } from './render/player-rig';
+import { PlayerMotion, playerRig, RIG_KEYS, ORGAN_KEYS, EXPRESSION_KEYS, organActivity } from './render/player-rig';
 import './style.css';
 
 const arena = document.querySelector<HTMLElement>('#arena')!;
@@ -168,6 +168,9 @@ class TestChamber extends Phaser.Scene {
     this.load.svg('glandRight', new URL('../assets/characters/rig/glandRight.svg', import.meta.url).href);
     this.load.svg('springLeft', new URL('../assets/characters/rig/springLeft.svg', import.meta.url).href);
     this.load.svg('springRight', new URL('../assets/characters/rig/springRight.svg', import.meta.url).href);
+    this.load.svg('leftPupil', new URL('../assets/characters/rig/leftPupil.svg', import.meta.url).href);
+    this.load.svg('rightPupil', new URL('../assets/characters/rig/rightPupil.svg', import.meta.url).href);
+    this.load.svg('mouthHurt', new URL('../assets/characters/rig/mouthHurt.svg', import.meta.url).href);
     this.load.svg('strideA', new URL('../assets/characters/nib-stride-a.svg', import.meta.url).href);
     this.load.svg('strideB', new URL('../assets/characters/nib-stride-b.svg', import.meta.url).href);
     this.load.svg('blink', new URL('../assets/characters/nib-blink.svg', import.meta.url).href);
@@ -195,7 +198,7 @@ class TestChamber extends Phaser.Scene {
   create(): void {
     this.add.image(0,0,'floor').setOrigin(0).setDisplaySize(WORLD,WORLD).setDepth(0);
     this.decor = labProps.map(prop=>({prop,image:this.add.image(prop.x,prop.y,prop.key).setDisplaySize(prop.w,prop.h).setRotation(prop.angle).setDepth(1).setAlpha(prop.alpha)}));
-    for(const key of [...RIG_KEYS,...ORGAN_KEYS])this.bodyLayers.set(key,this.add.image(sim.position.x,sim.position.y-12,key).setVisible(false).setDisplaySize(70,70).setDepth(3));
+    for(const key of [...RIG_KEYS,...ORGAN_KEYS,...EXPRESSION_KEYS])this.bodyLayers.set(key,this.add.image(sim.position.x,sim.position.y-12,key).setVisible(false).setDisplaySize(70,70).setDepth(3));
     this.playerRing = this.add.graphics().setDepth(2);
     this.dna = this.add.graphics().setDepth(1.5);
     this.enemyWarnings=this.add.graphics().setDepth(1.6);
@@ -240,7 +243,7 @@ class TestChamber extends Phaser.Scene {
     this.feedback.observe(sim);
     const motion=this.rigMotion.sample(sim.elapsed,sim.position.x,sim.position.y);
     for(const sprite of this.bodyLayers.values())sprite.setVisible(false);
-    playerRig(sim.elapsed,motion,this.feedback.recoil(sim.elapsed),sim.sweep,reduced.checked,mutationLayers(sim.progression),organActivity(sim.elapsed,sim.bubbles,sim.arc,BUBBLE_RULES.life)).forEach((part,i)=>{
+    playerRig(sim.elapsed,motion,this.feedback.recoil(sim.elapsed),sim.sweep,reduced.checked,mutationLayers(sim.progression),organActivity(sim.elapsed,sim.bubbles,sim.arc,BUBBLE_RULES.life),sim.playerExpression).forEach((part,i)=>{
       this.bodyLayers.get(part.key)!.setVisible(true).setPosition(sim.position.x+part.x,sim.position.y-12+part.y).setDisplaySize(part.w,part.h).setRotation(part.rotation).setDepth(3+i*.05);
     });
     this.playerRing.clear().lineStyle(2,0x35413b,.95).strokeEllipse(sim.position.x,sim.position.y+14,48,19).lineStyle(1.5,0xf6e8cc,.95).strokeEllipse(sim.position.x,sim.position.y+14,44,15);
