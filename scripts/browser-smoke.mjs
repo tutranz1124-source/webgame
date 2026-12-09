@@ -33,6 +33,7 @@ try{
  await owner.keyboard.press('w');assert.equal(await owner.locator('#auto').isChecked(),false);
  await owner.locator('#auto').check();pass('authoritative HUD and keyboard manual takeover');
 
+ await owner.locator('#laboratory summary').click();await owner.locator('#fusion-guide').getByText('Shock Bubbles',{exact:false}).waitFor();await owner.locator('#laboratory summary').click();pass('mutation laboratory opens and closes');
  await owner.locator('#shop').click();await owner.locator('#upgrade button').first().waitFor();
  const before=await balance(owner);
  const quote=owner.locator('#upgrade button').filter({hasText:'Spit Gland'}).first();
@@ -44,10 +45,10 @@ try{
  const time=await owner.locator('#status').innerText();await owner.waitForTimeout(500);assert.equal((await owner.locator('#status').innerText()).match(/(\d+\.\d+)s/)[1],time.match(/(\d+\.\d+)s/)[1]);await owner.locator('#pause').click();pass('pause freezes simulation clock');
  const second=await context.newPage();observe(second);await second.goto(host);await second.locator('#boot-error').waitFor();assert.match(await second.locator('#boot-error').innerText(),/lock-busy/);pass('second same-origin tab denied profile ownership');
  await second.goto(host+'/?practice=1&profile=1&spatial=1&adaptive=1&targetfps=30');await gameReady(second);assert.match(await second.locator('#notice').innerText(),/Practice mode/);pass('practice isolated from persistent wallet');
- await owner.close();
+ await owner.locator('#restart').click();await gameReady(owner);await owner.locator('#history summary').click();await owner.waitForFunction(()=>document.querySelector('#run-history').textContent.includes('abandoned'));await owner.locator('#history summary').click();const journalBefore=await owner.evaluate(()=>localStorage.getItem('mutation-mayhem:run-journal:v1'));assert.ok(journalBefore);await owner.close();
  second.on('dialog',d=>d.accept());await second.locator('#preset').selectOption('shock');await second.locator('#preset').selectOption('all');
  await second.locator('#restart').click();await gameReady(second);pass('practice preset and restart');
- await second.locator('#reduced').check();await second.setViewportSize({width:390,height:844});await second.waitForTimeout(500);
+ await second.locator('#advanced-settings summary').click();await second.locator('#reduced').check();await second.setViewportSize({width:390,height:844});await second.waitForTimeout(500);
  assert.ok(await second.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));pass('portrait viewport without horizontal overflow');
  await second.screenshot({path:output+'/mobile.png',fullPage:true});
  await second.setViewportSize({width:1280,height:800});await second.locator('#auto-xp').check();
@@ -55,7 +56,7 @@ try{
  const gl=await second.evaluate(()=>{const ext=document.querySelector('canvas')?.getContext('webgl2')?.getExtension('WEBGL_lose_context');if(!ext)return false;window.__smokeContext=ext;ext.loseContext();return true;});
  if(gl){await second.waitForFunction(()=>document.querySelector('#status').textContent.includes('WebGL context lost'));await second.waitForTimeout(500);await second.evaluate(()=>window.__smokeContext.restoreContext());await gameReady(second);pass('WebGL loss and recovery');}else evidence.contextLoss='extension unavailable';
  await second.screenshot({path:output+'/desktop.png',fullPage:true});await second.close();
- const reopened=await context.newPage();observe(reopened);await reopened.goto(host);await gameReady(reopened);assert.ok((await balance(reopened)).revision>=after.revision);pass('ownership released and wallet survives page close');
+ const reopened=await context.newPage();observe(reopened);await reopened.goto(host);await gameReady(reopened);assert.ok((await balance(reopened)).revision>=after.revision);assert.equal(await reopened.evaluate(()=>localStorage.getItem('mutation-mayhem:run-journal:v1')),journalBefore);pass('ownership released and wallet survives page close');
  await context.close();
  assert.deepEqual(evidence.errors,[]);
 }finally{
