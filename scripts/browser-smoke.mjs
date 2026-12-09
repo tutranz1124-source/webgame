@@ -38,9 +38,7 @@ try{
  const second=await context.newPage();observe(second);await second.goto(host);await second.locator('#boot-error').waitFor();assert.match(await second.locator('#boot-error').innerText(),/lock-busy/);pass('second same-origin tab denied profile ownership');
  await second.goto(host+'/?practice=1&profile=1&spatial=1&adaptive=1&targetfps=30');await gameReady(second);assert.match(await second.locator('#notice').innerText(),/Practice mode/);pass('practice isolated from persistent wallet');
  await owner.close();
- await second.locator('#preset').selectOption('shock'); // Explicit practice restart confirmation.
- // Playwright auto-dismisses dialogs unless a handler is installed. Select again with an accepted dialog.
- second.on('dialog',d=>d.accept());await second.locator('#preset').selectOption('all');
+ second.on('dialog',d=>d.accept());await second.locator('#preset').selectOption('shock');await second.locator('#preset').selectOption('all');
  await second.locator('#restart').click();await gameReady(second);pass('practice preset and restart');
  await second.locator('#reduced').check();await second.setViewportSize({width:390,height:844});await second.waitForTimeout(500);
  assert.ok(await second.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));pass('portrait viewport without horizontal overflow');
