@@ -1,3 +1,3 @@
-Mutation Mayhem G01.V6D — Elevated Combat
-Source: f5cd5987002821aa0503e7b92deb4a5c8c917d6c20eb00a11137a0c50d0af281
+Mutation Mayhem G01.V6E — Light and Depth
+Source: 644dccc80a69cafaf289fcd836be0516f4c7ee56e725323a55da78c4f1451b37
 Static Canvas playtest (relative SVG URLs)

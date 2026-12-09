@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {castShadow,occlusionAlpha,reflectedLight,LIGHT_CAST,wallShadow} from '../src/render/lighting.ts';
+const p={key:'reactor',x:900,y:325,w:174,h:174};
+test('cast direction consistent with light and bounded visual height',()=>{const a=castShadow(0,0,40,20,0),b=castShadow(0,0,40,20,60);assert.equal(a.x,0);assert.ok(b.x>0&&b.y>0&&b.w>a.w);assert.ok(Math.abs(b.x/b.y-LIGHT_CAST.x/LIGHT_CAST.y)<1e-9);assert.deepEqual(castShadow(0,0,40,20,200),castShadow(0,0,40,20,180));});
+test('occlusion follows projected overlap and transitions smoothly',()=>{assert.equal(occlusionAlpha(p,900,400),1);assert.equal(occlusionAlpha(p,1200,280),1);assert.ok(occlusionAlpha(p,900,270)<.5);assert.equal(occlusionAlpha(p,900,80),1);for(let x=700;x<1100;x++){const a=occlusionAlpha(p,x,270),b=occlusionAlpha(p,x+1,270);assert.ok(a>=.4&&a<=1&&Math.abs(a-b)<.05);}});
+test('reflected lighting selects strongest local light; unknown props and distant sources ignored',()=>{assert.equal(reflectedLight([{...p,key:'wall'}],900,325),null);assert.equal(reflectedLight([p],1600,1600),null);const q={...p,key:'incubator',x:600};const light=reflectedLight([p,q],600,250);assert.equal(light.color,'#9bd8b5');assert.ok(light.strength<=.23&&light.strength>.015);assert.deepEqual(light,reflectedLight([q,p],600,250));});
+test('wall shadow shares ground footprint and extends along the common light direction',()=>{const b={x0:10,y0:20,x1:100,y1:44,h:50},p=wallShadow(b);assert.equal(p.length,6);assert.deepEqual(p[0],{x:10,y:20});assert.deepEqual(p[3],{x:132,y:65});assert.deepEqual(p[5],{x:10,y:44});});
