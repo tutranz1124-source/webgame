@@ -122,7 +122,8 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
 }
 const actors=new Map(),corpses=new Map(),player=makeCreature('player');scene.add(player.root);
 // Only detached enemy rigs are pooled; corpses keep their lease until removal.
-const creaturePool=createCreaturePool({scene,create:makeCreature});
+const creaturePool=createCreaturePool({scene,create:makeCreature,
+ onReuse:actor=>actor.limbRig?.reset(),onDiscard:actor=>actor.limbRig?.dispose()});
 const deathRingGeo=new THREE.RingGeometry(.82,1,32),deathRingMat=new THREE.MeshBasicMaterial({color:0xd0b58e,transparent:true,opacity:.5,depthWrite:false,side:THREE.DoubleSide});
 let impacts=[];const latestHits=new Map();const particles=new THREE.InstancedMesh(ball,new THREE.MeshBasicMaterial({color:0xd4bf8a}),MAX_IMPACTS*6);particles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);particles.frustumCulled=false;particles.count=0;scene.add(particles);const particleTransform=new THREE.Object3D();
 function updateImpacts(reduced){const events=sim.drainImpacts();queueDeaths(events,reduced);impacts=activeImpacts(impacts,events,sim.elapsed);latestHits.clear();let count=0;for(const event of impacts){latestHits.set(event.target,event);if(reduced)continue;for(let i=0;i<6;i++){const p=impactParticle(event,i,sim.elapsed);particleTransform.position.set(p.x,p.y,p.z);particleTransform.scale.setScalar(p.size);particleTransform.updateMatrix();particles.setMatrixAt(count++,particleTransform.matrix);}}particles.count=count;particles.instanceMatrix.needsUpdate=true;}
