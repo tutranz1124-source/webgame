@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {dimensionalOrgans} from '../src/render/organ-depth.ts';
+const motion={phase:1.2,amount:1,dx:1,dy:0};
+const part=key=>({key,x:6,y:-4,w:80,h:83,rotation:.42});
+const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`);
+const point=(p,x,y)=>({x:p.x+(x-72)*p.w/144*Math.cos(p.rotation)-(y-72)*p.h/144*Math.sin(p.rotation),y:p.y+(x-72)*p.w/144*Math.sin(p.rotation)+(y-72)*p.h/144*Math.cos(p.rotation)});
+test('near/far dimensions remain consistent across mirrored and rear headings',()=>{const p=[part('glandLeft'),part('glandRight')];for(const f of ['left','right','frontLeft','frontRight']){const a=dimensionalOrgans(p,f,1,motion,true);assert.ok(a[0].w<a[1].w);}for(const f of ['backLeft','backRight']){const a=dimensionalOrgans(p,f,1,motion,true);assert.ok(a[0].w>a[1].w);}assert.deepEqual(dimensionalOrgans(p,'front',1,motion,true),p);});
+test('secondary deformation is area-preserving and attachment pivot remains fixed',()=>{const p=part('bellyLeft');for(let t=0;t<8;t+=.1){const a=dimensionalOrgans([p],'right',t,motion,false)[0];close(a.w*a.h,p.w*p.h*.9*.9);const u=point(p,63,109),v=point(a,63,109);close(u.x,v.x);close(u.y,v.y);assert.ok(a.w>0&&a.h>0);}});
+test('reduced motion removes secondary pulses while retaining perspective',()=>{const p=[part('shockLeft'),part('shockRight')];assert.deepEqual(dimensionalOrgans(p,'right',1,motion,true),dimensionalOrgans(p,'right',2,motion,true));assert.notDeepEqual(dimensionalOrgans(p,'right',1,motion,false),dimensionalOrgans(p,'right',2,motion,false));});
+test('no mutation of input, no order change, sweep arm and facial components untouched',()=>{const p=['torso','arm','mouth','leftPupil','coilLeft','bellyRight'].map(part),old=structuredClone(p);Object.freeze(p);p.forEach(Object.freeze);const a=dimensionalOrgans(p,'backRight',2,motion,false);assert.deepEqual(p,old);assert.deepEqual(a.map(x=>x.key),p.map(x=>x.key));for(let i=0;i<4;i++)assert.equal(a[i],p[i]);assert.deepEqual(a,dimensionalOrgans(p,'backRight',2,motion,false));});
