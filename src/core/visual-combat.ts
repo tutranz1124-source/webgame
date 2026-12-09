@@ -3,6 +3,7 @@ import { GoldWallet, GoldLoot, type GoldDrop, type GoldEnemy } from './gold-econ
 import type { ShopQuote } from './evolution-shop.ts';
 import { stageRules, stageEncounter } from './stages.ts';
 import type { FusionPreview } from './fusion.ts';
+import { speciesOf, type SpeciesId } from './species.ts';
 import { EXPLODER, newExploder, SYNERGY_RULES, wiringHitDamage, SPLITTER, reservedActorCount, splitPositions, type SplitterKind, type ExploderState } from './ecosystem.ts';
 import { CHALLENGES, resolveRunRules, spawnAnchor, type RunOptions, type RunRules } from './challenges.ts';
 import { makeRunReport, type RunReport } from './run-report.ts';
@@ -44,6 +45,7 @@ export class VisualCombat extends Foundation {
   private readonly lifecycle=new RunLifecycle();
   private finalReport:RunReport|null=null;
   private readonly damageByKind:Partial<Record<ImpactKind,number>>={};
+  private readonly speciesKills:Partial<Record<SpeciesId,number>>={};
   private readonly killsByType:Record<GoldEnemy,number>={normal:0,special:0,elite:0,boss:0};
   get runReport():RunReport|null{return this.finalReport;}
   private runGoldCollected=0;
@@ -64,7 +66,7 @@ export class VisualCombat extends Foundation {
   }
   private finishRun(outcome:RunOutcome):boolean {
     if(!this.lifecycle.finish(outcome,this.captureRunStats()))return false;
-    this.finalReport=makeRunReport(this.lifecycle.result!,this.difficulty,this.advancedBoss,this.progression,this.hp,this.damageByKind,this.killsByType,this.bossEncounter.attacks,this.runRules);
+    this.finalReport=makeRunReport(this.lifecycle.result!,this.difficulty,this.advancedBoss,this.progression,this.hp,this.damageByKind,this.killsByType,this.bossEncounter.attacks,this.runRules,this.speciesKills);
     this.shopSession=null;
     if(this.machinePhase==='open')this.machinePhase='consumed';
     this.setPause('run-ended',true);return true;
@@ -470,7 +472,7 @@ export class VisualCombat extends Foundation {
   }
   private hit(e:Enemy,damage:number,source:Vec=this.position,kind:ImpactKind='contact'):void {
     if(!this.activeEnemy(e)||!Number.isFinite(damage)||damage<=0)return;
-    const before=e.hp;e.hp-=damage;this.recordImpact(e.id,e,source,before-Math.max(0,e.hp),e.hp<=0,kind,e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');if(e.hp<=0){this.kills++;const category:GoldEnemy=e.boss?'boss':e.elite?'elite':e.charger||e.shooter||e.exploder||e.splitter==='parent'?'special':'normal';this.killsByType[category]++;if(e.splitter!=='child'){this.dropXp(e,e.boss?BOSS_RULES.xp:e.elite?ELITE.xp:1);this.goldLoot.drop(e,category);}if(e.splitter==='parent')this.pendingSplits.push(...splitPositions(e.x,e.y,e.id,WORLD,RADIUS));if(e.boss){this.bossCleared=true;this.clearedBossAttacks=e.boss.attacks;}}
+    const before=e.hp;e.hp-=damage;this.recordImpact(e.id,e,source,before-Math.max(0,e.hp),e.hp<=0,kind,e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');if(e.hp<=0){this.kills++;const species=speciesOf(e,this.runRules.stage);this.speciesKills[species]=(this.speciesKills[species]??0)+1;const category:GoldEnemy=e.boss?'boss':e.elite?'elite':e.charger||e.shooter||e.exploder||e.splitter==='parent'?'special':'normal';this.killsByType[category]++;if(e.splitter!=='child'){this.dropXp(e,e.boss?BOSS_RULES.xp:e.elite?ELITE.xp:1);this.goldLoot.drop(e,category);}if(e.splitter==='parent')this.pendingSplits.push(...splitPositions(e.x,e.y,e.id,WORLD,RADIUS));if(e.boss){this.bossCleared=true;this.clearedBossAttacks=e.boss.attacks;}}
   }
   private dropXp(p:Vec,value=1):void {
     if(this.pickups.length<96){this.pickups.push({id:this.nextId++,x:p.x,y:p.y,value});return;}
