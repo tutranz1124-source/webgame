@@ -3,6 +3,8 @@ import {playerDeathPose,deathArmPose} from './player-death-pose.mjs';
 import {fusionPose} from './fusion-pose.mjs';
 import {blendDeathEntry} from './combat-transition.mjs';
 import {sampleMutationAttachments} from './mutation-attachment.mjs';
+import {secondaryMotion,applyPlayerSecondary} from './secondary-motion.mjs';
+import {clearAttachedGland} from './organ-clearance.mjs';
 // G03.B6 — unified render-only composition and object-space skin tint.
 export function handFloorClearance(arm,body,floor=0){
  // Matches Three.js Euler XYZ, y=0, and body-local nonuniform scale.
@@ -21,7 +23,7 @@ export function samplePlayerPresentation(previous,input={}){
  const {progression={},cues={},reduced=false,defeated=false,reset=false}=input;
  const old=reset?null:previous;
  const heading=defeated&&old?.death?.active?old.heading:Number.isFinite(input.heading)?input.heading:0;
- const attack=playerAttackPose(progression,cues,heading,reduced,defeated);
+ let attack=playerAttackPose(progression,cues,heading,reduced,defeated);
  const death=playerDeathPose(old?.death?.state,{defeated,dt:input.dt,reduced,heading,fatalImpact:input.fatalImpact,reset});
  // A frozen simulation clock must not strand a fused organ mid-morph after defeat.
  const fusion=fusionPose(old?.fusion,{time:input.time,shock:progression.shock,charge:attack.shockCharge,release:attack.shockRelease,reduced:reduced||defeated,reset});
@@ -31,15 +33,23 @@ export function samplePlayerPresentation(previous,input={}){
  let body=death.active?{y:death.bodyY,pitch:death.pitch,roll:death.roll,scale:death.bodyScale.slice()}:
  {y:(reduced?0:bounce)+attack.body.y,pitch:attack.body.pitch,roll:(reduced?0:gaitRoll+hitTilt)+attack.body.roll,scale:[1,1,1]};
  let arms=attack.arms.map((arm,i)=>death.active?deathArmPose(arm,death,i===0?-1:1):arm);
+ // Mask secondary recoil by installed weapon ranks; never revive stale source cues.
+ const secondary=secondaryMotion({time:input.time,id:input.id,gait:input.gait,reduced,defeated,cues:{
+  spitRelease:attack.gland.attachment==='body'&&attack.gland.visible?cues.spitRelease:0,
+  slapReach:progression.slappy>0||progression.slobber>0?cues.slapReach:0,
+  bubbleRelease:attack.gut.visible?cues.bubbleRelease:0,
+  electricRelease:attack.antenna.visible&&!fusion.fused?cues.electricRelease:0
+ }});
+ if(!death.active){const result=applyPlayerSecondary(attack,arms,secondary);attack=result.attack;arms=result.arms;}
  // Capture the last visible living pose once. Do not revive attack cues during the blend.
  const entry=death.active&&!reduced&&!death.done?(old?.death?.active?old.entry:old?.lastVisual):null;
  if(entry){const blended=blendDeathEntry(entry,body,arms,death.state.elapsed);body=blended.body;arms=blended.arms;}
- if(death.active)arms=arms.map(arm=>handFloorClearance(arm,body).arm);
+ if(death.active){arms=arms.map(arm=>handFloorClearance(arm,body).arm);arms=clearAttachedGland(arms,attack,body);}
  // Morph and tethers follow the final visible arm pose, after death blending and hand clearance.
  const attachment=sampleMutationAttachments(old?.attachment,{time:input.time,attack,arms,fusion,reduced,defeated,reset});
  const glandPosition=attachment.glandPosition;
  attack.gland.scale=attachment.glandScale;
- return {state:{death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},heading,attack,death,fusion,body,arms,glandPosition,attachment};
+ return {state:{death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},heading,attack,death,fusion,body,arms,glandPosition,attachment,secondary};
 }
 
 export function creatureSurfaceTint(x,y,z,kind='enemy'){
