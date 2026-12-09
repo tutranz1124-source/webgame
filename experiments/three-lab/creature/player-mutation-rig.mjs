@@ -1,0 +1,94 @@
+// Player-only Three.js adapter. Renderer owns shared resources and combat timing.
+import {createCreatureController} from './controller.mjs';
+import {createSocketSampler} from './sockets.mjs';
+import {anatomyProfile} from '../anatomy.mjs';
+
+export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank}){
+ const controller=createCreatureController(),nodes=new Map(),anchors=new Map(),baseAnchors=new Map();
+ let surface=null,ownedCore=null,disposed=false;
+ const basis=new THREE.Matrix4(),x=new THREE.Vector3(),y=new THREE.Vector3(),z=new THREE.Vector3();
+ const mesh=(geometry,material,parent)=>{const m=new THREE.Mesh(geometry,material);parent.add(m);return m;};
+ const skin=()=>bank.get('player','skin');
+ const remove=id=>{const n=nodes.get(id);if(!n)return;actor.body.remove(n.group);n.geometry?.dispose();nodes.delete(id);};
+ function reset(){
+  for(const id of nodes.keys())remove(id);
+  if(ownedCore){actor.core.geometry=baseGeometry;ownedCore.dispose();ownedCore=null;}
+  surface=null;anchors.clear();controller.reset();
+ }
+ function sync(progression,elapsed,reduced){
+  if(disposed)throw new Error('Mutation rig disposed');
+  const result=controller.sync(progression,elapsed,{reduced});
+  if(surface!==result.surface){
+   const g=unitGeometry.clone(),p=g.attributes.position;
+   for(let i=0;i<p.count;i++)p.setXYZ(i,...result.surface.sculpt(p.getX(i),p.getY(i),p.getZ(i),'player'));
+   p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();
+   actor.core.geometry=g;ownedCore?.dispose();ownedCore=g;
+   surface=result.surface;anchors.clear();
+  }
+  for(const id of result.delta?.removed||[])remove(id);
+  return result.plan;
+ }
+ // Preserve existing rig art offsets while tracking actual torso deformation.
+ function anchorDelta(name,scale,center){
+  if(!surface)throw new Error('Sync before anchoring');
+  if(!baseAnchors.has(name))baseAnchors.set(name,createSocketSampler('player',name)(anatomyProfile('player').core,{inset:0}).position);
+  if(!anchors.has(name))anchors.set(name,createSocketSampler('player',name,surface.sculpt));
+  const p=anchors.get(name)(scale,{center,inset:0}).position,base=baseAnchors.get(name);
+  return p.map((v,i)=>v-base[i]);
+ }
+ function create(o){
+  const group=new THREE.Group();actor.body.add(group);
+  const arm=o.anchorMode==='existing-arm-ik';
+  let geometry=null,neck=null,core=null;
+  if(!arm){
+   geometry=new THREE.BufferGeometry();
+   geometry.setAttribute('position',new THREE.BufferAttribute(o.neck.positions,3).setUsage(THREE.DynamicDrawUsage));
+   geometry.setIndex(new THREE.BufferAttribute(o.neck.indices,1));
+   neck=mesh(geometry,skin(),group);neck.visible=false;
+   core=mesh(unitGeometry,bank.get('player',o.descriptor.material),group);
+  }
+  const details=new THREE.Group();group.add(details);
+  const n={group,geometry,neck,core,details,parts:new Map(),arm};nodes.set(o.id,n);return n;
+ }
+ function pose({elapsed,weapon,hit,reduced,protectedBounds}){
+  if(disposed)throw new Error('Mutation rig disposed');
+  const p=controller.pose({elapsed,coreScale:actor.core.scale.toArray(),center:actor.core.position.toArray(),weapon,hit,reduced,protectedBounds});
+  const skinMat=bank.get('player','skin',{hit,reduced});
+  actor.core.material=skinMat;actor.lip.material=skinMat;
+  for(const m of actor.eyeSockets||[])m.material=skinMat;
+  for(const limb of [...actor.legs,...actor.arms])for(const m of limb)m.material=skinMat;
+  actor.gland.visible=actor.gut.visible=false;
+  for(const pair of actor.antennae)for(const m of pair)m.visible=false;
+  const layouts=new Map(p.clearance.layouts.map(l=>[l.id,l]));
+  for(const o of p.organs){
+   const n=nodes.get(o.id)||create(o),layout=layouts.get(o.id);n.group.visible=o.visible;
+   if(n.arm){
+    // Existing attack curve owns the fist center. Do not render a second arm or neck.
+    const fist=actor.arms[1][3];n.group.position.copy(fist.position);
+    if(o.visible)fist.scale.set(...layout.coreScale);
+   }else{
+    n.group.position.set(...o.frame.position);
+    basis.makeBasis(x.set(...o.frame.x),y.set(...o.frame.y),z.set(...o.frame.z));
+    n.group.quaternion.setFromRotationMatrix(basis);
+    if(o.visible&&(o.neckDirty||!n.neck.visible)){
+     n.geometry.attributes.position.needsUpdate=true;n.geometry.computeVertexNormals();n.geometry.computeBoundingSphere();
+    }
+    n.neck.visible=o.visible;n.neck.material=skinMat;
+    n.core.position.fromArray(o.neck.tip);n.core.scale.set(...layout.coreScale);
+    n.core.material=bank.get('player',o.descriptor.material,o.materialCues);
+    n.details.position.fromArray(o.neck.tip);
+   }
+   const wanted=new Set(o.descriptor.details.map(d=>d.id)),visible=new Set(layout.visibleDetailIds);
+   for(const [id,m] of n.parts)if(!wanted.has(id)){n.details.remove(m);n.parts.delete(id);}
+   for(const d of o.descriptor.details){
+    let m=n.parts.get(d.id);if(!m){m=mesh(unitGeometry,skinMat,n.details);n.parts.set(d.id,m);}
+    m.visible=o.visible&&visible.has(d.id);
+    m.position.set(...d.offset.map(v=>v*layout.detailFactor));
+    m.scale.set(...d.scale.map(v=>v*layout.detailFactor));
+    m.material=bank.get('player',d.material,o.materialCues);
+   }
+  }
+  return p.clearance;
+ }
+ return {sync,anchorDelta,pose,reset,dispose(){if(disposed)return;reset();disposed=true;}};
+}
