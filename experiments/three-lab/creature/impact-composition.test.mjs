@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {combineImpactPoses,indexImpactsByTarget} from '../impact.mjs';
+const e={id:1,born:1,amount:30,dx:1,dy:0,target:2,kind:'slap'};
+test('opposing simultaneous hits cancel displacement without suppressing flash',()=>{const p=combineImpactPoses([e,{...e,id:2,dx:-1}],1,0);assert.ok(Math.abs(p.offsetX)<1e-9&&p.flash>0&&p.compress<1);});
+test('same-direction burst is bounded and deterministic',()=>{const list=Array.from({length:20},(_,i)=>({...e,id:i,amount:1000})),p=combineImpactPoses(list,1,0);assert.ok(Math.hypot(p.offsetX,p.offsetZ)<=5+1e-9&&p.compress>=.78&&p.spread<=1.14&&Math.abs(p.tilt)<=.22);assert.deepEqual(p,combineImpactPoses(list.slice().reverse(),1,0));});
+test('duplicates do not multiply an impact',()=>{assert.deepEqual(combineImpactPoses([e,e],1,0),combineImpactPoses([e],1,0));});
+test('future, expired and invalid events ignored',()=>{const p=combineImpactPoses([e,{...e,born:4},{...e,born:3,dx:NaN}],3,0);assert.equal(p.flash,0);assert.equal(p.compress,1);});
+test('reduced motion keeps flash but neutralizes deformation',()=>{const p=combineImpactPoses([e],1,0,true);assert.ok(p.flash>0);assert.equal(p.offsetX,0);assert.equal(p.compress,1);assert.equal(p.tilt,0);});
+test('impact index isolates targets without changing event list',()=>{const list=Object.freeze([Object.freeze(e),Object.freeze({...e,id:2,target:-1}),{...e,id:3}]);const p=indexImpactsByTarget(list);assert.equal(p.get(2).length,2);assert.equal(p.get(-1).length,1);assert.equal(list.length,3);});
