@@ -4,6 +4,7 @@ import {VARIANT_RULES,selectVariant,toxicStep,supportTarget,priorityTarget,type 
 import type { ShopQuote } from './evolution-shop.ts';
 import { RunLifecycle, canSettleVictory, type RunPhase, type RunResult, type RunOutcome, type RunStats, type SettlementGate } from './run-lifecycle.ts';
 import {chooseBossPattern,bossPatternHits} from './boss-patterns.mjs';
+import {kineticStep,kineticAttack,shieldCapacity,shieldStep,shieldHit} from './passive-fusions.mjs';
 import {labHazardAt,crossedLabPulse} from './lab-hazards.mjs';
 import { BOSS_RULES, bossTier, newBoss, beginBossAttack, bossStatus, bossSpawnAllowed, canSpawnBossAdd, type BossState } from './boss-director.ts';
 import { steerEnemy, CROWD_RULES, type CrowdEnemy } from './enemy-steering.ts';
@@ -21,11 +22,17 @@ export type Shot = Vec & { id: number; vx: number; vy: number; life: number; dam
 export type Bubble = Shot & {radius:number;charge?:Readonly<{damage:number;targets:number}>};
 export type Burst = Vec & {id:number;radius:number;born:number;chain?:Vec[]};
 export type Arc = {points:Vec[];born:number};
-export type Sweep = Vec & {angle:number;born:number};
+export type Sweep = Vec & {angle:number;born:number;radius?:number};
 export type ImpactKind = 'contact'|'spit'|'slap'|'bubble'|'electric'|'charge'|'blast'|'hostile';
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject';visualKind?:EncounterVariant|'professor'}>;
 export class VisualCombat extends Foundation {
   hp = 100;
+  private kineticChargeValue=0;
+  private previousStepPosition:Vec={...this.position};
+  private shieldState={value:0,delay:0};
+  get kineticCharge(){return this.kineticChargeValue;}
+  get shield(){return this.shieldState.value;}
+  get maxShield(){return shieldCapacity(this.progression.fortress);}
   readonly progression:Progression;
   private readonly wallet:GoldWallet;
   private readonly goldLoot=new GoldLoot();
@@ -33,7 +40,7 @@ export class VisualCombat extends Foundation {
   private readonly advancedBoss:boolean;
   private readonly environmentalHazards:boolean;
   get labHazard(){return this.environmentalHazards&&!this.runResult&&!this.bossCleared?labHazardAt(this.elapsed,WORLD):null;}
-  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,neuralEnabled=false,advancedBoss=false,environmentalHazards=false){super();this.progression=new Progression(fusionEnabled,experimentalFusion,neuralEnabled);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;this.advancedBoss=advancedBoss;this.environmentalHazards=environmentalHazards;}
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,neuralEnabled=false,advancedBoss=false,environmentalHazards=false,passiveFusionEnabled=false){super();this.progression=new Progression(fusionEnabled,experimentalFusion,neuralEnabled,passiveFusionEnabled);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;this.advancedBoss=advancedBoss;this.environmentalHazards=environmentalHazards;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   private readonly lifecycle=new RunLifecycle();
@@ -96,7 +103,7 @@ export class VisualCombat extends Foundation {
     if(!this.progression.purchaseGold(this.wallet,quote,confirmed))return false;
     this.runGoldSpent+=quote.cost;
     if(quote.id==='fusion')this.resetFusionTimers(quote.fusion?.result.id);
-    if(quote.id==='health')this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
+    if(oldMax!==this.progression.maxHp)this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
     this.shopSession=this.progression.shopQuotes();return true;
   }
   private automaticGoldSpent=0;
@@ -161,12 +168,14 @@ export class VisualCombat extends Foundation {
     const oldMax=this.progression.maxHp;
     if(!this.progression.accept(offerId,choice,confirmed))return false;
     if(choice==='fusion')this.resetFusionTimers(this.progression.fusionHistory.at(-1)?.result.id);
-    if(choice==='health')this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
+    if(oldMax!==this.progression.maxHp)this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
     if(choice==='recover')this.hp=Math.min(this.progression.maxHp,this.hp+15);
     this.setPause('upgrade',!!this.progression.offer);this.prepareSettlement();return true;
   }
-  private resetFusionTimers(result:'shock'|'slobber'|'neural'|undefined):void {
+  private resetFusionTimers(result:'shock'|'slobber'|'neural'|'kinetic'|'fortress'|undefined):void {
     if(result==='shock')this.bubbleTimer=0;
+    if(result==='kinetic'){this.slapTimer=0;this.kineticChargeValue=0;}
+    if(result==='fortress')this.shieldState={value:0,delay:0};
     if(result==='neural'){this.fireTimer=0;this.lastSpitAt=-Infinity;this.arc=null;}
     if(result==='slobber'){this.slapTimer=0;this.lastSpitAt=-Infinity;}
   }
@@ -210,16 +219,20 @@ export class VisualCombat extends Foundation {
   // Read-only animation snapshot; these cues never delay or trigger attacks.
   get playerExpression(){
     let aimX=0,aimY=0,nearest=240,melee=false;
-    for(const e of this.enemies){if(e.hp<=0)continue;const dx=e.x-this.position.x,dy=e.y-this.position.y,d=Math.hypot(dx,dy);if(d<=78)melee=true;if(d<nearest){nearest=d;aimX=d?dx/d:0;aimY=d?dy/d:0;}}
+    for(const e of this.enemies){if(e.hp<=0)continue;const dx=e.x-this.position.x,dy=e.y-this.position.y,d=Math.hypot(dx,dy);if(d<=(this.progression.kinetic>0?kineticAttack(this.progression.kinetic,this.kineticCharge).radius:78))melee=true;if(d<nearest){nearest=d;aimX=d?dx/d:0;aimY=d?dy/d:0;}}
     const release=Math.max(0,1-(this.elapsed-this.lastSpitAt)/.24);
     const ready=this.fireTimer/this.progression.attackFactor,slap=this.slapTimer/this.progression.attackFactor;
     const charge=!this.defeated&&(this.progression.spit>0||this.progression.neural>0)&&nearest<240&&this.shots.length<24&&ready>0&&ready<.18?1-ready/.18:0;
-    const meleeCharge=!this.defeated&&(this.progression.slappy>0||this.progression.slobber>0)&&melee&&!this.sweep&&slap>0&&slap<.18?1-slap/.18:0;
+    const meleeCharge=!this.defeated&&(this.progression.slappy>0||this.progression.slobber>0||this.progression.kinetic>0)&&melee&&!this.sweep&&slap>0&&slap<.18?1-slap/.18:0;
     return {charge,release,hurt:Math.max(0,(this.hurtTimer-.49)/.26),aimX:release>0?this.spitDirection.x:aimX,aimY:release>0?this.spitDirection.y:aimY,aiming:release>0||nearest<240,meleeCharge};
   }
   get defeated(): boolean { return this.hp <= 0; }
   protected override onStep(dt: number): void {
     if (this.defeated) return;
+    const moved=Math.hypot(this.position.x-this.previousStepPosition.x,this.position.y-this.previousStepPosition.y);
+    this.previousStepPosition={...this.position};
+    this.kineticChargeValue=this.progression.kinetic>0?kineticStep(this.kineticChargeValue,moved,this.movementSpeed*dt,dt):0;
+    this.shieldState=shieldStep(this.shieldState,this.progression.fortress,dt);
     if(this.environmentalHazards&&!this.bossCleared){const pulse=crossedLabPulse(this.elapsed-dt,this.elapsed,WORLD);if(pulse&&Math.hypot(this.position.x-pulse.x,this.position.y-pulse.y)<=pulse.radius)this.hurtPlayer(pulse.damage,pulse,'blast');if(this.defeated)return;}
     this.spawnTimer -= dt;
     this.fireTimer = Math.max(0, this.fireTimer - dt*this.progression.attackFactor);
@@ -262,16 +275,17 @@ export class VisualCombat extends Foundation {
         this.fireTimer = this.progression.neural>0?NEURAL_RULES.interval:.55;
       }
     }
-    if((this.progression.slappy>0||this.progression.slobber>0)&&this.slapTimer===0){
-      let target:Enemy|undefined,nearest=78;
+    if((this.progression.slappy>0||this.progression.slobber>0||this.progression.kinetic>0)&&this.slapTimer===0){
+      const kinetic=this.progression.kinetic>0?kineticAttack(this.progression.kinetic,this.kineticCharge):null,range=kinetic?.radius??78;
+      let target:Enemy|undefined,nearest=range;
       for(const e of this.enemies){const d=Math.hypot(e.x-this.position.x,e.y-this.position.y);if(e.hp>0&&d<=nearest&&(!target||d<nearest)){target=e;nearest=d;}}
       if(target){
         const angle=Math.atan2(target.y-this.position.y,target.x-this.position.x);
         const direction={x:Math.cos(angle),y:Math.sin(angle)};
-        this.sweep={...this.position,angle,born:this.elapsed};this.slapTimer=1.2;
+        this.sweep={...this.position,angle,born:this.elapsed,...(kinetic?{radius:range}:{})};this.slapTimer=1.2;if(kinetic)this.kineticChargeValue=0;
         for(const e of this.enemies){
           const dx=e.x-this.position.x,dy=e.y-this.position.y,d=Math.hypot(dx,dy);
-          if(d<=78&&(d===0||dx*direction.x+dy*direction.y>=d*.5-1e-9))this.hit(e,this.progression.slobber>0?this.progression.slobberDamage:this.progression.slapDamage,this.position,'slap');
+          if(d<=range&&(d===0||dx*direction.x+dy*direction.y>=d*.5-1e-9))this.hit(e,kinetic?.damage??(this.progression.slobber>0?this.progression.slobberDamage:this.progression.slapDamage),this.position,'slap');
         }
         if(this.progression.slobber>0)this.launchSlobber(angle);
       }
@@ -308,7 +322,9 @@ export class VisualCombat extends Foundation {
   }
   private hurtPlayer(damage:number,source:Vec=this.position,kind:ImpactKind='contact'):void {
     if(this.hurtTimer>0||this.defeated)return;
-    const before=this.hp;this.hp=Math.max(0,this.hp-damage);this.hurtTimer=.75;
+    const result=shieldHit(this.shieldState,this.progression.fortress,damage);this.shieldState=result.state;
+    const before=this.hp;this.hp=Math.max(0,this.hp-result.damage);this.hurtTimer=.75;
+    if(result.burst&&this.hp>0){const b=result.burst;this.bursts.push({id:this.nextId++,...this.position,radius:b.radius,born:this.elapsed});for(const e of this.enemies)if(e.hp>0&&(e.emergesAt??0)<=this.elapsed&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=b.radius)this.hit(e,b.damage,this.position,'bubble');}
     this.recordImpact(-1,this.position,source,before-this.hp,this.hp<=0,kind,'player');
     if(this.defeated){this.setPause('defeat',true);this.finishRun('defeat');}
   }
