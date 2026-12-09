@@ -15,6 +15,12 @@ export function gaitSample(previous,x,y,t,kind,reduced=false){
  return {x,y,t,phase,moving,swing,lift:Math.abs(swing)*p.lift,sway:swing*p.sway};
 }
 export function enemyAct(e,t,rules,world){
+ if(e.variant==='toxic'&&rules.variants){
+  const r=rules.variants.toxic,state=e.variantState,phase=state?.phase||'approach',emerging=(e.emergesAt??0)>t;
+  const wind=phase==='windup'?clamp(1-state.remaining/r.windup):0,recovery=phase==='recovery'?clamp(state.remaining/r.recovery):0;
+  const warning=emerging?{kind:'spawn',radius:26,progress:clamp(1-(e.emergesAt-t)/rules.spawn)}:phase==='windup'?{kind:'circle',radius:r.radius,progress:wind}:null;
+  return {kind:'enemy',phase,wind,recovery,heading:null,emerging,warning};
+ }
  const kind=e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy';
  const s=e.elite||e.charger||e.shooter,rule=e.elite?rules.elite:e.charger?rules.charger:e.shooter?rules.shooter:null;
  const phase=s?.phase||'approach',emerging=(e.emergesAt??0)>t;
