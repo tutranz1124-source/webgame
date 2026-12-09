@@ -20,7 +20,7 @@ export type SupportTarget=Readonly<Vec & {id:number;hp:number;emergesAt?:number;
 export function newSupport():SupportState{return Object.freeze({charges:SUPPORT_RULES.charges,readyAt:0});}
 export function supportGrant(self:SupportTarget,state:SupportState,targets:readonly SupportTarget[],elapsed:number):Readonly<{state:SupportState;targetId:number;shield:AllyShield}>|null {
  if(!finite(self)||!Number.isFinite(elapsed)||self.hp<=0||(self.emergesAt??0)>elapsed||!Number.isInteger(state.charges)||state.charges<1||state.charges>SUPPORT_RULES.charges||!Number.isFinite(state.readyAt)||elapsed<state.readyAt)return null;
- let target:SupportTarget|undefined,best=SUPPORT_RULES.range;
+ let target:SupportTarget|undefined,best:number=SUPPORT_RULES.range;
  for(const e of targets){
   if(e.id===self.id||e.hp<=0||e.boss||(e.emergesAt??0)>elapsed||!finite(e)||(e.shield&&e.shield.hp>0&&e.shield.expiresAt>elapsed))continue;
   const d=distance(self,e);if(d<=best&&(!target||d<best||e.id<target.id)){target=e;best=d;}
