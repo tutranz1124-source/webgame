@@ -20,7 +20,7 @@ export function createCreatureLimbRig(actor,makeLimb){
  const reset=()=>{
   if(disposed)return false;
   hideLegacy();
-  for(const limb of all)limb.mesh.visible=false;
+  for(const limb of all){if(typeof limb.reset==='function')limb.reset();else limb.mesh.visible=false;}
   actor.gait=null;actor.feet=null;
   return true;
  };
