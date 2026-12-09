@@ -1,0 +1,17 @@
+export type FusionWeapon='bubble'|'wiring'|'shock'|'spit'|'slappy'|'slobber'|'neural';
+export type FusionInput='bubble'|'wiring'|'spit'|'slappy';
+export type FusionResult='shock'|'slobber'|'neural';
+export type FusionRecipeId='shock-bubbles'|'slobber-slapper'|'neural-venom';
+export type FusionRanks=Readonly<{spit:number;slappy:number;bubble:number;wiring:number;shock:number;slobber?:number;neural?:number}>;
+export type FusionPreview=Readonly<{recipe:FusionRecipeId;inputs:ReadonlyArray<Readonly<{id:FusionInput;rank:number}>>;result:Readonly<{id:FusionResult;rank:number}>;slotsBefore:number;slotsAfter:number}>;
+export type FusionRecipe=Readonly<{recipe:FusionRecipeId;inputs:readonly [FusionInput,FusionInput];result:FusionResult;name:string;experimental:boolean;gate:'standard'|'slobber'|'neural'}>;
+export const FUSION_CATALOG:readonly FusionRecipe[];
+export const WEAPONS:readonly FusionWeapon[];
+export const MAX_ACTIVE_WEAPONS:4;
+export function recipeEnabled(recipe:FusionRecipe,slobber?:boolean,neural?:boolean):boolean;
+export function activeWeaponSlots(r:FusionRanks):number;
+export function weaponAvailable(r:FusionRanks,id:FusionWeapon):boolean;
+export function validFusionBuild(r:FusionRanks):boolean;
+export function transferFusionRank(a:number,b:number):number|null;
+export function resolveFusion(r:FusionRanks,a:FusionWeapon,b:FusionWeapon,slobber?:boolean,neural?:boolean):FusionPreview|null;
+export function sameFusion(a:FusionPreview,b:FusionPreview):boolean;
