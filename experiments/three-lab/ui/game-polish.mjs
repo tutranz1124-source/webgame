@@ -46,12 +46,12 @@ export function milestoneKey(sim){
  if(sim.machinePosition)return 'machine';
  return 'survive';
 }
-export function fusionGuide(progression,catalog,resolve,experimental=false){
+export function fusionGuide(progression,catalog,resolve,experimental=false,neural=false){
  return catalog.map(recipe=>{
   const ranks=recipe.inputs.map(id=>({id,rank:progression[id]??0}));
   const resultRank=progression[recipe.result]??0;
-  const enabled=!recipe.experimental||experimental;
-  const preview=enabled?resolve(progression,...recipe.inputs,experimental):null;
+  const enabled=recipe.gate==='neural'?neural:!recipe.experimental||experimental;
+  const preview=enabled?resolve(progression,...recipe.inputs,experimental,neural):null;
   return {name:recipe.name,recipe:recipe.recipe,ranks,resultRank,preview,status:!enabled?'experimental':resultRank>0?'equipped':preview?'ready':'locked'};
  });
 }
