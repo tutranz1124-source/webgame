@@ -11,6 +11,7 @@ import { CHARGER, SHOOTER, ELITE, rayDistance } from './core/encounters';
 import { BUBBLE_RULES } from './core/progression';
 import { PlayerMotion, playerRig, RIG_KEYS, ORGAN_KEYS, EXPRESSION_KEYS, organActivity } from './render/player-rig';
 import { ambientSprites, ambientGlow, conduitLights, type AmbientSprite } from './render/ambient';
+import { CameraFollow, sceneryShadow, atmosphere } from './render/depth';
 import './style.css';
 
 const arena = document.querySelector<HTMLElement>('#arena')!;
@@ -140,6 +141,9 @@ class TestChamber extends Phaser.Scene {
   private wiringFx!: Phaser.GameObjects.Graphics;
   private bubbleSprites = new Map<number,Phaser.GameObjects.Image>();
   private ambientDecor: {prop:(typeof labProps)[number]; sprites:Phaser.GameObjects.Image[]}[]=[];
+  private cameraFollow=new CameraFollow();
+  private dust:Phaser.GameObjects.Image[]=[];
+  private actorShadows!:Phaser.GameObjects.Graphics;
   private ambientFlow:Phaser.GameObjects.Image[]=[];
   private decor: {image: Phaser.GameObjects.Image; prop: (typeof labProps)[number]}[] = [];
   private impacts: Phaser.GameObjects.Image[] = [];
@@ -197,6 +201,8 @@ class TestChamber extends Phaser.Scene {
     this.load.svg('scanner', new URL('../assets/environments/scanner.svg', import.meta.url).href);
     this.load.svg('lamp', new URL('../assets/environments/lamp.svg', import.meta.url).href);
     this.load.svg('steam', new URL('../assets/environments/steam.svg', import.meta.url).href);
+    this.load.svg('softShadow', new URL('../assets/environments/softShadow.svg', import.meta.url).href);
+    this.load.svg('mote', new URL('../assets/environments/mote.svg', import.meta.url).href);
     this.load.svg('tank', new URL('../assets/environments/containment-tank.svg', import.meta.url).href);
     this.load.svg('portal', new URL('../assets/environments/portal.svg', import.meta.url).href);
     this.load.svg('panel', new URL('../assets/environments/floor-console.svg', import.meta.url).href);
@@ -213,11 +219,15 @@ class TestChamber extends Phaser.Scene {
     for(const key of [...RIG_KEYS,...ORGAN_KEYS,...EXPRESSION_KEYS])this.bodyLayers.set(key,this.add.image(sim.position.x,sim.position.y-12,key).setVisible(false).setDisplaySize(70,70).setDepth(3));
     this.playerRing = this.add.graphics().setDepth(2);
     for(const prop of labProps){
+      const shadow=sceneryShadow(prop);
+      if(shadow)this.add.image(shadow.x,shadow.y,shadow.key).setDisplaySize(shadow.w,shadow.h).setAlpha(shadow.alpha).setDepth(.7);
       const glow=ambientGlow(prop);
       if(glow)this.add.image(glow.x,glow.y,glow.key).setDisplaySize(glow.w,glow.h).setAlpha(glow.alpha).setDepth(.8);
       const parts=ambientSprites(prop,0,true);
       if(parts.length)this.ambientDecor.push({prop,sprites:parts.map(s=>this.add.image(s.x,s.y,s.key).setDisplaySize(s.w,s.h).setRotation(s.angle).setAlpha(s.alpha).setDepth(1.1))});
     }
+    this.actorShadows=this.add.graphics().setDepth(1.2);
+    this.dust=Array.from({length:18},()=>this.add.image(0,0,'mote').setDepth(1.15).setVisible(false));
     this.ambientFlow=Array.from({length:48},()=>this.add.image(0,0,'lamp').setDepth(.85).setVisible(false));
     this.dna = this.add.graphics().setDepth(1.5);
     this.enemyWarnings=this.add.graphics().setDepth(1.6);
@@ -239,7 +249,8 @@ class TestChamber extends Phaser.Scene {
     const frame = () => {
       const width = this.scale.width, height = this.scale.height;
       this.cameras.main.setZoom(Math.max(.1, Math.min(width, height) / 420));
-      this.cameras.main.centerOn(sim.position.x, sim.position.y);
+      const camera=this.cameras.main,follow=this.cameraFollow.sample(sim.elapsed,sim.position.x,sim.position.y,this.scale.width/camera.zoom,this.scale.height/camera.zoom,WORLD,reduced.checked);
+    camera.centerOn(follow.x,follow.y);
     };
     frame();
     this.scale.on(Phaser.Scale.Events.RESIZE, frame);
@@ -273,6 +284,10 @@ class TestChamber extends Phaser.Scene {
     for(const {prop,sprites} of this.ambientDecor)ambientSprites(prop,sim.elapsed,reduced.checked).forEach((s,i)=>this.placeAmbient(sprites[i],s));
     const flow=conduitLights(sim.elapsed,reduced.checked);
     this.ambientFlow.forEach((sprite,i)=>{if(flow[i])this.placeAmbient(sprite,flow[i]);else sprite.setVisible(false);});
+    const dust=atmosphere(sim.elapsed,reduced.checked);
+    this.dust.forEach((sprite,i)=>{if(dust[i])this.placeAmbient(sprite,dust[i]);else sprite.setVisible(false);});
+    this.actorShadows.clear().fillStyle(0x243e36,.27).fillEllipse(sim.position.x,sim.position.y+11,42,13);
+    for(const e of sim.enemies){const size=e.elite?100:e.charger?62:e.shooter?54:43;this.actorShadows.fillEllipse(e.x,e.y+11,size*.6,size*.19);}
     this.impacts.forEach((sprite,i)=>{
       const impact=this.feedback.impacts[i];
       if(!impact || (reduced.checked && !impact.hurt)){sprite.setVisible(false);return;}
@@ -385,7 +400,8 @@ class TestChamber extends Phaser.Scene {
     if (kills.value !== score) kills.value=score;
     hp.style.setProperty('--hp', sim.hp/sim.progression.maxHp*100+'%');
     if (sim.defeated && button.textContent!=='Retry') {clearInput();updateStatus();}
-    this.cameras.main.centerOn(sim.position.x, sim.position.y);
+    const camera=this.cameras.main,follow=this.cameraFollow.sample(sim.elapsed,sim.position.x,sim.position.y,this.scale.width/camera.zoom,this.scale.height/camera.zoom,WORLD,reduced.checked);
+    camera.centerOn(follow.x,follow.y);
     const value = sim.elapsed.toFixed(1) + ' s';
     if (clock.value !== value) clock.value = value;
   }
