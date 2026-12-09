@@ -174,6 +174,7 @@ const roleItems=Object.fromEntries(Object.keys(roleVisuals).map(k=>[k,[]]));
 const roleBatches=Object.fromEntries(Object.entries(roleVisuals).map(([k,v])=>[k,batch(v.material,48,4,8,v.geometry)]));
 const itemBatches=[shotBatch,neuralBatch,hostileBatch,bubbleBatch,pickupBatch,goldBatch,...Object.values(roleBatches)];
 const burstEffects=createBurstEffects({THREE,scene});
+const labWarning=makeWarning();scene.add(labWarning.root);
 const machineMarker=mesh(new THREE.CylinderGeometry(22,28,32,8),mat(0x8b76a5,.45),scene);machineMarker.visible=false;
 const machineRing=mesh(new THREE.RingGeometry(86,90,40),new THREE.MeshBasicMaterial({color:0xd9a8ef,transparent:true,opacity:.45,side:THREE.DoubleSide}),scene);machineRing.rotation.x=-Math.PI/2;machineRing.visible=false;
 function removeActor(o){spatial.consumeStale(o);creaturePool.release(o);}
@@ -205,7 +206,7 @@ const sweep=mesh(new THREE.RingGeometry(67,78,32,1,-Math.PI/3,Math.PI*2/3),new T
 sweep.rotation.x=-Math.PI/2;sweep.visible=false;
 let sim,profile,runHost,journal,paused=false,heading=0,frames=9,closed=false,activePreset='base';
 const practice=params.get('practice')==='1',ecosystem=practice&&params.get('ecosystem')==='1';
-const experimentalFusion=practice&&params.get('slobber')==='1',neuralEnabled=practice&&params.get('neural')==='1',advancedBoss=practice&&params.get('boss-patterns')==='1';
+const experimentalFusion=practice&&params.get('slobber')==='1',neuralEnabled=practice&&params.get('neural')==='1',advancedBoss=practice&&params.get('boss-patterns')==='1',environmentalHazards=practice&&params.get('hazards')==='1';
 $('neural-preset').hidden=$('neural-preset').disabled=!neuralEnabled;
 $('slobber-plan-option').hidden=$('slobber-plan-option').disabled=!experimentalFusion;
 $('slobber-preset').hidden=$('slobber-preset').disabled=!experimentalFusion;
@@ -231,12 +232,12 @@ function refreshCosmetics(){
 }
 skin.onchange=applySkin;
 function newSimulation(wallet){
- const s=new VisualCombat(true,wallet,experimentalFusion,ecosystem,neuralEnabled,advancedBoss);
+ const s=new VisualCombat(true,wallet,experimentalFusion,ecosystem,neuralEnabled,advancedBoss,environmentalHazards);
  if(practice){const preset=$('preset').value;if(preset==='all')Object.assign(s.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(s.progression,{slappy:1,shock:1,speed:2});if(preset==='melee')Object.assign(s.progression,{spit:0,slappy:3,speed:1});if(preset==='tank'){Object.assign(s.progression,{health:3,speed:1});s.hp=s.progression.maxHp;}if(preset==='boss'){Object.assign(s.progression,{spit:3,slappy:2,shock:2,health:2,speed:2});s.hp=s.progression.maxHp;s.elapsed=BOSS_RULES.appearAt;}if(preset==='slobber'&&experimentalFusion)Object.assign(s.progression,{spit:0,slappy:0,slobber:3,speed:2});if(preset==='neural'&&neuralEnabled)Object.assign(s.progression,{spit:0,wiring:0,neural:3,speed:2});}
  s.setPause('start',false);return s;
 }
 function resetScene(){
- polish.reset();burstEffects.clear();clearMap(actors);for(const id of corpses.keys())removeCorpse(id);for(const itemBatch of itemBatches)itemBatch.clear();
+ polish.reset();burstEffects.clear();labWarning.root.visible=false;clearMap(actors);for(const id of corpses.keys())removeCorpse(id);for(const itemBatch of itemBatches)itemBatch.clear();
  impacts=[];latestHits.clear();particles.count=0;heading=0;player.gait=null;player.feet=null;player.presentationState=null;player.limbRig.reset();player.attachmentRig.reset();paused=false;resetInput();
  $('pause').textContent='Pause';frameMetrics.reset();adaptive.resetEvidence();frames=9;frameLoop.resetClock();ui.refresh(true);frameLoop.start();
 }
@@ -325,6 +326,7 @@ function frame(_now,dt,frameMs){
  const totalItems=sim.shots.length+sim.hostileShots.length+sim.bubbles.length+sim.pickups.length+gold.length;
  const machine=sim.machinePosition;machineMarker.visible=machineRing.visible=!!machine&&!sim.runResult;if(machine){machineMarker.position.set(machine.x,16,machine.y);machineRing.position.set(machine.x,.6,machine.y);}
  burstEffects.sync(sim.runResult?[]:sim.bursts,sim.elapsed,reduced);
+ const hazard=sim.labHazard;updateWarning(labWarning,hazard||{x:0,y:0},hazard?{kind:'circle',radius:hazard.radius,progress:hazard.progress}:null);
  sweep.visible=!!sim.sweep&&!sim.runResult;if(sweep.visible){sweep.position.set(sim.sweep.x,.4,sim.sweep.y);sweep.rotation.set(-Math.PI/2,0,-sim.sweep.angle);}
  const points=sim.arc?.points||sim.bursts.find(b=>b.chain?.length>1)?.chain||[];const count=Math.min(32,points.length);for(let i=0;i<count;i++){arcPositions[i*3]=points[i].x;arcPositions[i*3+1]=16;arcPositions[i*3+2]=points[i].y;}arcGeo.attributes.position.needsUpdate=true;arcGeo.setDrawRange(0,count);electricArc.visible=count>1&&!sim.runResult;
  const nextRatio=adaptive.sample(frameMs,!sim.paused&&!sim.runResult&&!runHost.saveBlocked);if(nextRatio!==null){renderer.setPixelRatio(nextRatio);frameMetrics.reset();frames=9;}
