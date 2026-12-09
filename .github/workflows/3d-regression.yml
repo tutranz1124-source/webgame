@@ -26,7 +26,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.ref }}
           persist-credentials: false
+          fetch-depth: 1
+      # Branch/ref checkout can avoid a server rejecting SHA-only fetches.
+      # Never accept a moving ref or a different commit as passing evidence.
       - name: Verify exact checkout
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-node@v4
