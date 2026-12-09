@@ -2,6 +2,7 @@ import {samplePlayerPresentation} from './creature-presentation.mjs';
 import {sampleEnemyTransition} from './combat-transition.mjs';
 import {sampleBossDetails} from './run-combat-details.mjs';
 import {enemyAct} from '../motion.mjs';
+import {emergencePose} from './diagnostic-evidence.mjs';
 import {anatomyProfile} from '../anatomy.mjs';
 import {sampleCreatureDetails} from './creature-details.mjs';
 import {sampleDetailGrowth,silhouetteScale,fusionSynergy} from './visual-polish.mjs';
@@ -25,6 +26,7 @@ export function previewFixtures(){
  {id:'acid-morph',kind:'player',mode:'acid-fusion',progression:{acid:3,wiring:3}},
  {id:'gloop-parent',kind:'gloopParent',mode:'idle',progression:{}},
  {id:'gloop-child',kind:'gloopChild',mode:'idle',progression:{}},
+ {id:'gloop-child-emergence',kind:'gloopChild',mode:'emergence',progression:{}},
  {id:'containment-overseer',kind:'overseer',mode:'windup',tier:3,progression:{}});
  return out;
 }
@@ -47,7 +49,8 @@ export function sampleFixture(previous,fixture,time,reduced=false){
  }
  const kind=fixture.mode==='exploder'?'exploder':['professor','overseer'].includes(fixture.kind)?'reject':fixture.kind;
  const phase=fixture.mode==='idle'?'approach':['reactor','inspection','exploder'].includes(fixture.mode)?'windup':fixture.mode;
- const act={phase,wind:phase==='windup'?q:0,recovery:phase==='recovery'?1-q:0};
+ const emergence=emergencePose({hp:12,emergesAt:fixture.mode==='emergence'?.5:0},t,.5,reduced);
+ const act={phase:fixture.mode==='emergence'?'approach':phase,emerging:emergence.active,wind:phase==='windup'?q:0,recovery:phase==='recovery'?1-q:0};
  const visual=sampleEnemyTransition(old?.visual?.state,{kind,act,time:t,reduced});
  const bossDetail=['professor','overseer'].includes(fixture.kind)?sampleBossDetails({tier:fixture.tier||1,attackTier:fixture.tier||1},act,reduced):null;
  const variation=silhouetteScale(fixture.kind,7);
@@ -57,7 +60,7 @@ export function sampleFixture(previous,fixture,time,reduced=false){
  let warning=fixture.mode==='reactor'?enemyAct({id:7,x:0,y:0,elite:{phase:'windup',remaining:1.3*(1-q)},boss:{reactorTarget:{x:76,y:30}}},t,{elite:{windup:1.3,recovery:1.8,radius:84}},900,{id:7,kind:'reactor',x:76,y:30,radius:62,progress:q}).warning:null;
  if(fixture.mode==='inspection')warning=enemyAct({id:7,x:0,y:0,elite:{phase:'windup',remaining:1.3*(1-q)},boss:{laneEnd:{x:125,y:50}}},t,{elite:{windup:1.3,recovery:1.8,radius:84}},900,{id:7,kind:'inspection',x:0,y:0,endX:125,endY:50,radius:24,progress:q}).warning;
  if(fixture.mode==='exploder')warning=enemyAct({id:7,x:0,y:0,exploder:{phase:'windup',remaining:1.15*(1-q)}},t,{exploder:{windup:1.15}},900,null,{id:7,x:0,y:0,radius:78,progress:q}).warning;
- return {id:fixture.id,time:t,kind:fixture.kind,progression:{},visual,bossDetail,coreScale,growth,warning};
+ return {id:fixture.id,time:t,kind:fixture.kind,progression:{},visual,bossDetail,coreScale,growth,warning,emergence};
 }
 export function seekFixture(fixture,time,reduced=false){
  // Reconstruct transitions instead of jumping into their settled first-sample pose.
