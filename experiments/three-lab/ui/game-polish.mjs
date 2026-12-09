@@ -26,14 +26,14 @@ export function edgeThreat(enemies,position,elapsed,project){
  let best=null;
  for(const e of enemies){
   if(e.hp<=0||(e.emergesAt??0)>elapsed||!Number.isFinite(e.x)||!Number.isFinite(e.y))continue;
-  const phase=(e.elite||e.charger||e.shooter)?.phase;
+  const phase=(e.elite||e.charger||e.shooter||e.variantState)?.phase;
   if(phase!=='windup'&&phase!=='charge')continue;
   const p=project(e.x,20,e.y);
   if(!p||![p.x,p.y,p.z].every(Number.isFinite)||p.z< -1||p.z>1||Math.max(Math.abs(p.x),Math.abs(p.y))<=1)continue;
   const distance=Math.hypot(e.x-position.x,e.y-position.y);
   if(!Number.isFinite(distance)||best&&distance>=best.distance)continue;
   const scale=.88/Math.max(Math.abs(p.x),Math.abs(p.y));
-  best={x:p.x*scale,y:p.y*scale,angle:Math.atan2(-p.y,p.x)*180/Math.PI,distance,kind:e.boss?'Boss':e.elite?'Elite':e.charger?'Charge':'Ranged'};
+  best={x:p.x*scale,y:p.y*scale,angle:Math.atan2(-p.y,p.x)*180/Math.PI,distance,kind:e.boss?'Boss':e.elite?'Elite':e.charger?'Charge':e.variant==='toxic'?'Toxic':'Ranged'};
  }
  return best;
 }
