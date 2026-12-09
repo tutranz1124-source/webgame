@@ -6,6 +6,7 @@ import {createWarningFootprint} from './warning-footprint.mjs';
 import {createPreviewRig} from './preview-rig.mjs';
 import {summarizeCreatureBudget} from './visual-polish.mjs';
 import {createBudgetRecorder} from './diagnostic-evidence.mjs';
+import {parseCaptureQuery} from './capture-matrix.mjs';
 const $=id=>document.getElementById(id);
 function boot(){
  const stage=$('stage'),scene=new THREE.Scene();scene.background=new THREE.Color(0x263934);
@@ -19,7 +20,9 @@ function boot(){
  const grid=new THREE.GridHelper(400,40,0x6b7c71,0x52675e);grid.position.y=.12;scene.add(grid);
  const warning=createWarningFootprint(THREE,scene);
  const fixtures=previewFixtures();for(const f of fixtures){const o=document.createElement('option');o.value=f.id;o.textContent=f.id;$('fixture').append(o);}
- let fixture=fixtures[0],crowd=null,time=0,playing=false,prev=null,accumulator=0,frameId=0,closed=false,lost=false,rows=[],lastReport=0,benchmark=null;
+ const initial=parseCaptureQuery(location.search,fixtures);
+ $('fixture').value=initial.fixture;$('count').value=String(initial.actors);$('angle').value=String(initial.angle);$('distance').value=String(initial.distance);$('reduced').checked=initial.reduced;$('accents').checked=initial.accents;$('lod').checked=initial.lod;
+ let fixture=fixtures[0],crowd=null,time=initial.time,playing=false,prev=null,accumulator=0,frameId=0,closed=false,lost=false,rows=[],lastReport=0,benchmark=null;
  const reduced=()=>$('reduced').checked;
  const cancelBenchmark=reason=>{benchmark?.cancel(reason);};
  const config=()=>({fixture:fixture.id,actors:crowd.count,reduced:reduced(),accents:$('accents').checked,lod:$('lod').checked,angle:Number($('angle').value),distance:Number($('distance').value),width:stage.clientWidth,height:stage.clientHeight,pixelRatio:renderer.getPixelRatio(),threeRevision:THREE.REVISION,playing,startedAt:new Date().toISOString()});
