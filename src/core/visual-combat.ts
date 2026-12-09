@@ -17,7 +17,7 @@ import { MACHINE_RULES, isUnstableId, preserveHealthFraction, type UnstableId } 
 import { CHARGER, SHOOTER, ELITE, newElite, type EliteState, SPAWN_WARNING, encounterBand, newCharger, newShooter, chargeDistance, rayDistance, segmentDistance, type ChargerState, type ShooterState } from './encounters.ts';
 
 export type Pickup = Vec & {id:number;value:number};
-export type Enemy = Vec & { id: number; hp: number; charger?:ChargerState; shooter?:ShooterState; elite?:EliteState; boss?:BossState; emergesAt?:number; variant?:EncounterVariant; variantState?:VariantState };
+export type Enemy = Vec & { id: number; hp: number; charger?:ChargerState; shooter?:ShooterState; elite?:EliteState; boss?:BossState; emergesAt?:number; variant?:EncounterVariant; variantState?:VariantState; healedAt?:number };
 export type Shot = Vec & { id: number; vx: number; vy: number; life: number; damage:number; neural?:Readonly<{damage:number;targets:number}> };
 export type Bubble = Shot & {radius:number;charge?:Readonly<{damage:number;targets:number}>};
 export type Burst = Vec & {id:number;radius:number;born:number;chain?:Vec[]};
@@ -230,10 +230,9 @@ export class VisualCombat extends Foundation {
   get defeated(): boolean { return this.hp <= 0; }
   protected override onStep(dt: number): void {
     if (this.defeated) return;
-    const moved=Math.hypot(this.position.x-this.previousStepPosition.x,this.position.y-this.previousStepPosition.y);
-    this.previousStepPosition={...this.position};
-    this.kineticChargeValue=this.progression.kinetic>0?kineticStep(this.kineticChargeValue,moved,this.movementSpeed*dt,dt):0;
-    this.shieldState=shieldStep(this.shieldState,this.progression.fortress,dt);
+    if(this.progression.kinetic>0){const moved=Math.hypot(this.position.x-this.previousStepPosition.x,this.position.y-this.previousStepPosition.y);this.kineticChargeValue=kineticStep(this.kineticChargeValue,moved,this.movementSpeed*dt,dt);}
+    this.previousStepPosition.x=this.position.x;this.previousStepPosition.y=this.position.y;
+    if(this.progression.fortress>0)this.shieldState=shieldStep(this.shieldState,this.progression.fortress,dt);
     if(this.environmentalHazards&&!this.bossCleared){const pulse=crossedLabPulse(this.elapsed-dt,this.elapsed,WORLD);if(pulse&&Math.hypot(this.position.x-pulse.x,this.position.y-pulse.y)<=pulse.radius)this.hurtPlayer(pulse.damage,pulse,'blast');if(this.defeated)return;}
     this.spawnTimer -= dt;
     this.fireTimer = Math.max(0, this.fireTimer - dt*this.progression.attackFactor);
@@ -323,9 +322,9 @@ export class VisualCombat extends Foundation {
   }
   private hurtPlayer(damage:number,source:Vec=this.position,kind:ImpactKind='contact'):void {
     if(this.hurtTimer>0||this.defeated)return;
-    const result=shieldHit(this.shieldState,this.progression.fortress,damage);this.shieldState=result.state;
-    const before=this.hp;this.hp=Math.max(0,this.hp-result.damage);this.hurtTimer=.75;
-    if(result.burst&&this.hp>0){const b=result.burst;this.bursts.push({id:this.nextId++,...this.position,radius:b.radius,born:this.elapsed});for(const e of this.enemies)if(e.hp>0&&(e.emergesAt??0)<=this.elapsed&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=b.radius)this.hit(e,b.damage,this.position,'bubble');}
+    const result=this.progression.fortress>0?shieldHit(this.shieldState,this.progression.fortress,damage):null;if(result)this.shieldState=result.state;
+    const before=this.hp;this.hp=Math.max(0,this.hp-(result?.damage??damage));this.hurtTimer=.75;
+    if(result?.burst&&this.hp>0){const b=result.burst;this.bursts.push({id:this.nextId++,...this.position,radius:b.radius,born:this.elapsed});for(const e of this.enemies)if(e.hp>0&&(e.emergesAt??0)<=this.elapsed&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=b.radius)this.hit(e,b.damage,this.position,'bubble');}
     this.recordImpact(-1,this.position,source,before-this.hp,this.hp<=0,kind,'player');
     if(this.defeated){this.setPause('defeat',true);this.finishRun('defeat');}
   }
@@ -356,7 +355,7 @@ export class VisualCombat extends Foundation {
       state.remaining-=dt;
       if(state.remaining<=0){
         const ally=supportTarget(e,this.enemies,this.elapsed);
-        if(ally){const max=ally.variant?VARIANT_RULES[ally.variant].hp:20;ally.hp=Math.min(max,ally.hp+VARIANT_RULES.support.heal);}
+        if(ally){const max=ally.variant?VARIANT_RULES[ally.variant].hp:20;ally.hp=Math.min(max,ally.hp+VARIANT_RULES.support.heal);ally.healedAt=this.elapsed;}
         state.remaining=VARIANT_RULES.support.interval;
       }
       e.variantState=state;return;
