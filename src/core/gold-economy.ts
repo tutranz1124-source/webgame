@@ -45,6 +45,14 @@ export class GoldLoot {
     if(!Number.isSafeInteger(closest.value+value))throw new RangeError('Gold drop overflow');
     closest.value+=value;
   }
+  get pendingValue():number{return this.#drops.reduce((sum,d)=>sum+d.value,0);}
+  /** Credit remaining earned drops in one transaction; failure leaves every drop intact. */
+  claimAll(wallet:GoldWallet):number|null {
+    const total=this.pendingValue;
+    if(total===0)return 0;
+    if(!Number.isSafeInteger(total)||!wallet.credit(total))return null;
+    this.#drops=[];return total;
+  }
   collect(position:Readonly<Vec>,dt:number,wallet:GoldWallet):number {
     if(!finite(position)||!Number.isFinite(dt)||dt<=0)return 0;
     let gained=0;
