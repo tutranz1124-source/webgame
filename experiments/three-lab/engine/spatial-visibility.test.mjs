@@ -33,3 +33,15 @@ test('skip resets planted feet but does not hide independent warning; stale cons
   const h=harness(),actor={root:{visible:true},warning:{root:{visible:true}},feet:{old:true},gait:{phase:1}};
   h.visibility.skip(actor);h.visibility.skip(actor);assert.equal(actor.root.visible,false);assert.equal(actor.warning.root.visible,true);assert.equal(actor.feet,null);assert.deepEqual(actor.gait,{phase:1});assert.equal(h.visibility.consumeStale(actor),true);assert.equal(h.visibility.consumeStale(actor),false);
 });
+test('sphere filter preserves edge tangency with two-unit margin and actual height',()=>{
+  const h=harness();h.visibility.updateCamera(h.camera);
+  assert.equal(h.visibility.shouldRenderSphere(-9,12,35,7),true);
+  assert.equal(h.visibility.shouldRenderSphere(-9.01,12,35,7),false);
+  assert.deepEqual(h.calls.at(-1),['sphere',-9.01,12,35,9]);
+});
+test('sphere filter fails open when disabled, uninitialized or invalid',()=>{
+  const d=harness(false);d.visibility.updateCamera(d.camera);assert.equal(d.visibility.shouldRenderSphere(-999,12,0,7),true);
+  const h=harness();assert.equal(h.visibility.shouldRenderSphere(-999,12,0,7),true);h.visibility.updateCamera(h.camera);
+  for(const args of [[NaN,12,0,7],[0,Infinity,0,7],[0,12,NaN,7],[-999,12,0,-1],[-999,12,0,Infinity]])assert.equal(h.visibility.shouldRenderSphere(...args),true);
+  h.invalidate();h.visibility.updateCamera(h.camera);assert.equal(h.visibility.shouldRenderSphere(-999,12,0,7),true);
+});
