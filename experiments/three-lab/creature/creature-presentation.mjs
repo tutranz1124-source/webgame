@@ -6,6 +6,7 @@ import {sampleMutationAttachments} from './mutation-attachment.mjs';
 import {secondaryMotion,applyPlayerSecondary} from './secondary-motion.mjs';
 import {clearAttachedGland} from './organ-clearance.mjs';
 import {sampleTerminalPose} from './run-combat-details.mjs';
+import {sampleAcidMorph} from './ecosystem-appearance.mjs';
 // G03.B6 — unified render-only composition and object-space skin tint.
 export function handFloorClearance(arm,body,floor=0){
  // Matches Three.js Euler XYZ, y=0, and body-local nonuniform scale.
@@ -56,7 +57,9 @@ export function samplePlayerPresentation(previous,input={}){
  const attachment=sampleMutationAttachments(old?.attachment,{time:input.time,attack,arms,fusion,reduced,defeated:quiet,reset});
  const glandPosition=attachment.glandPosition;
  attack.gland.scale=attachment.glandScale;
- return {state:{death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,terminal:terminal.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},heading,attack,death,fusion,body,arms,glandPosition,attachment,secondary,terminal};
+ const acidMorph=sampleAcidMorph(old?.acidMorph,{attack,glandPosition,time:input.time,reduced,quiet,reset});
+ attack.gut.scale=acidMorph.gutScale;
+ return {state:{death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,terminal:terminal.state,acidMorph:acidMorph.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},heading,attack,death,fusion,body,arms,glandPosition,attachment,secondary,terminal,acidMorph};
 }
 
 export function creatureSurfaceTint(x,y,z,kind='enemy'){
