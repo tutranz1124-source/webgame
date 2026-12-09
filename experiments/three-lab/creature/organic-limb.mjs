@@ -23,6 +23,7 @@ export function sampleOrganicLimb(topology,points,options={},positions=new Float
  const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
  const leg=options.type==='leg',reduced=!!options.reduced;
  const kindScale=options.kind==='reject'?1.22:options.kind==='biter'?1.12:options.kind==='intern'?.84:1;
+ const radiusScale=clamp(finite(options.radiusScale,1),.1,2);
  const stretch=clamp(finite(options.stretch,1),1,1.3),tension=reduced?0:clamp(finite(options.tension,0),0,1);
  const floor=leg&&Number.isFinite(options.floor)?options.floor:null;
  const centers=[points[0]];
@@ -45,7 +46,7 @@ export function sampleOrganicLimb(topology,points,options={},positions=new Float
   const u=length>1e-8?lengths[i]/length:i/(rings-1);
   const base=leg?2.35-1.05*u:3.05-.95*u;
   const joint=i%3===2?1.14:1;
-  const radius=(i===0||i===rings-1)?0:base*kindScale*joint*(1+.14*tension*Math.sin(Math.PI*u))/Math.sqrt(stretch);
+  const radius=(i===0||i===rings-1)?0:base*kindScale*radiusScale*joint*(1+.14*tension*Math.sin(Math.PI*u))/Math.sqrt(stretch);
   for(let j=0;j<sides;j++){
    const theta=j*2*Math.PI/sides,radial=n.map((v,k)=>v*Math.cos(theta)+b[k]*Math.sin(theta));
    const idx=(i*sides+j)*3;
