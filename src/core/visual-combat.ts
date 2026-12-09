@@ -1,4 +1,5 @@
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
+import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
 
 import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, type UpgradeId } from './progression.ts';
 
@@ -18,7 +19,11 @@ export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;am
 export class VisualCombat extends Foundation {
   hp = 100;
   readonly progression:Progression;
-  constructor(fusionEnabled=true){super();this.progression=new Progression(fusionEnabled);}
+  private readonly wallet:GoldWallet;
+  private readonly goldLoot=new GoldLoot();
+  constructor(fusionEnabled=true,wallet=new GoldWallet()){super();this.progression=new Progression(fusionEnabled);this.wallet=wallet;}
+  get gold():number{return this.wallet.balance;}
+  get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   pickups: Pickup[] = [];
   private machinePhase:'waiting'|'available'|'open'|'consumed'='waiting';
   private machineSite:Readonly<Vec>|null=null;
@@ -169,6 +174,7 @@ export class VisualCombat extends Foundation {
     this.updateWiring();
     this.enemies = this.enemies.filter(e => e.hp > 0);
     this.shots = this.shots.filter(s => s.life > 0 && s.x>=0 && s.y>=0 && s.x<=WORLD && s.y<=WORLD);
+    this.goldLoot.collect(this.position,dt,this.wallet);
     this.collectXp(dt);
     this.updateMachine();
   }
@@ -285,7 +291,7 @@ export class VisualCombat extends Foundation {
   }
   private hit(e:Enemy,damage:number,source:Vec=this.position,kind:ImpactKind='contact'):void {
     if(e.hp<=0)return;
-    const before=e.hp;e.hp-=damage;this.recordImpact(e.id,e,source,before-Math.max(0,e.hp),e.hp<=0,kind,e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');if(e.hp<=0){this.kills++;this.dropXp(e,e.elite?ELITE.xp:1);}
+    const before=e.hp;e.hp-=damage;this.recordImpact(e.id,e,source,before-Math.max(0,e.hp),e.hp<=0,kind,e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');if(e.hp<=0){this.kills++;this.dropXp(e,e.elite?ELITE.xp:1);this.goldLoot.drop(e,e.elite?'elite':e.charger||e.shooter?'special':'normal');}
   }
   private dropXp(p:Vec,value=1):void {
     if(this.pickups.length<96){this.pickups.push({id:this.nextId++,x:p.x,y:p.y,value});return;}
