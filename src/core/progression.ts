@@ -6,7 +6,7 @@ import type { GoldWallet } from './gold-economy.ts';
 
 export type UpgradeId = 'spit' | 'slappy' | 'bubble' | 'wiring' | 'fusion' | 'shock' | 'slobber' | 'acid' | 'attack' | 'speed' | 'health' | 'recover';
 export type Upgrade = Readonly<{id:UpgradeId;name:string;description:string;fusion?:FusionPreview}>;
-export type Offer = Readonly<{id:number;level:number;choices:ReadonlyArray<Upgrade>}>;
+export type Offer = Readonly<{id:number;level:number;choices:ReadonlyArray<Upgrade>;fusionOptions?:readonly FusionPreview[]}>;
 export const BUBBLE_RULES = Object.freeze({damage:18,rankDamage:5,interval:1.7,speed:70,life:2.4,contact:18,radius:62,range:300,cap:12});
 export const WIRING_RULES = Object.freeze({damage:11,rankDamage:4,interval:1.35,range:200,hop:90,visualLife:.18});
 export const SHOCK_RULES = Object.freeze({damage:22,rankDamage:6,chainDamage:10,chainRankDamage:3,interval:1.55,speed:85,radius:66});
@@ -53,10 +53,9 @@ export class Progression {
   get acidDamage():number {return ACID_RULES.damage+Math.max(0,this.acid-1)*ACID_RULES.rankDamage;}
   get slobberDamage():number {return SLOBBER_RULES.damage+Math.max(0,this.slobber-1)*SLOBBER_RULES.rankDamage;}
   get slobberGooDamage():number {return SLOBBER_RULES.gooDamage+Math.max(0,this.slobber-1)*SLOBBER_RULES.gooRankDamage;}
-  private availableFusion():FusionPreview|null {
-    if(!this.fusionEnabled)return null;
-    for(const r of FUSION_CATALOG){const f=resolveFusion(this,r.inputs[0],r.inputs[1],this.experimentalFusion);if(f)return f;}
-    return null;
+  private availableFusions():readonly FusionPreview[] {
+    if(!this.fusionEnabled)return Object.freeze([]);
+    return Object.freeze(FUSION_CATALOG.flatMap(r=>{const f=resolveFusion(this,r.inputs[0],r.inputs[1],this.experimentalFusion);return f?[f]:[];}));
   }
   private fusionChoice(fusion:FusionPreview):Upgrade {
     const recipe=FUSION_CATALOG.find(r=>r.recipe===fusion.recipe)!;
@@ -93,24 +92,28 @@ export class Progression {
     if(this.fusionEnabled&&this.experimentalFusion&&this.acid>0)order.push('acid');
     const start=(this.level-1)*3%order.length;
     const ordered=order.slice(start).concat(order.slice(0,start)).flatMap(id=>choices.filter(c=>c.id===id)).slice(0,3);
-    const fusion=this.availableFusion();
+    const fusionOptions=this.availableFusions(),fusion=fusionOptions[0];
     if(fusion){
       ordered.splice(2);
       if(!ordered.length)ordered.push({id:'recover',name:'Take a Breather',description:'Keep both weapons; recover up to 15 HP.'});
       ordered.push(this.fusionChoice(fusion));
     }
     if(!ordered.length)ordered.push({id:'recover',name:'Take a Breather',description:'Recover up to 15 HP (no additional effect at full health).'});
-    this.current=Object.freeze({id:this.nextId++,level:this.level+1,choices:Object.freeze(ordered.map(c=>Object.freeze(c)))});
+    this.current=Object.freeze({id:this.nextId++,level:this.level+1,choices:Object.freeze(ordered.map(c=>Object.freeze(c))),...(fusion?{fusionOptions}:{})});
   }
-  accept(offerId:number,choice:UpgradeId,confirmed=false):boolean {
+  accept(offerId:number,choice:UpgradeId,confirmed=false,recipe?:FusionPreview['recipe']):boolean {
     if(!this.current||this.current.id!==offerId||!this.current.choices.some(c=>c.id===choice))return false;
     // Validate the exact offered recipe again before touching XP or ranks.
     const selected=this.current.choices.find(c=>c.id===choice)!;
+    if(choice!=='fusion'&&recipe!==undefined)return false;
+    if(choice!=='fusion'&&choice!=='recover'&&!this.eligibleChoices().some(q=>q.id===choice))return false;
     let fusion:FusionPreview|null=null;
     if(choice==='fusion'){
       if(!this.fusionEnabled||!confirmed||!selected.fusion)return false;
-      fusion=resolveFusion(this,selected.fusion.inputs[0].id,selected.fusion.inputs[1].id,this.experimentalFusion);
-      if(!fusion||!sameFusion(selected.fusion,fusion))return false;
+      const offered=recipe===undefined?selected.fusion:this.current.fusionOptions?.find(f=>f.recipe===recipe);
+      if(!offered)return false;
+      fusion=resolveFusion(this,offered.inputs[0].id,offered.inputs[1].id,this.experimentalFusion);
+      if(!fusion||!sameFusion(offered,fusion))return false;
     }
     if(this.xp<this.threshold)return false;
     this.xp-=this.threshold;this.level++;
@@ -131,14 +134,13 @@ export class Progression {
       const id=choice.id as Exclude<ShopUpgradeId,'fusion'>,fromRank=this[id],toRank=fromRank+1;
       return Object.freeze({...choice,id,fromRank,toRank,cost:shopPrice(id,toRank)});
     });
-    const fusion=this.availableFusion();
-    if(fusion)quotes.push(Object.freeze({...this.fusionChoice(fusion),id:'fusion',fusion,fromRank:0,toRank:fusion.result.rank,cost:shopPrice('fusion',fusion.result.rank)}));
+    for(const fusion of this.availableFusions())quotes.push(Object.freeze({...this.fusionChoice(fusion),id:'fusion',fusion,fromRank:0,toRank:fusion.result.rank,cost:shopPrice('fusion',fusion.result.rank)}));
     return Object.freeze(quotes);
   }
   /** Synchronous transaction: revalidate the quote before debit; no callbacks between debit and mutation. */
   purchaseGold(wallet:GoldWallet,quote:ShopQuote,confirmed=false):boolean {
     if(!quote)return false;
-    const current=this.shopQuotes().find(q=>q.id===quote.id);
+    const current=this.shopQuotes().find(q=>q.id===quote.id&&(q.id!=='fusion'||sameFusion(q.fusion!,quote.fusion)));
     if(!current||current.cost!==quote.cost||current.fromRank!==quote.fromRank||current.toRank!==quote.toRank)return false;
     if(current.fusion&&(!confirmed||!quote.fusion||!sameFusion(current.fusion,quote.fusion)))return false;
     if(!wallet.spend(current.cost))return false;
