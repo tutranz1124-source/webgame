@@ -1,6 +1,7 @@
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 import { GoldWallet, GoldLoot, type GoldDrop, type GoldEnemy } from './gold-economy.ts';
 import type { ShopQuote } from './evolution-shop.ts';
+import { CHALLENGES, resolveRunRules, spawnAnchor, type RunOptions, type RunRules } from './challenges.ts';
 import { makeRunReport, type RunReport } from './run-report.ts';
 import { difficultyRules, type DifficultyId } from './difficulty.ts';
 import { RunLifecycle, canSettleVictory, type RunPhase, type RunResult, type RunOutcome, type RunStats, type SettlementGate } from './run-lifecycle.ts';
@@ -30,7 +31,8 @@ export class VisualCombat extends Foundation {
   private readonly goldLoot=new GoldLoot();
   private readonly difficultyId:DifficultyId;
   private readonly advancedBoss:boolean;
-  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,difficulty:DifficultyId='standard',advancedBoss=false){super();difficultyRules(difficulty);this.difficultyId=difficulty;this.advancedBoss=advancedBoss;this.progression=new Progression(fusionEnabled,experimentalFusion);this.wallet=wallet;}
+  readonly runRules:RunRules;
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,difficulty:DifficultyId='standard',advancedBoss=false,options:RunOptions={}){super();this.runRules=resolveRunRules(options);difficultyRules(difficulty);this.difficultyId=difficulty;this.advancedBoss=advancedBoss;this.progression=new Progression(fusionEnabled,experimentalFusion);this.wallet=wallet;}
   get difficulty():DifficultyId{return this.difficultyId;}
   private get bossMaxHp():number{return Math.round(BOSS_RULES.hp*difficultyRules(this.difficulty).bossHp);}
   get gold():number{return this.wallet.balance;}
@@ -58,7 +60,7 @@ export class VisualCombat extends Foundation {
   }
   private finishRun(outcome:RunOutcome):boolean {
     if(!this.lifecycle.finish(outcome,this.captureRunStats()))return false;
-    this.finalReport=makeRunReport(this.lifecycle.result!,this.difficulty,this.advancedBoss,this.progression,this.hp,this.damageByKind,this.killsByType,this.bossEncounter.attacks);
+    this.finalReport=makeRunReport(this.lifecycle.result!,this.difficulty,this.advancedBoss,this.progression,this.hp,this.damageByKind,this.killsByType,this.bossEncounter.attacks,this.runRules);
     this.shopSession=null;
     if(this.machinePhase==='open')this.machinePhase='consumed';
     this.setPause('run-ended',true);return true;
@@ -82,7 +84,7 @@ export class VisualCombat extends Foundation {
   }
   private shopSession:readonly ShopQuote[]|null=null;
   get shopOpen():boolean{return this.shopSession!==null;}
-  get canOpenShop():boolean{return !this.runResult&&!this.lifecycle.settlementReady&&!this.shopOpen&&!this.paused&&!this.defeated&&!this.machineOpen&&!this.progression.offer;}
+  get canOpenShop():boolean{return CHALLENGES[this.runRules.challenge].shop&&!this.runResult&&!this.lifecycle.settlementReady&&!this.shopOpen&&!this.paused&&!this.defeated&&!this.machineOpen&&!this.progression.offer;}
   get shopOffers():readonly ShopQuote[]{return this.shopSession??Object.freeze([]);}
   openShop():boolean {
     if(!this.canOpenShop)return false;
@@ -136,7 +138,7 @@ export class VisualCombat extends Foundation {
   get machinePosition():Readonly<Vec>|null {return this.machinePhase==='consumed'?null:this.machineSite;}
   get machineOpen():boolean {return this.machinePhase==='open';}
   get machineDistance():number {return this.machineSite?Math.hypot(this.machineSite.x-this.position.x,this.machineSite.y-this.position.y):Infinity;}
-  get canOpenMachine():boolean {return !this.runResult&&!this.lifecycle.settlementReady&&this.machinePhase==='available'&&!this.paused&&!this.defeated&&this.machineDistance<=MACHINE_RULES.interactRange&&this.progression.activeSlots>0;}
+  get canOpenMachine():boolean {return CHALLENGES[this.runRules.challenge].machine&&!this.runResult&&!this.lifecycle.settlementReady&&this.machinePhase==='available'&&!this.paused&&!this.defeated&&this.machineDistance<=MACHINE_RULES.interactRange&&this.progression.activeSlots>0;}
   openMachine():boolean {
     if(!this.canOpenMachine)return false;
     this.machinePhase='open';this.setPause('machine',true);return true;
@@ -151,7 +153,7 @@ export class VisualCombat extends Foundation {
     this.machinePhase='consumed';this.setPause('machine',false);return true;
   }
   private updateMachine():void {
-    if(this.machinePhase!=='waiting'||this.elapsed+1e-8<MACHINE_RULES.appearAt)return;
+    if(!CHALLENGES[this.runRules.challenge].machine||this.machinePhase!=='waiting'||this.elapsed+1e-8<MACHINE_RULES.appearAt)return;
     // Choose an unoccupied, reachable floor landmark; retry later if none is clear.
     for(const p of [{x:1000,y:760},{x:200,y:440},{x:1000,y:440},{x:200,y:760}]){
       if(Math.hypot(p.x-this.position.x,p.y-this.position.y)<MACHINE_RULES.playerClearance)continue;
@@ -475,7 +477,7 @@ export class VisualCombat extends Foundation {
     const charger=ordinary&&!shooter&&chargers<band.chargers&&threat+3<=threatCap&&this.spawned%band.every===0;
     // Deterministic bounded anchor search; no queued backlog.
     for (let i=0;i<16;i++) {
-      const a = (this.spawnIndex++ % 16) * Math.PI/8;
+      const a = spawnAnchor(this.spawnIndex++,this.runRules.seed) * Math.PI/8;
       const x = Math.max(RADIUS,Math.min(WORLD-RADIUS,this.position.x+Math.cos(a)*320));
       const y = Math.max(RADIUS,Math.min(WORLD-RADIUS,this.position.y+Math.sin(a)*320));
       if (Math.hypot(x-this.position.x,y-this.position.y)<230) continue;
