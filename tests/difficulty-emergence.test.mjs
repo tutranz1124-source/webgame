@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { VisualCombat } from '../src/core/visual-combat.ts';
+import { GoldWallet } from '../src/core/gold-economy.ts';
+import { BOSS_RULES,bossTier,beginBossAttack,newBoss } from '../src/core/boss-director.ts';
+import { difficultyRules } from '../src/core/difficulty.ts';
+const start=(d='standard')=>{const s=new VisualCombat(true,new GoldWallet(),false,d);s.setPause('start',false);return s;};
+const tick=s=>s.advance(1/60,{x:0,y:0});
+test('warning actors cannot be targeted, hit or rewarded before emergence',()=>{const s=start(),e={id:100,hp:20,x:650,y:600,emergesAt:.2};s.enemies.push(e);Object.assign(s.progression,{slappy:1,bubble:1,wiring:1});s.shots.push({id:101,x:650,y:600,vx:0,vy:0,life:1,damage:100});tick(s);assert.equal(e.hp,20);assert.equal(s.shots.length,1);assert.equal(s.sweep,null);assert.equal(s.bubbles.length,0);assert.equal(s.arc,null);assert.equal(s.kills,0);assert.equal(s.goldDrops.length,0);assert.equal(s.playerExpression.aiming,false);for(let i=0;i<13;i++)tick(s);assert.equal(s.kills,1);assert.equal(s.goldDrops.length,1);});
+test('existing bubble cannot pop on or damage warning actor',()=>{const s=start(),e={id:100,hp:20,x:650,y:600,emergesAt:.2};s.enemies.push(e);s.bubbles.push({id:101,x:650,y:600,vx:0,vy:0,life:.1,damage:100,radius:62});for(let i=0;i<8;i++)tick(s);assert.equal(e.hp,20);assert.equal(s.kills,0);assert.equal(s.bubbles.length,0);});
+test('standard and chaos are explicit, immutable authored presets',()=>{assert.equal(start().difficulty,'standard');assert.equal(start('chaos').difficulty,'chaos');assert.equal(difficultyRules('standard').enemyHp,1);assert.ok(Object.isFrozen(difficultyRules('chaos')));assert.throws(()=>start('invalid'),RangeError);});
+test('chaos scales spawn health and boss HP without changing rewards or tier percentages',()=>{const s=start('chaos');for(let i=0;i<32;i++)tick(s);assert.equal(s.enemies[0].hp,30);const b=start('chaos');b.elapsed=BOSS_RULES.appearAt;for(let i=0;i<32;i++)tick(b);const actor=b.enemies.find(e=>e.boss);assert.equal(actor.hp,840);assert.equal(b.bossEncounter.maxHp,840);assert.equal(bossTier(588,840),2);assert.equal(beginBossAttack(newBoss(),294,840).tier,3);while(b.elapsed<actor.emergesAt)tick(b);actor.boss.attacks=3;actor.hp=1;b.shots.push({id:1000,x:actor.x,y:actor.y,vx:0,vy:0,life:1,damage:2});tick(b);assert.equal(b.bossEncounter.status,'cleared');assert.equal(b.bossEncounter.attacks,3);assert.equal(b.runStats.goldPending,BOSS_RULES.gold);});
