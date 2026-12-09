@@ -10,6 +10,7 @@ import { MACHINE_RULES } from './core/unstable';
 import { CHARGER, SHOOTER, ELITE, rayDistance } from './core/encounters';
 import { BUBBLE_RULES } from './core/progression';
 import { PlayerMotion, playerRig, RIG_KEYS, ORGAN_KEYS, EXPRESSION_KEYS, organActivity } from './render/player-rig';
+import { ambientSprites, ambientGlow, conduitLights, type AmbientSprite } from './render/ambient';
 import './style.css';
 
 const arena = document.querySelector<HTMLElement>('#arena')!;
@@ -138,6 +139,8 @@ class TestChamber extends Phaser.Scene {
   private bubbleFx!: Phaser.GameObjects.Graphics;
   private wiringFx!: Phaser.GameObjects.Graphics;
   private bubbleSprites = new Map<number,Phaser.GameObjects.Image>();
+  private ambientDecor: {prop:(typeof labProps)[number]; sprites:Phaser.GameObjects.Image[]}[]=[];
+  private ambientFlow:Phaser.GameObjects.Image[]=[];
   private decor: {image: Phaser.GameObjects.Image; prop: (typeof labProps)[number]}[] = [];
   private impacts: Phaser.GameObjects.Image[] = [];
   private feedback = new CombatFeedback();
@@ -185,6 +188,15 @@ class TestChamber extends Phaser.Scene {
     this.load.svg('subject', new URL('../assets/enemies/subject-404.svg', import.meta.url).href);
     this.load.svg('machine', new URL('../assets/environments/safe-machine.svg', import.meta.url).href);
     this.load.svg('floor', new URL('../assets/environments/lab-composition.svg', import.meta.url).href);
+    this.load.svg('reactor', new URL('../assets/environments/reactor.svg', import.meta.url).href);
+    this.load.svg('rotor', new URL('../assets/environments/rotor.svg', import.meta.url).href);
+    this.load.svg('incubator', new URL('../assets/environments/incubator.svg', import.meta.url).href);
+    this.load.svg('specimen', new URL('../assets/environments/specimen.svg', import.meta.url).href);
+    this.load.svg('glass', new URL('../assets/environments/glass.svg', import.meta.url).href);
+    this.load.svg('archive', new URL('../assets/environments/archive.svg', import.meta.url).href);
+    this.load.svg('scanner', new URL('../assets/environments/scanner.svg', import.meta.url).href);
+    this.load.svg('lamp', new URL('../assets/environments/lamp.svg', import.meta.url).href);
+    this.load.svg('steam', new URL('../assets/environments/steam.svg', import.meta.url).href);
     this.load.svg('tank', new URL('../assets/environments/containment-tank.svg', import.meta.url).href);
     this.load.svg('portal', new URL('../assets/environments/portal.svg', import.meta.url).href);
     this.load.svg('panel', new URL('../assets/environments/floor-console.svg', import.meta.url).href);
@@ -200,6 +212,13 @@ class TestChamber extends Phaser.Scene {
     this.decor = labProps.map(prop=>({prop,image:this.add.image(prop.x,prop.y,prop.key).setDisplaySize(prop.w,prop.h).setRotation(prop.angle).setDepth(1).setAlpha(prop.alpha)}));
     for(const key of [...RIG_KEYS,...ORGAN_KEYS,...EXPRESSION_KEYS])this.bodyLayers.set(key,this.add.image(sim.position.x,sim.position.y-12,key).setVisible(false).setDisplaySize(70,70).setDepth(3));
     this.playerRing = this.add.graphics().setDepth(2);
+    for(const prop of labProps){
+      const glow=ambientGlow(prop);
+      if(glow)this.add.image(glow.x,glow.y,glow.key).setDisplaySize(glow.w,glow.h).setAlpha(glow.alpha).setDepth(.8);
+      const parts=ambientSprites(prop,0,true);
+      if(parts.length)this.ambientDecor.push({prop,sprites:parts.map(s=>this.add.image(s.x,s.y,s.key).setDisplaySize(s.w,s.h).setRotation(s.angle).setAlpha(s.alpha).setDepth(1.1))});
+    }
+    this.ambientFlow=Array.from({length:48},()=>this.add.image(0,0,'lamp').setDepth(.85).setVisible(false));
     this.dna = this.add.graphics().setDepth(1.5);
     this.enemyWarnings=this.add.graphics().setDepth(1.6);
     this.enemyHealth=this.add.graphics().setDepth(5.5);
@@ -228,6 +247,9 @@ class TestChamber extends Phaser.Scene {
     ready = true;
     updateStatus();
   }
+  private placeAmbient(image:Phaser.GameObjects.Image,s:AmbientSprite):void {
+    image.setPosition(s.x,s.y).setDisplaySize(s.w,s.h).setRotation(s.angle).setAlpha(s.alpha).setVisible(s.alpha>0);
+  }
   update(_time: number, delta: number): void {
     sim.advance(delta / 1000, inputVector());
     progressionUI.sync(sim);
@@ -248,6 +270,9 @@ class TestChamber extends Phaser.Scene {
     });
     this.playerRing.clear().lineStyle(2,0x35413b,.95).strokeEllipse(sim.position.x,sim.position.y+14,48,19).lineStyle(1.5,0xf6e8cc,.95).strokeEllipse(sim.position.x,sim.position.y+14,44,15);
     for (const {image,prop} of this.decor) if(prop.key==='portal') {const pulse=reduced.checked?1:propPulse(prop.key,sim.elapsed);image.setDisplaySize(prop.w*pulse,prop.h*pulse);}
+    for(const {prop,sprites} of this.ambientDecor)ambientSprites(prop,sim.elapsed,reduced.checked).forEach((s,i)=>this.placeAmbient(sprites[i],s));
+    const flow=conduitLights(sim.elapsed,reduced.checked);
+    this.ambientFlow.forEach((sprite,i)=>{if(flow[i])this.placeAmbient(sprite,flow[i]);else sprite.setVisible(false);});
     this.impacts.forEach((sprite,i)=>{
       const impact=this.feedback.impacts[i];
       if(!impact || (reduced.checked && !impact.hurt)){sprite.setVisible(false);return;}
