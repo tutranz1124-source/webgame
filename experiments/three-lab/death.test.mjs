@@ -1,0 +1,9 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {deathStyle,deathPose,deathEvents,corpseEvictions,MAX_CORPSES,DEATH_LIFE} from './death.mjs';
+const e={id:1,born:1,target:4,dead:true,creature:'enemy',kind:'slap',dx:1,dy:0};
+test('actual cause and elite priority choose distinct styles',()=>{assert.equal(deathStyle(e),'launch');assert.equal(deathStyle({...e,kind:'spit'}),'melt');assert.equal(deathStyle({...e,kind:'bubble'}),'burst');assert.equal(deathStyle({...e,kind:'electric'}),'shock');assert.equal(deathStyle({...e,kind:'contact'}),'collapse');assert.equal(deathStyle({...e,creature:'reject'}),'heavy');});
+test('poses are finite, deterministic and expire to zero',()=>{for(const kind of ['spit','bubble','electric','slap','contact'])for(const creature of ['enemy','reject']){const event={...e,kind,creature},life=DEATH_LIFE[deathStyle(event)];for(let i=0;i<=100;i++){const t=1+life*i/100,p=deathPose(event,t);assert.ok(Object.values(p).filter(v=>typeof v==='number').every(Number.isFinite));assert.ok(p.sx>=0&&p.sy>=0&&p.sz>=0&&p.y>=0);assert.deepEqual(p,deathPose(event,t));}const p=deathPose(event,1+life);assert.equal(p.done,true);assert.equal(p.sx,0);}});
+test('launch follows impact direction; non-launch stays local',()=>{const p=deathPose(e,1.3);assert.ok(p.x>0&&p.y>0);assert.equal(p.z,0);assert.equal(deathPose({...e,kind:'spit'},1.3).x,0);});
+test('only actual enemy deaths are retained, not hits or player defeat',()=>{assert.deepEqual(deathEvents([e,{...e,dead:false},{...e,target:-1}]),[e]);});
+test('bounded corpse eviction is FIFO and does not alter source',()=>{const a=Array.from({length:MAX_CORPSES+5},(_,target)=>({target}));assert.deepEqual(corpseEvictions(a),[0,1,2,3,4]);assert.equal(a.length,MAX_CORPSES+5);assert.deepEqual(corpseEvictions(a.slice(0,2)),[]);});
