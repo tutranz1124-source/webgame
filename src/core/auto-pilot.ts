@@ -1,3 +1,4 @@
+import type {LabHazard} from './lab-hazards.mjs';
 import type {BossPattern} from './boss-patterns.mjs';
 import { WORLD, RADIUS, type Vec } from './feasibility.ts';
 import { CHARGER, SHOOTER, ELITE, segmentDistance, type ChargerState, type ShooterState, type EliteState } from './encounters.ts';
@@ -5,7 +6,7 @@ import { CHARGER, SHOOTER, ELITE, segmentDistance, type ChargerState, type Shoot
 import {VARIANT_RULES,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
 
 export type AutoEnemy = Readonly<Vec & {id:number; hp:number; emergesAt?:number; charger?:Readonly<ChargerState>; shooter?:Readonly<ShooterState>; elite?:Readonly<EliteState>;boss?:Readonly<{pattern?:BossPattern}>;variant?:EncounterVariant;variantState?:Readonly<VariantState>}>;
-export type AutoState = Readonly<{position:Readonly<Vec>; elapsed:number; enemies:readonly AutoEnemy[]; pickups:readonly Readonly<Vec & {id:number}>[]; goldDrops?:readonly Readonly<Vec & {id:number}>[]; hostileShots:readonly Readonly<Vec & {vx:number;vy:number;life:number}>[]; paused:boolean; defeated:boolean; progression?:Readonly<{spit:number;slappy:number;bubble:number;wiring:number;shock:number;slobber?:number;neural?:number}>}>;
+export type AutoState = Readonly<{position:Readonly<Vec>; elapsed:number; enemies:readonly AutoEnemy[]; pickups:readonly Readonly<Vec & {id:number}>[]; goldDrops?:readonly Readonly<Vec & {id:number}>[]; hostileShots:readonly Readonly<Vec & {vx:number;vy:number;life:number}>[]; labHazard?:LabHazard|null; paused:boolean; defeated:boolean; progression?:Readonly<{spit:number;slappy:number;bubble:number;wiring:number;shock:number;slobber?:number;neural?:number}>}>;
 const LOOK = 48;
 const SAFE = 95;
 const MELEE_DISTANCE=65;
@@ -29,6 +30,7 @@ export function autoPilot(s:AutoState):Vec {
   let nearest:AutoEnemy|undefined;
   for(const e of enemies){if(!nearest||distance(p,e)<distance(p,nearest))nearest=e;}
   const hazards:{start:Readonly<Vec>;end:Readonly<Vec>;radius:number}[]=[];
+  if(s.labHazard)hazards.push({start:s.labHazard,end:s.labHazard,radius:s.labHazard.radius+18});
   for(const e of enemies){
     const c=e.charger,h=e.shooter;
     const pattern=e.elite?.phase==='windup'?e.boss?.pattern:undefined;
