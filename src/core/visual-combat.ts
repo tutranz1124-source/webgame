@@ -4,6 +4,7 @@ import {VARIANT_RULES,selectVariant,toxicStep,supportTarget,type EncounterVarian
 import type { ShopQuote } from './evolution-shop.ts';
 import { RunLifecycle, canSettleVictory, type RunPhase, type RunResult, type RunOutcome, type RunStats, type SettlementGate } from './run-lifecycle.ts';
 import {chooseBossPattern,bossPatternHits} from './boss-patterns.mjs';
+import {labHazardAt,crossedLabPulse} from './lab-hazards.mjs';
 import { BOSS_RULES, bossTier, newBoss, beginBossAttack, bossStatus, bossSpawnAllowed, canSpawnBossAdd, type BossState } from './boss-director.ts';
 import { steerEnemy, CROWD_RULES, type CrowdEnemy } from './enemy-steering.ts';
 import { AUTO_GOLD_INTERVAL, chooseAutoXp, chooseAutoGold, validPolicy, type AutoUpgradePolicy, type AutoUpgradeResult, type UpgradeContext } from './auto-upgrade.ts';
@@ -30,7 +31,9 @@ export class VisualCombat extends Foundation {
   private readonly goldLoot=new GoldLoot();
   private readonly experimentalEncounters:boolean;
   private readonly advancedBoss:boolean;
-  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,neuralEnabled=false,advancedBoss=false){super();this.progression=new Progression(fusionEnabled,experimentalFusion,neuralEnabled);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;this.advancedBoss=advancedBoss;}
+  private readonly environmentalHazards:boolean;
+  get labHazard(){return this.environmentalHazards&&!this.runResult&&!this.bossCleared?labHazardAt(this.elapsed,WORLD):null;}
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,neuralEnabled=false,advancedBoss=false,environmentalHazards=false){super();this.progression=new Progression(fusionEnabled,experimentalFusion,neuralEnabled);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;this.advancedBoss=advancedBoss;this.environmentalHazards=environmentalHazards;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   private readonly lifecycle=new RunLifecycle();
@@ -217,6 +220,7 @@ export class VisualCombat extends Foundation {
   get defeated(): boolean { return this.hp <= 0; }
   protected override onStep(dt: number): void {
     if (this.defeated) return;
+    if(this.environmentalHazards&&!this.bossCleared){const pulse=crossedLabPulse(this.elapsed-dt,this.elapsed,WORLD);if(pulse&&Math.hypot(this.position.x-pulse.x,this.position.y-pulse.y)<=pulse.radius)this.hurtPlayer(pulse.damage,pulse,'blast');if(this.defeated)return;}
     this.spawnTimer -= dt;
     this.fireTimer = Math.max(0, this.fireTimer - dt*this.progression.attackFactor);
     this.slapTimer = Math.max(0, this.slapTimer - dt*this.progression.attackFactor);
