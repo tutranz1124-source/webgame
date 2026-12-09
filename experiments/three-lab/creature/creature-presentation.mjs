@@ -23,7 +23,7 @@ export function handFloorClearance(arm,body,floor=0){
 export function samplePlayerPresentation(previous,input={}){
  const {progression={},cues={},reduced=false,defeated=false,reset=false}=input;
  const old=reset?null:previous;
- const terminal=sampleTerminalPose(old?.terminal,{phase:input.runPhase,outcome:input.runOutcome,dt:input.dt,reduced,reset});
+ const terminal=sampleTerminalPose(old?.terminal,{phase:input.runPhase,outcome:input.runOutcome,dt:input.dt,reduced,defeated,reset});
  const quiet=defeated||['settlement','victory','abandoned','defeat'].includes(input.runPhase);
  const heading=defeated&&old?.death?.active?old.heading:Number.isFinite(input.heading)?input.heading:0;
  let attack=playerAttackPose(progression,cues,heading,reduced,quiet);
@@ -34,7 +34,7 @@ export function samplePlayerPresentation(previous,input={}){
  const gaitRoll=Number.isFinite(input.gaitRoll)?input.gaitRoll:0;
  const hitTilt=Number.isFinite(input.hitTilt)?input.hitTilt:0;
  let body=death.active?{y:death.bodyY,pitch:death.pitch,roll:death.roll,scale:death.bodyScale.slice()}:
- {y:(reduced?0:bounce)+attack.body.y,pitch:attack.body.pitch,roll:(reduced?0:gaitRoll+hitTilt)+attack.body.roll,scale:[1,1,1]};
+ {y:(reduced||quiet?0:bounce)+attack.body.y,pitch:attack.body.pitch,roll:(reduced||quiet?0:gaitRoll+hitTilt)+attack.body.roll,scale:[1,1,1]};
  let arms=attack.arms.map((arm,i)=>death.active?deathArmPose(arm,death,i===0?-1:1):arm);
  // Mask secondary recoil by installed weapon ranks; never revive stale source cues.
  const secondary=secondaryMotion({time:input.time,id:input.id,gait:input.gait,reduced,defeated:quiet,cues:{
