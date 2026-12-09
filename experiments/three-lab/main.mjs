@@ -9,6 +9,7 @@ import { gaitSample,enemyAct } from './motion.mjs';
 import { CHARGER,SHOOTER,ELITE,SPAWN_WARNING } from '../../src/core/encounters.ts';
 import { weaponPose } from './weapon-pose.mjs';
 import { impactPose,activeImpacts,impactParticle,MAX_IMPACTS } from './impact.mjs';
+import {deathPose,deathEvents,corpseEvictions} from './death.mjs';
 
 const $=id=>document.getElementById(id),stage=$('stage'),status=$('status');
 const rules={bubble:BUBBLE_RULES,wiring:WIRING_RULES,shock:SHOCK_RULES},enemyRules={charger:CHARGER,shooter:SHOOTER,elite:ELITE,spawn:SPAWN_WARNING};
@@ -112,19 +113,37 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
  o.gut.visible=player&&!!(p.bubble||p.shock);o.gut.scale.set(7+bc*4-br*2,8+bc*4+flesh.jiggle*5,7+bc*3);
  for(let i=0;i<2;i++){const [r,tip]=o.antennae[i],side=i?1:-1,enabled=!!(p.wiring||p.shock||o.kind==='intern');r.visible=tip.visible=enabled;const x=side*(9+er*4);bone(r,side*4,34,0,x,45,0,1.5);tip.position.set(x,45,0);tip.scale.setScalar(3+er*2);}
 }
-const actors=new Map(),shots=new Map(),pickups=new Map(),player=makeCreature('player');
+const actors=new Map(),corpses=new Map(),shots=new Map(),pickups=new Map(),player=makeCreature('player');
 let impacts=[];const latestHits=new Map();const particles=new THREE.InstancedMesh(ball,new THREE.MeshBasicMaterial({color:0xd4bf8a}),MAX_IMPACTS*6);particles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);particles.frustumCulled=false;particles.count=0;scene.add(particles);const particleTransform=new THREE.Object3D();
-function updateImpacts(reduced){impacts=activeImpacts(impacts,sim.drainImpacts(),sim.elapsed);latestHits.clear();let count=0;for(const event of impacts){latestHits.set(event.target,event);if(reduced)continue;for(let i=0;i<6;i++){const p=impactParticle(event,i,sim.elapsed);particleTransform.position.set(p.x,p.y,p.z);particleTransform.scale.setScalar(p.size);particleTransform.updateMatrix();particles.setMatrixAt(count++,particleTransform.matrix);}}particles.count=count;particles.instanceMatrix.needsUpdate=true;}
+function updateImpacts(reduced){const events=sim.drainImpacts();queueDeaths(events,reduced);impacts=activeImpacts(impacts,events,sim.elapsed);latestHits.clear();let count=0;for(const event of impacts){latestHits.set(event.target,event);if(reduced)continue;for(let i=0;i<6;i++){const p=impactParticle(event,i,sim.elapsed);particleTransform.position.set(p.x,p.y,p.z);particleTransform.scale.setScalar(p.size);particleTransform.updateMatrix();particles.setMatrixAt(count++,particleTransform.matrix);}}particles.count=count;particles.instanceMatrix.needsUpdate=true;}
 function hitFor(id,heading,reduced){const e=latestHits.get(id);return e?impactPose(e,sim.elapsed,heading,reduced):null;}
 const shotMat=mat(0xadd96b,.32),hostileMat=mat(0xf19677,.45),coinMat=mat(0xe1c36c,.4);
 function removeActor(o){scene.remove(o.root||o);if(o.warning)scene.remove(o.warning.root);}
+function removeCorpse(id){const c=corpses.get(id);if(c){removeActor(c.actor);corpses.delete(id);}}
+function queueDeaths(events,reduced){
+ for(const e of deathEvents(events)){
+  if(corpses.has(e.target))continue;
+  let o=actors.get(e.target);actors.delete(e.target);
+  if(reduced){if(o)removeActor(o);continue;}
+  if(!o){o=makeCreature(e.creature);o.root.position.set(e.x,0,e.y);poseCreature(o,e.born,e.target,Math.atan2(e.dx,e.dy),false,{}, {},false);}
+  if(o.warning){scene.remove(o.warning.root);o.warning=null;}
+  o.root.visible=true;corpses.set(e.target,{event:e,actor:o,heading:o.root.rotation.y,scale:o.root.scale.x,bodyY:o.body.position.y,bodyRoll:o.body.rotation.z});
+ }
+ for(const id of corpseEvictions([...corpses.values()].map(c=>c.event)))removeCorpse(id);
+}
+function updateCorpses(reduced){
+ for(const [id,c] of corpses){const p=deathPose(c.event,sim.elapsed);if(reduced||p.done){removeCorpse(id);continue;}const o=c.actor;
+  o.root.position.set(c.event.x+p.x,p.y,c.event.y+p.z);o.root.rotation.set(p.pitch,c.heading,p.roll);o.root.scale.set(c.scale*p.sx,c.scale*p.sy,c.scale*p.sz);
+  o.body.position.y=c.bodyY*(1-p.curl);o.body.rotation.z=c.bodyRoll*(1-p.curl);for(const eye of o.eyeRigs)eye.scale.y=Math.max(.12,1-p.curl);o.core.material=mats[o.kind];
+ }
+}
 function clearMap(map){for(const o of map.values())removeActor(o);map.clear();}
 function syncItems(map,list,material,size){const live=new Set();for(const s of list){live.add(s.id);let o=map.get(s.id);if(!o){o=mesh(ball,material,scene);map.set(s.id,o);}o.position.set(s.x,8,s.y);o.scale.setScalar(size);}for(const [id,o] of map)if(!live.has(id)){scene.remove(o);map.delete(id);}}
 const arcGeo=new THREE.BufferGeometry();const arcPositions=new Float32Array(3*32);arcGeo.setAttribute('position',new THREE.BufferAttribute(arcPositions,3));arcGeo.setDrawRange(0,0);const electricArc=new THREE.Line(arcGeo,new THREE.LineBasicMaterial({color:0xc4f9f3}));electricArc.frustumCulled=false;scene.add(electricArc);
 const sweep=mesh(new THREE.RingGeometry(67,78,32,1,-Math.PI/3,Math.PI*2/3),new THREE.MeshBasicMaterial({color:0xeeb47b,transparent:true,opacity:.55,side:THREE.DoubleSide}),scene);
 sweep.rotation.x=-Math.PI/2;sweep.visible=false;
 let sim,paused=false,previous=performance.now(),lastOffer=null,heading=0,frames=0;
-function restart(){clearMap(actors);clearMap(shots);clearMap(pickups);sim=new VisualCombat();impacts=[];latestHits.clear();particles.count=0;heading=0;player.gait=null;player.feet=null;const preset=$('preset').value;if(preset==='all')Object.assign(sim.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(sim.progression,{slappy:1,shock:1,speed:2});sim.setPause('start',false);paused=false;$('pause').textContent='Pause';lastOffer=null;$('upgrade').replaceChildren();$('upgrade').hidden=true;previous=performance.now();}
+function restart(){clearMap(actors);for(const id of corpses.keys())removeCorpse(id);clearMap(shots);clearMap(pickups);sim=new VisualCombat();impacts=[];latestHits.clear();particles.count=0;heading=0;player.gait=null;player.feet=null;const preset=$('preset').value;if(preset==='all')Object.assign(sim.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(sim.progression,{slappy:1,shock:1,speed:2});sim.setPause('start',false);paused=false;$('pause').textContent='Pause';lastOffer=null;$('upgrade').replaceChildren();$('upgrade').hidden=true;previous=performance.now();}
 const keys=new Set(),touch={x:0,y:0};let pointer=null,origin={x:0,y:0};
 window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d'].includes(e.key)&&!['SELECT','INPUT','BUTTON'].includes(document.activeElement?.tagName)){keys.add(e.key.toLowerCase());e.preventDefault();}});
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',()=>{keys.clear();touch.x=touch.y=0;pointer=null;});
@@ -145,8 +164,8 @@ function frame(now){
  // Three.js uses world X/Z; the Canvas sweep vector is projected, so use the actual world angle.
  if(sim.sweep){const u=Math.max(0,Math.min(1,(sim.elapsed-sim.sweep.born)/.18)),a=sim.sweep.angle+(2*u*u*(3-2*u)-1)*Math.PI/3;w.slapWorldHeading=Math.atan2(Math.cos(a),Math.sin(a));}else w.slapWorldHeading=heading;
  player.root.position.set(sim.position.x,0,sim.position.y);poseCreature(player,sim.elapsed,0,heading,moving,sim.progression,w,reduced,undefined,hitFor(-1,heading,reduced));
- const live=new Set();for(const e of sim.enemies){live.add(e.id);let o=actors.get(e.id);if(!o){o=makeCreature(e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');actors.set(e.id,o);}o.root.position.set(e.x,0,e.y);const act=enemyAct(e,sim.elapsed,enemyRules,WORLD);o.root.visible=!act.emerging;o.gait=gaitSample(o.gait,e.x,e.y,sim.elapsed,act.kind,reduced);updateWarning(o.warning,e,act.warning);const face=act.heading??Math.atan2(sim.position.x-e.x,sim.position.y-e.y);poseCreature(o,sim.elapsed,e.id,face,o.gait.moving,{}, {},reduced,act,hitFor(e.id,face,reduced));}
- for(const [id,o] of actors)if(!live.has(id)){removeActor(o);actors.delete(id);}
+ const live=new Set();for(const e of sim.enemies){if(e.hp<=0)continue;live.add(e.id);let o=actors.get(e.id);if(!o){o=makeCreature(e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');actors.set(e.id,o);}o.root.position.set(e.x,0,e.y);const act=enemyAct(e,sim.elapsed,enemyRules,WORLD);o.root.visible=!act.emerging;o.gait=gaitSample(o.gait,e.x,e.y,sim.elapsed,act.kind,reduced);updateWarning(o.warning,e,act.warning);const face=act.heading??Math.atan2(sim.position.x-e.x,sim.position.y-e.y);poseCreature(o,sim.elapsed,e.id,face,o.gait.moving,{}, {},reduced,act,hitFor(e.id,face,reduced));}
+ for(const [id,o] of actors)if(!live.has(id)){removeActor(o);actors.delete(id);}updateCorpses(reduced);
  // Unified projectile pool; IDs are globally unique in VisualCombat.
  const projectileLists=[[sim.shots,shotMat,2.8],[sim.hostileShots,hostileMat,4],[sim.bubbles,bubbleMat,7]],projectileIds=new Set();
  for(const [list,material,size] of projectileLists)for(const p of list){projectileIds.add(p.id);let o=shots.get(p.id);if(!o){o=mesh(ball,material,scene);shots.set(p.id,o);}o.position.set(p.x,12,p.y);o.scale.setScalar(size);}
