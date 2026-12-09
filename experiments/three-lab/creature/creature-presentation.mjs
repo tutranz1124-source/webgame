@@ -44,7 +44,7 @@ export function samplePlayerPresentation(previous,input={}){
 export function creatureSurfaceTint(x,y,z,kind='enemy'){
  // Object-space deterministic mottling, no UV seam, external texture or per-frame noise.
  const clamp=v=>Math.max(0,Math.min(1,v));
- const seed={player:1,enemy:2,biter:3,intern:4,reject:5}[kind]||2;
+ const seed={player:1,enemy:2,biter:3,intern:4,reject:5,professor:6}[kind]||2;
  if(![x,y,z].every(Number.isFinite))return [1,1,1];
  const low=Math.sin(5*x+3*y+seed)*Math.cos(5*z-2*y-seed);
  const high=Math.sin(13*x-7*z+4*y+seed)*Math.sin(9*y+5*z);
