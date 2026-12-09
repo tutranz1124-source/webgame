@@ -17,7 +17,7 @@ export class PlayerMotion {
   }
   reset():void {this.last=-1;}
 }
-export const RIG_KEYS=['torso','leftArm','rightArm','leftLeg','rightLeg','leftEye','rightEye','mouth'] as const;
+export const RIG_KEYS=['torso','leftArm','rightArm','leftLeg','rightLeg','leftEye','rightEye','leftPupil','rightPupil','mouth'] as const;
 export const ORGAN_KEYS=['bellyBase','bellyLeft','bellyRight','shockBase','shockLeft','shockRight','shockAntennaLeft','shockAntennaRight','coilLeft','coilRight','glandLeft','glandRight','springLeft','springRight'] as const;
 export type RigActivity={bubble:number;shock:number;electric:number};
 const quietActivity:RigActivity={bubble:0,shock:0,electric:0};
@@ -28,10 +28,16 @@ export function organActivity(time:number,bubbles:ReadonlyArray<{life:number;cha
   if(arc)out.electric=Math.max(0,Math.min(1,1-(time-arc.born)/.18));
   return out;
 }
-export function playerRig(t:number,m:RigMotion,recoil:number,sweep:RigSweep|null,reduced:boolean,layers:ReadonlyArray<RigLayer>,activity:RigActivity=quietActivity):RigPart[] {
+export type RigExpression={charge:number;release:number;hurt:number;aimX:number;aimY:number;aiming:boolean;meleeCharge:number};
+const quietExpression:RigExpression={charge:0,release:0,hurt:0,aimX:0,aimY:0,aiming:false,meleeCharge:0};
+export const EXPRESSION_KEYS=['mouthHurt'] as const;
+export function playerRig(t:number,m:RigMotion,recoil:number,sweep:RigSweep|null,reduced:boolean,layers:ReadonlyArray<RigLayer>,activity:RigActivity=quietActivity,expression:RigExpression=quietExpression):RigPart[] {
   const a=reduced?0:m.amount,phase=m.phase,breath=reduced?0:Math.sin(t*2.5),step=Math.sin(phase),counter=Math.cos(phase),r=reduced?0:Math.max(0,Math.min(1,recoil));
-  const lean=reduced?0:m.dx*a*.12,stretch=1+breath*.028+a*Math.abs(step)*.045-r*.06,wide=1-breath*.022-a*Math.abs(step)*.035+r*.11;
-  const lift=reduced?0:a*Math.abs(step)*4+breath*.8;
+  const clamp=(v:number)=>Math.max(0,Math.min(1,v));
+  const charge=reduced?0:clamp(expression.charge),release=reduced?0:clamp(expression.release)**2,hurt=reduced?0:clamp(expression.hurt)**2;
+  const gx=reduced?0:Math.max(-1,Math.min(1,expression.aiming?expression.aimX:m.dx*a)),gy=reduced?0:Math.max(-1,Math.min(1,expression.aiming?expression.aimY:m.dy*a));
+  const lean=reduced?0:m.dx*a*.12+gx*(charge*.045-release*.10),stretch=1+breath*.028+a*Math.abs(step)*.045-r*.06+charge*.07-release*.06-hurt*.12,wide=1-breath*.022-a*Math.abs(step)*.035+r*.11+charge*.09+release*.07+hurt*.13;
+  const lift=reduced?0:a*Math.abs(step)*4+breath*.8-hurt*3;
   const out:RigPart[]=[];
   const scale=70/144,cs=Math.cos(lean),sn=Math.sin(lean);
   const put=(key:string,px:number,py:number,angle=0,sx=1,sy=1,ox=0,oy=0)=>{
@@ -47,10 +53,12 @@ export function playerRig(t:number,m:RigMotion,recoil:number,sweep:RigSweep|null
       put('leftArm',40,88,walk*.37+wave,1+(reduced?0:.12),1,-walk*3);
       put('rightArm',91,93,-walk*.37-wave,1+(reduced?0:.12),1,walk*3);
       put('torso',72,72);
-      const cycle=t%4.8,blink=reduced?1:1-.87*Math.max(0,1-Math.abs(cycle-4.65)/.13);
-      put('leftEye',50,40,0,1,blink,m.dx*a*1.2,0);
-      put('rightEye',103,32,0,1,blink,m.dx*a*1.2,0);
-      put('mouth',80,83,0,1+breath*.025+r*.09,1+breath*.045+r*.16);
+      const cycle=t%4.8,blink=reduced?1:Math.min(1-.87*Math.max(0,1-Math.abs(cycle-4.65)/.13),1-hurt*.8);
+      put('leftEye',50,40,0,1,blink);
+      put('rightEye',103,32,0,1,blink);
+      put('leftPupil',50,40,0,1,blink,gx*2.4,gy*1.4*blink);
+      put('rightPupil',103,32,0,1,blink,gx*2.4,gy*1.4*blink);
+      put(expression.hurt>.45?'mouthHurt':'mouth',80,83,0,1+breath*.025+r*.09+charge*.12+release*.12,1+breath*.045+r*.16-charge*.12+release*.28-hurt*.06);
       continue;
     }
     const s=layer.scale,y=layer.y*144;
@@ -60,7 +68,7 @@ export function playerRig(t:number,m:RigMotion,recoil:number,sweep:RigSweep|null
     const pulse=(v:number)=>reduced?0:Math.max(0,Math.min(1,v));
     if(layer.key==='arm'){
       const u=sweep?Math.max(0,Math.min(1,(t-sweep.born)/.18)):0;
-      const angle=sweep?sweep.angle+(reduced?0:(2*u*u*(3-2*u)-1)*Math.PI/3)-lean:wave-walk*.28;
+      const angle=sweep?sweep.angle+(reduced?0:(2*u*u*(3-2*u)-1)*Math.PI/3)-lean:wave-walk*.28-(reduced?0:clamp(expression.meleeCharge)*.32);
       const extension=sweep&&!reduced?Math.sin(Math.PI*u)*.38:0;
       // Rotate the shoulder around the torso only during an actual sweep; stretch around its root.
       const px=101,py=78,rx=(px-72)*s,ry=(py-72)*s;
@@ -77,8 +85,8 @@ export function playerRig(t:number,m:RigMotion,recoil:number,sweep:RigSweep|null
       organ('coilRight',109,48,ripple(2.8)*2+p*.15,1,1+p*.09);
     }else if(layer.key==='gland'){
       const j=ripple(.8),k=ripple(3.4);
-      organ('glandLeft',43,81,j,1+j*.5+r*.18,1-j*.4+r*.12);
-      organ('glandRight',102,81,k,1+k*.5+r*.18,1-k*.4+r*.12);
+      organ('glandLeft',43,81,j,1+j*.5+r*.18+charge*.16,1-j*.4+r*.12+charge*.1);
+      organ('glandRight',102,81,k,1+k*.5+r*.18+charge*.16,1-k*.4+r*.12+charge*.1);
     }else if(layer.key==='legs'){
       organ('springLeft',44,88,-walk*.24+wave,1,1+(reduced?0:a*counter*.16),0,reduced?0:-a*Math.max(0,counter)*5);
       organ('springRight',94,88,walk*.24-wave,1,1-(reduced?0:a*counter*.16),0,reduced?0:-a*Math.max(0,-counter)*5);

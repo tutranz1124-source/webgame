@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {VisualCombat} from '../src/core/visual-combat.ts';
+import {STEP} from '../src/core/feasibility.ts';
+import {playerRig} from '../src/render/player-rig.ts';
+const base={phase:0,amount:0,dx:0,dy:0},layers=[{key:'nib',scale:1,y:0},{key:'arm',scale:1,y:0}];
+const quiet={charge:0,release:0,hurt:0,aimX:0,aimY:0,aiming:false,meleeCharge:0};
+const pose=(expr,reduced=false)=>playerRig(1,base,0,null,reduced,layers,undefined,expr);
+const part=(p,key)=>p.find(x=>x.key===key);
+test('pupils independently track aim, while whites remain fixed',()=>{const a=pose({...quiet,aiming:true,aimX:1,aimY:1}),b=pose({...quiet,aiming:true,aimX:-1,aimY:-1});assert.deepEqual(part(a,'leftEye'),part(b,'leftEye'));assert.ok(part(a,'leftPupil').x>part(b,'leftPupil').x);assert.ok(part(a,'rightPupil').y>part(b,'rightPupil').y);});
+test('preparation, release and hurt are distinct poses, reduced keeps expression without motion',()=>{const a=pose(quiet),b=pose({...quiet,charge:1,meleeCharge:1}),c=pose({...quiet,release:1}),d=pose({...quiet,hurt:1});assert.ok(part(b,'mouth').w>part(a,'mouth').w);assert.ok(part(c,'mouth').h>part(b,'mouth').h);assert.notEqual(part(b,'arm').rotation,part(a,'arm').rotation);assert.ok(part(d,'mouthHurt'));assert.ok(part(d,'leftEye').h<part(a,'leftEye').h);assert.deepEqual(part(pose({...quiet,hurt:1},true),'torso'),part(pose(quiet,true),'torso'));assert.ok(part(pose({...quiet,hurt:1},true),'mouthHurt'));});
+test('real fire release, target-sensitive cooldown and pause',()=>{const s=new VisualCombat();s.setPause('start',false);assert.equal(s.playerExpression.charge,0);s.enemies.push({id:900,x:700,y:600,hp:10000});s.advance(STEP,{x:0,y:0});assert.equal(s.playerExpression.release,1);assert.equal(s.playerExpression.aimX,1);assert.equal(s.playerExpression.charge,0);for(let i=0;i<25;i++)s.advance(STEP,{x:0,y:0});assert.ok(s.playerExpression.charge>0);assert.equal(s.playerExpression.release,0);s.setPause('user',true);const before=s.playerExpression;s.advance(.1,{x:1,y:0});assert.deepEqual(s.playerExpression,before);s.enemies=[];assert.equal(s.playerExpression.charge,0);});
+test('hurt comes from actual damage grace, not health adjustment',()=>{const s=new VisualCombat();s.hp=75;assert.equal(s.playerExpression.hurt,0);s.hurtPlayer(8);assert.equal(s.playerExpression.hurt,1);s.hurtPlayer(8);assert.equal(s.hp,67);s.setPause('start',false);for(let i=0;i<20;i++)s.advance(STEP,{x:0,y:0});assert.equal(s.playerExpression.hurt,0);});

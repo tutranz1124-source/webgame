@@ -67,6 +67,8 @@ export class VisualCombat extends Foundation {
   arc: Arc | null = null;
   private nextId = 1;
   private spawnTimer = .5;
+  private lastSpitAt=-Infinity;
+  private spitDirection={x:0,y:0};
   private fireTimer = 0;
   private slapTimer = 0;
   sweep: Sweep | null = null;
@@ -75,6 +77,16 @@ export class VisualCombat extends Foundation {
   private spawned = 0;
   private eliteSpawned = false;
   get threat():number {return this.enemies.reduce((sum,e)=>sum+(e.hp>0?(e.elite?ELITE.threat:e.charger||e.shooter?3:1):0),0);}
+  // Read-only animation snapshot; these cues never delay or trigger attacks.
+  get playerExpression(){
+    let aimX=0,aimY=0,nearest=240,melee=false;
+    for(const e of this.enemies){if(e.hp<=0)continue;const dx=e.x-this.position.x,dy=e.y-this.position.y,d=Math.hypot(dx,dy);if(d<=78)melee=true;if(d<nearest){nearest=d;aimX=d?dx/d:0;aimY=d?dy/d:0;}}
+    const release=Math.max(0,1-(this.elapsed-this.lastSpitAt)/.24);
+    const ready=this.fireTimer/this.progression.attackFactor,slap=this.slapTimer/this.progression.attackFactor;
+    const charge=!this.defeated&&nearest<240&&this.shots.length<24&&ready>0&&ready<.18?1-ready/.18:0;
+    const meleeCharge=!this.defeated&&this.progression.slappy>0&&melee&&!this.sweep&&slap>0&&slap<.18?1-slap/.18:0;
+    return {charge,release,hurt:Math.max(0,(this.hurtTimer-.49)/.26),aimX:release>0?this.spitDirection.x:aimX,aimY:release>0?this.spitDirection.y:aimY,aiming:release>0||nearest<240,meleeCharge};
+  }
   get defeated(): boolean { return this.hp <= 0; }
   protected override onStep(dt: number): void {
     if (this.defeated) return;
@@ -113,6 +125,8 @@ export class VisualCombat extends Foundation {
       }
       if (target) {
         this.shots.push({id:this.nextId++, ...this.position, vx:distance > 0 ? (target.x-this.position.x)/distance*300 : 0, vy:distance > 0 ? (target.y-this.position.y)/distance*300 : 0, life:1,damage:this.progression.damage});
+        this.lastSpitAt=this.elapsed;
+        this.spitDirection={x:distance>0?(target.x-this.position.x)/distance:0,y:distance>0?(target.y-this.position.y)/distance:0};
         this.fireTimer = .55;
       }
     }
