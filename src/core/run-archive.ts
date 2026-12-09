@@ -44,7 +44,7 @@ export function summarizeRun(id:number,r:RunReport):ArchiveEntry|null {
  for(const f of r.build.fusionHistory){d.add(f.recipe);for(const input of f.inputs)d.add(input.id);}
  if(r.build.unstableId)d.add(r.build.unstableId);
  for(const k of ['normal','special','elite','boss'] as const)if(r.killsByType[k]>0)d.add(k);
- const s=r.result,e={id,outcome:s.outcome,difficulty:r.difficulty,challenge:r.rules?.challenge??'classic',stage:r.rules?.stage??'laboratory',seed:r.rules?.seed??0,elapsed:s.elapsed,kills:s.kills,damageTaken:r.damageTaken,goldCollected:s.goldCollected,goldSpent:s.goldSpent,level:s.level,build:Object.fromEntries(RANK_IDS.map(k=>[k,r.build[k]??0])) as ArchiveBuild,...(r.speciesKills!==undefined?{speciesKills:r.speciesKills}:{}),discoveries:[...d]};
+ const s=r.result,e={id,outcome:s.outcome,difficulty:r.difficulty,challenge:r.rules?.challenge??'classic',stage:r.rules?.stage??'laboratory',seed:r.rules?.seed??0,elapsed:s.elapsed,kills:s.kills,damageTaken:r.damageTaken,goldCollected:s.goldCollected,goldSpent:s.goldSpent,level:s.level,build:Object.fromEntries(RANK_IDS.map(k=>[k,k==='handshake'?r.build[k]??0:r.build[k]])) as ArchiveBuild,...(r.speciesKills!==undefined?{speciesKills:r.speciesKills}:{}),discoveries:[...d]};
  return entry(e)?e:null;
 }
 export type ArchiveSession=Readonly<{snapshot:Archive;beginRun:()=>{status:ArchiveWrite;id?:number};recordRun:(id:number,report:RunReport)=>ArchiveWrite;stageRun:(id:number,report:RunReport)=>ArchiveWrite;commitStaged:()=>ArchiveWrite;discardInterruptedRun:()=>ArchiveWrite}>;
