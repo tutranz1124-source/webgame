@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {footWorld,footLocal,stepFeet,solveTwoLink} from './ik.mjs';
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6);
+const pose=(t,x=100,heading=0,extra={})=>({x,z:100,heading,scale:1,t,count:4,world:1800,...extra});
+test('world/local round trip at every heading and scale',()=>{for(let i=0;i<40;i++){const h=i*.17,s=.9+i*.03,p=footWorld(100,100,h,s,16,-3,1800),q=footLocal({...p,y:0},100,100,h,s);near(q[0],16);near(q[1],0);near(q[2],-3);}});
+test('stance feet stay fixed across translation and rotation until threshold',()=>{const a=stepFeet(null,pose(0)),b=stepFeet(a,pose(.02,101,.02));assert.deepEqual(b.feet,a.feet);assert.equal(b.group,null);});
+test('diagonal pairs and tripods leave other feet planted',()=>{for(const count of [4,6]){const a=stepFeet(null,pose(0,100,0,{count})),b=stepFeet(a,pose(.02,108,0,{count})),c=stepFeet(b,pose(.09,109,0,{count}));assert.equal(b.feet.filter(f=>f.step).length,count/2);assert.equal(c.feet.filter(f=>f.y>0).length,count/2);for(let i=0;i<count;i++)if(!b.feet[i].step)assert.deepEqual(c.feet[i],a.feet[i]);}});
+test('pause, landing, restart and reduced motion',()=>{const a=stepFeet(null,pose(0)),b=stepFeet(a,pose(.02,108)),c=stepFeet(b,pose(.02,108));assert.deepEqual(c,b);const d=stepFeet(b,pose(.20,108));assert.ok(d.feet.every(f=>f.y===0));assert.ok(stepFeet(d,pose(.01)).feet.every(f=>f.y===0));assert.ok(stepFeet(b,pose(.03,108,0,{reduced:true})).feet.every(f=>!f.step&&f.y===0));});
+test('arena edges and teleport remain bounded',()=>{const a=stepFeet(null,pose(0,2,0,{z:2})),b=stepFeet(a,pose(.1,1798));assert.ok(b.feet.every(f=>f.x>=0&&f.x<=1800&&f.z>=0&&f.z<=1800&&!f.step));});
+test('reachable two-link targets preserve lengths and outward knee',()=>{const hip=[6,17,0],target=[16,0,2],r=solveTwoLink(hip,target,[1,0,0]);near(Math.hypot(...r.knee.map((v,i)=>v-hip[i])),15);near(Math.hypot(...r.foot.map((v,i)=>v-r.knee[i])),16);assert.ok(r.foot.every((v,i)=>Math.abs(v-target[i])<1e-6));assert.ok(r.knee[0]>hip[0]);});
+test('unreachable and degenerate targets are finite and bounded',()=>{for(const target of [[100,0,0],[0,0,0],[0,-40,0],[0,-1,0]]){const r=solveTwoLink([0,0,0],target,[0,-1,0]);assert.ok([...r.knee,...r.foot].every(Number.isFinite));assert.ok(r.stretch>=1&&r.stretch<=1.3);assert.ok(Math.hypot(...r.foot)<=31*1.3);}});
