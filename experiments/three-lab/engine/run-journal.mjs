@@ -1,6 +1,6 @@
 // Separate optional local journal. Never reads/writes wallet data or awards currency.
 export const JOURNAL_KEY='mutation-mayhem:run-journal:v1';
-const LIMIT=30, outcomes=['victory','defeat','abandoned'],knownRecipes=['shock-bubbles','slobber-slapper','neural-venom'];
+const LIMIT=30, outcomes=['victory','defeat','abandoned'],knownRecipes=['shock-bubbles','slobber-slapper','neural-venom','kinetic-slam','living-fortress'];
 function clean(r){
  if(!r||!outcomes.includes(r.outcome)||!Number.isFinite(r.elapsed)||r.elapsed<0)return null;
  for(const key of ['kills','level','goldCollected','goldSpent'])if(!Number.isSafeInteger(r[key])||r[key]<0)return null;
