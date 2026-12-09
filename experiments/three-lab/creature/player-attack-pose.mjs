@@ -5,7 +5,8 @@ export function playerAttackPose(progression={},cues={},heading=0,reduced=false,
  const rank=k=>clamp(progression[k],0,5);
  const active=!reduced&&!defeated;
  const envelope=(enabled,k)=>active&&enabled?clamp(cues[k]):0;
- const shock=rank('shock')>0,spit=rank('spit')>0,slap=rank('slappy')>0;
+ const shock=rank('shock')>0,slobber=rank('slobber')>0;
+ const spit=!slobber&&rank('spit')>0,slap=slobber||rank('slappy')>0;
  // The accepted fusion consumes both source weapons; stale source fields cannot double the pose.
  const bubble=!shock&&rank('bubble')>0,wiring=!shock&&rank('wiring')>0;
  const sc=envelope(spit,'spitCharge'),sr=envelope(spit,'spitRelease');
@@ -24,7 +25,8 @@ export function playerAttackPose(progression={},cues={},heading=0,reduced=false,
  };
  const core=[1+.08*sc+.09*bc+.04*er,1+.06*sc-.09*sr+.08*bc-.07*br,1+.09*sc+.12*sr+.05*bc];
  const jaw=[1+.10*sc+.28*sr,1+.13*sc+.65*sr,1+.15*sr];
- const gland={visible:spit,scale:[5+3.5*sc,5+4*sc-1.2*sr,5+2*sc+5*sr]};
+ const gland=slobber?{visible:true,attachment:'dominant-hand',scale:[3.6+.35*rank('slobber')+1.8*mc,3.2+.30*rank('slobber')+1.6*mc,3.8+.30*rank('slobber')+2.2*mr]}:
+ {visible:spit,attachment:'body',scale:[5+3.5*sc,5+4*sc-1.2*sr,5+2*sc+5*sr]};
  const gut={visible:bubble||shock,scale:[7+4*bc-1.5*br,8+4*bc-2.4*br,7+3*bc+1.5*br]};
  const antenna={visible:wiring||shock,spread:9+2*ec+4*er,height:45+3*ec-2*er,tipRadius:3+1.4*ec+2*er};
  // Fused socket positioning is exclusively owned by fusionPose; only base tip radius is supplied here.
@@ -33,7 +35,7 @@ export function playerAttackPose(progression={},cues={},heading=0,reduced=false,
   const start=[side*9,25,1];
   const middle=[side*(23-4*wind)+dx*reach*7,18+8*wind+4*reach,3-7*wind+dz*reach*8];
   const end=[side*(16-4*wind)+dx*reach*22,15+5*wind+6*reach,4-9*wind+dz*reach*22];
-  return {start,middle,end,handRadius:4+(attack?rank('slappy')*1.2:0),tension:Math.max(wind,reach)};
+  return {start,middle,end,handRadius:4+(attack?(slobber?rank('slobber'):rank('slappy'))*1.2:0),tension:Math.max(wind,reach)};
  });
  return {body,core,jaw,gland,gut,antenna,arms,shockCharge,shockRelease};
 }
