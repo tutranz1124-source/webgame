@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {sampleTerminalPose,sampleSweepContact,sampleBossDetails} from './run-combat-details.mjs';
+test('boss clear and settlement alone cannot celebrate',()=>{for(const phase of ['running','aftermath','settlement','defeat','abandoned'])assert.equal(sampleTerminalPose(null,{phase,bossCleared:true}).active,false);});
+test('victory requires matching terminal receipt and phase',()=>{assert.equal(sampleTerminalPose(null,{outcome:'victory',phase:'aftermath'}).active,false);assert.equal(sampleTerminalPose(null,{outcome:'victory',phase:'victory'}).progress,0);});
+test('victory animates on independent frame clock and settles',()=>{const input={outcome:'victory',phase:'victory',dt:.1};let p=sampleTerminalPose(null,input);for(let i=0;i<20;i++)p=sampleTerminalPose(p.state,input);assert.ok(p.active&&p.done);assert.deepEqual(sampleTerminalPose(p.state,input),p);});
+test('reduced victory settles immediately and restart clears state',()=>{const a=sampleTerminalPose(null,{outcome:'victory',phase:'victory',reduced:true});assert.ok(a.done&&a.bodyY===0);assert.equal(sampleTerminalPose(a.state,{phase:'running',reset:true}).state,null);});
+test('contact uses actual sweep origin and heading without invented projectile',()=>{const p=sampleSweepContact({born:1,x:3,y:4,angle:Math.PI/2},1);assert.deepEqual(p.origin,[3,4]);assert.ok(Math.abs(p.heading)<1e-9);assert.equal(p.contactEnvelope,1);});
+test('contact decays while sweep remains visible; stale sweep ignored',()=>{const s={born:1,x:3,y:4,angle:0};assert.equal(sampleSweepContact(s,1.1).contactEnvelope,0);assert.equal(sampleSweepContact(s,.9),null);assert.equal(sampleSweepContact(s,1.2),null);});
+test('boss tier details do not invent phase',()=>{const p=sampleBossDetails({tier:3},{phase:'approach'});assert.equal(p.tier,3);assert.equal(p.eyeOpen,1);assert.equal(sampleBossDetails(null).active,false);});
+test('boss reduced motion retains static morphology',()=>{const a=sampleBossDetails({tier:2},{phase:'windup',wind:1,attackTier:1},true),b=sampleBossDetails({tier:2},{phase:'approach'});assert.deepEqual(a,b);});
+test('boss windup expression uses locked attack tier',()=>{const a=sampleBossDetails({tier:3},{phase:'windup',wind:1,attackTier:1}),b=sampleBossDetails({tier:3},{phase:'windup',wind:1,attackTier:3});assert.ok(b.crestScale>a.crestScale&&a.cranialScale===b.cranialScale);});
