@@ -5,7 +5,7 @@ export function createCombatAudio({enabled, AudioContext}){
  function cue(kind){
   if(disposed||!enabled()||!context||context.state!=='running')return;
   const now=context.currentTime;if(now-last<.055)return;last=now;
-  const notes={hit:[105,.07,'triangle'],kill:[180,.10,'triangle'],gold:[620,.10,'sine'],victory:[520,.28,'sine'],defeat:[85,.30,'sine'],upgrade:[420,.13,'sine']};
+  const notes={hit:[105,.07,'triangle'],kill:[180,.10,'triangle'],gold:[620,.10,'sine'],victory:[520,.28,'sine'],defeat:[85,.30,'sine'],upgrade:[420,.13,'sine'],spit:[260,.07,'triangle'],slap:[90,.10,'triangle'],bubble:[370,.12,'sine'],electric:[720,.09,'square'],charge:[125,.13,'triangle'],blast:[72,.18,'triangle'],hostile:[200,.08,'triangle'],hurt:[65,.13,'triangle']};
   const [hz,duration,type]=notes[kind]??notes.hit;
   const oscillator=context.createOscillator(),gain=context.createGain();
   oscillator.type=type;oscillator.frequency.setValueAtTime(hz,now);oscillator.frequency.exponentialRampToValueAtTime(hz*(kind==='gold'||kind==='victory'?1.4:.6),now+duration);
