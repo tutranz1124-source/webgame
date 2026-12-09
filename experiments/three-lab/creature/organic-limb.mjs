@@ -8,13 +8,15 @@ export function limbTopology(pointCount,sides=8){
   const a=i*sides+j,b=i*sides+(j+1)%sides,c=a+sides,d=b+sides;
   indices[k++]=a;indices[k++]=b;indices[k++]=c;indices[k++]=b;indices[k++]=d;indices[k++]=c;
  }
- const angles=Array.from({length:sides},(_,j)=>[Math.cos(j*2*Math.PI/sides),Math.sin(j*2*Math.PI/sides)]);
- return {rings,sides,pointCount,indices,angles};
+ const cosines=new Float64Array(sides),sines=new Float64Array(sides);
+ for(let j=0;j<sides;j++){const theta=j*2*Math.PI/sides;cosines[j]=Math.cos(theta);sines[j]=Math.sin(theta);}
+ return {rings,sides,pointCount,indices,cosines,sines};
 }
 
 export function sampleOrganicLimb(topology,points,options={},positions=new Float32Array(topology.rings*topology.sides*3),normals=new Float32Array(positions.length)){
  const {rings,sides,pointCount}=topology;
- const angles=topology.angles??Array.from({length:sides},(_,j)=>[Math.cos(j*2*Math.PI/sides),Math.sin(j*2*Math.PI/sides)]);
+ const cosines=topology.cosines??Array.from({length:sides},(_,j)=>Math.cos(j*2*Math.PI/sides));
+ const sines=topology.sines??Array.from({length:sides},(_,j)=>Math.sin(j*2*Math.PI/sides));
  if(points.length!==pointCount||points.some(p=>p.length!==3||!p.every(Number.isFinite)))throw new TypeError('Expected finite 3D limb anchors');
  if(positions.length!==rings*sides*3||normals.length!==positions.length)throw new RangeError('Invalid limb buffer size');
  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -50,7 +52,7 @@ export function sampleOrganicLimb(topology,points,options={},positions=new Float
   const joint=i%3===2?1.14:1;
   const radius=(i===0||i===rings-1)?0:base*kindScale*radiusScale*joint*(1+.14*tension*Math.sin(Math.PI*u))/Math.sqrt(stretch);
   for(let j=0;j<sides;j++){
-   const [cos,sin]=angles[j],idx=(i*sides+j)*3;
+   const cos=cosines[j],sin=sines[j],idx=(i*sides+j)*3;
    for(let k=0;k<3;k++){const radial=n[k]*cos+b[k]*sin;positions[idx+k]=c[k]+radius*radial;normals[idx+k]=radial;}
    if(floor!==null&&positions[idx+1]<floor){positions[idx+1]=floor;normals[idx]=0;normals[idx+1]=-1;normals[idx+2]=0;}
    if(i===0||i===rings-1){const sign=i===0?-1:1;for(let k=0;k<3;k++)normals[idx+k]=sign*t[k];}
