@@ -55,7 +55,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
   if(disposed)throw Error('Preview rig disposed');
   if(sample.kind!==kind)throw Error('Preview fixture kind mismatch');
   const p=sample.visual,profile=anatomyProfile(kind),bulk=kind==='gloopChild'?.65:kind==='gloopParent'?1.18:gameKind==='reject'?1.65:gameKind==='biter'?1.15:gameKind==='intern'?.9:1;
-  root.scale.setScalar(bulk);
+  root.scale.setScalar(bulk*(sample.emergence?.scale??1));
   lod=selectCreatureDetail(lod,{enabled:adaptive&&allowLow,kind,critical,projectedPixels});
   const blink=fleshMotion(sample.time,7,0,0,reduced).blink;
   const bp=player?p.body:{y:p.pose.bodyY,pitch:p.pose.pitch,roll:p.pose.roll,scale:[1,1,1]};
