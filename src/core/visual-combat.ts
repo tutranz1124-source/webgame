@@ -5,7 +5,7 @@ import { BOSS_RULES, bossTier, newBoss, beginBossAttack, bossStatus, bossSpawnAl
 import { steerEnemy, CROWD_RULES, type CrowdEnemy } from './enemy-steering.ts';
 import { AUTO_GOLD_INTERVAL, chooseAutoXp, chooseAutoGold, validPolicy, type AutoUpgradePolicy, type AutoUpgradeResult, type UpgradeContext } from './auto-upgrade.ts';
 
-import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, type UpgradeId } from './progression.ts';
+import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, SLOBBER_RULES, type UpgradeId } from './progression.ts';
 
 import { MACHINE_RULES, isUnstableId, preserveHealthFraction, type UnstableId } from './unstable.ts';
 
@@ -25,7 +25,7 @@ export class VisualCombat extends Foundation {
   readonly progression:Progression;
   private readonly wallet:GoldWallet;
   private readonly goldLoot=new GoldLoot();
-  constructor(fusionEnabled=true,wallet=new GoldWallet()){super();this.progression=new Progression(fusionEnabled);this.wallet=wallet;}
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false){super();this.progression=new Progression(fusionEnabled,experimentalFusion);this.wallet=wallet;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   private shopSession:readonly ShopQuote[]|null=null;
@@ -46,7 +46,7 @@ export class VisualCombat extends Foundation {
     if(!this.shopSession||this.defeated||this.machineOpen||this.progression.offer||!this.shopSession.includes(quote))return false;
     const oldMax=this.progression.maxHp;
     if(!this.progression.purchaseGold(this.wallet,quote,confirmed))return false;
-    if(quote.id==='fusion')this.bubbleTimer=0;
+    if(quote.id==='fusion')this.resetFusionTimers(quote.fusion?.result.id);
     if(quote.id==='health')this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
     this.shopSession=this.progression.shopQuotes();return true;
   }
@@ -111,10 +111,14 @@ export class VisualCombat extends Foundation {
     if(this.defeated||this.shopOpen)return false;
     const oldMax=this.progression.maxHp;
     if(!this.progression.accept(offerId,choice,confirmed))return false;
-    if(choice==='fusion')this.bubbleTimer=0;
+    if(choice==='fusion')this.resetFusionTimers(this.progression.fusionHistory.at(-1)?.result.id);
     if(choice==='health')this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
     if(choice==='recover')this.hp=Math.min(this.progression.maxHp,this.hp+15);
     this.setPause('upgrade',!!this.progression.offer);return true;
+  }
+  private resetFusionTimers(result:'shock'|'slobber'|undefined):void {
+    if(result==='shock')this.bubbleTimer=0;
+    if(result==='slobber'){this.slapTimer=0;this.lastSpitAt=-Infinity;}
   }
   // Bounded presentation journal: independent of entity IDs, damage and RNG.
   private impactEvents: ImpactEvent[] = [];
@@ -159,8 +163,8 @@ export class VisualCombat extends Foundation {
     for(const e of this.enemies){if(e.hp<=0)continue;const dx=e.x-this.position.x,dy=e.y-this.position.y,d=Math.hypot(dx,dy);if(d<=78)melee=true;if(d<nearest){nearest=d;aimX=d?dx/d:0;aimY=d?dy/d:0;}}
     const release=Math.max(0,1-(this.elapsed-this.lastSpitAt)/.24);
     const ready=this.fireTimer/this.progression.attackFactor,slap=this.slapTimer/this.progression.attackFactor;
-    const charge=!this.defeated&&nearest<240&&this.shots.length<24&&ready>0&&ready<.18?1-ready/.18:0;
-    const meleeCharge=!this.defeated&&this.progression.slappy>0&&melee&&!this.sweep&&slap>0&&slap<.18?1-slap/.18:0;
+    const charge=!this.defeated&&this.progression.spit>0&&nearest<240&&this.shots.length<24&&ready>0&&ready<.18?1-ready/.18:0;
+    const meleeCharge=!this.defeated&&(this.progression.slappy>0||this.progression.slobber>0)&&melee&&!this.sweep&&slap>0&&slap<.18?1-slap/.18:0;
     return {charge,release,hurt:Math.max(0,(this.hurtTimer-.49)/.26),aimX:release>0?this.spitDirection.x:aimX,aimY:release>0?this.spitDirection.y:aimY,aiming:release>0||nearest<240,meleeCharge};
   }
   get defeated(): boolean { return this.hp <= 0; }
@@ -192,7 +196,7 @@ export class VisualCombat extends Foundation {
     }
     this.updateHostileShots(dt);
     if(this.defeated)return;
-    if (this.fireTimer === 0 && this.shots.length < 24) {
+    if (this.progression.spit>0 && this.fireTimer === 0 && this.shots.length < 24) {
       let target: Enemy | undefined, distance = 240;
       for (const e of this.enemies) {
         const d = Math.hypot(e.x - this.position.x, e.y - this.position.y);
@@ -205,7 +209,7 @@ export class VisualCombat extends Foundation {
         this.fireTimer = .55;
       }
     }
-    if(this.progression.slappy>0&&this.slapTimer===0){
+    if((this.progression.slappy>0||this.progression.slobber>0)&&this.slapTimer===0){
       let target:Enemy|undefined,nearest=78;
       for(const e of this.enemies){const d=Math.hypot(e.x-this.position.x,e.y-this.position.y);if(e.hp>0&&d<=nearest&&(!target||d<nearest)){target=e;nearest=d;}}
       if(target){
@@ -214,8 +218,9 @@ export class VisualCombat extends Foundation {
         this.sweep={...this.position,angle,born:this.elapsed};this.slapTimer=1.2;
         for(const e of this.enemies){
           const dx=e.x-this.position.x,dy=e.y-this.position.y,d=Math.hypot(dx,dy);
-          if(d<=78&&(d===0||dx*direction.x+dy*direction.y>=d*.5-1e-9))this.hit(e,this.progression.slapDamage,this.position,'slap');
+          if(d<=78&&(d===0||dx*direction.x+dy*direction.y>=d*.5-1e-9))this.hit(e,this.progression.slobber>0?this.progression.slobberDamage:this.progression.slapDamage,this.position,'slap');
         }
+        if(this.progression.slobber>0)this.launchSlobber(angle);
       }
     }
     for (const s of this.shots) {
@@ -235,6 +240,16 @@ export class VisualCombat extends Foundation {
     this.goldLoot.collect(this.position,dt,this.wallet);
     this.collectXp(dt);
     this.updateMachine();
+  }
+  private launchSlobber(angle:number):void {
+    const r=SLOBBER_RULES;
+    for(const offset of [0,-r.fanAngle,r.fanAngle]){
+      if(this.shots.length>=24)break;
+      const a=angle+offset;
+      const x=Math.max(0,Math.min(WORLD,this.position.x+Math.cos(angle)*r.tip));
+      const y=Math.max(0,Math.min(WORLD,this.position.y+Math.sin(angle)*r.tip));
+      this.shots.push({id:this.nextId++,x,y,vx:Math.cos(a)*r.speed,vy:Math.sin(a)*r.speed,life:r.life,damage:this.progression.slobberGooDamage});
+    }
   }
   private hurtPlayer(damage:number,source:Vec=this.position,kind:ImpactKind='contact'):void {
     if(this.hurtTimer>0||this.defeated)return;
