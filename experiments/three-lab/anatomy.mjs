@@ -6,7 +6,10 @@ const profiles={
  biter:{seed:3,pear:-.13,lean:.18,lobes:.09,belly:.16,roughness:.43,core:[14,13,12],jaw:[9,4,4]},
  intern:{seed:4,pear:-.20,lean:-.08,lobes:.06,belly:.08,roughness:.33,core:[10,15,9],jaw:[4,2.5,2]},
  reject:{seed:5,pear:.12,lean:.20,lobes:.14,belly:.20,roughness:.48,core:[15,16,13],jaw:[9,4,4]},
- professor:{seed:6,pear:-.15,lean:-.17,lobes:.16,belly:.12,roughness:.43,core:[15,18,13],jaw:[8,3.5,3.8]}
+ professor:{seed:6,pear:-.15,lean:-.17,lobes:.16,belly:.12,roughness:.43,core:[15,18,13],jaw:[8,3.5,3.8]},
+ gloopParent:{seed:7,pear:.36,lean:.07,lobes:.19,belly:.27,roughness:.28,core:[14,13,13],jaw:[7,3,4]},
+ gloopChild:{seed:8,pear:.18,lean:-.07,lobes:.10,belly:.10,roughness:.30,core:[10,12,9],jaw:[5,2.5,3]},
+ overseer:{seed:9,pear:-.24,lean:.08,lobes:.20,belly:.10,roughness:.46,core:[17,19,14],jaw:[10,4,4]}
 };
 export function anatomyProfile(kind){return profiles[kind]||profiles.enemy;}
 export function sculptPoint(x,y,z,kind){
