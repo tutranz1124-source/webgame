@@ -56,7 +56,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,phase='approach'){
  }
  for(let i=0;i<2;i++){
   const side=i?1:-1,sw=player&&p.slappy?w.slapReach:0,wind=player&&p.slappy?w.slapCharge:0,active=i===1;
-  const reach=active?sw*20:0,angle=active&&sw>0?Math.atan2(w.slapX,w.slapY)-heading:side*.9;
+  const reach=active?sw*20:0,angle=active&&sw>0?w.slapWorldHeading-heading:side*.9;
   const tx=side*(16-wind*4)+Math.sin(angle)*reach,tz=4+Math.cos(angle)*reach-wind*6,ty=15+sw*6;
   bone(o.arms[i][0],side*9,25,1,side*17,20,3,2.5);
   bone(o.arms[i][1],side*17,20,3,tx,ty,tz,2.1);
@@ -70,10 +70,11 @@ const actors=new Map(),shots=new Map(),pickups=new Map(),player=makeCreature('pl
 const shotMat=mat(0xadd96b,.32),hostileMat=mat(0xf19677,.45),coinMat=mat(0xe1c36c,.4);
 function clearMap(map){for(const o of map.values())scene.remove(o.root||o);map.clear();}
 function syncItems(map,list,material,size){const live=new Set();for(const s of list){live.add(s.id);let o=map.get(s.id);if(!o){o=mesh(ball,material,scene);map.set(s.id,o);}o.position.set(s.x,8,s.y);o.scale.setScalar(size);}for(const [id,o] of map)if(!live.has(id)){scene.remove(o);map.delete(id);}}
+const arcGeo=new THREE.BufferGeometry();const arcPositions=new Float32Array(3*32);arcGeo.setAttribute('position',new THREE.BufferAttribute(arcPositions,3));arcGeo.setDrawRange(0,0);const electricArc=new THREE.Line(arcGeo,new THREE.LineBasicMaterial({color:0xc4f9f3}));electricArc.frustumCulled=false;scene.add(electricArc);
 const sweep=mesh(new THREE.RingGeometry(67,78,32,1,-Math.PI/3,Math.PI*2/3),new THREE.MeshBasicMaterial({color:0xeeb47b,transparent:true,opacity:.55,side:THREE.DoubleSide}),scene);
 sweep.rotation.x=-Math.PI/2;sweep.visible=false;
 let sim,paused=false,previous=performance.now(),lastOffer=null,heading=0,frames=0;
-function restart(){clearMap(actors);clearMap(shots);clearMap(pickups);sim=new VisualCombat();const preset=$('preset').value;if(preset==='all')Object.assign(sim.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(sim.progression,{slappy:1,shock:1,speed:2});sim.setPause('start',false);paused=false;$('pause').textContent='Pause';lastOffer=null;$('upgrade').replaceChildren();$('upgrade').hidden=true;previous=performance.now();}
+function restart(){clearMap(actors);clearMap(shots);clearMap(pickups);sim=new VisualCombat();heading=0;const preset=$('preset').value;if(preset==='all')Object.assign(sim.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(sim.progression,{slappy:1,shock:1,speed:2});sim.setPause('start',false);paused=false;$('pause').textContent='Pause';lastOffer=null;$('upgrade').replaceChildren();$('upgrade').hidden=true;previous=performance.now();}
 const keys=new Set(),touch={x:0,y:0};let pointer=null,origin={x:0,y:0};
 window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d'].includes(e.key)&&!['SELECT','INPUT','BUTTON'].includes(document.activeElement?.tagName)){keys.add(e.key.toLowerCase());e.preventDefault();}});
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',()=>{keys.clear();touch.x=touch.y=0;pointer=null;});
@@ -91,6 +92,8 @@ function frame(now){
  const move=input(),oldX=sim.position.x,oldY=sim.position.y;if(!sim.defeated)sim.advance(dt,move);
  const moving=Math.hypot(sim.position.x-oldX,sim.position.y-oldY)>.001,exp=sim.playerExpression,reduced=$('reduced').checked,w=weaponPose(sim,exp,reduced,rules);
  if(exp.aiming&&Math.hypot(exp.aimX,exp.aimY)>.01)heading=Math.atan2(exp.aimX,exp.aimY);else if(moving)heading=Math.atan2(sim.position.x-oldX,sim.position.y-oldY);
+ // Three.js uses world X/Z; the Canvas sweep vector is projected, so use the actual world angle.
+ if(sim.sweep){const u=Math.max(0,Math.min(1,(sim.elapsed-sim.sweep.born)/.18)),a=sim.sweep.angle+(2*u*u*(3-2*u)-1)*Math.PI/3;w.slapWorldHeading=Math.atan2(Math.cos(a),Math.sin(a));}else w.slapWorldHeading=heading;
  player.root.position.set(sim.position.x,0,sim.position.y);poseCreature(player,sim.elapsed,0,heading,moving,sim.progression,w,reduced);
  const live=new Set();for(const e of sim.enemies){live.add(e.id);let o=actors.get(e.id);if(!o){o=makeCreature(e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');actors.set(e.id,o);}o.root.position.set(e.x,0,e.y);o.root.visible=(e.emergesAt??0)<=sim.elapsed;const phase=e.elite?.phase||e.charger?.phase||e.shooter?.phase||'approach';poseCreature(o,sim.elapsed,e.id,Math.atan2(sim.position.x-e.x,sim.position.y-e.y),phase==='approach'||phase==='charge',{}, {},reduced,phase);}
  for(const [id,o] of actors)if(!live.has(id)){scene.remove(o.root);actors.delete(id);}
@@ -100,6 +103,7 @@ function frame(now){
  for(const [id,o] of shots)if(!projectileIds.has(id)){scene.remove(o);shots.delete(id);}
  syncItems(pickups,sim.pickups,coinMat,3);
  sweep.visible=!!sim.sweep;if(sim.sweep){sweep.position.set(sim.sweep.x,.4,sim.sweep.y);sweep.rotation.set(-Math.PI/2,0,-sim.sweep.angle);}
+ const points=sim.arc?.points||sim.bursts.find(b=>b.chain?.length>1)?.chain||[];const count=Math.min(32,points.length);for(let i=0;i<count;i++){arcPositions[i*3]=points[i].x;arcPositions[i*3+1]=16;arcPositions[i*3+2]=points[i].y;}arcGeo.attributes.position.needsUpdate=true;arcGeo.setDrawRange(0,count);electricArc.visible=count>1;
  camera.position.set(sim.position.x,410,sim.position.y+385);camera.lookAt(sim.position.x,0,sim.position.y);
  renderer.render(scene,camera);upgrades();
  if(++frames%10===0||sim.defeated){status.textContent=(sim.defeated?'Defeated · Restart to retry · ':'')+'HP '+Math.ceil(sim.hp)+' · Kills '+sim.kills+' · '+sim.elapsed.toFixed(1)+'s · '+renderer.info.render.calls+' draw calls';}
