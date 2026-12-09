@@ -12,10 +12,11 @@
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "preview:offline": "node tools/preview.mjs"
+    "test:3d": "node --test experiments/three-lab/*.test.mjs"
   },
   "dependencies": {
-    "phaser": "3.90.0"
+    "phaser": "3.90.0",
+    "three": "0.180.0"
   },
   "devDependencies": {
     "typescript": "5.9.3",
