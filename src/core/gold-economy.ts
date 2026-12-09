@@ -1,7 +1,8 @@
 import type { Vec } from './feasibility.ts';
+import { BOSS_RULES } from './boss-director.ts';
 
-export type GoldEnemy = 'normal' | 'special' | 'elite';
-export const GOLD_RULES = Object.freeze({normal:2,special:4,elite:16,cap:96,collectRadius:32,magnetRadius:100,magnetSpeed:260});
+export type GoldEnemy = 'normal' | 'special' | 'elite' | 'boss';
+export const GOLD_RULES = Object.freeze({normal:2,special:4,elite:16,boss:BOSS_RULES.gold,cap:96,collectRadius:32,magnetRadius:100,magnetSpeed:260});
 export type GoldDrop = Readonly<Vec & {id:number;value:number}>;
 type MutableDrop = Vec & {id:number;value:number};
 const validAmount=(value:number)=>Number.isSafeInteger(value)&&value>0;
@@ -34,7 +35,7 @@ export class GoldLoot {
   #nextId=1;
   get drops():readonly GoldDrop[]{return Object.freeze(this.#drops.map(d=>Object.freeze({...d})));}
   drop(position:Readonly<Vec>,kind:GoldEnemy):void {
-    if(!finite(position)||(kind!=='normal'&&kind!=='special'&&kind!=='elite'))return;
+    if(!finite(position)||(kind!=='normal'&&kind!=='special'&&kind!=='elite'&&kind!=='boss'))return;
     const value=GOLD_RULES[kind];
     if(!validAmount(value))return;
     if(this.#drops.length<GOLD_RULES.cap){this.#drops.push({id:this.#nextId++,x:position.x,y:position.y,value});return;}
