@@ -208,6 +208,7 @@ let sim,profile,runHost,journal,paused=false,heading=0,frames=9,closed=false,act
 const practice=params.get('practice')==='1',ecosystem=practice&&params.get('ecosystem')==='1';
 const experimentalFusion=practice&&params.get('slobber')==='1',neuralEnabled=practice&&params.get('neural')==='1',advancedBoss=practice&&params.get('boss-patterns')==='1',environmentalHazards=practice&&params.get('hazards')==='1';
 $('neural-preset').hidden=$('neural-preset').disabled=!neuralEnabled;
+$('neural-plan-option').hidden=$('neural-plan-option').disabled=!neuralEnabled;
 $('slobber-plan-option').hidden=$('slobber-plan-option').disabled=!experimentalFusion;
 $('slobber-preset').hidden=$('slobber-preset').disabled=!experimentalFusion;
 if(practice&&Array.from($('preset').options).some(o=>!o.disabled&&o.value===params.get('preset')))$('preset').value=params.get('preset');
