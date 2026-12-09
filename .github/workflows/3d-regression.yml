@@ -1,0 +1,73 @@
+name: 3D regression gate
+
+on:
+  push:
+    branches:
+      - dev/engine-performance
+      - prototype/g02-idle-arena
+  pull_request:
+    branches:
+      - prototype/g02-idle-arena
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regression-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Inspect committed lockfile
+        id: lock
+        shell: bash
+        run: |
+          if git ls-files --error-unmatch package-lock.json >/dev/null 2>&1 && test -f package-lock.json; then
+            echo "committed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "committed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::No committed lockfile. Bootstrap is diagnostic only."
+          fi
+      - name: Resolve initial lockfile
+        if: steps.lock.outputs.committed == 'false'
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Export candidate lockfile for review
+        if: steps.lock.outputs.committed == 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidate-package-lock
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Native gameplay regression
+        run: npm test
+      - name: Native 3D and engine regression
+        run: npm run test:3d
+      - name: Production build
+        run: npm run build
+      - name: Verify release reproducibility
+        shell: bash
+        env:
+          LOCK_COMMITTED: ${{ steps.lock.outputs.committed }}
+        run: |
+          test -f dist/index.html
+          if [ "$LOCK_COMMITTED" != true ]; then
+            echo "::error::Commit the reviewed candidate lockfile and rerun. Diagnostic build is not a release gate pass."
+            exit 1
+          fi
+          git diff --exit-code -- package.json package-lock.json
