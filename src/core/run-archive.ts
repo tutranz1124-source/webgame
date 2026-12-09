@@ -5,11 +5,14 @@ import type { RunOutcome } from './run-lifecycle.ts';
 
 export const ARCHIVE_KEY='mutation-mayhem:run-archive';
 export const ARCHIVE_LIMIT=100;
+export const ARCHIVE_MAX_BYTES=256_000;
+const RANK_IDS=['spit','slappy','bubble','wiring','shock','slobber','attack','speed','health'] as const;
+export type ArchiveBuild=Readonly<Record<typeof RANK_IDS[number],number>>;
 export const DISCOVERY_IDS=['spit','slappy','bubble','wiring','shock','slobber','absolute_unit','badly_overcharged','shock-bubbles','slobber-slapper','normal','special','elite','boss'] as const;
 export type DiscoveryId=typeof DISCOVERY_IDS[number];
 export const ACHIEVEMENT_IDS=['first-victory','chaos-victory','untouched-victory','fusion-discovery','hundred-kills','thousand-kills'] as const;
 export type AchievementId=typeof ACHIEVEMENT_IDS[number];
-export type ArchiveEntry=Readonly<{id:number;outcome:RunOutcome;difficulty:DifficultyId;elapsed:number;kills:number;damageTaken:number;goldCollected:number;goldSpent:number;level:number;discoveries:readonly DiscoveryId[]}>;
+export type ArchiveEntry=Readonly<{id:number;outcome:RunOutcome;difficulty:DifficultyId;elapsed:number;kills:number;damageTaken:number;goldCollected:number;goldSpent:number;level:number;build:ArchiveBuild;discoveries:readonly DiscoveryId[]}>;
 export type Archive=Readonly<{version:1;revision:number;nextId:number;activeId:number|null;entries:readonly ArchiveEntry[];discoveries:readonly DiscoveryId[];achievements:readonly AchievementId[];totalRuns:number;victories:number;totalKills:number;bestVictorySeconds:number|null}>;
 export type ArchiveWrite='ok'|'duplicate-or-stale'|'invalid'|'conflict'|'write-failed'|'exhausted';
 const nat=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;
@@ -17,14 +20,15 @@ const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n
 const outcome=(x:unknown):x is RunOutcome=>x==='victory'||x==='defeat'||x==='abandoned';
 const obj=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
 function ids<T extends string>(x:unknown,allowed:readonly T[]):x is T[]{return Array.isArray(x)&&x.length<=allowed.length&&new Set(x).size===x.length&&x.every(v=>allowed.includes(v));}
+function validBuild(x:unknown):x is ArchiveBuild {return obj(x)&&RANK_IDS.every(k=>nat(x[k])&&(x[k] as number)<=(k==='attack'||k==='speed'||k==='health'?3:5));}
 function entry(x:unknown):x is ArchiveEntry {
- return obj(x)&&nat(x.id)&&x.id>0&&outcome(x.outcome)&&isDifficultyId(x.difficulty)&&finite(x.elapsed)&&nat(x.kills)&&finite(x.damageTaken)&&nat(x.goldCollected)&&nat(x.goldSpent)&&nat(x.level)&&x.level>0&&ids(x.discoveries,DISCOVERY_IDS);
+ return obj(x)&&nat(x.id)&&x.id>0&&outcome(x.outcome)&&isDifficultyId(x.difficulty)&&finite(x.elapsed)&&nat(x.kills)&&finite(x.damageTaken)&&nat(x.goldCollected)&&nat(x.goldSpent)&&nat(x.level)&&x.level>0&&validBuild(x.build)&&ids(x.discoveries,DISCOVERY_IDS);
 }
 function valid(x:unknown):x is Archive {
- if(!obj(x)||x.version!==1||!nat(x.revision)||!nat(x.nextId)||x.nextId<1||!nat(x.totalRuns)||!nat(x.victories)||x.victories>x.totalRuns||!nat(x.totalKills)||!(x.bestVictorySeconds===null||finite(x.bestVictorySeconds))||!(x.activeId===null||(nat(x.activeId)&&x.activeId===x.nextId-1))||!ids(x.discoveries,DISCOVERY_IDS)||!ids(x.achievements,ACHIEVEMENT_IDS)||!Array.isArray(x.entries)||x.entries.length>ARCHIVE_LIMIT||x.entries.length>x.totalRuns)return false;
+ if(!obj(x)||x.version!==1||!nat(x.revision)||!nat(x.nextId)||x.nextId<1||!nat(x.totalRuns)||!nat(x.victories)||x.victories>x.totalRuns||!nat(x.totalKills)||!(x.bestVictorySeconds===null||finite(x.bestVictorySeconds))||!(x.activeId===null||(nat(x.activeId)&&x.activeId>0&&x.activeId===x.nextId-1))||!ids(x.discoveries,DISCOVERY_IDS)||!ids(x.achievements,ACHIEVEMENT_IDS)||!Array.isArray(x.entries)||x.entries.length>ARCHIVE_LIMIT||x.entries.length>x.totalRuns)return false;
  return x.entries.every((e,i,a)=>entry(e)&&e.id<(x.nextId as number)&&e.id!==x.activeId&&(i===0||a[i-1].id<e.id));
 }
-const freeze=(x:Archive):Archive=>Object.freeze({...x,entries:Object.freeze(x.entries.map(e=>Object.freeze({...e,discoveries:Object.freeze([...e.discoveries])}))),discoveries:Object.freeze([...x.discoveries]),achievements:Object.freeze([...x.achievements])});
+const freeze=(x:Archive):Archive=>Object.freeze({version:1,revision:x.revision,nextId:x.nextId,activeId:x.activeId,entries:Object.freeze(x.entries.map(e=>Object.freeze({id:e.id,outcome:e.outcome,difficulty:e.difficulty,elapsed:e.elapsed,kills:e.kills,damageTaken:e.damageTaken,goldCollected:e.goldCollected,goldSpent:e.goldSpent,level:e.level,build:Object.freeze(Object.fromEntries(RANK_IDS.map(k=>[k,e.build[k]])) as ArchiveBuild),discoveries:Object.freeze([...e.discoveries])}))),discoveries:Object.freeze([...x.discoveries]),achievements:Object.freeze([...x.achievements]),totalRuns:x.totalRuns,victories:x.victories,totalKills:x.totalKills,bestVictorySeconds:x.bestVictorySeconds});
 const fresh=()=>freeze({version:1,revision:0,nextId:1,activeId:null,entries:[],discoveries:[],achievements:[],totalRuns:0,victories:0,totalKills:0,bestVictorySeconds:null});
 export function summarizeRun(id:number,r:RunReport):ArchiveEntry|null {
  const d=new Set<DiscoveryId>();
@@ -32,7 +36,7 @@ export function summarizeRun(id:number,r:RunReport):ArchiveEntry|null {
  for(const f of r.build.fusionHistory){d.add(f.recipe);for(const input of f.inputs)d.add(input.id);}
  if(r.build.unstableId)d.add(r.build.unstableId);
  for(const k of ['normal','special','elite','boss'] as const)if(r.killsByType[k]>0)d.add(k);
- const s=r.result,e={id,outcome:s.outcome,difficulty:r.difficulty,elapsed:s.elapsed,kills:s.kills,damageTaken:r.damageTaken,goldCollected:s.goldCollected,goldSpent:s.goldSpent,level:s.level,discoveries:[...d]};
+ const s=r.result,e={id,outcome:s.outcome,difficulty:r.difficulty,elapsed:s.elapsed,kills:s.kills,damageTaken:r.damageTaken,goldCollected:s.goldCollected,goldSpent:s.goldSpent,level:s.level,build:Object.fromEntries(RANK_IDS.map(k=>[k,r.build[k]])) as ArchiveBuild,discoveries:[...d]};
  return entry(e)?e:null;
 }
 export type ArchiveSession=Readonly<{snapshot:Archive;beginRun:()=>{status:ArchiveWrite;id?:number};recordRun:(id:number,report:RunReport)=>ArchiveWrite;discardInterruptedRun:()=>ArchiveWrite}>;
@@ -42,7 +46,7 @@ export function openRunArchive(storage:ProfileStorage,key=ARCHIVE_KEY):ArchiveOp
  let expected:string|null;
  try{expected=storage.getItem(key);}catch{return {ok:false,reason:'unavailable',raw:null};}
  let current=fresh();
- if(expected!==null){let parsed:unknown;try{parsed=JSON.parse(expected);}catch{return {ok:false,reason:'corrupt',raw:expected};}
+ if(expected!==null){if(expected.length>ARCHIVE_MAX_BYTES)return {ok:false,reason:'corrupt',raw:expected};let parsed:unknown;try{parsed=JSON.parse(expected);}catch{return {ok:false,reason:'corrupt',raw:expected};}
  if(obj(parsed)&&nat(parsed.version)&&parsed.version!==1)return {ok:false,reason:'unsupported-version',raw:expected};
  if(!valid(parsed))return {ok:false,reason:'corrupt',raw:expected};current=freeze(parsed);}
  let conflict=false,busy=false;
@@ -50,7 +54,7 @@ export function openRunArchive(storage:ProfileStorage,key=ARCHIVE_KEY):ArchiveOp
   if(conflict)return 'conflict';if(busy)return 'invalid';
   if(!Number.isSafeInteger(current.revision+1))return 'exhausted';
   const next=freeze({...candidate,revision:current.revision+1});if(!valid(next))return 'invalid';
-  const raw=JSON.stringify(next);busy=true;
+  const raw=JSON.stringify(next);if(raw.length>ARCHIVE_MAX_BYTES)return 'invalid';busy=true;
   try{if(storage.getItem(key)!==expected){conflict=true;return 'conflict';}storage.setItem(key,raw);expected=raw;current=next;return 'ok';}catch{return 'write-failed';}finally{busy=false;}
  }
  const session:ArchiveSession=Object.freeze({get snapshot(){return current;},
