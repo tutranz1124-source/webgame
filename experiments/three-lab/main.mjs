@@ -14,6 +14,7 @@ import {createFrameLoop,createFrameMetrics} from './engine/frame-loop.mjs';
 import {createSphereBatch} from './engine/sphere-batch.mjs';
 import {createCreaturePool} from './engine/creature-pool.mjs';
 import {createCreatureVisibility} from './engine/spatial-visibility.mjs';
+import {resolutionConfig,createAdaptiveResolution} from './engine/adaptive-resolution.mjs';
 
 const $=id=>document.getElementById(id),stage=$('stage'),status=$('status');
 const rules={bubble:BUBBLE_RULES,wiring:WIRING_RULES,shock:SHOCK_RULES},enemyRules={charger:CHARGER,shooter:SHOOTER,elite:ELITE,spawn:SPAWN_WARNING};
@@ -21,7 +22,9 @@ const scene=new THREE.Scene();scene.background=new THREE.Color(0x263934);scene.f
 const camera=new THREE.PerspectiveCamera(43,1,1,4000);
 let renderer;
 try{renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}catch(error){status.textContent='WebGL 2 unavailable: '+error.message;throw error;}
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));stage.append(renderer.domElement);
+const params=new URLSearchParams(window.location.search),profiling=params.get('profile')==='1';
+const resolution=resolutionConfig(params,window.devicePixelRatio),adaptive=createAdaptiveResolution(resolution);
+renderer.setPixelRatio(adaptive.ratio);stage.append(renderer.domElement);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 scene.add(new THREE.HemisphereLight(0xe4f8df,0x55464c,2.1));
 const sun=new THREE.DirectionalLight(0xffe5bc,2.8);sun.position.set(-200,500,250);scene.add(sun);
@@ -156,11 +159,10 @@ const arcGeo=new THREE.BufferGeometry();const arcPositions=new Float32Array(3*32
 const sweep=mesh(new THREE.RingGeometry(67,78,32,1,-Math.PI/3,Math.PI*2/3),new THREE.MeshBasicMaterial({color:0xeeb47b,transparent:true,opacity:.55,side:THREE.DoubleSide}),scene);
 sweep.rotation.x=-Math.PI/2;sweep.visible=false;
 let sim,paused=false,lastOffer=null,heading=0,frames=9;
-const params=new URLSearchParams(window.location.search),profiling=params.get('profile')==='1';
 const spatialEnabled=params.get('spatial')==='1',spatial=createCreatureVisibility({THREE,enabled:spatialEnabled});
 const itemVisibility=spatialEnabled?spatial.shouldRenderSphere:undefined;
 const frameMetrics=createFrameMetrics();
-function restart(){clearMap(actors);for(const id of corpses.keys())removeCorpse(id);for(const itemBatch of itemBatches)itemBatch.clear();sim=new VisualCombat();impacts=[];latestHits.clear();particles.count=0;heading=0;player.gait=null;player.feet=null;const preset=$('preset').value;if(preset==='all')Object.assign(sim.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(sim.progression,{slappy:1,shock:1,speed:2});sim.setPause('start',false);paused=false;$('pause').textContent='Pause';lastOffer=null;$('upgrade').replaceChildren();$('upgrade').hidden=true;frameMetrics.reset();frames=9;frameLoop.resetClock();frameLoop.start();}
+function restart(){clearMap(actors);for(const id of corpses.keys())removeCorpse(id);for(const itemBatch of itemBatches)itemBatch.clear();sim=new VisualCombat();impacts=[];latestHits.clear();particles.count=0;heading=0;player.gait=null;player.feet=null;const preset=$('preset').value;if(preset==='all')Object.assign(sim.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(sim.progression,{slappy:1,shock:1,speed:2});sim.setPause('start',false);paused=false;$('pause').textContent='Pause';lastOffer=null;$('upgrade').replaceChildren();$('upgrade').hidden=true;frameMetrics.reset();adaptive.resetEvidence();frames=9;frameLoop.resetClock();frameLoop.start();}
 const keys=new Set(),touch={x:0,y:0};let pointer=null,origin={x:0,y:0};
 window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d'].includes(e.key)&&!['SELECT','INPUT','BUTTON'].includes(document.activeElement?.tagName)){keys.add(e.key.toLowerCase());e.preventDefault();}});
 function resetInput(){keys.clear();touch.x=touch.y=0;pointer=null;}
@@ -172,11 +174,12 @@ function input(){if($('auto').checked){let x=0,y=0;for(const e of sim.enemies){i
 function upgrades(){const offer=sim.progression.offer;if(offer===lastOffer)return;lastOffer=offer;const el=$('upgrade');el.replaceChildren();el.hidden=!offer;if(offer)for(const choice of offer.choices){const b=document.createElement('button');b.textContent=choice.name;b.onclick=()=>{if(sim.choose(offer.id,choice.id,true))upgrades();};el.append(b);}}
 $('restart').onclick=restart;$('preset').onchange=restart;$('pause').onclick=()=>{paused=!paused;sim.setPause('manual',paused);$('pause').textContent=paused?'Resume':'Pause';};
 $('reduced').checked=matchMedia('(prefers-reduced-motion: reduce)').matches;
-function resize(){const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+let viewportWidth=0,viewportHeight=0;
+function resize(){const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);if(w===viewportWidth&&h===viewportHeight)return;viewportWidth=w;viewportHeight=h;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();adaptive.resetEvidence();frameMetrics.reset();}
 const frameLoop=createFrameLoop({request:fn=>requestAnimationFrame(fn),cancel:id=>cancelAnimationFrame(id),step:frame,onError:error=>{status.textContent='Renderer stopped · Restart to retry';console.error(error);}});
-function onVisibility(){frameLoop.setBlocked('hidden',document.hidden);resetInput();frameMetrics.reset();frames=9;}
+function onVisibility(){frameLoop.setBlocked('hidden',document.hidden);resetInput();frameMetrics.reset();adaptive.resetEvidence();frames=9;}
 document.addEventListener('visibilitychange',onVisibility);onVisibility();
-renderer.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();frameLoop.setBlocked('context',true);resetInput();frameMetrics.reset();status.textContent='WebGL context lost · Waiting for recovery';});
+renderer.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();frameLoop.setBlocked('context',true);resetInput();frameMetrics.reset();adaptive.resetEvidence();status.textContent='WebGL context lost · Waiting for recovery';});
 renderer.domElement.addEventListener('webglcontextrestored',()=>{frames=9;frameLoop.setBlocked('context',false);});
 const observer=new ResizeObserver(resize);observer.observe(stage);resize();restart();
 function frame(_now,dt,frameMs){
@@ -196,6 +199,7 @@ function frame(_now,dt,frameMs){
  const totalItems=sim.shots.length+sim.hostileShots.length+sim.bubbles.length+sim.pickups.length;
  sweep.visible=!!sim.sweep;if(sim.sweep){sweep.position.set(sim.sweep.x,.4,sim.sweep.y);sweep.rotation.set(-Math.PI/2,0,-sim.sweep.angle);}
  const points=sim.arc?.points||sim.bursts.find(b=>b.chain?.length>1)?.chain||[];const count=Math.min(32,points.length);for(let i=0;i<count;i++){arcPositions[i*3]=points[i].x;arcPositions[i*3+1]=16;arcPositions[i*3+2]=points[i].y;}arcGeo.attributes.position.needsUpdate=true;arcGeo.setDrawRange(0,count);electricArc.visible=count>1;
+ const nextRatio=adaptive.sample(frameMs,!sim.paused&&!sim.defeated);if(nextRatio!==null){renderer.setPixelRatio(nextRatio);frameMetrics.reset();frames=9;}
  renderer.render(scene,camera);upgrades();
- if(++frames%10===0||sim.defeated){const stats=profiling?frameMetrics.snapshot():null,poolStats=profiling?creaturePool.snapshot():null;status.textContent=(sim.defeated?'Defeated · Restart to retry · ':'')+'HP '+Math.ceil(sim.hp)+' · Kills '+sim.kills+' · '+sim.elapsed.toFixed(1)+'s · '+renderer.info.render.calls+' draw calls'+(stats?' · '+stats.fps.toFixed(1)+' FPS · p95 '+stats.p95Ms.toFixed(1)+' ms · '+renderer.info.render.triangles+' triangles':'')+(poolStats?' · Rigs '+poolStats.created+' new / '+poolStats.reused+' reused / '+poolStats.idle+' idle':'')+(profiling&&spatialEnabled?' · Posed '+posedCount+' / skipped '+skippedCount+' · Items '+visibleItems+'/'+totalItems:'');}
+ if(++frames%10===0||sim.defeated){const stats=profiling?frameMetrics.snapshot():null,poolStats=profiling?creaturePool.snapshot():null;status.textContent=(sim.defeated?'Defeated · Restart to retry · ':'')+'HP '+Math.ceil(sim.hp)+' · Kills '+sim.kills+' · '+sim.elapsed.toFixed(1)+'s · '+renderer.info.render.calls+' draw calls'+(stats?' · '+stats.fps.toFixed(1)+' FPS · p95 '+stats.p95Ms.toFixed(1)+' ms · '+renderer.info.render.triangles+' triangles':'')+(poolStats?' · Rigs '+poolStats.created+' new / '+poolStats.reused+' reused / '+poolStats.idle+' idle':'')+(profiling&&spatialEnabled?' · Posed '+posedCount+' / skipped '+skippedCount+' · Items '+visibleItems+'/'+totalItems:'')+(profiling?' · DPR '+adaptive.ratio.toFixed(2)+' ('+resolution.mode+(resolution.mode==='adaptive'?' / '+resolution.targetFps+' FPS target':'')+')':'');}
 }
