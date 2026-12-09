@@ -315,7 +315,7 @@ export class VisualCombat extends Foundation {
     if(!role)return;
     const rule=VARIANT_RULES[role],distance=Math.hypot(this.position.x-e.x,this.position.y-e.y);
     if(role==='toxic'){
-      const state=e.variantState??{phase:'approach',remaining:0};
+      const state:VariantState=e.variantState??{phase:'approach',remaining:0};
       // Preserve the locked tell; move only while approaching.
       if(state.phase==='approach'&&distance>VARIANT_RULES.toxic.range)this.moveEnemy(e,crowd,rule.speed,dt,VARIANT_RULES.toxic.range,VARIANT_RULES.toxic.range);
       const next=toxicStep(state,dt,distance);
@@ -325,7 +325,7 @@ export class VisualCombat extends Foundation {
     }
     if(role==='support'){
       this.moveEnemy(e,crowd,rule.speed,dt,120,170);
-      const state=e.variantState??{phase:'recovery',remaining:VARIANT_RULES.support.interval};
+      const state:VariantState=e.variantState??{phase:'recovery',remaining:VARIANT_RULES.support.interval};
       state.remaining-=dt;
       if(state.remaining<=0){
         const ally=supportTarget(e,this.enemies,this.elapsed);
