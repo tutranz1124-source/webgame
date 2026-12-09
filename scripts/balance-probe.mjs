@@ -26,6 +26,7 @@ const cases=[
   {id:'experimental-acid',gold:100,style:'balanced',autoGold:false,acid:true},
   {id:'experimental-handshake',gold:100,style:'balanced',autoGold:false,handshake:true},
   {id:'splitter-standard',gold:0,style:'balanced',autoGold:false,options:{splitters:true,seed:17}},
+  {id:'tactical-chaos',gold:100,style:'survival',autoGold:true,difficulty:'chaos',advancedBoss:true,options:{tactics:true,seed:21,exploders:true,splitters:true,bossLanes:true}},
   {id:'containment-chaos',gold:100,style:'survival',autoGold:true,difficulty:'chaos',advancedBoss:true,options:{stage:'containment',splitters:true,exploders:true,synergies:true,bossLanes:true,seed:42}},
 ];
 const args=process.argv.slice(2);
