@@ -10,9 +10,13 @@ import {createCreatureDetailRig} from './creature-details.mjs';
 import {organicVertexColor} from './visual-polish.mjs';
 // Preview-only rig, independent of main.mjs, gameplay state and renderer host.
 export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false}={}){
- const resources=[],limbs=[],root=new THREE.Group(),body=new THREE.Group();
+ const cleanup=[],root=new THREE.Group(),body=new THREE.Group();
  root.add(body);scene.add(root);
- const own=x=>{resources.push(x);return x;};
+ cleanup.push(()=>scene.remove(root));
+ const own=x=>{cleanup.push(()=>x.dispose());return x;};
+ let disposed=false;
+ const dispose=()=>{if(disposed)return;disposed=true;const errors=[];for(const fn of cleanup.reverse())try{fn();}catch(e){errors.push(e);}if(errors.length)throw new AggregateError(errors,'Preview disposal failed');};
+ try{
  const mat=(color,extra={})=>own(new THREE.MeshStandardMaterial({color,roughness:.55,...extra}));
  const palette={player:0x687d5d,enemy:0x73766b,biter:0x94664e,intern:0x648a91,reject:0x876277,professor:0x766989};
  const skin=mat(palette[kind]??palette.enemy),coreMat=mat(palette[kind]??palette.enemy,{vertexColors:true});
@@ -34,19 +38,19 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
   const eye=new THREE.Group();body.add(eye);orb(eye,ivory,0,0,0,r,r,r*.85);orb(eye,pupil,0,0,r*.75,r*.38,r*.5,r*.30);eyeRigs.push(eye);
  }
  const player=kind==='player',gameKind=kind==='professor'?'reject':kind;
- const makeLimb=(p,count)=>{const l=createAdaptiveOrganicLimb(THREE,p,skin,count,adaptive&&!player&&kind!=='professor');limbs.push(l);return l;};
+ const makeLimb=(p,count)=>{const l=createAdaptiveOrganicLimb(THREE,p,skin,count,adaptive&&!player&&kind!=='professor');own(l);return l;};
  const legs=Array.from({length:gameKind==='reject'?6:4},()=>makeLimb(root,3));
  const arms=Array.from({length:2},()=>({limb:makeLimb(body,4),hand:orb(body,skin)}));
  const gland=orb(body,glandMat),gut=orb(body,gutMat);
  const antennae=[-1,1].map(()=>[mesh(rodGeo,skin,body),orb(body,electricMat)]);
  const actor={kind,body,gut,antennae,eyeRigs,eyeSockets,jaw,lip};
- const attachment=player?createMutationAttachmentRig(actor,(p,count)=>createOrganicLimb(THREE,p,skin,count,6)):null;
- const details=createCreatureDetailRig(kind,body,(p,key)=>orb(p,key.startsWith('scar')?scarMat:key.startsWith('gland')?glandMat:key.startsWith('gut')?gutMat:key.startsWith('antenna')?electricMat:skin));
- const synergy=player?createOrganicLimb(THREE,body,electricMat,3,6):null;
+ const attachment=player?own(createMutationAttachmentRig(actor,(p,count)=>createOrganicLimb(THREE,p,skin,count,6))):null;
+ const details=own(createCreatureDetailRig(kind,body,(p,key)=>orb(p,key.startsWith('scar')?scarMat:key.startsWith('gland')?glandMat:key.startsWith('gut')?gutMat:key.startsWith('antenna')?electricMat:skin)));
+ const synergy=player?own(createOrganicLimb(THREE,body,electricMat,3,6)):null;
  const a=new THREE.Vector3(),b=new THREE.Vector3(),delta=new THREE.Vector3(),axis=new THREE.Vector3(0,1,0),hip=new THREE.Vector3();
  function bone(o,x1,y1,z1,x2,y2,z2,width){a.set(x1,y1,z1);b.set(x2,y2,z2);delta.subVectors(b,a);const len=Math.max(.01,delta.length());o.position.copy(a).addScaledVector(delta,.5);o.quaternion.setFromUnitVectors(axis,delta.normalize());o.scale.set(width,len,width);}
  const curve=(arm)=>Array.from({length:4},(_,j)=>{const u=j/3;return arm.start.map((v,i)=>(1-u)**2*v+2*(1-u)*u*arm.middle[i]+u*u*arm.end[i]);});
- let disposed=false,lod='high';
+ let lod='high';
  return {root,update(sample,{reduced=false,accents=true,projectedPixels=Infinity,critical=false,allowLow=false}={}){
   if(disposed)throw Error('Preview rig disposed');
   if(sample.kind!==kind)throw Error('Preview fixture kind mismatch');
@@ -82,8 +86,6 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
   // Optional cosmetic energy tissue; never a real damage beam.
   if(synergy){const s=sample.synergy;if(accents&&s.active&&s.energy>.05){synergy.update(s.anchors,{type:'arm',radiusScale:.13+s.energy*.10,reduced});}else synergy.mesh.visible=false;}
   return lod;
- },dispose(){
-  if(disposed)return;disposed=true;attachment?.dispose();details.dispose();synergy?.dispose();
-  for(const l of limbs)l.dispose();scene.remove(root);for(const r of resources)r.dispose();
- }};
+ },dispose};
+ }catch(error){try{dispose();}catch(cleanupError){throw new AggregateError([error,cleanupError],'Preview creation and cleanup failed');}throw error;}
 }
