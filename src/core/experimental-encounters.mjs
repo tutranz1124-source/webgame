@@ -33,3 +33,16 @@ export function supportTarget(self,enemies,elapsed){
  }
  return best;
 }
+
+// Support is a tactical priority only within the weapon's real targeting range.
+export function priorityTarget(enemies,origin,elapsed,range){
+ let best=null,score=Infinity;
+ for(const e of enemies){
+  if(e.hp<=0||(e.emergesAt??0)>elapsed)continue;
+  const distance=Math.hypot(e.x-origin.x,e.y-origin.y);
+  if(!Number.isFinite(distance)||distance>=range)continue;
+  const weight=e.variant==='support'?.55:1,value=distance*weight;
+  if(value<score||value===score&&e.id<best.id){best=e;score=value;}
+ }
+ return best;
+}
