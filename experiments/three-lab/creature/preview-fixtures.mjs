@@ -7,7 +7,7 @@ import {sampleCreatureDetails} from './creature-details.mjs';
 import {sampleDetailGrowth,silhouetteScale,fusionSynergy} from './visual-polish.mjs';
 // G03.B28: deterministic art fixtures. No simulation, wallet, storage or live gameplay.
 const kinds=['enemy','biter','intern','reject','professor'];
-const weapons=['spit','slappy','bubble','wiring','shock','slobber'];
+const weapons=['spit','slappy','bubble','wiring','shock','slobber','acid'];
 export function previewFixtures(){
  const out=[{id:'player-base',kind:'player',progression:{},mode:'idle'}];
  for(const weapon of weapons)for(let rank=1;rank<=5;rank++)out.push({id:weapon+'-'+rank,kind:'player',progression:{[weapon]:rank},mode:'attack'});
