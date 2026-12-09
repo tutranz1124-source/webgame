@@ -14,7 +14,7 @@ export function gaitSample(previous,x,y,t,kind,reduced=false){
  const swing=reduced||!moving?0:Math.sin(phase);
  return {x,y,t,phase,moving,swing,lift:Math.abs(swing)*p.lift,sway:swing*p.sway};
 }
-export function enemyAct(e,t,rules,world){
+export function enemyAct(e,t,rules,world,bossWarning=null){
  const kind=e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy';
  const s=e.elite||e.charger||e.shooter,rule=e.elite?rules.elite:e.charger?rules.charger:e.shooter?rules.shooter:null;
  const phase=s?.phase||'approach',emerging=(e.emergesAt??0)>t;
@@ -28,7 +28,13 @@ export function enemyAct(e,t,rules,world){
  let warning=null;
  if(emerging)warning={kind:'spawn',radius:26,progress:clamp(1-(e.emergesAt-t)/rules.spawn)};
  else if(phase==='windup'){
-  if(e.elite)warning={kind:'circle',radius:rule.radius,progress:wind};
+  if(e.elite){
+   const w=bossWarning;
+   if(e.boss&&w&&Number.isSafeInteger(w.id)&&w.id===e.id&&['reactor','slam'].includes(w.kind)&&[w.x,w.y,w.radius,w.progress].every(Number.isFinite)&&w.radius>0){
+    warning={kind:'circle',attackKind:w.kind,x:w.x,z:w.y,radius:w.radius,progress:clamp(w.progress)};
+   }else if(!e.boss?.reactorTarget)warning={kind:'circle',radius:rule.radius,progress:wind};
+   // A reactor without its authoritative warning snapshot must not show a false boss-centered slam.
+  }
   else {
    const dx=s.dx,dy=s.dy;
    const edge=Math.max(0,Math.min(dx>0?(world-e.x)/dx:dx<0?-e.x/dx:Infinity,dy>0?(world-e.y)/dy:dy<0?-e.y/dy:Infinity));
