@@ -2,6 +2,7 @@ import {playerAttackPose} from './player-attack-pose.mjs';
 import {playerDeathPose,deathArmPose} from './player-death-pose.mjs';
 import {fusionPose} from './fusion-pose.mjs';
 import {blendDeathEntry} from './combat-transition.mjs';
+import {sampleMutationAttachments} from './mutation-attachment.mjs';
 // G03.B6 — unified render-only composition and object-space skin tint.
 export function handFloorClearance(arm,body,floor=0){
  // Matches Three.js Euler XYZ, y=0, and body-local nonuniform scale.
@@ -34,11 +35,11 @@ export function samplePlayerPresentation(previous,input={}){
  const entry=death.active&&!reduced&&!death.done?(old?.death?.active?old.entry:old?.lastVisual):null;
  if(entry){const blended=blendDeathEntry(entry,body,arms,death.state.elapsed);body=blended.body;arms=blended.arms;}
  if(death.active)arms=arms.map(arm=>handFloorClearance(arm,body).arm);
- // The gland tracks the final dominant hand, including death folding and clearance.
- const hand=arms[1];
- const glandPosition=attack.gland.attachment==='dominant-hand'?
- [hand.end[0],hand.end[1]+hand.handRadius*.85,hand.end[2]]:[10,21,5];
- return {state:{death:{state:death.state,active:death.active},fusion:fusion.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},heading,attack,death,fusion,body,arms,glandPosition};
+ // Morph and tethers follow the final visible arm pose, after death blending and hand clearance.
+ const attachment=sampleMutationAttachments(old?.attachment,{time:input.time,attack,arms,fusion,reduced,defeated,reset});
+ const glandPosition=attachment.glandPosition;
+ attack.gland.scale=attachment.glandScale;
+ return {state:{death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},heading,attack,death,fusion,body,arms,glandPosition,attachment};
 }
 
 export function creatureSurfaceTint(x,y,z,kind='enemy'){
