@@ -13,6 +13,9 @@ const cases=[
   {id:'fusion-prep',gold:100,style:'fusion-prep',autoGold:true,confirmFusion:true},
   {id:'absolute-unit',gold:0,style:'survival',autoGold:false,unstable:'absolute_unit'},
   {id:'experimental-melee',gold:100,style:'balanced',autoGold:false,melee:true},
+  {id:'chaos-xp-only',gold:0,style:'balanced',autoGold:false,difficulty:'chaos'},
+  {id:'chaos-survival',gold:100,style:'survival',autoGold:true,difficulty:'chaos'},
+  {id:'chaos-fusion',gold:100,style:'fusion-prep',autoGold:true,confirmFusion:true,difficulty:'chaos'},
 ];
 const args=process.argv.slice(2);
 const seconds=args[0]===undefined?720:Number(args[0]);
@@ -21,7 +24,7 @@ const selected=args[1]?cases.filter(c=>c.id===args[1]):cases;
 if(!selected.length)throw new Error('Unknown scenario: '+args[1]);
 
 function run(c){
-  const wallet=new GoldWallet(c.gold),sim=new VisualCombat(true,wallet,!!c.melee);
+  const wallet=new GoldWallet(c.gold),sim=new VisualCombat(true,wallet,!!c.melee,c.difficulty??'standard');
   sim.setPause('start',false);
   // Explicit synthetic fixtures, not achievable-start or production win-rate evidence.
   if(c.melee){Object.assign(sim.progression,{spit:3,slappy:3});assert.ok(sim.openShop());const q=sim.shopOffers.find(q=>q.fusion?.recipe==='slobber-slapper');assert.ok(q&&sim.buyShopUpgrade(q,true));assert.ok(sim.closeShop());}
