@@ -22,26 +22,34 @@ const sub = (a,b) => add(a,mul(b,-1));
 const unit = a => { const length=Math.hypot(...a); if (!(length>1e-12)) throw new RangeError('Degenerate socket frame'); return mul(a,1/length); };
 const vec3 = a => Array.isArray(a)&&a.length===3&&a.every(Number.isFinite);
 
-// Body-local frame, NOT a world position. The core scale already includes pose
-// deformation. Parent the attachment to body (not the scaled torso mesh).
-// +Y points outward; x,y,z are a right-handed orientation basis.
-export function socketFrame(kind,name,coreScale=anatomyProfile(kind).core,{center=[0,24,0],inset=.75,sculpt=sculptPoint}={}) {
+// Cache five unscaled surface samples for a fixed kind, socket and sculpt.
+// Apply actual posed scale each frame before calculating the normal.
+export function createSocketSampler(kind,name,sculpt=sculptPoint) {
   if (!Object.hasOwn(SOCKETS,name)) throw new RangeError('Unknown creature socket: '+name);
-  if (!vec3(coreScale)||coreScale.some(s=>s<=0)||!vec3(center)||!Number.isFinite(inset)||inset<0) throw new RangeError('Invalid socket transform');
   if (typeof sculpt !== 'function') throw new TypeError('Invalid surface sampler');
   const radial=unit(SOCKETS[name]);
   const reference=Math.abs(radial[1])>.9?[1,0,0]:[0,1,0];
-  const u=unit(cross(reference,radial));
-  const v=cross(radial,u);
-  const sample=d=>sculpt(...unit(d),kind).map((x,i)=>x*coreScale[i]);
-  const surface=sample(radial);
-  const h=.0001;
-  const du=sub(sample(add(radial,mul(u,h))),sample(add(radial,mul(u,-h))));
-  const dv=sub(sample(add(radial,mul(v,h))),sample(add(radial,mul(v,-h))));
-  let y=unit(cross(du,dv));
-  if (dot(y,radial)<0) y=mul(y,-1);
-  const x=unit(sub(du,mul(y,dot(du,y))));
-  const z=unit(cross(x,y));
-  const surfacePosition=add(center,surface);
-  return {position:sub(surfacePosition,mul(y,inset)),surfacePosition,x,y,z};
+  const u=unit(cross(reference,radial)),v=cross(radial,u),h=.0001;
+  const sample=d=>{
+    const p=sculpt(...unit(d),kind);
+    if(!vec3(p))throw new RangeError('Invalid sculpt sample');
+    return p.slice();
+  };
+  const points=[sample(radial),sample(add(radial,mul(u,h))),sample(add(radial,mul(u,-h))),sample(add(radial,mul(v,h))),sample(add(radial,mul(v,-h)))];
+  return function frame(coreScale=anatomyProfile(kind).core,{center=[0,24,0],inset=.75}={}){
+    if (!vec3(coreScale)||coreScale.some(s=>s<=0)||!vec3(center)||!Number.isFinite(inset)||inset<0) throw new RangeError('Invalid socket transform');
+    const [surface,pu,mu,pv,mv]=points.map(p=>p.map((x,i)=>x*coreScale[i]));
+    const du=sub(pu,mu),dv=sub(pv,mv);
+    let y=unit(cross(du,dv));
+    if (dot(y,radial)<0) y=mul(y,-1);
+    const x=unit(sub(du,mul(y,dot(du,y)))),z=unit(cross(x,y));
+    const surfacePosition=add(center,surface);
+    return {position:sub(surfacePosition,mul(y,inset)),surfacePosition,x,y,z};
+  };
+}
+
+// Body-local frame, not world position. +Y points outward.
+// Existing callers retain the same interface and numerical operations.
+export function socketFrame(kind,name,coreScale=anatomyProfile(kind).core,{center=[0,24,0],inset=.75,sculpt=sculptPoint}={}) {
+  return createSocketSampler(kind,name,sculpt)(coreScale,{center,inset});
 }
