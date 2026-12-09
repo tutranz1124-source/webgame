@@ -49,6 +49,7 @@ try{
  second.on('dialog',d=>d.accept());
  for(const [preset,names] of [['acid',['Acid Pop 3']],['handshake',['Shocking Handshake 3']],['dual-fusion',['Acid Pop 3','Shocking Handshake 3']]]){
   await second.locator('#preset').selectOption(preset);await gameReady(second);
+  await second.waitForFunction(expected=>expected.every(name=>document.querySelector('#build')?.textContent.includes(name)),names);
   const text=await second.locator('#build').innerText();for(const name of names)assert.ok(text.includes(name),'missing equipped '+name);
   assert.ok(!text.includes('Spit Gland 1'),'consumed source appears equipped');
  }
