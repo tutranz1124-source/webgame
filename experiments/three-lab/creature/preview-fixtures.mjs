@@ -22,7 +22,10 @@ export function previewFixtures(){
  {id:'professor-inspection',kind:'professor',mode:'inspection',tier:3,progression:{}},
  {id:'panic-button-windup',kind:'enemy',mode:'exploder',progression:{}},
  {id:'acid-wiring-slappy',kind:'player',mode:'attack',progression:{acid:5,wiring:3,slappy:3}},
- {id:'acid-morph',kind:'player',mode:'acid-fusion',progression:{acid:3,wiring:3}});
+ {id:'acid-morph',kind:'player',mode:'acid-fusion',progression:{acid:3,wiring:3}},
+ {id:'gloop-parent',kind:'gloopParent',mode:'idle',progression:{}},
+ {id:'gloop-child',kind:'gloopChild',mode:'idle',progression:{}},
+ {id:'containment-overseer',kind:'overseer',mode:'windup',tier:3,progression:{}});
  return out;
 }
 export function sampleFixture(previous,fixture,time,reduced=false){
@@ -42,11 +45,11 @@ export function sampleFixture(previous,fixture,time,reduced=false){
   const growth=sampleDetailGrowth(old?.growth?.state,sampleCreatureDetails({kind:'player',id:7,coreScale,progression,visual:p,hp:defeated?0:100,maxHp:100}),t,reduced);
   return {id:fixture.id,time:t,kind:fixture.kind,progression,visual:p,coreScale,growth,synergy:fusionSynergy(p,progression,reduced)};
  }
- const kind=fixture.mode==='exploder'?'exploder':fixture.kind==='professor'?'reject':fixture.kind;
+ const kind=fixture.mode==='exploder'?'exploder':['professor','overseer'].includes(fixture.kind)?'reject':fixture.kind;
  const phase=fixture.mode==='idle'?'approach':['reactor','inspection','exploder'].includes(fixture.mode)?'windup':fixture.mode;
  const act={phase,wind:phase==='windup'?q:0,recovery:phase==='recovery'?1-q:0};
  const visual=sampleEnemyTransition(old?.visual?.state,{kind,act,time:t,reduced});
- const bossDetail=fixture.kind==='professor'?sampleBossDetails({tier:fixture.tier||1,attackTier:fixture.tier||1},act,reduced):null;
+ const bossDetail=['professor','overseer'].includes(fixture.kind)?sampleBossDetails({tier:fixture.tier||1,attackTier:fixture.tier||1},act,reduced):null;
  const variation=silhouetteScale(fixture.kind,7);
  const coreScale=anatomyProfile(fixture.kind).core.map((v,i)=>v*visual.pose.core[i]*variation[i]*(i===1?(bossDetail?.cranialScale??1):1));
  const growth=sampleDetailGrowth(old?.growth?.state,sampleCreatureDetails({kind:fixture.kind,id:7,coreScale,bossDetail,hp:100,maxHp:100}),t,reduced);
