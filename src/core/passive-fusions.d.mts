@@ -1,0 +1,8 @@
+type Shield={value:number;delay:number};
+export const KINETIC_RULES:Readonly<{distance:number;range:number;bonusRange:number;damage:number;rankDamage:number;bonusDamage:number}>;
+export const FORTRESS_RULES:Readonly<{shield:number;rankShield:number;rechargeDelay:number;rechargeRate:number;radius:number;damage:number;rankDamage:number}>;
+export function kineticStep(charge:number,distance:number,maximum:number,dt:number):number;
+export function kineticAttack(level:number,charge:number):{radius:number;damage:number};
+export function shieldCapacity(level:number):number;
+export function shieldStep(state:Shield,level:number,dt:number):Shield;
+export function shieldHit(state:Shield,level:number,damage:number):{state:Shield;absorbed:number;damage:number;burst:{radius:number;damage:number}|null};
