@@ -1,3 +1,3 @@
-Mutation Mayhem G01.V6B — Dimensional World
-Source: 959db22774d6762871929f1386cdd7b754f90b9236c2a4049e0fa4227a1feaf2
+Mutation Mayhem G01.V6C — Directional Nib
+Source: 5a00afdcebaf06bdc0f1bcf6fd17d819e6fc7b3fef8308655a71d8814129dafe
 Static Canvas playtest (relative SVG URLs)
