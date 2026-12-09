@@ -7,11 +7,10 @@ Use the repository's supported Node 22 version. From the repository root:
 
 ```sh
 npm install
-npm --prefix experiments/three-lab install --ignore-scripts
 npm run dev
 ```
 
-Open the nested path /experiments/three-lab/ on the Vite dev URL printed by the terminal. Root Vite serves the lab entry and bundles its local imports. Test WebGL2 on a real browser; dependency installation and browser execution have not been performed in the connector environment. Commit a generated lockfile after successful installation, then use npm ci for repeatability. No Pages deployment configured.
+Open the root Vite URL; the previous nested path redirects to it. Root Vite serves the lab entry and bundles its local imports. Test WebGL2 on a real browser; dependency installation and browser execution have not been performed in the connector environment. Commit a generated lockfile after successful installation, then use npm ci for repeatability. No Pages deployment configured.
 
 ## Third-party policy
 - Three.js 0.180.0, MIT: https://github.com/mrdoob/three.js/tree/r180 — retain upstream copyright and MIT license with distributed builds.
@@ -21,7 +20,7 @@ Open the nested path /experiments/three-lab/ on the Vite dev URL printed by the 
 - Kenney asset pages offer CC0 assets (verify the exact download); Quaternius licenses vary by kit. Check exact pack license and retain provenance before importing any assets. No third-party art files included in this spike.
 
 ## Acceptance gate before renderer migration
-Confirm install/lockfile, real browser startup, WebGL2 support/fallback, mobile touch/manual movement, pause/restart, all presets, actual attack and XP flow; compare GPU draw calls, frame time and memory at representative enemy counts on desktop and target mobile. Current mesh-per-part implementation prioritizes shape and rig exploration, not optimized horde rendering. Add instancing or mesh merging only when profiling shows the need. Existing Canvas build remains the fallback. 3D warning telegraphs, damage feedback, full death/fusion animation, UI parity and production build pipeline are incomplete. Do not ship as main. Syntax parsed via JS harness; no browser/runtime or native package install verification.
+Confirm install/lockfile, real browser startup, WebGL2 support/fallback, mobile touch/manual movement, pause/restart, all presets, actual attack and XP flow; compare GPU draw calls, frame time and memory at representative enemy counts on desktop and target mobile. Current mesh-per-part implementation prioritizes shape and rig exploration, not optimized horde rendering. Add instancing or mesh merging only when profiling shows the need. Archived Canvas source is available for rollback, not a second active entry. 3D warning telegraphs, damage feedback, full death/fusion animation, UI parity and production build pipeline are incomplete. Do not ship as main. Syntax parsed via JS harness; no browser/runtime or native package install verification.
 
 ## G02.I3B — Enemy combat personality and telegraphs
 
@@ -59,3 +58,10 @@ node --test experiments/three-lab/ik.test.mjs experiments/three-lab/anatomy.test
 node --check experiments/three-lab/main.mjs
 ```
 Next: event-driven impact and hit reactions; keep physics cosmetic until authoritative parity is demonstrated.
+
+## G02.I3E — 3D-only active entry and event-driven impact feedback
+Root index and package now use the Three.js renderer. Legacy Canvas/Phaser root entry and offline preview command are retired; old source/test fixtures remain for regression and archive recovery. Three.js is a root dependency; the duplicate nested manifest was removed. Legacy Phaser dependency remains for the historical TypeScript source and its typecheck. No changes to main or gh-pages. The 3D prototype has no old idle economy or saved progress; do not imply parity.
+
+VisualCombat records up to 128 exact damage events at damage sites, including same-step deaths, actual capped damage, target ID, simulation time and approximate source-to-target direction. The renderer drains the journal and keeps at most 32 active events. Living creature bodies recoil, tilt, squash and briefly flash; up to 192 instanced particles share a geometry and material. No actual physics, hit stop, gameplay knockback or ragdoll. Reduced motion disables recoil and particles, but retains a brief damage indication. Multiple simultaneous hits on one target use the latest event for body pose; all retained events can emit particles. Defeat and pause freeze simulation-time feedback. No damage, health, collision, RNG or entity-ID semantics intentionally changed.
+
+Four pure impact math callbacks passed in an in-memory assertion harness; renderer syntax parsed. Four native combat-event tests were added but not executed. Native full regression, dependency install/lockfile, browser and FPS acceptance remain open. Legacy documentation above describes historical stages; root README is the current entry contract.
