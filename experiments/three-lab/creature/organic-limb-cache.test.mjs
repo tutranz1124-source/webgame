@@ -1,0 +1,5 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createOrganicLimb,limbTopology,sampleOrganicLimb} from './organic-limb.mjs';
+test('cached ring angles preserve sampled geometry',()=>{const t=limbTopology(3),{angles,...legacy}=t,p=[[0,0,0],[0,5,1],[2,9,2]];const a=sampleOrganicLimb(t,p),b=sampleOrganicLimb(legacy,p);assert.deepEqual(a,b);});
+test('identical anchors skip upload and bounds work but restore visibility',()=>{class Geometry{setAttribute(){}setIndex(){}computeBoundingSphere(){this.bounds=(this.bounds??0)+1;}dispose(){}}class Attribute{setUsage(){return this;}}class Mesh{constructor(g,m){this.geometry=g;this.material=m;}}const THREE={BufferGeometry:Geometry,BufferAttribute:Attribute,Mesh},parent={add(){},remove(){}},l=createOrganicLimb(THREE,parent,{},3),p=[[0,0,0],[0,5,0],[0,10,0]];l.update(p,{type:'leg'});l.mesh.visible=false;l.update(p.map(a=>a.slice()),{type:'leg'});assert.equal(l.mesh.visible,true);assert.equal(l.mesh.geometry.bounds,1);l.update(p,{type:'leg',tension:.2});assert.equal(l.mesh.geometry.bounds,2);p[1][1]=6;l.update(p,{type:'leg',tension:.2});assert.equal(l.mesh.geometry.bounds,3);});

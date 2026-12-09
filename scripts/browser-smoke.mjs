@@ -50,6 +50,8 @@ try{
  await second.locator('#restart').click();await gameReady(second);pass('practice preset and restart');
  await second.locator('#advanced-settings summary').click();await second.locator('#quality').selectOption('low');await second.locator('#reduced').check();await second.setViewportSize({width:390,height:844});await second.waitForTimeout(500);
  assert.ok(await second.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));pass('portrait viewport without horizontal overflow');
+ const stageOpen=await second.locator('#stage').boundingBox();await second.locator('#advanced-settings summary').click();const stageClosed=await second.locator('#stage').boundingBox();assert.ok(Math.abs(stageOpen.height-stageClosed.height)<=1,'settings must not shrink arena');
+ await second.locator('#advanced-settings summary').click();await second.locator('#camera-mode').selectOption('close');await second.waitForTimeout(200);await second.locator('#camera-mode').selectOption('tactical');await second.locator('#camera-mode').selectOption('adaptive');pass('portrait settings overlay and camera modes');
  await second.screenshot({path:output+'/mobile.png',fullPage:true});
  await second.setViewportSize({width:1280,height:800});await second.locator('#auto-xp').check();
  for(let i=0;i<5;i++){await second.waitForTimeout(1000);evidence.metrics.push(await second.locator('#status').innerText());}
@@ -57,6 +59,7 @@ try{
  if(gl){await second.waitForFunction(()=>document.querySelector('#status').textContent.includes('WebGL context lost'));await second.waitForTimeout(500);await second.evaluate(()=>window.__smokeContext.restoreContext());await gameReady(second);pass('WebGL loss and recovery');}else evidence.contextLoss='extension unavailable';
  await second.screenshot({path:output+'/desktop.png',fullPage:true});await second.close();
  const reopened=await context.newPage();observe(reopened);await reopened.goto(host);await gameReady(reopened);assert.ok((await balance(reopened)).revision>=after.revision);assert.equal(await reopened.evaluate(()=>localStorage.getItem('mutation-mayhem:run-journal:v1')),journalBefore);pass('ownership released and wallet survives page close');
+ const lab=await context.newPage();observe(lab);await lab.goto(host+'/experiments/three-lab/creature/preview.html');await lab.locator('#fixture option').first().waitFor({state:'attached'});await lab.waitForFunction(()=>document.querySelector('#metrics')?.textContent.trim().length>0);assert.equal(await lab.locator('#error').innerText(),'');assert.equal(await lab.locator('canvas').count(),1);await lab.screenshot({path:output+'/creature-lab.png'});await lab.close();pass('built isolated creature inspection lab');
  await context.close();
  assert.deepEqual(evidence.errors,[]);
 }finally{
