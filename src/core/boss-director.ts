@@ -1,7 +1,8 @@
+import type {BossPattern} from './boss-patterns.mjs';
 /** First boss uses the existing elite circle telegraph and hit contract. */
 export const BOSS_RULES=Object.freeze({appearAt:480,hp:420,xp:12,gold:48,addThreat:20,addInterval:1.4});
 export type BossTier=1|2|3;
-export type BossState={tier:BossTier;attacks:number;recoveryDuration:number};
+export type BossState={tier:BossTier;attacks:number;recoveryDuration:number;pattern?:BossPattern};
 export function bossTier(hp:number):BossTier {
   return hp<=BOSS_RULES.hp*.35?3:hp<=BOSS_RULES.hp*.7?2:1;
 }
