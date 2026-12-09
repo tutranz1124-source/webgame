@@ -1,15 +1,17 @@
 /** First boss uses the existing elite circle telegraph and hit contract. */
 export const BOSS_RULES=Object.freeze({appearAt:480,hp:420,xp:12,gold:48,addThreat:20,addInterval:1.4});
+export const REACTOR_RULES=Object.freeze({range:240,radius:62,damage:24});
+export type ReactorTarget=Readonly<{x:number;y:number}>;
 export type BossTier=1|2|3;
-export type BossState={tier:BossTier;attacks:number;recoveryDuration:number};
+export type BossState={tier:BossTier;attacks:number;recoveryDuration:number;reactorTarget?:ReactorTarget};
 export function bossTier(hp:number,maxHp:number=BOSS_RULES.hp):BossTier {
   return hp<=maxHp*.35?3:hp<=maxHp*.7?2:1;
 }
 export function newBoss():BossState{return {tier:1,attacks:0,recoveryDuration:1.8};}
 /** Lock tier and cadence when a new windup begins, never during a tell. */
-export function beginBossAttack(state:Readonly<BossState>,hp:number,maxHp:number=BOSS_RULES.hp):BossState {
+export function beginBossAttack(state:Readonly<BossState>,hp:number,maxHp:number=BOSS_RULES.hp,reactorTarget?:ReactorTarget):BossState {
   const tier=bossTier(hp,maxHp),attacks=state.attacks+1;
-  return {tier,attacks,recoveryDuration:tier===1?1.8:tier===2?1.35:attacks%2===1?.9:1.8};
+  return {tier,attacks,recoveryDuration:tier===1?1.8:tier===2?1.35:attacks%2===1?.9:1.8,...(reactorTarget?{reactorTarget:Object.freeze({...reactorTarget})}:{})};
 }
 export type BossEncounterStatus='scheduled'|'waiting'|'emerging'|'active'|'cleared';
 export function bossStatus(elapsed:number,spawned:boolean,cleared:boolean,emerging:boolean):BossEncounterStatus {
