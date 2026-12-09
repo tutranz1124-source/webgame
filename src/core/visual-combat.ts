@@ -1,6 +1,7 @@
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 import { GoldWallet, GoldLoot, type GoldDrop, type GoldEnemy } from './gold-economy.ts';
 import type { ShopQuote } from './evolution-shop.ts';
+import { stageRules, stageEncounter } from './stages.ts';
 import type { FusionPreview } from './fusion.ts';
 import { EXPLODER, newExploder, SYNERGY_RULES, wiringHitDamage, SPLITTER, reservedActorCount, splitPositions, type SplitterKind, type ExploderState } from './ecosystem.ts';
 import { CHALLENGES, resolveRunRules, spawnAnchor, type RunOptions, type RunRules } from './challenges.ts';
@@ -15,7 +16,7 @@ import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, SLOBBER_RULES, AC
 
 import { MACHINE_RULES, isUnstableId, preserveHealthFraction, type UnstableId } from './unstable.ts';
 
-import { CHARGER, SHOOTER, ELITE, newElite, type EliteState, SPAWN_WARNING, encounterBand, newCharger, newShooter, chargeDistance, rayDistance, segmentDistance, type ChargerState, type ShooterState } from './encounters.ts';
+import { CHARGER, SHOOTER, ELITE, newElite, type EliteState, SPAWN_WARNING, newCharger, newShooter, chargeDistance, rayDistance, segmentDistance, type ChargerState, type ShooterState } from './encounters.ts';
 
 export type Pickup = Vec & {id:number;value:number};
 export type Enemy = Vec & { id: number; hp: number; charger?:ChargerState; shooter?:ShooterState; elite?:EliteState; boss?:BossState; exploder?:ExploderState; splitter?:SplitterKind; conductiveUntil?:number; emergesAt?:number };
@@ -36,7 +37,8 @@ export class VisualCombat extends Foundation {
   readonly runRules:RunRules;
   constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,difficulty:DifficultyId='standard',advancedBoss=false,options:RunOptions={}){super();this.runRules=resolveRunRules(options);difficultyRules(difficulty);this.difficultyId=difficulty;this.advancedBoss=advancedBoss;this.progression=new Progression(fusionEnabled,experimentalFusion);this.wallet=wallet;}
   get difficulty():DifficultyId{return this.difficultyId;}
-  private get bossMaxHp():number{return Math.round(BOSS_RULES.hp*difficultyRules(this.difficulty).bossHp);}
+  get stage(){return stageRules(this.runRules.stage);}
+  private get bossMaxHp():number{return Math.round(this.stage.bossHp*difficultyRules(this.difficulty).bossHp);}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   private readonly lifecycle=new RunLifecycle();
@@ -215,7 +217,7 @@ export class VisualCombat extends Foundation {
   private activeEnemy(e:Enemy):boolean{return e.hp>0&&(e.emergesAt??0)<=this.elapsed;}
   get bossEncounter(){
     const boss=this.enemies.find(e=>e.hp>0&&e.boss);
-    return Object.freeze({status:bossStatus(this.elapsed,this.bossSpawned,this.bossCleared,!!boss&&(boss.emergesAt??0)>this.elapsed),hp:boss?Math.max(0,boss.hp):null,maxHp:this.bossMaxHp,tier:boss?bossTier(boss.hp,this.bossMaxHp):null,attackTier:boss?.boss?.tier??null,attacks:boss?.boss?.attacks??this.clearedBossAttacks});
+    return Object.freeze({status:bossStatus(this.elapsed,this.bossSpawned,this.bossCleared,!!boss&&(boss.emergesAt??0)>this.elapsed,this.stage.bossAppearAt),hp:boss?Math.max(0,boss.hp):null,maxHp:this.bossMaxHp,tier:boss?bossTier(boss.hp,this.bossMaxHp):null,attackTier:boss?.boss?.tier??null,attacks:boss?.boss?.attacks??this.clearedBossAttacks});
   }
   /** Presentation must use this locked warning instead of inventing a hit area. */
   get bossWarning(){
@@ -249,7 +251,7 @@ export class VisualCombat extends Foundation {
     this.bursts=this.bursts.filter(b=>this.elapsed-b.born<.24);
     this.hurtTimer = Math.max(0, this.hurtTimer - dt);
     if (this.spawnTimer <= 0) {
-      this.spawnTimer = (this.bossSpawned?BOSS_RULES.addInterval:encounterBand(this.elapsed).interval)*difficultyRules(this.difficulty).spawnInterval;
+      this.spawnTimer = (this.bossSpawned?BOSS_RULES.addInterval:stageEncounter(this.runRules.stage,this.elapsed).interval)*difficultyRules(this.difficulty).spawnInterval;
       if (!this.bossCleared&&bossSpawnAllowed(reservedActorCount(this.enemies))) this.spawn();
     }
     // Snapshot positions before steering so earlier actors do not move later actors' obstacles.
@@ -490,8 +492,8 @@ export class VisualCombat extends Foundation {
   }
   private spawn(): void {
     if(this.bossCleared)return;
-    const band=encounterBand(this.elapsed),threat=this.threat,rules=difficultyRules(this.difficulty),threatCap=Math.floor(band.threat*rules.threat);
-    const bossDue=!this.bossSpawned&&this.elapsed>=BOSS_RULES.appearAt;
+    const band=stageEncounter(this.runRules.stage,this.elapsed),threat=this.threat,rules=difficultyRules(this.difficulty),threatCap=Math.floor(band.threat*rules.threat);
+    const bossDue=!this.bossSpawned&&this.elapsed>=this.stage.bossAppearAt;
     const eliteDue=!bossDue&&!this.bossSpawned&&!this.eliteSpawned&&this.elapsed>=ELITE.appearAt;
     // Boss uses a separate threat allocation, but never exceeds the global actor cap.
     if(!bossDue){
