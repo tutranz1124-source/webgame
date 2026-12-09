@@ -14,7 +14,7 @@ export type DiscoveryId=typeof DISCOVERY_IDS[number];
 export const ACHIEVEMENT_IDS=['first-victory','chaos-victory','untouched-victory','fusion-discovery','hundred-kills','thousand-kills'] as const;
 export type AchievementId=typeof ACHIEVEMENT_IDS[number];
 export type ArchiveEntry=Readonly<{id:number;outcome:RunOutcome;difficulty:DifficultyId;challenge:ChallengeId;seed:number;elapsed:number;kills:number;damageTaken:number;goldCollected:number;goldSpent:number;level:number;build:ArchiveBuild;discoveries:readonly DiscoveryId[]}>;
-export type Archive=Readonly<{version:1;revision:number;nextId:number;activeId:number|null;entries:readonly ArchiveEntry[];discoveries:readonly DiscoveryId[];achievements:readonly AchievementId[];totalRuns:number;victories:number;totalKills:number;bestVictorySeconds:number|null}>;
+export type Archive=Readonly<{version:1;revision:number;nextId:number;activeId:number|null;pending?:ArchiveEntry|null;entries:readonly ArchiveEntry[];discoveries:readonly DiscoveryId[];achievements:readonly AchievementId[];totalRuns:number;victories:number;totalKills:number;bestVictorySeconds:number|null}>;
 export type ArchiveWrite='ok'|'duplicate-or-stale'|'invalid'|'conflict'|'write-failed'|'exhausted';
 const nat=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;
 const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
@@ -27,9 +27,11 @@ function entry(x:unknown):x is ArchiveEntry {
 }
 function valid(x:unknown):x is Archive {
  if(!obj(x)||x.version!==1||!nat(x.revision)||!nat(x.nextId)||x.nextId<1||!nat(x.totalRuns)||!nat(x.victories)||x.victories>x.totalRuns||!nat(x.totalKills)||!(x.bestVictorySeconds===null||finite(x.bestVictorySeconds))||!(x.activeId===null||(nat(x.activeId)&&x.activeId>0&&x.activeId===x.nextId-1))||!ids(x.discoveries,DISCOVERY_IDS)||!ids(x.achievements,ACHIEVEMENT_IDS)||!Array.isArray(x.entries)||x.entries.length>ARCHIVE_LIMIT||x.entries.length>x.totalRuns)return false;
+ if(x.pending!==undefined&&x.pending!==null&&(!entry(x.pending)||x.pending.id!==x.activeId))return false;
  return x.entries.every((e,i,a)=>entry(e)&&e.id<(x.nextId as number)&&e.id!==x.activeId&&(i===0||a[i-1].id<e.id));
 }
-const freeze=(x:Archive):Archive=>Object.freeze({version:1,revision:x.revision,nextId:x.nextId,activeId:x.activeId,entries:Object.freeze(x.entries.map(e=>Object.freeze({id:e.id,outcome:e.outcome,difficulty:e.difficulty,challenge:e.challenge,seed:e.seed,elapsed:e.elapsed,kills:e.kills,damageTaken:e.damageTaken,goldCollected:e.goldCollected,goldSpent:e.goldSpent,level:e.level,build:Object.freeze(Object.fromEntries(RANK_IDS.map(k=>[k,e.build[k]])) as ArchiveBuild),discoveries:Object.freeze([...e.discoveries])}))),discoveries:Object.freeze([...x.discoveries]),achievements:Object.freeze([...x.achievements]),totalRuns:x.totalRuns,victories:x.victories,totalKills:x.totalKills,bestVictorySeconds:x.bestVictorySeconds});
+const freezeEntry=(e:ArchiveEntry):ArchiveEntry=>Object.freeze({id:e.id,outcome:e.outcome,difficulty:e.difficulty,challenge:e.challenge,seed:e.seed,elapsed:e.elapsed,kills:e.kills,damageTaken:e.damageTaken,goldCollected:e.goldCollected,goldSpent:e.goldSpent,level:e.level,build:Object.freeze(Object.fromEntries(RANK_IDS.map(k=>[k,e.build[k]])) as ArchiveBuild),discoveries:Object.freeze([...e.discoveries])});
+const freeze=(x:Archive):Archive=>Object.freeze({version:1,revision:x.revision,nextId:x.nextId,activeId:x.activeId,pending:x.pending?freezeEntry(x.pending):null,entries:Object.freeze(x.entries.map(freezeEntry)),discoveries:Object.freeze([...x.discoveries]),achievements:Object.freeze([...x.achievements]),totalRuns:x.totalRuns,victories:x.victories,totalKills:x.totalKills,bestVictorySeconds:x.bestVictorySeconds});
 const fresh=()=>freeze({version:1,revision:0,nextId:1,activeId:null,entries:[],discoveries:[],achievements:[],totalRuns:0,victories:0,totalKills:0,bestVictorySeconds:null});
 export function summarizeRun(id:number,r:RunReport):ArchiveEntry|null {
  const d=new Set<DiscoveryId>();
@@ -40,7 +42,7 @@ export function summarizeRun(id:number,r:RunReport):ArchiveEntry|null {
  const s=r.result,e={id,outcome:s.outcome,difficulty:r.difficulty,challenge:r.rules?.challenge??'classic',seed:r.rules?.seed??0,elapsed:s.elapsed,kills:s.kills,damageTaken:r.damageTaken,goldCollected:s.goldCollected,goldSpent:s.goldSpent,level:s.level,build:Object.fromEntries(RANK_IDS.map(k=>[k,r.build[k]])) as ArchiveBuild,discoveries:[...d]};
  return entry(e)?e:null;
 }
-export type ArchiveSession=Readonly<{snapshot:Archive;beginRun:()=>{status:ArchiveWrite;id?:number};recordRun:(id:number,report:RunReport)=>ArchiveWrite;discardInterruptedRun:()=>ArchiveWrite}>;
+export type ArchiveSession=Readonly<{snapshot:Archive;beginRun:()=>{status:ArchiveWrite;id?:number};recordRun:(id:number,report:RunReport)=>ArchiveWrite;stageRun:(id:number,report:RunReport)=>ArchiveWrite;commitStaged:()=>ArchiveWrite;discardInterruptedRun:()=>ArchiveWrite}>;
 export type ArchiveOpen={ok:true;session:ArchiveSession}|{ok:false;reason:'corrupt'|'unsupported-version'|'unavailable';raw:string|null};
 /** Single writer required across both archive and wallet keys. Never touches GoldWallet. */
 export function openRunArchive(storage:ProfileStorage,key=ARCHIVE_KEY):ArchiveOpen {
@@ -58,15 +60,22 @@ export function openRunArchive(storage:ProfileStorage,key=ARCHIVE_KEY):ArchiveOp
   const raw=JSON.stringify(next);if(raw.length>ARCHIVE_MAX_BYTES)return 'invalid';busy=true;
   try{if(storage.getItem(key)!==expected){conflict=true;return 'conflict';}storage.setItem(key,raw);expected=raw;current=next;return 'ok';}catch{return 'write-failed';}finally{busy=false;}
  }
+ function complete(e:ArchiveEntry):ArchiveWrite {
+  if(current.activeId!==e.id)return 'duplicate-or-stale';
+  const discoveries=[...new Set([...current.discoveries,...e.discoveries])],achievements=new Set(current.achievements),win=e.outcome==='victory',totalKills=current.totalKills+e.kills;
+  if(win){achievements.add('first-victory');if(e.difficulty==='chaos')achievements.add('chaos-victory');if(e.damageTaken===0)achievements.add('untouched-victory');}
+  if(discoveries.includes('shock-bubbles')||discoveries.includes('slobber-slapper')||discoveries.includes('acid-pop'))achievements.add('fusion-discovery');
+  if(totalKills>=100)achievements.add('hundred-kills');if(totalKills>=1000)achievements.add('thousand-kills');
+  return commit({...current,activeId:null,pending:null,entries:[...current.entries,e].slice(-ARCHIVE_LIMIT),discoveries,achievements:[...achievements],totalRuns:current.totalRuns+1,victories:current.victories+(win?1:0),totalKills,bestVictorySeconds:win?Math.min(current.bestVictorySeconds??Infinity,e.elapsed):current.bestVictorySeconds});
+ }
+ function summary(id:number,report:RunReport):ArchiveEntry|null{try{const e=summarizeRun(id,report);return e?freezeEntry(e):null;}catch{return null;}}
+ function matches(a:ArchiveEntry,b:ArchiveEntry):boolean{return JSON.stringify(a)===JSON.stringify(b);}
  const session:ArchiveSession=Object.freeze({get snapshot(){return current;},
  beginRun(){if(current.activeId!==null)return {status:'duplicate-or-stale' as const};if(!Number.isSafeInteger(current.nextId+1))return {status:'exhausted' as const};const id=current.nextId,status=commit({...current,activeId:id,nextId:id+1});return status==='ok'?{status,id}:{status};},
- discardInterruptedRun(){return current.activeId===null?'duplicate-or-stale':commit({...current,activeId:null});},
- recordRun(id,report){if(current.activeId!==id)return 'duplicate-or-stale';let e:ArchiveEntry|null;try{e=summarizeRun(id,report);}catch{return 'invalid';}if(!e)return 'invalid';
- const discoveries=[...new Set([...current.discoveries,...e.discoveries])],achievements=new Set(current.achievements),win=e.outcome==='victory',totalKills=current.totalKills+e.kills;
- if(win){achievements.add('first-victory');if(e.difficulty==='chaos')achievements.add('chaos-victory');if(e.damageTaken===0)achievements.add('untouched-victory');}
- if(discoveries.includes('shock-bubbles')||discoveries.includes('slobber-slapper')||discoveries.includes('acid-pop'))achievements.add('fusion-discovery');
- if(totalKills>=100)achievements.add('hundred-kills');if(totalKills>=1000)achievements.add('thousand-kills');
- return commit({...current,activeId:null,entries:[...current.entries,e].slice(-ARCHIVE_LIMIT),discoveries,achievements:[...achievements],totalRuns:current.totalRuns+1,victories:current.victories+(win?1:0),totalKills,bestVictorySeconds:win?Math.min(current.bestVictorySeconds??Infinity,e.elapsed):current.bestVictorySeconds});}
+ discardInterruptedRun(){return current.activeId===null||current.pending?'duplicate-or-stale':commit({...current,activeId:null});},
+ stageRun(id,report){if(current.activeId!==id)return 'duplicate-or-stale';const e=summary(id,report);if(!e)return 'invalid';if(current.pending)return matches(current.pending,e)?'ok':'invalid';return commit({...current,pending:e});},
+ commitStaged(){return current.pending?complete(current.pending):'duplicate-or-stale';},
+ recordRun(id,report){if(current.activeId!==id)return 'duplicate-or-stale';const e=summary(id,report);if(!e)return 'invalid';if(current.pending&&!matches(current.pending,e))return 'invalid';return complete(current.pending??e);}
  });
  return {ok:true,session};
 }
