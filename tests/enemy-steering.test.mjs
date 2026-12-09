@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {steerEnemy,CROWD_RULES} from '../src/core/enemy-steering.ts';
+const p={x:600,y:600},enemy=(id,x,y,radius=CROWD_RULES.normalRadius)=>({id,x,y,radius});
+const opts={speed:55,dt:1/60,minRange:20,maxRange:20,orbitAtRest:true};
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+test('isolated normal follows original radial approach and contact stop',()=>{const e=enemy(1,700,600);assert.deepEqual(steerEnemy(e,p,[e],opts),{x:700-55/60,y:600});const at=enemy(1,620,600);assert.deepEqual(steerEnemy(at,p,[at],opts),{x:620,y:600});});
+test('overlapping approaching actors take opposing lateral directions',()=>{const a=enemy(1,700,600),b=enemy(2,700,600);const pa=steerEnemy(a,p,[a,b],opts),pb=steerEnemy(b,p,[a,b],opts);assert.ok((pa.y-600)*(pb.y-600)<0);assert.ok(dist(pa,p)<100&&dist(pb,p)<100);assert.ok(dist(pa,pb)>1);});
+test('crowded contact actors orbit without increasing speed or contact radius',()=>{const a=enemy(1,620,600),b=enemy(2,620,600);const pa=steerEnemy(a,p,[a,b],opts),pb=steerEnemy(b,p,[a,b],opts);assert.ok(dist(pa,pb)>1);assert.ok(Math.abs(dist(pa,p)-20)<1e-8);assert.ok(dist(a,pa)<=55/60+1e-8);});
+test('shooter approaches or retreats toward legal range and holds when inside band',()=>{const o={speed:38,dt:.1,minRange:115,maxRange:200};for(const [x,expected] of [[850,846.2],[700,703.8],[760,760]]){const e=enemy(1,x,600,18);assert.ok(Math.abs(steerEnemy(e,p,[e],o).x-expected)<1e-8);}});
+test('special movement does not overshoot range or relocate stationary attack phase',()=>{const e=enemy(1,726,600,18),b=enemy(2,726,600);const o={speed:40,dt:.1,minRange:125,maxRange:125};const next=steerEnemy(e,p,[e,b],o);assert.ok(dist(next,p)>=125-1e-8);assert.ok(dist(e,next)<=4);const at=enemy(1,725,600,18);assert.deepEqual(steerEnemy(at,p,[at,b],o),{x:725,y:600});});
+test('boundary, coincident player and invalid step remain finite and bounded',()=>{const e=enemy(1,12,12),b=enemy(2,12,12);const next=steerEnemy(e,{x:20,y:12},[e,b],{speed:38,dt:.1,minRange:115,maxRange:200});assert.ok(next.x>=12&&next.y>=12);const same=steerEnemy(e,e,[e,b],opts);assert.ok(Number.isFinite(same.x)&&Number.isFinite(same.y));assert.deepEqual(steerEnemy(e,p,[e,b],{...opts,dt:NaN}),{x:12,y:12});});
+test('deterministic, snapshot-only and speed bounded across a dense group',()=>{const crowd=Array.from({length:36},(_,i)=>enemy(i+1,620+i%4,600+Math.floor(i/4)));const before=JSON.stringify(crowd);for(const e of crowd){const a=steerEnemy(e,p,crowd,opts);assert.deepEqual(a,steerEnemy(e,p,crowd,opts));assert.ok(dist(e,a)<=55/60+1e-8);}assert.equal(JSON.stringify(crowd),before);});
