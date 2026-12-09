@@ -12,7 +12,7 @@ export function organicVertexColor(x,y,z,kind,id=0){
 }
 export function silhouetteScale(kind,id=0){
  const a=creatureVariation(kind,id).asymmetry;
- return kind==='player'||kind==='professor'?[1,1,1]:[1+a*.35,1-a*.22,1+a*.18];
+ return ['player','professor','overseer'].includes(kind)?[1,1,1]:[1+a*.35,1-a*.22,1+a*.18];
 }
 export function sampleDetailGrowth(previous,details,time,reduced=false,reset=false){
  const t=Number.isFinite(time)?time:0,old=reset||!previous||t<previous.time?null:previous;
