@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { anatomyProfile,sculptPoint,limbProfile,fleshMotion } from './anatomy.mjs';
 import { VisualCombat } from '../../src/core/visual-combat.ts';
 import { WORLD } from '../../src/core/feasibility.ts';
 import { BUBBLE_RULES,WIRING_RULES,SHOCK_RULES } from '../../src/core/progression.ts';
@@ -18,9 +20,27 @@ scene.add(new THREE.HemisphereLight(0xe4f8df,0x55464c,2.1));
 const sun=new THREE.DirectionalLight(0xffe5bc,2.8);sun.position.set(-200,500,250);scene.add(sun);
 const rim=new THREE.DirectionalLight(0x83c9c2,1.4);rim.position.set(250,120,-300);scene.add(rim);
 const mat=(color,roughness=.55)=>new THREE.MeshStandardMaterial({color,roughness});
-const ball=new THREE.SphereGeometry(1,16,12),rod=new THREE.CylinderGeometry(1,1,1,8),flat=new THREE.CircleGeometry(1,20);
+const ball=new THREE.SphereGeometry(1,16,12),flat=new THREE.CircleGeometry(1,20);
+const limbPoints=[new THREE.Vector2(0,-.58),...Array.from({length:9},(_,i)=>new THREE.Vector2(limbProfile(i/8),-.5+i/8)),new THREE.Vector2(0,.58)];
+const rod=new THREE.LatheGeometry(limbPoints,8);
+function sculptGeometry(kind){
+ const g=ball.clone(),p=g.attributes.position;
+ for(let i=0;i<p.count;i++){const v=sculptPoint(p.getX(i),p.getY(i),p.getZ(i),kind);p.setXYZ(i,...v);}
+ p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();return g;
+}
+// Merge the tiny teeth once; one draw call per mouth, shared across all actors.
+function toothGeometry(){
+ const pieces=[];
+ for(const row of [-1,1])for(let i=-2;i<=2;i++){
+  const g=new THREE.ConeGeometry(.12,.38,5);if(row>0)g.rotateZ(Math.PI);
+  g.translate(i*.27,row*.52,.76-Math.abs(i)*.055);pieces.push(g);
+ }
+ const merged=mergeGeometries(pieces);for(const g of pieces)g.dispose();return merged;
+}
+const teethGeo=toothGeometry();
 const palettes={player:0x687d5d,enemy:0x73766b,biter:0x94664e,intern:0x648a91,reject:0x876277};
-const mats=Object.fromEntries(Object.entries(palettes).map(([k,v])=>[k,mat(v)]));
+const mats=Object.fromEntries(Object.entries(palettes).map(([k,v])=>[k,mat(v,anatomyProfile(k).roughness)]));
+const cores=Object.fromEntries(Object.keys(palettes).map(k=>[k,sculptGeometry(k)]));
 const ivory=mat(0xe4e2bd,.35),pupil=mat(0x191d20,.3),mouthMat=mat(0x34212c),organMat=mat(0x9bbd67,.3),bubbleMat=mat(0x71c4ac,.28),electricMat=mat(0x93d8e9,.25);
 const shadowMat=new THREE.MeshBasicMaterial({color:0x101b19,transparent:true,opacity:.35,depthWrite:false});
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(WORLD,WORLD),mat(0x40534e,.95));floor.rotation.x=-Math.PI/2;floor.position.set(WORLD/2,0,WORLD/2);scene.add(floor);
@@ -35,15 +55,18 @@ function updateWarning(o,e,w){const {root,parts}=o;root.visible=!!w;if(!w)return
 function makeCreature(kind){
  const root=new THREE.Group();scene.add(root);
  const skin=mats[kind],body=new THREE.Group();root.add(body);
- const core=orb(body,skin,0,24,0,12,15,10),jaw=orb(body,mouthMat,0,20,9,7,3,3);
+ const core=mesh(cores[kind],skin,body);core.position.set(0,24,0);core.scale.set(...anatomyProfile(kind).core);
+ const lip=orb(body,skin,0,20,11,8,4,3.5),jaw=orb(body,mouthMat,0,20,12,7,3,3);
+ mesh(teethGeo,ivory,jaw);
+ const eyeRigs=[];
  const eyes=kind==='intern'?[[0,30,8,7]]:kind==='reject'?[[-6,31,8,4],[5,34,8,5],[7,25,9,3]]:[[-5,32,8,4.5],[5,28,9,3.5]];
- for(const [x,y,z,r] of eyes){orb(body,ivory,x,y,z,r,r,r);orb(body,pupil,x,y,z+r*.82,r*.38,r*.5,r*.30);}
+ for(const [x,y,z,r] of eyes){orb(body,skin,x,y,z,r*1.22,r*1.18,r*.86);const eye=new THREE.Group();eye.position.set(x,y,z+r*.30);body.add(eye);orb(eye,ivory,0,0,0,r,r,r*.85);orb(eye,pupil,0,0,r*.75,r*.38,r*.5,r*.30);eyeRigs.push(eye);}
  const legs=Array.from({length:kind==='reject'?6:4},()=>[mesh(rod,skin,root),mesh(rod,skin,root)]);
  const arms=Array.from({length:2},()=>[mesh(rod,skin,body),mesh(rod,skin,body),orb(body,skin,0,0,0,4,4,4)]);
  const gland=orb(body,organMat,10,21,5,5,5,5),gut=orb(body,bubbleMat,-10,20,-1,7,8,7);
  const antennae=[-1,1].map(side=>[mesh(rod,skin,body),orb(body,electricMat,side*7,43,0,3,3,3)]);
  const shadow=mesh(flat,shadowMat,root);shadow.rotation.x=-Math.PI/2;shadow.position.y=.25;shadow.scale.set(22,15,1);
- return {root,body,core,jaw,legs,arms,gland,gut,antennae,kind,gait:null,warning:kind==='player'?null:makeWarning()};
+ return {root,body,core,lip,jaw,eyeRigs,legs,arms,gland,gut,antennae,kind,gait:null,warning:kind==='player'?null:makeWarning()};
 }
 function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wind:0,recovery:0}){
  const player=o.kind==='player',phase=act.phase,gait=o.gait,s=reduced||!moving?0:gait?.swing||0,bounce=(gait?.lift||0)*(.45+(p.speed||0)*.25);
@@ -54,8 +77,11 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
  o.body.rotation.x=reduced||player?0:o.kind==='biter'?-charge*.28+release*.22:o.kind==='reject'?charge*.16:0;
  o.body.rotation.z=reduced?0:(gait?.sway||0)*.035;
  const bc=w.bubbleCharge||0,br=w.bubbleRelease||0,er=w.electricRelease||0;
- o.core.scale.set(12+bc*2+br*2+(p.health||0),15+charge*2-release*2,10+release*2);
- o.jaw.scale.set(7+release*3+(o.kind==='biter'?charge*3:0),3+release*4+(o.kind==='biter'?charge*5:0),3);
+ const profile=anatomyProfile(o.kind),[cx,cy,cz]=profile.core,[jx,jy,jz]=profile.jaw,flesh=fleshMotion(t,id,charge,release,reduced);
+ o.core.scale.set((cx+bc*2+br*2+(p.health||0))*(1+flesh.breath),cy+charge*2-release*2+cy*flesh.jiggle,cz+release*2);
+ o.jaw.scale.set(jx+release*3+(o.kind==='biter'?charge*3:0),jy+release*4+(o.kind==='biter'?charge*5:0),jz);
+ o.jaw.position.z=cz+release*2+1;o.lip.position.z=o.jaw.position.z-.7;o.lip.scale.set(o.jaw.scale.x*1.16,o.jaw.scale.y*1.22,jz*1.18);
+ for(const eye of o.eyeRigs)eye.scale.y=flesh.blink;
  if(!player){o.core.scale.x*=1+(o.kind==='reject'?charge*.34:o.kind==='intern'?charge*.13:0);o.core.scale.y*=1-(o.kind==='biter'?charge*.22:o.kind==='reject'?charge*.14:0);}
  for(let i=0;i<o.legs.length;i++){
   const side=i%2?-1:1,row=Math.floor(i/2),z=5-row*8,stride=s*side*(row%2?-1:1),fx=side*(15+(p.speed||0)*2),fz=z+stride*5,fy=Math.max(0,stride*3);
@@ -70,8 +96,8 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
   bone(o.arms[i][1],side*17,20,3,tx,ty,tz,2.1);
   const end=o.arms[i][2];end.position.set(tx,ty,tz);end.scale.setScalar(4+(active?(p.slappy||0)*1.2:0)+(o.kind==='biter'?3:0));
  }
- o.gland.visible=player&&p.spit>0;o.gland.scale.set(5+charge*4,5+charge*3,5+release*5);
- o.gut.visible=player&&!!(p.bubble||p.shock);o.gut.scale.set(7+bc*4-br*2,8+bc*4,7+bc*3);
+ o.gland.visible=player&&p.spit>0;o.gland.scale.set(5+charge*4,5+charge*3+flesh.jiggle*4,5+release*5);
+ o.gut.visible=player&&!!(p.bubble||p.shock);o.gut.scale.set(7+bc*4-br*2,8+bc*4+flesh.jiggle*5,7+bc*3);
  for(let i=0;i<2;i++){const [r,tip]=o.antennae[i],side=i?1:-1,enabled=!!(p.wiring||p.shock||o.kind==='intern');r.visible=tip.visible=enabled;const x=side*(9+er*4);bone(r,side*4,34,0,x,45,0,1.5);tip.position.set(x,45,0);tip.scale.setScalar(3+er*2);}
 }
 const actors=new Map(),shots=new Map(),pickups=new Map(),player=makeCreature('player');
