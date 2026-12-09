@@ -7,9 +7,9 @@ import { CHALLENGES, type ChallengeId } from './challenges.ts';
 export const ARCHIVE_KEY='mutation-mayhem:run-archive';
 export const ARCHIVE_LIMIT=100;
 export const ARCHIVE_MAX_BYTES=256_000;
-const RANK_IDS=['spit','slappy','bubble','wiring','shock','slobber','attack','speed','health'] as const;
+const RANK_IDS=['spit','slappy','bubble','wiring','shock','slobber','acid','attack','speed','health'] as const;
 export type ArchiveBuild=Readonly<Record<typeof RANK_IDS[number],number>>;
-export const DISCOVERY_IDS=['spit','slappy','bubble','wiring','shock','slobber','absolute_unit','badly_overcharged','shock-bubbles','slobber-slapper','normal','special','elite','boss'] as const;
+export const DISCOVERY_IDS=['spit','slappy','bubble','wiring','shock','slobber','acid','absolute_unit','badly_overcharged','shock-bubbles','slobber-slapper','acid-pop','normal','special','elite','boss'] as const;
 export type DiscoveryId=typeof DISCOVERY_IDS[number];
 export const ACHIEVEMENT_IDS=['first-victory','chaos-victory','untouched-victory','fusion-discovery','hundred-kills','thousand-kills'] as const;
 export type AchievementId=typeof ACHIEVEMENT_IDS[number];
@@ -33,7 +33,7 @@ const freeze=(x:Archive):Archive=>Object.freeze({version:1,revision:x.revision,n
 const fresh=()=>freeze({version:1,revision:0,nextId:1,activeId:null,entries:[],discoveries:[],achievements:[],totalRuns:0,victories:0,totalKills:0,bestVictorySeconds:null});
 export function summarizeRun(id:number,r:RunReport):ArchiveEntry|null {
  const d=new Set<DiscoveryId>();
- for(const key of ['spit','slappy','bubble','wiring','shock','slobber'] as const)if(r.build[key]>0)d.add(key);
+ for(const key of ['spit','slappy','bubble','wiring','shock','slobber','acid'] as const)if(r.build[key]>0)d.add(key);
  for(const f of r.build.fusionHistory){d.add(f.recipe);for(const input of f.inputs)d.add(input.id);}
  if(r.build.unstableId)d.add(r.build.unstableId);
  for(const k of ['normal','special','elite','boss'] as const)if(r.killsByType[k]>0)d.add(k);
@@ -64,7 +64,7 @@ export function openRunArchive(storage:ProfileStorage,key=ARCHIVE_KEY):ArchiveOp
  recordRun(id,report){if(current.activeId!==id)return 'duplicate-or-stale';let e:ArchiveEntry|null;try{e=summarizeRun(id,report);}catch{return 'invalid';}if(!e)return 'invalid';
  const discoveries=[...new Set([...current.discoveries,...e.discoveries])],achievements=new Set(current.achievements),win=e.outcome==='victory',totalKills=current.totalKills+e.kills;
  if(win){achievements.add('first-victory');if(e.difficulty==='chaos')achievements.add('chaos-victory');if(e.damageTaken===0)achievements.add('untouched-victory');}
- if(discoveries.includes('shock-bubbles')||discoveries.includes('slobber-slapper'))achievements.add('fusion-discovery');
+ if(discoveries.includes('shock-bubbles')||discoveries.includes('slobber-slapper')||discoveries.includes('acid-pop'))achievements.add('fusion-discovery');
  if(totalKills>=100)achievements.add('hundred-kills');if(totalKills>=1000)achievements.add('thousand-kills');
  return commit({...current,activeId:null,entries:[...current.entries,e].slice(-ARCHIVE_LIMIT),discoveries,achievements:[...achievements],totalRuns:current.totalRuns+1,victories:current.victories+(win?1:0),totalKills,bestVictorySeconds:win?Math.min(current.bestVictorySeconds??Infinity,e.elapsed):current.bestVictorySeconds});}
  });
