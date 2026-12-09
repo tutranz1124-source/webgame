@@ -32,7 +32,11 @@ export function samplePlayerPresentation(previous,input={}){
   if(!death.active)return arm;
   return handFloorClearance(deathArmPose(arm,death,i===0?-1:1),body).arm;
  });
- return {state:{death:{state:death.state,active:death.active},fusion:fusion.state,heading},heading,attack,death,fusion,body,arms};
+ // The gland tracks the final dominant hand, including death folding and clearance.
+ const hand=arms[1];
+ const glandPosition=attack.gland.attachment==='dominant-hand'?
+ [hand.end[0],hand.end[1]+hand.handRadius*.85,hand.end[2]]:[10,21,5];
+ return {state:{death:{state:death.state,active:death.active},fusion:fusion.state,heading},heading,attack,death,fusion,body,arms,glandPosition};
 }
 
 export function creatureSurfaceTint(x,y,z,kind='enemy'){
