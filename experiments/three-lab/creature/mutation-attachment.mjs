@@ -22,13 +22,24 @@ export function sampleMutationAttachments(previous,input){
   const middle=mix(start,end,.5);middle[1]-=Math.min(1.2,Math.hypot(...end.map((v,i)=>v-start[i]))*.08);
   return {visible,points:[start.slice(),middle,end.slice()],radiusScale:radius,tension};
  };
+ const neural=!!attack.antenna.neural;
+ let neuralStarted=neural?old?.neuralStarted??null:null;
+ if(neural&&old&&!old.neural)neuralStarted=time;
+ if(reduced||defeated)neuralStarted=null;
+ const neuralProgress=!neural?0:neuralStarted===null?1:clamp((time-neuralStarted)/.7);
+ if(neuralProgress===1)neuralStarted=null;
+ const nk=neuralProgress*neuralProgress*(3-2*neuralProgress);
+ const antennaTips=[];
  const tethers={gland:tether(attack.gland.visible,root,glandPosition,.48+.12*k,hand.tension),gut:tether(attack.gut.visible,[-4,22,0],fusion.center,.65,attack.shockCharge)};
  for(const [i,key] of ['antennaLeft','antennaRight'].entries()){
   const side=i===0?-1:1;
   const tip=fusion.fused?fusion.tips[i]:{start:[side*4,34,0],end:[side*attack.antenna.spread,attack.antenna.height,0],width:1.5};
-  tethers[key]=tether(attack.antenna.visible,tip.start,tip.end,tip.width/3,.25*attack.shockCharge);
+  const end=neural?mix(tip.end,[glandPosition[0]+side*5,glandPosition[1]+5,glandPosition[2]+2],nk):tip.end;
+  const start=neural?mix(tip.start,[glandPosition[0],glandPosition[1],glandPosition[2]],nk):tip.start;
+  antennaTips.push(end);
+  tethers[key]=tether(attack.antenna.visible,start,end,tip.width/3,.25*attack.shockCharge);
  }
- return {state:{time,fused,started,originScale,glandScale:glandScale.slice()},progress,glandPosition,glandScale,tethers};
+ return {state:{time,fused,started,originScale,glandScale:glandScale.slice(),neural,neuralStarted},progress,neuralProgress,antennaTips,glandPosition,glandScale,tethers};
 }
 
 export function createMutationAttachmentRig(actor,makeLimb){
