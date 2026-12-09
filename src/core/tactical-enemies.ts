@@ -1,4 +1,4 @@
-/** Experimental mechanics primitives; not registered in the encounter director yet. */
+/** Experimental tactical enemy primitives. */
 import type { Vec } from './feasibility.ts';
 export const TANK_RULES=Object.freeze({hp:90,frontCosine:.5,frontMultiplier:.4});
 export const SUPPORT_RULES=Object.freeze({hp:38,charges:3,range:120,shieldHp:12,duration:3,cooldown:4});
@@ -46,3 +46,18 @@ export function controlSpeedFactor(zones:readonly ControlZone[],p:Readonly<Vec>,
  if(!finite(p)||!Number.isFinite(elapsed))return 1;
  return zones.some(z=>z.startsAt<=elapsed&&elapsed<z.endsAt&&distance(z,p)<=z.radius)?CONTROLLER_RULES.speedFactor:1;
 }
+
+export type TacticalKind='tank'|'support'|'controller';
+export type TacticalState={kind:'tank';facing:Vec;turnAt:number}|{kind:'support';support:SupportState}|{kind:'controller';readyAt:number};
+export const TACTICAL_SPAWN=Object.freeze({appearAt:180,every:9,threat:3,capPerKind:1,tankSpeed:32,tankTurnInterval:1.4,supportSpeed:42,controllerSpeed:38,controllerCooldown:3.5});
+export function newTactical(kind:TacticalKind):TacticalState {
+ if(kind==='tank')return {kind,facing:{x:1,y:0},turnAt:0};
+ if(kind==='support')return {kind,support:newSupport()};
+ return {kind,readyAt:0};
+}
+export function chooseTactical(spawned:number,elapsed:number,actors:readonly Readonly<{hp:number;tactical?:TacticalState}>[]):TacticalKind|null {
+ if(elapsed<TACTICAL_SPAWN.appearAt||spawned%TACTICAL_SPAWN.every!==0)return null;
+ const kinds=['tank','support','controller'] as const,kind=kinds[Math.floor(spawned/TACTICAL_SPAWN.every)%kinds.length];
+ return actors.filter(e=>e.hp>0&&e.tactical?.kind===kind).length<TACTICAL_SPAWN.capPerKind?kind:null;
+}
+export function tacticalHp(kind:TacticalKind):number{return kind==='tank'?TANK_RULES.hp:kind==='support'?SUPPORT_RULES.hp:CONTROLLER_RULES.hp;}
