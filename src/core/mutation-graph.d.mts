@@ -1,6 +1,6 @@
 export type FusionWeapon='bubble'|'wiring'|'shock'|'spit'|'slappy'|'slobber'|'neural'|'kinetic'|'fortress';
 export type FusionInput='bubble'|'wiring'|'spit'|'slappy'|'speed'|'health';
-export type FusionResult='shock'|'slobber'|'neural';
+export type FusionResult='shock'|'slobber'|'neural'|'kinetic'|'fortress';
 export type FusionRecipeId='shock-bubbles'|'slobber-slapper'|'neural-venom'|'kinetic-slam'|'living-fortress';
 export type FusionRanks=Readonly<{spit:number;slappy:number;bubble:number;wiring:number;shock:number;slobber?:number;neural?:number;kinetic?:number;fortress?:number;speed?:number;health?:number}>;
 export type FusionPreview=Readonly<{recipe:FusionRecipeId;inputs:ReadonlyArray<Readonly<{id:FusionInput;rank:number}>>;result:Readonly<{id:FusionResult;rank:number}>;slotsBefore:number;slotsAfter:number}>;
