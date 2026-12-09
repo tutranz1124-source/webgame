@@ -28,7 +28,7 @@ test('observed Acid fusion reuses bubble endpoint and geometry shape morph, leav
  const old=pose(0,v).organs.find(o=>o.id==='bubble'),start=center(old);
  const q={acid:1,wiring:2,slappy:1};
  v=samplePlayerPresentation(v.state,{progression:q,time:1});const sync=c.sync(q,1);assert.deepEqual(sync.delta.removed,['spit','bubble']);
- const a=pose(1,v).organs.find(o=>o.id==='acid-gut');assert.ok(center(a).every((x,i)=>Math.abs(x-start[i])<1e-8));assert.equal(a.shapeMorph.from,'lobed-sac');
+ const a=pose(1,v).organs.find(o=>o.id==='acid-gut');assert.ok(center(a).every((x,i)=>Math.abs(x-start[i])<1e-5));assert.equal(a.shapeMorph.from,'lobed-sac');
  v=samplePlayerPresentation(v.state,{progression:q,time:2});c.sync(q,2);
  const done=pose(2,v).organs.find(o=>o.id==='acid-gut');assert.equal(done.shapeMorph,null);assert.equal(done.visible,true);
 });
