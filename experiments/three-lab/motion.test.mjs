@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {gaitSample,enemyAct} from './motion.mjs';
+const rules={charger:{windup:.9,recovery:1.05,hitRadius:26},shooter:{windup:.85,recovery:1.4,hitRadius:18,shotSpeed:190,shotLife:1.6},elite:{windup:1.3,recovery:1.8,radius:84},spawn:.45};
+test('distance-driven gait is stable between simulation steps',()=>{const a=gaitSample(null,0,0,0,'player'),b=gaitSample(a,3,0,.02,'player'),c=gaitSample(b,3,0,.02,'player');assert.equal(b.phase,c.phase);assert.equal(c.moving,true);assert.equal(b.swing,c.swing);assert.equal(gaitSample(c,3,0,.04,'player').moving,false);});
+test('reduced effects and restart are neutral',()=>{const a=gaitSample(null,0,0,2,'biter');assert.equal(gaitSample(a,4,0,3,'biter',true).swing,0);assert.equal(gaitSample(a,4,0,0,'biter').phase,0);});
+test('charger warning retains locked world heading and exact reach',()=>{const a=enemyAct({x:20,y:20,charger:{phase:'windup',remaining:.45,dx:1,dy:0,distance:110}},1,rules,1800);assert.equal(a.heading,Math.PI/2);assert.equal(a.warning.length,110);assert.equal(a.warning.radius,26);assert.equal(a.wind,.5);});
+test('shooter warning is clipped at world boundary',()=>{const a=enemyAct({x:1790,y:50,shooter:{phase:'windup',remaining:.425,dx:1,dy:0}},1,rules,1800);assert.equal(a.warning.length,10);assert.equal(a.warning.radius,18);});
+test('elite and spawn circles are distinct and recovery has no warning',()=>{const e={x:20,y:20,elite:{phase:'windup',remaining:.65}};assert.equal(enemyAct(e,1,rules,1800).warning.radius,84);assert.equal(enemyAct({...e,emergesAt:1.2},1,rules,1800).warning.kind,'spawn');assert.equal(enemyAct({...e,elite:{phase:'recovery',remaining:.9}},1,rules,1800).warning,null);});
+test('all ordinary states finite; no mutation',()=>{const e=Object.freeze({x:1,y:2});const a=enemyAct(e,0,rules,1800);assert.equal(a.kind,'enemy');assert.equal(a.heading,null);assert.equal(a.wind,0);});
