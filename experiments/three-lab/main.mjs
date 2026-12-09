@@ -105,7 +105,7 @@ function makeCreature(visualKind){
 // Reuse Three.js curve interpolation and matrices; never allocate geometry in the animation loop.
 const hipScratch=new THREE.Vector3(),armCurve=new THREE.QuadraticBezierCurve3(),curveStart=new THREE.Vector3();
 function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wind:0,recovery:0},hit=null,dt=0,defeated=false,fatalImpact=null){
- const isPlayer=o.kind==='player',gait=o.gait,bounce=(gait?.lift||0)*(.45+(p.speed||0)*.25),gaitRoll=(gait?.sway||0)*.035;
+ const isPlayer=o.kind==='player',gait=o.gait,bounce=(gait?.lift||0)*(.45+(p.kinetic>0?3:p.speed||0)*.25),gaitRoll=(gait?.sway||0)*.035;
  let visual=null,enemy=null;
  if(isPlayer){
   visual=samplePlayerPresentation(o.presentationState,{progression:p,cues:w,heading,time:t,dt,reduced,defeated,fatalImpact,bounce,gaitRoll,hitTilt:hit?.tilt||0});
@@ -122,12 +122,12 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
  const profile=anatomyProfile(o.visualKind),charge=reduced||defeated?0:isPlayer?w.spitCharge||0:act.wind||0,release=reduced||defeated?0:isPlayer?w.spitRelease||0:act.phase==='charge'?1:act.recovery||0;
  const flesh=fleshMotion(t,id,charge,release,reduced||defeated);
  const coreFactor=visual?.attack.core||enemy.core,jawFactor=visual?.attack.jaw||enemy.jaw;
- o.core.scale.set(...profile.core.map((v,i)=>(v+(i===0?(p.health||0):0))*coreFactor[i]*(i===0?1+flesh.breath:i===1?1+flesh.jiggle:1)));
+ o.core.scale.set(...profile.core.map((v,i)=>(v+(i===0?(p.fortress>0?3:p.health||0):0))*coreFactor[i]*(i===0?1+flesh.breath:i===1?1+flesh.jiggle:1)));
  if(hit&&!defeated){o.core.scale.y*=hit.compress;o.core.scale.x*=hit.spread;o.core.scale.z*=hit.spread;}
  o.core.material=hit&&!defeated&&hit.flash>.22?flashMats[o.visualKind]:coreMats[o.visualKind];
  applyFacePose(o,facePose(o.visualKind,o.core.scale.toArray(),profile.jaw.map((v,i)=>v*jawFactor[i]),visual?.death.active?visual.death.eyeOpen:flesh.blink));
  o.body.updateMatrix();
- o.feet=stepFeet(o.feet,{x:o.root.position.x,z:o.root.position.z,heading,scale:bulk,t,count:o.legs.length,speed:p.speed||0,reduced:reduced||defeated,world:WORLD});
+ o.feet=stepFeet(o.feet,{x:o.root.position.x,z:o.root.position.z,heading,scale:bulk,t,count:o.legs.length,speed:p.kinetic>0?3:p.speed||0,reduced:reduced||defeated,world:WORLD});
  for(let i=0;i<o.legs.length;i++){
   const side=i%2?-1:1,row=Math.floor(i/2),z=5-row*8;
   hipScratch.set(side*6,17,z).applyMatrix4(o.body.matrix);
@@ -206,7 +206,8 @@ const sweep=mesh(new THREE.RingGeometry(67,78,32,1,-Math.PI/3,Math.PI*2/3),new T
 sweep.rotation.x=-Math.PI/2;sweep.visible=false;
 let sim,profile,runHost,journal,paused=false,heading=0,frames=9,closed=false,activePreset='base';
 const practice=params.get('practice')==='1',ecosystem=practice&&params.get('ecosystem')==='1';
-const experimentalFusion=practice&&params.get('slobber')==='1',neuralEnabled=practice&&params.get('neural')==='1',advancedBoss=practice&&params.get('boss-patterns')==='1',environmentalHazards=practice&&params.get('hazards')==='1';
+const experimentalFusion=practice&&params.get('slobber')==='1',neuralEnabled=practice&&params.get('neural')==='1',advancedBoss=practice&&params.get('boss-patterns')==='1',environmentalHazards=practice&&params.get('hazards')==='1',passiveFusionEnabled=practice&&params.get('passive')==='1';
+for(const id of ['kinetic-preset','fortress-preset'])$(id).hidden=$(id).disabled=!passiveFusionEnabled;
 $('neural-preset').hidden=$('neural-preset').disabled=!neuralEnabled;
 $('neural-plan-option').hidden=$('neural-plan-option').disabled=!neuralEnabled;
 $('slobber-plan-option').hidden=$('slobber-plan-option').disabled=!experimentalFusion;
@@ -218,7 +219,7 @@ const frameMetrics=createFrameMetrics();
 const audio=createCombatAudio({enabled:()=>$('sound').checked,AudioContext:window.AudioContext||window.webkitAudioContext});
 const ui=createRunUI({document,getRun:()=>runHost,getProfile:()=>profile,restart,resetClock:()=>frameLoop.resetClock(),confirm:message=>{try{return window.confirm(message);}finally{frameLoop.resetClock();}},retry:retrySave,playSound:kind=>audio.cue(kind)});
 const projected=new THREE.Vector3();
-const polish=createPolishUI({document,stage,project:(x,y,z)=>projected.set(x,y,z).project(camera),getSim:()=>sim,getJournal:()=>journal,experimental:experimentalFusion,neural:neuralEnabled,getCategory:()=>practiceCategory(activePreset),resetClock:()=>frameLoop.resetClock(),releaseInput:()=>resetInput()});
+const polish=createPolishUI({document,stage,project:(x,y,z)=>projected.set(x,y,z).project(camera),getSim:()=>sim,getJournal:()=>journal,experimental:experimentalFusion,neural:neuralEnabled,passive:passiveFusionEnabled,getCategory:()=>practiceCategory(activePreset),resetClock:()=>frameLoop.resetClock(),releaseInput:()=>resetInput()});
 function retrySave(){if(!profile?.active||!runHost)return false;if(sim.runPhase==='settlement')return runHost.retrySettlement();return profile.session.retryStorage?.()===true;}
 const skinColors={base:0x687d5d,conductive:0x5d8c9c,survivor:0xb38b54,predator:0xa26877},skinNames={base:'Original',conductive:'Conductive · fuse Shock Bubbles',survivor:'Survivor · win a run',predator:'Predator · 100 kills'};
 const skin=$('skin'),flashColor=new THREE.Color(0xffe1b9);
@@ -232,10 +233,10 @@ function refreshCosmetics(){
  skin.value=available.includes(previous)?previous:'base';skin.disabled=false;applySkin();
 }
 skin.onchange=applySkin;
-function practiceCategory(preset){return practice?[preset,...(ecosystem?['ecosystem']:[]),...(experimentalFusion?['slobber']:[]),...(neuralEnabled?['neural']:[]),...(advancedBoss?['boss-patterns']:[]),...(environmentalHazards?['hazards']:[])].join('+'):undefined;}
+function practiceCategory(preset){return practice?[preset,...(ecosystem?['ecosystem']:[]),...(experimentalFusion?['slobber']:[]),...(neuralEnabled?['neural']:[]),...(advancedBoss?['boss-patterns']:[]),...(environmentalHazards?['hazards']:[]),...(passiveFusionEnabled?['passive']:[])].join('+'):undefined;}
 function newSimulation(wallet){
- const s=new VisualCombat(true,wallet,experimentalFusion,ecosystem,neuralEnabled,advancedBoss,environmentalHazards);
- if(practice){const preset=$('preset').value;if(preset==='all')Object.assign(s.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(s.progression,{slappy:1,shock:1,speed:2});if(preset==='melee')Object.assign(s.progression,{spit:0,slappy:3,speed:1});if(preset==='tank'){Object.assign(s.progression,{health:3,speed:1});s.hp=s.progression.maxHp;}if(preset==='boss'){Object.assign(s.progression,{spit:3,slappy:2,shock:2,health:2,speed:2});s.hp=s.progression.maxHp;s.elapsed=BOSS_RULES.appearAt;}if(preset==='slobber'&&experimentalFusion)Object.assign(s.progression,{spit:0,slappy:0,slobber:3,speed:2});if(preset==='neural'&&neuralEnabled)Object.assign(s.progression,{spit:0,wiring:0,neural:3,speed:2});}
+ const s=new VisualCombat(true,wallet,experimentalFusion,ecosystem,neuralEnabled,advancedBoss,environmentalHazards,passiveFusionEnabled);
+ if(practice){const preset=$('preset').value;if(preset==='all')Object.assign(s.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(s.progression,{slappy:1,shock:1,speed:2});if(preset==='melee')Object.assign(s.progression,{spit:0,slappy:3,speed:1});if(preset==='tank'){Object.assign(s.progression,{health:3,speed:1});s.hp=s.progression.maxHp;}if(preset==='boss'){Object.assign(s.progression,{spit:3,slappy:2,shock:2,health:2,speed:2});s.hp=s.progression.maxHp;s.elapsed=BOSS_RULES.appearAt;}if(preset==='slobber'&&experimentalFusion)Object.assign(s.progression,{spit:0,slappy:0,slobber:3,speed:2});if(preset==='neural'&&neuralEnabled)Object.assign(s.progression,{spit:0,wiring:0,neural:3,speed:2});if(preset==='kinetic'&&passiveFusionEnabled)Object.assign(s.progression,{spit:0,slappy:0,speed:0,kinetic:3});if(preset==='fortress'&&passiveFusionEnabled){Object.assign(s.progression,{bubble:0,health:0,fortress:3});s.hp=s.progression.maxHp;}}
  s.setPause('start',false);return s;
 }
 function resetScene(){
@@ -329,7 +330,7 @@ function frame(_now,dt,frameMs){
  const machine=sim.machinePosition;machineMarker.visible=machineRing.visible=!!machine&&!sim.runResult;if(machine){machineMarker.position.set(machine.x,16,machine.y);machineRing.position.set(machine.x,.6,machine.y);}
  burstEffects.sync(sim.runResult?[]:sim.bursts,sim.elapsed,reduced);
  const hazard=sim.labHazard;updateWarning(labWarning,hazard||{x:0,y:0},hazard?{kind:'circle',radius:hazard.radius,progress:hazard.progress}:null);
- sweep.visible=!!sim.sweep&&!sim.runResult;if(sweep.visible){sweep.position.set(sim.sweep.x,.4,sim.sweep.y);sweep.rotation.set(-Math.PI/2,0,-sim.sweep.angle);}
+ sweep.visible=!!sim.sweep&&!sim.runResult;if(sweep.visible){sweep.position.set(sim.sweep.x,.4,sim.sweep.y);sweep.rotation.set(-Math.PI/2,0,-sim.sweep.angle);sweep.scale.setScalar((sim.sweep.radius??78)/78);}
  const points=sim.arc?.points||sim.bursts.find(b=>b.chain?.length>1)?.chain||[];const count=Math.min(32,points.length);for(let i=0;i<count;i++){arcPositions[i*3]=points[i].x;arcPositions[i*3+1]=16;arcPositions[i*3+2]=points[i].y;}arcGeo.attributes.position.needsUpdate=true;arcGeo.setDrawRange(0,count);electricArc.visible=count>1&&!sim.runResult;
  const nextRatio=adaptive.sample(frameMs,!sim.paused&&!sim.runResult&&!runHost.saveBlocked);if(nextRatio!==null){renderer.setPixelRatio(nextRatio);frameMetrics.reset();frames=9;}
  renderer.render(scene,camera);if(sim.runResult&&journal?.record(sim.runResult,sim.progression.fusionHistory,practiceCategory(activePreset)))refreshCosmetics();ui.refresh();polish.refresh(sim,dt,reduced);
