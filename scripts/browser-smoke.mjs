@@ -26,6 +26,13 @@ try{
  const owner=await context.newPage();observe(owner);await seed(owner);owner.on('dialog',d=>d.accept());
  await owner.goto(host+'/?profile=1');await gameReady(owner);pass('persistent boot with real WebGL canvas');
  assert.ok(await owner.locator('canvas').count()===1);
+ assert.ok(await owner.locator('#hp-meter').isVisible());assert.ok(await owner.locator('#xp-meter').isVisible());
+ assert.match(await owner.locator('#build').innerText(),/Weapons 1\/4.*Spit Gland 1/);
+ assert.match(await owner.locator('#objective').innerText(),/Mutation machine in/);
+ await owner.locator('#auto').check();await owner.evaluate(()=>document.activeElement?.blur());
+ await owner.keyboard.press('w');assert.equal(await owner.locator('#auto').isChecked(),false);
+ await owner.locator('#auto').check();pass('authoritative HUD and keyboard manual takeover');
+
  await owner.locator('#shop').click();await owner.locator('#upgrade button').first().waitFor();
  const before=await balance(owner);
  const quote=owner.locator('#upgrade button').filter({hasText:'Spit Gland'}).first();
