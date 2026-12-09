@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPlayerMutationRig} from './creature/player-mutation-rig.mjs';
+import {createPlayerMutationRig} from './player-mutation-rig.mjs';
 
 class Vec{constructor(...a){this.set(...(a.length?a:[0,0,0]));}set(...a){this.a=a;return this;}toArray(){return this.a.slice();}fromArray(a){return this.set(...a);}copy(v){return this.fromArray(v.a);}}
 class Group{constructor(){this.children=[];this.position=new Vec();this.scale=new Vec(1,1,1);this.quaternion={setFromRotationMatrix(){}};this.visible=true;}add(o){this.children.push(o);}remove(o){this.children=this.children.filter(c=>c!==o);}}
