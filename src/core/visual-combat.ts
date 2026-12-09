@@ -13,7 +13,7 @@ import { BOSS_RULES, REACTOR_RULES, INSPECTION_RULES, bossTier, newBoss, beginBo
 import { steerEnemy, CROWD_RULES, type CrowdEnemy } from './enemy-steering.ts';
 import { AUTO_GOLD_INTERVAL, chooseAutoXp, chooseAutoGold, validPolicy, type AutoUpgradePolicy, type AutoUpgradeResult, type UpgradeContext } from './auto-upgrade.ts';
 
-import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, SLOBBER_RULES, ACID_RULES, type UpgradeId } from './progression.ts';
+import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, SLOBBER_RULES, ACID_RULES, HANDSHAKE_RULES, type UpgradeId } from './progression.ts';
 
 import { MACHINE_RULES, isUnstableId, preserveHealthFraction, type UnstableId } from './unstable.ts';
 
@@ -177,9 +177,10 @@ export class VisualCombat extends Foundation {
     if(choice==='recover')this.hp=Math.min(this.progression.maxHp,this.hp+15);
     this.setPause('upgrade',!!this.progression.offer);this.prepareSettlement();return true;
   }
-  private resetFusionTimers(result:'shock'|'slobber'|'acid'|undefined):void {
+  private resetFusionTimers(result:'shock'|'slobber'|'acid'|'handshake'|undefined):void {
     if(result==='shock'||result==='acid')this.bubbleTimer=0;
     if(result==='acid')this.lastSpitAt=-Infinity;
+    if(result==='handshake')this.slapTimer=0;
     if(result==='slobber'){this.slapTimer=0;this.lastSpitAt=-Infinity;}
   }
   // Bounded presentation journal: independent of entity IDs, damage and RNG.
@@ -237,7 +238,7 @@ export class VisualCombat extends Foundation {
     const release=Math.max(0,1-(this.elapsed-this.lastSpitAt)/.24);
     const ready=this.fireTimer/this.progression.attackFactor,slap=this.slapTimer/this.progression.attackFactor;
     const charge=!this.defeated&&this.progression.spit>0&&nearest<240&&this.shots.length<24&&ready>0&&ready<.18?1-ready/.18:0;
-    const meleeCharge=!this.defeated&&(this.progression.slappy>0||this.progression.slobber>0)&&melee&&!this.sweep&&slap>0&&slap<.18?1-slap/.18:0;
+    const meleeCharge=!this.defeated&&(this.progression.slappy>0||this.progression.slobber>0||this.progression.handshake>0)&&melee&&!this.sweep&&slap>0&&slap<.18?1-slap/.18:0;
     return {charge,release,hurt:Math.max(0,(this.hurtTimer-.49)/.26),aimX:release>0?this.spitDirection.x:aimX,aimY:release>0?this.spitDirection.y:aimY,aiming:release>0||nearest<240,meleeCharge};
   }
   get defeated(): boolean { return this.hp <= 0; }
@@ -284,17 +285,24 @@ export class VisualCombat extends Foundation {
         this.fireTimer = .55;
       }
     }
-    if((this.progression.slappy>0||this.progression.slobber>0)&&this.slapTimer===0){
+    if((this.progression.slappy>0||this.progression.slobber>0||this.progression.handshake>0)&&this.slapTimer===0){
       let target:Enemy|undefined,nearest=78;
       for(const e of this.enemies){const d=Math.hypot(e.x-this.position.x,e.y-this.position.y);if(this.activeEnemy(e)&&d<=nearest&&(!target||d<nearest)){target=e;nearest=d;}}
       if(target){
         const angle=Math.atan2(target.y-this.position.y,target.x-this.position.x);
         const direction={x:Math.cos(angle),y:Math.sin(angle)};
         this.sweep={...this.position,angle,born:this.elapsed};this.slapTimer=1.2;
+        const handshake=this.progression.handshake>0,visited=new Set<number>();
+        const origin={x:target.x,y:target.y};
         for(const e of this.enemies){
+          if(!this.activeEnemy(e))continue;
           const dx=e.x-this.position.x,dy=e.y-this.position.y,d=Math.hypot(dx,dy);
-          if(d<=78&&(d===0||dx*direction.x+dy*direction.y>=d*.5-1e-9))this.hit(e,this.progression.slobber>0?this.progression.slobberDamage:this.progression.slapDamage,this.position,'slap');
+          if(d<=78&&(d===0||dx*direction.x+dy*direction.y>=d*.5-1e-9)){
+            if(handshake)visited.add(e.id);
+            this.hit(e,handshake?this.progression.handshakeDamage:this.progression.slobber>0?this.progression.slobberDamage:this.progression.slapDamage,this.position,'slap');
+          }
         }
+        if(handshake){const points=this.chainFrom(origin,HANDSHAKE_RULES.targets,this.progression.handshakeChainDamage,WIRING_RULES.hop,visited);if(points.length>1)this.arc={points,born:this.elapsed};}
         if(this.progression.slobber>0)this.launchSlobber(angle);
       }
     }
