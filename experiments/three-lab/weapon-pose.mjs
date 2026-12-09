@@ -1,7 +1,7 @@
 export function weaponPose(sim,expression,reduced,rules){
  const clamp=v=>Math.max(0,Math.min(1,Number.isFinite(v)?v:0));
  const p=sim.progression,now=sim.elapsed,factor=Math.max(.01,p.attackFactor||1);
- const acid=p.acid>0,fusedMelee=!acid&&p.slobber>0,shock=!acid&&p.shock>0,melee=fusedMelee||p.slappy>0;
+ const acid=p.acid>0,fusedMelee=!acid&&p.slobber>0,shock=!acid&&p.shock>0,handshake=p.handshake>0,melee=fusedMelee||p.slappy>0||handshake;
  const out={spitCharge:0,spitRelease:0,slapCharge:0,slapReach:0,slapX:0,slapY:0,bubbleCharge:0,bubbleRelease:0,electricCharge:0,electricRelease:0,spring:0};
  if(reduced)return out;
  out.spitCharge=!acid&&!fusedMelee&&p.spit?clamp(expression.charge):0;out.spitRelease=!acid&&!fusedMelee&&p.spit?clamp(expression.release):0;
@@ -22,7 +22,8 @@ export function weaponPose(sim,expression,reduced,rules){
   out.bubbleRelease=released(sim.bubbleTimer,interval,.28);
   if(shock){out.electricCharge=out.bubbleCharge;out.electricRelease=out.bubbleRelease;}
  }
- if(p.wiring){
+ if(handshake){out.electricCharge=out.slapCharge;if(sim.arc)out.electricRelease=clamp(1-(now-sim.arc.born)/rules.wiring.visualLife);}
+ if(p.wiring&&!handshake){
   if(near<=rules.wiring.range)out.electricCharge=ready(sim.wiringTimer,.20);
   if(sim.arc)out.electricRelease=clamp(1-(now-sim.arc.born)/rules.wiring.visualLife);
  }
