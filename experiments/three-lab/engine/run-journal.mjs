@@ -13,11 +13,11 @@ const emptyRecords=()=>({totalRuns:0,victories:0,bestKills:0,bestTime:0});
 function validRecords(r,minimum){
  return r&&['totalRuns','victories','bestKills'].every(k=>Number.isSafeInteger(r[k])&&r[k]>=minimum[k])&&r.victories<=r.totalRuns&&Number.isFinite(r.bestTime)&&r.bestTime>=minimum.bestTime;
 }
-export function cosmeticUnlocks(records,discoveries,practice=false){
- return ['base',...(practice||discoveries.includes('shock-bubbles')?['conductive']:[]),...(practice||records.victories>0?['survivor']:[]),...(practice||records.bestKills>=100?['predator']:[])];
+export function cosmeticUnlocks(records,discoveries,practice=false,bossOrgans=[]){
+ return ['base',...(practice||discoveries.includes('shock-bubbles')?['conductive']:[]),...(practice||records.victories>0?['survivor']:[]),...(practice||records.bestKills>=100?['predator']:[]),...(practice||bossOrgans.includes('professor-core')?['professor']:[])];
 }
 export function createRunJournal({storage=null,owns=()=>false,practice=false}={}){
- let raw=null,rows=[],discovered=new Set(),records=emptyRecords(),status=practice?'practice':'session-only';const practiceRecords=new Map();const seen=new WeakSet();
+ let raw=null,rows=[],discovered=new Set(),bossOrgans=new Set(),records=emptyRecords(),status=practice?'practice':'session-only';const practiceRecords=new Map();const seen=new WeakSet();
  if(!practice&&storage&&owns()){
   try{
    raw=storage.getItem(JOURNAL_KEY);
@@ -25,6 +25,8 @@ export function createRunJournal({storage=null,owns=()=>false,practice=false}={}
     const data=JSON.parse(raw);
     if(data?.version!==1||!Array.isArray(data.entries)||data.entries.length>LIMIT||data.entries.some(r=>!clean(r)))throw Error('Invalid journal');
     if(data.discoveries!==undefined&&(!Array.isArray(data.discoveries)||data.discoveries.some(id=>!knownRecipes.includes(id))))throw Error('Invalid discoveries');
+    if(data.bossOrgans!==undefined&&(!Array.isArray(data.bossOrgans)||data.bossOrgans.some(id=>id!=='professor-core')))throw Error('Invalid boss organs');
+    bossOrgans=new Set(data.bossOrgans??[]);
     const loaded=data.entries.map(clean),minimum=loaded.reduce(accumulate,emptyRecords());
     if(data.records!==undefined&&!validRecords(data.records,minimum))throw Error('Invalid records');
     rows=loaded;discovered=new Set(data.discoveries??[]);records=data.records?{totalRuns:data.records.totalRuns,victories:data.records.victories,bestKills:data.records.bestKills,bestTime:data.records.bestTime}:minimum;
@@ -36,18 +38,20 @@ export function createRunJournal({storage=null,owns=()=>false,practice=false}={}
   get status(){return status;},
   entries(category){return rows.filter(r=>!practice||category===undefined||r.category===category).map(r=>({...r}));},
   best(category){return {...(practice&&category!==undefined?practiceRecords.get(category)??emptyRecords():records)};},
-  cosmetics(){return cosmeticUnlocks(records,[...discovered],practice);},
+  cosmetics(){return cosmeticUnlocks(records,[...discovered],practice,[...bossOrgans]);},
   discoveries(){return [...discovered].sort();},
+  bossOrgans(){return [...bossOrgans].sort();},
   record(receipt,fusions=[],category='practice'){
    const entry=clean(receipt);if(!entry||seen.has(receipt))return false;
    if(practice){entry.category=typeof category==='string'&&/^[a-z0-9+_-]{1,100}$/.test(category)?category:'practice';practiceRecords.set(entry.category,accumulate(practiceRecords.get(entry.category)??emptyRecords(),entry));}
    seen.add(receipt);const next=[entry,...rows].slice(0,LIMIT);
    for(const item of fusions)if(knownRecipes.includes(item?.recipe))discovered.add(item.recipe);
+   if(receipt.bossCleared===true)bossOrgans.add('professor-core');
    records=accumulate(records,entry);
    if(status==='local'){
     try{
      if(!owns()||storage.getItem(JOURNAL_KEY)!==raw){status='conflict';}
-     else{const encoded=JSON.stringify({version:1,entries:next,discoveries:[...discovered].sort(),records});storage.setItem(JOURNAL_KEY,encoded);raw=encoded;}
+     else{const encoded=JSON.stringify({version:1,entries:next,discoveries:[...discovered].sort(),bossOrgans:[...bossOrgans].sort(),records});storage.setItem(JOURNAL_KEY,encoded);raw=encoded;}
     }catch{status='unavailable';}
    }
    rows=next;return true;
