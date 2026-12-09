@@ -48,7 +48,7 @@ export function directionalParts(parts:ReadonlyArray<RigPart>,facing:Facing,swee
   for(const p of parts){const k=p.key;
     if(k==='torso'){body.push({...p,key:rear?'backTorso':'sideTorso'});continue;}
     if(k==='leftEye'||k==='leftPupil'||k==='rightEye'||k==='rightPupil'){
-      if(!rear){const left=k.startsWith('left');face.push(shiftPart(p,left?50:103,left?40:32,left?26:8,left?2:0,left?.73:.94,left?.73:.94));}continue;
+      if(!rear){const left=k.startsWith('left');face.push(shiftPart(p,left?50:103,left?40:32,left?30:3,left?1:2,left?.54:1.02,left?.66:1.04));}continue;
     }
     if(k==='mouth'||k==='mouthHurt'){if(!rear)face.push({...shiftPart(p,80,83,23,0,.77,.90),key:k==='mouth'?'sideMouth':'sideMouthHurt'});continue;}
     if(k==='leftArm'){behind.push(rear?p:shiftPart(p,40,88,28,-5,.85,.9));continue;}
