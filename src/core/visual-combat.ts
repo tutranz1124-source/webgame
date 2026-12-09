@@ -1,13 +1,19 @@
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
+import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
+import type { ShopQuote } from './evolution-shop.ts';
+import { RunLifecycle, canSettleVictory, type RunPhase, type RunResult, type RunOutcome, type RunStats, type SettlementGate } from './run-lifecycle.ts';
+import { BOSS_RULES, bossTier, newBoss, beginBossAttack, bossStatus, bossSpawnAllowed, canSpawnBossAdd, type BossState } from './boss-director.ts';
+import { steerEnemy, CROWD_RULES, type CrowdEnemy } from './enemy-steering.ts';
+import { AUTO_GOLD_INTERVAL, chooseAutoXp, chooseAutoGold, validPolicy, type AutoUpgradePolicy, type AutoUpgradeResult, type UpgradeContext } from './auto-upgrade.ts';
 
-import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, type UpgradeId } from './progression.ts';
+import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, SLOBBER_RULES, type UpgradeId } from './progression.ts';
 
 import { MACHINE_RULES, isUnstableId, preserveHealthFraction, type UnstableId } from './unstable.ts';
 
 import { CHARGER, SHOOTER, ELITE, newElite, type EliteState, SPAWN_WARNING, encounterBand, newCharger, newShooter, chargeDistance, rayDistance, segmentDistance, type ChargerState, type ShooterState } from './encounters.ts';
 
 export type Pickup = Vec & {id:number;value:number};
-export type Enemy = Vec & { id: number; hp: number; charger?:ChargerState; shooter?:ShooterState; elite?:EliteState; emergesAt?:number };
+export type Enemy = Vec & { id: number; hp: number; charger?:ChargerState; shooter?:ShooterState; elite?:EliteState; boss?:BossState; emergesAt?:number };
 export type Shot = Vec & { id: number; vx: number; vy: number; life: number; damage:number };
 export type Bubble = Shot & {radius:number;charge?:Readonly<{damage:number;targets:number}>};
 export type Burst = Vec & {id:number;radius:number;born:number;chain?:Vec[]};
@@ -18,20 +24,114 @@ export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;am
 export class VisualCombat extends Foundation {
   hp = 100;
   readonly progression:Progression;
-  constructor(fusionEnabled=true){super();this.progression=new Progression(fusionEnabled);}
+  private readonly wallet:GoldWallet;
+  private readonly goldLoot=new GoldLoot();
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false){super();this.progression=new Progression(fusionEnabled,experimentalFusion);this.wallet=wallet;}
+  get gold():number{return this.wallet.balance;}
+  get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
+  private readonly lifecycle=new RunLifecycle();
+  private runGoldCollected=0;
+  private runGoldSpent=0;
+  private runXpCollected=0;
+  get runPhase():RunPhase{return this.lifecycle.phase(this.bossCleared);}
+  get runResult():RunResult|null{return this.lifecycle.result;}
+  get runStats():RunStats{return this.runResult??this.captureRunStats();}
+  private captureRunStats():RunStats {
+    return Object.freeze({elapsed:this.elapsed,kills:this.kills,level:this.progression.level,xpCollected:this.runXpCollected,goldCollected:this.runGoldCollected,goldSpent:this.runGoldSpent,autoGoldSpent:this.automaticGoldSpent,goldPending:this.goldLoot.pendingValue,xpPending:this.pickups.reduce((sum,p)=>sum+p.value,0),walletBalance:this.gold,bossCleared:this.bossCleared});
+  }
+  private settlementGate():SettlementGate {
+    return {bossCleared:this.bossCleared,liveEnemies:this.enemies.filter(e=>e.hp>0).length,hostileShots:this.hostileShots.filter(s=>s.life>0).length,pendingOffer:!!this.progression.offer,defeated:this.defeated};
+  }
+  private prepareSettlement():void {
+    if(this.shopOpen||this.machineOpen||this.lifecycle.settlementReady)return;
+    if(this.lifecycle.prepare(this.settlementGate()))this.setPause('settlement',true);
+  }
+  private finishRun(outcome:RunOutcome):boolean {
+    if(!this.lifecycle.finish(outcome,this.captureRunStats()))return false;
+    this.shopSession=null;
+    if(this.machinePhase==='open')this.machinePhase='consumed';
+    this.setPause('run-ended',true);return true;
+  }
+  /** Host may retry after storage failure. No payout on defeat or abandon. */
+  settleVictory():boolean {
+    if(!this.lifecycle.settlementReady||!canSettleVictory(this.settlementGate()))return false;
+    const gained=this.goldLoot.claimAll(this.wallet);
+    if(gained===null)return false;
+    this.runGoldCollected+=gained;return this.finishRun('victory');
+  }
+  abandonRun():boolean {
+    if(this.runResult)return false;
+    if(this.defeated){this.finishRun('defeat');return false;}
+    return this.finishRun('abandoned');
+  }
+  override advance(delta:number,input:Vec):void {
+    if(this.runResult||this.lifecycle.settlementReady)return;
+    if(this.defeated){this.finishRun('defeat');return;}
+    super.advance(delta,input);
+  }
+  private shopSession:readonly ShopQuote[]|null=null;
+  get shopOpen():boolean{return this.shopSession!==null;}
+  get canOpenShop():boolean{return !this.runResult&&!this.lifecycle.settlementReady&&!this.shopOpen&&!this.paused&&!this.defeated&&!this.machineOpen&&!this.progression.offer;}
+  get shopOffers():readonly ShopQuote[]{return this.shopSession??Object.freeze([]);}
+  openShop():boolean {
+    if(!this.canOpenShop)return false;
+    this.shopSession=this.progression.shopQuotes();
+    this.setPause('shop',true);return true;
+  }
+  closeShop():boolean {
+    if(!this.shopOpen)return false;
+    this.shopSession=null;this.setPause('shop',false);return true;
+  }
+  buyShopUpgrade(quote:ShopQuote,confirmed=false):boolean {
+    // Session-owned quote identity rejects stale/repeated requests and quotes from other runs.
+    if(this.runResult||this.lifecycle.settlementReady||!this.shopSession||this.defeated||this.machineOpen||this.progression.offer||!this.shopSession.includes(quote))return false;
+    const oldMax=this.progression.maxHp;
+    if(!this.progression.purchaseGold(this.wallet,quote,confirmed))return false;
+    this.runGoldSpent+=quote.cost;
+    if(quote.id==='fusion')this.resetFusionTimers(quote.fusion?.result.id);
+    if(quote.id==='health')this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
+    this.shopSession=this.progression.shopQuotes();return true;
+  }
+  private automaticGoldSpent=0;
+  private nextAutomaticGoldAt=AUTO_GOLD_INTERVAL;
+  get autoGoldSpent():number{return this.automaticGoldSpent;}
+  /** Host calls at most once per frame. No direct wallet or mutation writes. */
+  autoUpgrade(policy:AutoUpgradePolicy):AutoUpgradeResult {
+    if(!validPolicy(policy)||(!policy.xp&&!policy.gold))return {kind:'idle'};
+    if(this.runResult||this.lifecycle.settlementReady||this.defeated||this.shopOpen||this.machineOpen)return {kind:'blocked'};
+    const offer=this.progression.offer;
+    if(offer&&(!policy.xp||!this.pausedOnlyFor('upgrade')))return {kind:'blocked'};
+    if(offer?.choices.some(q=>q.id==='fusion'))return {kind:'manual-fusion'};
+    if(!offer&&(!policy.gold||!this.canOpenShop||this.elapsed<this.nextAutomaticGoldAt))return {kind:'idle'};
+    const context:UpgradeContext={progression:this.progression,hp:this.hp,nearbyEnemies:this.enemies.filter(e=>e.hp>0&&(e.emergesAt??0)<=this.elapsed&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=120).length};
+    if(offer){
+      const id=chooseAutoXp(offer,context,policy);
+      return id&&this.choose(offer.id,id)?{kind:'xp',id}:{kind:'blocked'};
+    }
+    this.nextAutomaticGoldAt=this.elapsed+AUTO_GOLD_INTERVAL;
+    if(!chooseAutoGold(this.progression.shopQuotes(),context,policy,this.gold,this.automaticGoldSpent))return {kind:'idle'};
+    if(!this.openShop())return {kind:'blocked'};
+    try{
+      const quote=chooseAutoGold(this.shopOffers,context,policy,this.gold,this.automaticGoldSpent);
+      if(!quote)return {kind:'idle'};
+      if(!this.buyShopUpgrade(quote))return {kind:'purchase-failed',id:quote.id,cost:quote.cost};
+      this.automaticGoldSpent+=quote.cost;
+      return {kind:'gold',id:quote.id,cost:quote.cost};
+    }finally{this.closeShop();}
+  }
   pickups: Pickup[] = [];
   private machinePhase:'waiting'|'available'|'open'|'consumed'='waiting';
   private machineSite:Readonly<Vec>|null=null;
   get machinePosition():Readonly<Vec>|null {return this.machinePhase==='consumed'?null:this.machineSite;}
   get machineOpen():boolean {return this.machinePhase==='open';}
   get machineDistance():number {return this.machineSite?Math.hypot(this.machineSite.x-this.position.x,this.machineSite.y-this.position.y):Infinity;}
-  get canOpenMachine():boolean {return this.machinePhase==='available'&&!this.paused&&!this.defeated&&this.machineDistance<=MACHINE_RULES.interactRange&&this.progression.activeSlots>0;}
+  get canOpenMachine():boolean {return !this.runResult&&!this.lifecycle.settlementReady&&this.machinePhase==='available'&&!this.paused&&!this.defeated&&this.machineDistance<=MACHINE_RULES.interactRange&&this.progression.activeSlots>0;}
   openMachine():boolean {
     if(!this.canOpenMachine)return false;
     this.machinePhase='open';this.setPause('machine',true);return true;
   }
   chooseUnstable(id:UnstableId|'decline'):boolean {
-    if(!this.machineOpen||this.defeated)return false;
+    if(this.runResult||this.lifecycle.settlementReady||!this.machineOpen||this.defeated)return false;
     const oldMax=this.progression.maxHp;
     if(id!=='decline'){
       if(!isUnstableId(id)||!this.progression.applyUnstable(id))return false;
@@ -50,13 +150,17 @@ export class VisualCombat extends Foundation {
   }
   protected override get movementSpeed():number {return SPEED*this.progression.moveFactor;}
   choose(offerId:number,choice:UpgradeId,confirmed=false):boolean {
-    if(this.defeated)return false;
+    if(this.runResult||this.lifecycle.settlementReady||this.defeated||this.shopOpen)return false;
     const oldMax=this.progression.maxHp;
     if(!this.progression.accept(offerId,choice,confirmed))return false;
-    if(choice==='fusion')this.bubbleTimer=0;
+    if(choice==='fusion')this.resetFusionTimers(this.progression.fusionHistory.at(-1)?.result.id);
     if(choice==='health')this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
     if(choice==='recover')this.hp=Math.min(this.progression.maxHp,this.hp+15);
-    this.setPause('upgrade',!!this.progression.offer);return true;
+    this.setPause('upgrade',!!this.progression.offer);this.prepareSettlement();return true;
+  }
+  private resetFusionTimers(result:'shock'|'slobber'|undefined):void {
+    if(result==='shock')this.bubbleTimer=0;
+    if(result==='slobber'){this.slapTimer=0;this.lastSpitAt=-Infinity;}
   }
   // Bounded presentation journal: independent of entity IDs, damage and RNG.
   private impactEvents: ImpactEvent[] = [];
@@ -88,6 +192,12 @@ export class VisualCombat extends Foundation {
   private spawnIndex = 0;
   private spawned = 0;
   private eliteSpawned = false;
+  private bossSpawned=false;
+  private bossCleared=false;
+  get bossEncounter(){
+    const boss=this.enemies.find(e=>e.hp>0&&e.boss);
+    return Object.freeze({status:bossStatus(this.elapsed,this.bossSpawned,this.bossCleared,!!boss&&(boss.emergesAt??0)>this.elapsed),hp:boss?Math.max(0,boss.hp):null,maxHp:BOSS_RULES.hp,tier:boss?bossTier(boss.hp):null,attackTier:boss?.boss?.tier??null,attacks:boss?.boss?.attacks??0});
+  }
   get threat():number {return this.enemies.reduce((sum,e)=>sum+(e.hp>0?(e.elite?ELITE.threat:e.charger||e.shooter?3:1):0),0);}
   // Read-only animation snapshot; these cues never delay or trigger attacks.
   get playerExpression(){
@@ -95,8 +205,8 @@ export class VisualCombat extends Foundation {
     for(const e of this.enemies){if(e.hp<=0)continue;const dx=e.x-this.position.x,dy=e.y-this.position.y,d=Math.hypot(dx,dy);if(d<=78)melee=true;if(d<nearest){nearest=d;aimX=d?dx/d:0;aimY=d?dy/d:0;}}
     const release=Math.max(0,1-(this.elapsed-this.lastSpitAt)/.24);
     const ready=this.fireTimer/this.progression.attackFactor,slap=this.slapTimer/this.progression.attackFactor;
-    const charge=!this.defeated&&nearest<240&&this.shots.length<24&&ready>0&&ready<.18?1-ready/.18:0;
-    const meleeCharge=!this.defeated&&this.progression.slappy>0&&melee&&!this.sweep&&slap>0&&slap<.18?1-slap/.18:0;
+    const charge=!this.defeated&&this.progression.spit>0&&nearest<240&&this.shots.length<24&&ready>0&&ready<.18?1-ready/.18:0;
+    const meleeCharge=!this.defeated&&(this.progression.slappy>0||this.progression.slobber>0)&&melee&&!this.sweep&&slap>0&&slap<.18?1-slap/.18:0;
     return {charge,release,hurt:Math.max(0,(this.hurtTimer-.49)/.26),aimX:release>0?this.spitDirection.x:aimX,aimY:release>0?this.spitDirection.y:aimY,aiming:release>0||nearest<240,meleeCharge};
   }
   get defeated(): boolean { return this.hp <= 0; }
@@ -112,24 +222,23 @@ export class VisualCombat extends Foundation {
     this.bursts=this.bursts.filter(b=>this.elapsed-b.born<.24);
     this.hurtTimer = Math.max(0, this.hurtTimer - dt);
     if (this.spawnTimer <= 0) {
-      this.spawnTimer = encounterBand(this.elapsed).interval;
-      if (this.enemies.length < 36) this.spawn();
+      this.spawnTimer = this.bossSpawned?BOSS_RULES.addInterval:encounterBand(this.elapsed).interval;
+      if (!this.bossCleared&&bossSpawnAllowed(this.enemies.length)) this.spawn();
     }
+    // Snapshot positions before steering so earlier actors do not move later actors' obstacles.
+    const crowd=this.enemies.filter(e=>e.hp>0&&(e.emergesAt??0)<=this.elapsed).map(e=>this.crowdEnemy(e));
     for (const e of this.enemies) {
       if(e.hp<=0||(e.emergesAt??0)>this.elapsed)continue;
-      if(e.charger){this.updateCharger(e,e.charger,dt);if(this.defeated)return;continue;}
-      if(e.elite){this.updateElite(e,e.elite,dt);if(this.defeated)return;continue;}
-      if(e.shooter){this.updateShooter(e,e.shooter,dt);continue;}
+      if(e.charger){this.updateCharger(e,e.charger,dt,crowd);if(this.defeated)return;continue;}
+      if(e.elite){this.updateElite(e,e.elite,dt,crowd);if(this.defeated)return;continue;}
+      if(e.shooter){this.updateShooter(e,e.shooter,dt,crowd);continue;}
       const dx = this.position.x - e.x, dy = this.position.y - e.y, d = Math.hypot(dx, dy);
-      if (d > 20) {
-        const step = Math.min(d - 20, 55 * dt);
-        e.x += dx / d * step; e.y += dy / d * step;
-      }
+      this.moveEnemy(e,crowd,55,dt,20,20,true);
       if(d<=23){this.hurtPlayer(8,e);if(this.defeated)return;}
     }
     this.updateHostileShots(dt);
     if(this.defeated)return;
-    if (this.fireTimer === 0 && this.shots.length < 24) {
+    if (this.progression.spit>0 && this.fireTimer === 0 && this.shots.length < 24) {
       let target: Enemy | undefined, distance = 240;
       for (const e of this.enemies) {
         const d = Math.hypot(e.x - this.position.x, e.y - this.position.y);
@@ -142,7 +251,7 @@ export class VisualCombat extends Foundation {
         this.fireTimer = .55;
       }
     }
-    if(this.progression.slappy>0&&this.slapTimer===0){
+    if((this.progression.slappy>0||this.progression.slobber>0)&&this.slapTimer===0){
       let target:Enemy|undefined,nearest=78;
       for(const e of this.enemies){const d=Math.hypot(e.x-this.position.x,e.y-this.position.y);if(e.hp>0&&d<=nearest&&(!target||d<nearest)){target=e;nearest=d;}}
       if(target){
@@ -151,8 +260,9 @@ export class VisualCombat extends Foundation {
         this.sweep={...this.position,angle,born:this.elapsed};this.slapTimer=1.2;
         for(const e of this.enemies){
           const dx=e.x-this.position.x,dy=e.y-this.position.y,d=Math.hypot(dx,dy);
-          if(d<=78&&(d===0||dx*direction.x+dy*direction.y>=d*.5-1e-9))this.hit(e,this.progression.slapDamage,this.position,'slap');
+          if(d<=78&&(d===0||dx*direction.x+dy*direction.y>=d*.5-1e-9))this.hit(e,this.progression.slobber>0?this.progression.slobberDamage:this.progression.slapDamage,this.position,'slap');
         }
+        if(this.progression.slobber>0)this.launchSlobber(angle);
       }
     }
     for (const s of this.shots) {
@@ -169,16 +279,35 @@ export class VisualCombat extends Foundation {
     this.updateWiring();
     this.enemies = this.enemies.filter(e => e.hp > 0);
     this.shots = this.shots.filter(s => s.life > 0 && s.x>=0 && s.y>=0 && s.x<=WORLD && s.y<=WORLD);
+    this.runGoldCollected+=this.goldLoot.collect(this.position,dt,this.wallet);
     this.collectXp(dt);
-    this.updateMachine();
+    this.prepareSettlement();
+    if(!this.lifecycle.settlementReady)this.updateMachine();
+  }
+  private launchSlobber(angle:number):void {
+    const r=SLOBBER_RULES;
+    for(const offset of [0,-r.fanAngle,r.fanAngle]){
+      if(this.shots.length>=24)break;
+      const a=angle+offset;
+      const x=Math.max(0,Math.min(WORLD,this.position.x+Math.cos(angle)*r.tip));
+      const y=Math.max(0,Math.min(WORLD,this.position.y+Math.sin(angle)*r.tip));
+      this.shots.push({id:this.nextId++,x,y,vx:Math.cos(a)*r.speed,vy:Math.sin(a)*r.speed,life:r.life,damage:this.progression.slobberGooDamage});
+    }
   }
   private hurtPlayer(damage:number,source:Vec=this.position,kind:ImpactKind='contact'):void {
     if(this.hurtTimer>0||this.defeated)return;
     const before=this.hp;this.hp=Math.max(0,this.hp-damage);this.hurtTimer=.75;
     this.recordImpact(-1,this.position,source,before-this.hp,this.hp<=0,kind,'player');
-    if(this.defeated)this.setPause('defeat',true);
+    if(this.defeated){this.setPause('defeat',true);this.finishRun('defeat');}
   }
-  private updateCharger(e:Enemy,c:ChargerState,dt:number):void {
+  private crowdEnemy(e:Enemy):CrowdEnemy {
+    return {id:e.id,x:e.x,y:e.y,radius:e.elite?CROWD_RULES.eliteRadius:e.charger||e.shooter?CROWD_RULES.specialRadius:CROWD_RULES.normalRadius};
+  }
+  private moveEnemy(e:Enemy,crowd:readonly CrowdEnemy[],speed:number,dt:number,minRange:number,maxRange:number,orbitAtRest=false):void {
+    const p=steerEnemy(this.crowdEnemy(e),this.position,crowd,{speed,dt,minRange,maxRange,orbitAtRest});
+    e.x=p.x;e.y=p.y;
+  }
+  private updateCharger(e:Enemy,c:ChargerState,dt:number,crowd:readonly CrowdEnemy[]):void {
     if(c.phase==='recovery'){c.remaining-=dt;if(c.remaining<=0)c.phase='approach';return;}
     if(c.phase==='windup'){c.remaining-=dt;if(c.remaining<=0)c.phase='charge';return;}
     if(c.phase==='charge'){
@@ -188,7 +317,7 @@ export class VisualCombat extends Foundation {
       if(c.distance<=1e-8){c.phase='recovery';c.remaining=CHARGER.recovery;}return;
     }
     const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
-    if(d>CHARGER.range){const step=Math.min(d-CHARGER.range,CHARGER.approach*dt);e.x+=dx/d*step;e.y+=dy/d*step;return;}
+    if(d>CHARGER.range){this.moveEnemy(e,crowd,CHARGER.approach,dt,CHARGER.range,CHARGER.range);return;}
     const busy=this.enemies.filter(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup')).length;
     if(busy>=CHARGER.concurrent||this.elitePriority())return;
     c.dx=d?dx/d:1;c.dy=d?dy/d:0;c.distance=chargeDistance(e.x,e.y,c.dx,c.dy,WORLD,RADIUS);c.hit=false;
@@ -196,20 +325,21 @@ export class VisualCombat extends Foundation {
     c.phase='windup';c.remaining=CHARGER.windup;
   }
   private elitePriority():boolean {return this.enemies.some(e=>e.hp>0&&(e.emergesAt??0)<=this.elapsed&&(e.elite?.phase==='windup'||(e.elite?.phase==='approach'&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=ELITE.range)));}
-  private updateElite(e:Enemy,s:EliteState,dt:number):void {
+  private updateElite(e:Enemy,s:EliteState,dt:number,crowd:readonly CrowdEnemy[]):void {
     if(s.phase==='recovery'){s.remaining-=dt;if(s.remaining<=0)s.phase='approach';return;}
     if(s.phase==='windup'){
       s.remaining-=dt;if(s.remaining>1e-8)return;
       if(Math.hypot(this.position.x-e.x,this.position.y-e.y)<=ELITE.radius)this.hurtPlayer(ELITE.damage,e,'blast');
-      s.phase='recovery';s.remaining=ELITE.recovery;return;
+      s.phase='recovery';s.remaining=e.boss?.recoveryDuration??ELITE.recovery;return;
     }
     const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
-    if(d>ELITE.range){const step=Math.min(d-ELITE.range,ELITE.speed*dt);e.x+=dx/d*step;e.y+=dy/d*step;return;}
+    if(d>ELITE.range){this.moveEnemy(e,crowd,ELITE.speed,dt,ELITE.range,ELITE.range);return;}
     if(this.enemies.some(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup'||a.elite?.phase==='windup')))return;
     if(this.hostileShots.length)return;
+    if(e.boss)e.boss=beginBossAttack(e.boss,e.hp);
     s.phase='windup';s.remaining=ELITE.windup;
   }
-  private updateShooter(e:Enemy,s:ShooterState,dt:number):void {
+  private updateShooter(e:Enemy,s:ShooterState,dt:number,crowd:readonly CrowdEnemy[]):void {
     if(s.phase==='recovery'){s.remaining-=dt;if(s.remaining<=0)s.phase='position';return;}
     if(s.phase==='windup'){
       s.remaining-=dt;if(s.remaining>0)return;
@@ -218,9 +348,7 @@ export class VisualCombat extends Foundation {
     }
     const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
     if(d>SHOOTER.maxRange||d<SHOOTER.minRange){
-      const sign=d>SHOOTER.maxRange?1:-1,step=Math.min(Math.abs(d-(sign===1?SHOOTER.maxRange:SHOOTER.minRange)),SHOOTER.speed*dt);
-      e.x=Math.max(RADIUS,Math.min(WORLD-RADIUS,e.x+(d?dx/d:1)*step*sign));
-      e.y=Math.max(RADIUS,Math.min(WORLD-RADIUS,e.y+(d?dy/d:0)*step*sign));return;
+      this.moveEnemy(e,crowd,SHOOTER.speed,dt,SHOOTER.minRange,SHOOTER.maxRange);return;
     }
     const busy=this.enemies.filter(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup')).length;
     const aiming=this.enemies.filter(a=>a.hp>0&&a.shooter?.phase==='windup').length;
@@ -285,7 +413,7 @@ export class VisualCombat extends Foundation {
   }
   private hit(e:Enemy,damage:number,source:Vec=this.position,kind:ImpactKind='contact'):void {
     if(e.hp<=0)return;
-    const before=e.hp;e.hp-=damage;this.recordImpact(e.id,e,source,before-Math.max(0,e.hp),e.hp<=0,kind,e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');if(e.hp<=0){this.kills++;this.dropXp(e,e.elite?ELITE.xp:1);}
+    const before=e.hp;e.hp-=damage;this.recordImpact(e.id,e,source,before-Math.max(0,e.hp),e.hp<=0,kind,e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');if(e.hp<=0){this.kills++;this.dropXp(e,e.boss?BOSS_RULES.xp:e.elite?ELITE.xp:1);this.goldLoot.drop(e,e.boss?'boss':e.elite?'elite':e.charger||e.shooter?'special':'normal');if(e.boss)this.bossCleared=true;}
   }
   private dropXp(p:Vec,value=1):void {
     if(this.pickups.length<96){this.pickups.push({id:this.nextId++,x:p.x,y:p.y,value});return;}
@@ -303,17 +431,23 @@ export class VisualCombat extends Foundation {
       if(Math.hypot(this.position.x-p.x,this.position.y-p.y)<=32){gained+=p.value;return false;}
       return true;
     });
-    if(gained){this.progression.addXp(gained);if(this.progression.offer)this.setPause('upgrade',true);}
+    if(gained){this.runXpCollected+=gained;this.progression.addXp(gained);if(this.progression.offer)this.setPause('upgrade',true);}
   }
   private spawn(): void {
+    if(this.bossCleared)return;
     const band=encounterBand(this.elapsed),threat=this.threat;
-    const eliteDue=!this.eliteSpawned&&this.elapsed>=ELITE.appearAt;
-    // Reserve capacity by deferring ordinary spawns, never despawn existing enemies.
-    if(threat+(eliteDue?ELITE.threat:1)>band.threat)return;
+    const bossDue=!this.bossSpawned&&this.elapsed>=BOSS_RULES.appearAt;
+    const eliteDue=!bossDue&&!this.bossSpawned&&!this.eliteSpawned&&this.elapsed>=ELITE.appearAt;
+    // Boss uses a separate threat allocation, but never exceeds the global actor cap.
+    if(!bossDue){
+      if(this.bossSpawned){if(!canSpawnBossAdd(threat-ELITE.threat))return;}
+      else if(threat+(eliteDue?ELITE.threat:1)>band.threat)return;
+    }
     const chargers=this.enemies.filter(e=>e.hp>0&&e.charger).length;
     const shooters=this.enemies.filter(e=>e.hp>0&&e.shooter).length;
-    const shooter=shooters<band.shooters&&threat+3<=band.threat&&this.spawned%5===0;
-    const charger=!shooter&&chargers<band.chargers&&threat+3<=band.threat&&this.spawned%band.every===0;
+    const ordinary=!bossDue&&!this.bossSpawned&&!eliteDue;
+    const shooter=ordinary&&shooters<band.shooters&&threat+3<=band.threat&&this.spawned%5===0;
+    const charger=ordinary&&!shooter&&chargers<band.chargers&&threat+3<=band.threat&&this.spawned%band.every===0;
     // Deterministic bounded anchor search; no queued backlog.
     for (let i=0;i<16;i++) {
       const a = (this.spawnIndex++ % 16) * Math.PI/8;
@@ -321,7 +455,8 @@ export class VisualCombat extends Foundation {
       const y = Math.max(RADIUS,Math.min(WORLD-RADIUS,this.position.y+Math.sin(a)*320));
       if (Math.hypot(x-this.position.x,y-this.position.y)<230) continue;
       if(this.enemies.some(e=>e.hp>0&&Math.hypot(e.x-x,e.y-y)<30))continue;
-      this.enemies.push({id:this.nextId++,x,y,hp:eliteDue?ELITE.hp:shooter?SHOOTER.hp:charger?CHARGER.hp:20,emergesAt:this.elapsed+SPAWN_WARNING,...(eliteDue?{elite:newElite()}:shooter?{shooter:newShooter()}:charger?{charger:newCharger()}:{})});
+      this.enemies.push({id:this.nextId++,x,y,hp:bossDue?BOSS_RULES.hp:eliteDue?ELITE.hp:shooter?SHOOTER.hp:charger?CHARGER.hp:20,emergesAt:this.elapsed+SPAWN_WARNING,...(bossDue?{elite:newElite(),boss:newBoss()}:eliteDue?{elite:newElite()}:shooter?{shooter:newShooter()}:charger?{charger:newCharger()}:{})});
+      if(bossDue)this.bossSpawned=true;
       if(eliteDue)this.eliteSpawned=true;
       this.spawned++;
       return;

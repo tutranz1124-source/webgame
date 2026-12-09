@@ -14,6 +14,7 @@ export class Foundation {
   private remainder = 0;
   private reasons = new Set<string>(['start']);
   get paused(): boolean { return this.reasons.size > 0; }
+  protected pausedOnlyFor(reason:string):boolean {return this.reasons.size===1&&this.reasons.has(reason);}
   setPause(reason: string, active: boolean): void {
     if (active) this.reasons.add(reason); else this.reasons.delete(reason);
     this.remainder = 0;

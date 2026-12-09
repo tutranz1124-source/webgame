@@ -1,28 +1,34 @@
 // Pure, unordered recipe resolution. No mutation of the caller's build.
-export type FusionWeapon = 'bubble' | 'wiring' | 'shock';
-export type FusionRanks = Readonly<{spit:number;slappy:number;bubble:number;wiring:number;shock:number}>;
+export type FusionWeapon = 'bubble' | 'wiring' | 'shock' | 'spit' | 'slappy' | 'slobber';
+export type FusionRanks = Readonly<{spit:number;slappy:number;bubble:number;wiring:number;shock:number;slobber?:number}>;
 export type FusionPreview = Readonly<{
-  recipe:'shock-bubbles';
-  inputs:ReadonlyArray<Readonly<{id:'bubble'|'wiring';rank:number}>>;
-  result:Readonly<{id:'shock';rank:number}>;
+  recipe:'shock-bubbles'|'slobber-slapper';
+  inputs:ReadonlyArray<Readonly<{id:'bubble'|'wiring'|'spit'|'slappy';rank:number}>>;
+  result:Readonly<{id:'shock'|'slobber';rank:number}>;
   slotsBefore:number;slotsAfter:number;
 }>;
 export const MAX_ACTIVE_WEAPONS = 4;
 export function activeWeaponSlots(r:FusionRanks):number {
-  return [r.spit,r.slappy,r.bubble,r.wiring,r.shock].filter(n=>n>0).length;
+  return [r.spit,r.slappy,r.bubble,r.wiring,r.shock,r.slobber??0].filter(n=>n>0).length;
 }
 export function transferFusionRank(a:number,b:number):number|null {
   if(![a,b].every(n=>Number.isInteger(n)&&n>=3&&n<=5))return null;
   return Math.min(3,1+Math.min(a,b)-3+Math.floor(Math.abs(a-b)/2));
 }
-export function resolveFusion(r:FusionRanks,a:FusionWeapon,b:FusionWeapon):FusionPreview|null {
-  if(!((a==='bubble'&&b==='wiring')||(a==='wiring'&&b==='bubble')))return null;
-  if(![r.spit,r.slappy,r.bubble,r.wiring,r.shock].every(n=>Number.isInteger(n)&&n>=0&&n<=5)||r.shock!==0)return null;
-  const rank=transferFusionRank(r.bubble,r.wiring),slotsBefore=activeWeaponSlots(r);
+export const FUSION_CATALOG=Object.freeze([
+  Object.freeze({recipe:'shock-bubbles' as const,inputs:Object.freeze(['bubble','wiring'] as const),result:'shock' as const,name:'Shock Bubbles',experimental:false}),
+  Object.freeze({recipe:'slobber-slapper' as const,inputs:Object.freeze(['spit','slappy'] as const),result:'slobber' as const,name:'Slobber Slapper',experimental:true})
+]);
+export function resolveFusion(r:FusionRanks,a:FusionWeapon,b:FusionWeapon,experimental=false):FusionPreview|null {
+  const recipe=FUSION_CATALOG.find(q=>(!q.experimental||experimental)&&((q.inputs[0]===a&&q.inputs[1]===b)||(q.inputs[0]===b&&q.inputs[1]===a)));
+  if(!recipe||![r.spit,r.slappy,r.bubble,r.wiring,r.shock,r.slobber??0].every(n=>Number.isInteger(n)&&n>=0&&n<=5))return null;
+  if((r.shock>0&&(r.bubble>0||r.wiring>0))||((r.slobber??0)>0&&(r.spit>0||r.slappy>0)))return null;
+  if((r[recipe.result]??0)!==0)return null;
+  const [first,second]=recipe.inputs,rank=transferFusionRank(r[first],r[second]),slotsBefore=activeWeaponSlots(r);
   if(rank===null||slotsBefore>MAX_ACTIVE_WEAPONS)return null;
-  return Object.freeze({recipe:'shock-bubbles',inputs:Object.freeze([
-    Object.freeze({id:'bubble' as const,rank:r.bubble}),Object.freeze({id:'wiring' as const,rank:r.wiring})
-  ]),result:Object.freeze({id:'shock' as const,rank}),slotsBefore,slotsAfter:slotsBefore-1});
+  return Object.freeze({recipe:recipe.recipe,inputs:Object.freeze([
+    Object.freeze({id:first,rank:r[first]}),Object.freeze({id:second,rank:r[second]})
+  ]),result:Object.freeze({id:recipe.result,rank}),slotsBefore,slotsAfter:slotsBefore-1});
 }
 export function sameFusion(a:FusionPreview,b:FusionPreview):boolean {
   return a.recipe===b.recipe&&a.inputs.every((input,i)=>input.id===b.inputs[i]?.id&&input.rank===b.inputs[i]?.rank)&&

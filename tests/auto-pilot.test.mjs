@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {autoPilot} from '../src/core/auto-pilot.ts';
+const base=()=>({position:{x:600,y:600},elapsed:10,enemies:[],pickups:[],hostileShots:[],paused:false,defeated:false});
+const enemy=(x,y,extra={})=>({id:1,hp:20,x,y,...extra});
+test('paused and defeated runs never steer',()=>{for(const key of ['paused','defeated'])assert.deepEqual(autoPilot({...base(),[key]:true}),{x:0,y:0});});
+test('safe XP is preferred over chasing enemies',()=>{const s={...base(),enemies:[enemy(850,600)],pickups:[{id:2,x:520,y:600}]};assert.ok(autoPilot(s).x<-.9);});
+test('unsafe XP is ignored and close enemies are avoided',()=>{const s={...base(),enemies:[enemy(650,600)],pickups:[{id:2,x:650,y:600}]};assert.ok(autoPilot(s).x<-.9);});
+test('hidden and dead enemies do not repel the player',()=>{const s={...base(),enemies:[enemy(650,600,{emergesAt:11}),enemy(650,600,{hp:0})],pickups:[{id:2,x:680,y:600}]};assert.ok(autoPilot(s).x>.9);});
+test('telegraphed charge lane prompts lateral movement',()=>{const s={...base(),enemies:[enemy(490,600,{charger:{phase:'windup',dx:1,dy:0,distance:140,remaining:.9,hit:false}})]};assert.ok(Math.abs(autoPilot(s).y)>.7);});
+test('hostile projectile corridor prompts lateral movement',()=>{const s={...base(),hostileShots:[{x:550,y:600,vx:190,vy:0,life:1}]};assert.ok(Math.abs(autoPilot(s).y)>.7);});
+test('boundary pressure does not drive further outside arena',()=>{const s={...base(),position:{x:12,y:600},enemies:[enemy(62,600)]};assert.ok(autoPilot(s).x>=-1e-8);});
+test('steering is deterministic, bounded and does not mutate state',()=>{const s={...base(),enemies:[enemy(640,600)],pickups:[{id:2,x:500,y:600}]};const before=JSON.stringify(s),a=autoPilot(s);assert.deepEqual(a,autoPilot(s));assert.ok(Math.hypot(a.x,a.y)<=1+1e-12);assert.equal(JSON.stringify(s),before);});

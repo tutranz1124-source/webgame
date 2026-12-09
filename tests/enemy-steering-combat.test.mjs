@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {VisualCombat} from '../src/core/visual-combat.ts';
+import {newCharger,newShooter,newElite} from '../src/core/encounters.ts';
+const start=()=>{const s=new VisualCombat();s.setPause('start',false);return s;};
+const tick=s=>s.advance(1/60,{x:0,y:0});
+test('normal enemies separate from a common approach point',()=>{const s=start(),a={id:100,hp:20,x:700,y:600},b={id:101,hp:20,x:700,y:600};s.enemies.push(a,b);tick(s);assert.ok((a.y-600)*(b.y-600)<0);assert.equal(s.hp,100);});
+test('separation ignores emerging and dead actors',()=>{const s=start(),a={id:100,hp:20,x:700,y:600};s.enemies.push(a,{id:101,hp:20,x:700,y:600,emergesAt:5},{id:102,hp:0,x:700,y:600});tick(s);assert.equal(a.y,600);assert.ok(Math.abs(a.x-(700-55/60))<1e-8);});
+test('locked enemy windups retain positions and aim despite overlapping neighbors',()=>{const s=start();const a={id:100,hp:48,x:720,y:600,charger:{...newCharger(),phase:'windup',remaining:.8,dx:-1,dy:0,distance:140}},b={id:101,hp:36,x:720,y:600,shooter:{...newShooter(),phase:'windup',remaining:.8,dx:-1,dy:0}},c={id:102,hp:180,x:720,y:600,elite:{...newElite(),phase:'windup',remaining:.8}};s.enemies.push(a,b,c);tick(s);for(const e of [a,b,c])assert.deepEqual([e.x,e.y],[720,600]);assert.equal(a.charger.dx,-1);assert.equal(b.shooter.dx,-1);assert.equal(a.charger.distance,140);});
+test('contact damage remains subject to original shared invulnerability timer',()=>{const s=start();s.enemies.push({id:100,hp:20,x:620,y:600},{id:101,hp:20,x:620,y:600});tick(s);assert.equal(s.hp,92);tick(s);assert.equal(s.hp,92);});
