@@ -30,8 +30,8 @@ const second=run('balance-probe-2',process.execPath,probeArgs,true);
 assert.equal(first,second,'Headless balance output differs between repeated runs');
 const report=JSON.parse(first);
 assert.equal(report.schema,1);assert.equal(report.simulationSecondsLimit,seconds);
-assert.equal(report.scenarios.length,16,'Update explicit scenario gate when the catalog changes');
-assert.equal(new Set(report.scenarios.map(s=>s.id)).size,16);
+assert.equal(report.scenarios.length,17,'Update explicit scenario gate when the catalog changes');
+assert.equal(new Set(report.scenarios.map(s=>s.id)).size,17);
 for(const s of report.scenarios){
  assert.ok(['victory','defeat','abandoned','sample-limit'].includes(s.reason),`Unknown outcome ${s.id}`);
  if(s.reason==='sample-limit')assert.ok(s.final.elapsed>=seconds-0.02,`Host step ceiling reached early: ${s.id}`);
