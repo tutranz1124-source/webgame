@@ -22,9 +22,9 @@ export function sampleCreatureDetails(input={}){
   if(r>=5)add(prefix+'2',[center[0]-side*scale[0]*.35,center[1]+scale[1]*.75,center[2]+scale[2]*.30],scale.map(v=>v*.36));
  };
  if(kind==='player'&&visual){
-  const a=visual.attack,slobber=rank('slobber'),shock=rank('shock');
+  const a=visual.attack,acid=rank('acid'),slobber=acid?0:rank('slobber'),shock=acid?0:rank('shock');
   if(a.gland.visible)lobe('gland',visual.glandPosition,a.gland.scale,slobber||rank('spit'));
-  if(a.gut.visible)lobe('gut',visual.fusion.center,a.gut.scale.map((v,i)=>v*visual.fusion.scale[i]),shock||rank('bubble'),-1);
+  if(a.gut.visible)lobe('gut',visual.fusion.center,a.gut.scale.map((v,i)=>v*visual.fusion.scale[i]),acid||shock||rank('bubble'),-1);
   const hand=visual.arms[1],r=slobber||rank('slappy');
   if(r>=3&&hand){const s=hand.handRadius;add('hand1',[hand.end[0]+s*.62,hand.end[1],hand.end[2]],[s*.53,s*.62,s*.46]);if(r>=5)add('hand2',[hand.end[0]-s*.62,hand.end[1],hand.end[2]+s*.2],[s*.48,s*.55,s*.50]);}
   const electric=shock||rank('wiring');
