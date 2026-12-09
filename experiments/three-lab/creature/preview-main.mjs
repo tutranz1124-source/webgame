@@ -14,6 +14,7 @@ function boot(){
  const rim=new THREE.DirectionalLight(0x83c9c2,1.4);rim.position.set(100,80,-150);scene.add(rim);
  const floor=new THREE.Mesh(new THREE.PlaneGeometry(2000,2000),new THREE.MeshStandardMaterial({color:0x40534e,roughness:.95}));floor.rotation.x=-Math.PI/2;scene.add(floor);
  const grid=new THREE.GridHelper(400,40,0x6b7c71,0x52675e);grid.position.y=.12;scene.add(grid);
+ const warning=new THREE.Mesh(new THREE.RingGeometry(.94,1,64),new THREE.MeshBasicMaterial({color:0xf2aa77,transparent:true,opacity:.8,side:THREE.DoubleSide,depthWrite:false}));warning.rotation.x=-Math.PI/2;warning.visible=false;scene.add(warning);
  const fixtures=previewFixtures();for(const f of fixtures){const o=document.createElement('option');o.value=f.id;o.textContent=f.id;$('fixture').append(o);}
  let fixture=fixtures[0],rig=null,sample=null,time=0,playing=false,prev=null,accumulator=0,frameId=0,closed=false,lost=false,rows=[],lastReport=0;
  const reduced=()=>$('reduced').checked;
@@ -26,6 +27,7 @@ function boot(){
   camera.position.set(Math.sin(angle)*d,d*.56+25,Math.cos(angle)*d);camera.lookAt(0,25,0);
   const pixels=stage.clientHeight*(fixture.kind==='reject'||fixture.kind==='professor'?100:65)/(2*Math.tan(camera.fov*Math.PI/360)*camera.position.distanceTo(new THREE.Vector3(0,25,0)));
   const begin=performance.now(),detail=rig.update(sample,{reduced:reduced(),accents:$('accents').checked,projectedPixels:pixels,critical:fixture.mode!=='idle',allowLow:$('lod').checked});
+  const w=sample.warning;warning.visible=!!w;if(w){warning.position.set(w.x,.5,w.z);warning.scale.set(w.radius,w.radius,1);warning.material.opacity=.45+.5*w.progress;}
   const poseMs=performance.now()-begin;renderer.render(scene,camera);return {detail,poseMs};
  };
  function frame(now){
@@ -49,7 +51,7 @@ function boot(){
  on('reduced','change',()=>seek(time));on('lod','change',changeRig);
  on('capture','click',()=>{if(closed||lost)return;pose();renderer.domElement.toBlob(blob=>{if(!blob||closed)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=fixture.id+'-'+time.toFixed(2)+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);},'image/png');});
  renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;cancelAnimationFrame(frameId);$('error').textContent='WebGL context lost. Reload the preview.';});
- const close=()=>{if(closed)return;closed=true;cancelAnimationFrame(frameId);observer.disconnect();rig?.dispose();floor.geometry.dispose();floor.material.dispose();grid.geometry.dispose();grid.material.dispose();renderer.dispose();};
+ const close=()=>{if(closed)return;closed=true;cancelAnimationFrame(frameId);observer.disconnect();rig?.dispose();floor.geometry.dispose();floor.material.dispose();grid.geometry.dispose();grid.material.dispose();warning.geometry.dispose();warning.material.dispose();renderer.dispose();};
  window.addEventListener('pagehide',close,{once:true});frameId=requestAnimationFrame(frame);
 }
 try{boot();}catch(e){$('error').textContent='Preview startup failed: '+String(e?.message||e);}
