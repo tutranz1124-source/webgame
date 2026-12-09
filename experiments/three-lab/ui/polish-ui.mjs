@@ -47,8 +47,8 @@ export function createPolishUI({document,stage,project,getSim,getJournal,experim
    if(laboratory.open){
     preference.disabled=sim.shopOpen||!!sim.runResult;
     const guide=fusionGuide(sim.progression,FUSION_CATALOG,resolveFusion,experimental,neural,passive);
-    const discoveries=getJournal()?.discoveries()??[];
-    const text=guide.map(r=>r.name+' · '+r.status+(discoveries.includes(r.recipe)?' · Discovered':'')+'\n'+r.ranks.map(x=>names[x.id]+' '+x.rank+'/3').join(' + ')+(r.preview?' → Rank '+r.preview.result.rank+' · slots '+r.preview.slotsBefore+' → '+r.preview.slotsAfter:r.resultRank?' · Equipped rank '+r.resultRank:'')).join('\n\n');
+    const discoveries=getJournal()?.discoveries()??[],organs=getJournal()?.bossOrgans()??[];
+    const text=guide.map(r=>r.name+' · '+r.status+(discoveries.includes(r.recipe)?' · Discovered':'')+'\n'+r.ranks.map(x=>names[x.id]+' '+x.rank+'/3').join(' + ')+(r.preview?' → Rank '+r.preview.result.rank+' · slots '+r.preview.slotsBefore+' → '+r.preview.slotsAfter:r.resultRank?' · Equipped rank '+r.resultRank:'')).join('\n\n')+'\n\nBoss organ collection: '+(organs.includes('professor-core')?'Professor Core discovered · cosmetic unlocked':'Professor Core undiscovered');
     if(text!==lastGuide){put($('fusion-guide'),'textContent',text);lastGuide=text;}
    }
    const journal=getJournal();if(history.open&&journal){
