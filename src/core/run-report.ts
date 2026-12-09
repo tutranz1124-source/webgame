@@ -1,4 +1,5 @@
 import type { RunResult } from './run-lifecycle.ts';
+import { resolveRunRules, type RunRules } from './challenges.ts';
 import type { DifficultyId } from './difficulty.ts';
 import type { Progression } from './progression.ts';
 import type { ImpactKind } from './visual-combat.ts';
@@ -7,9 +8,9 @@ import type { GoldEnemy } from './gold-economy.ts';
 export type RunBuild=Readonly<Pick<Progression,'spit'|'slappy'|'bubble'|'wiring'|'shock'|'slobber'|'attack'|'speed'|'health'|'maxHp'|'unstableId'|'fusionHistory'>>;
 export type DamageBreakdown=Readonly<Partial<Record<ImpactKind,number>>>;
 export type KillBreakdown=Readonly<Record<GoldEnemy,number>>;
-export type RunReport=Readonly<{result:RunResult;difficulty:DifficultyId;advancedBoss:boolean;build:RunBuild;finalHp:number;damageTaken:number;damageByKind:DamageBreakdown;killsByType:KillBreakdown;bossAttackStarts:number}>;
+export type RunReport=Readonly<{result:RunResult;difficulty:DifficultyId;advancedBoss:boolean;rules:RunRules;build:RunBuild;finalHp:number;damageTaken:number;damageByKind:DamageBreakdown;killsByType:KillBreakdown;bossAttackStarts:number}>;
 /** Terminal snapshot only; no persistence or reward authority. */
-export function makeRunReport(result:RunResult,difficulty:DifficultyId,advancedBoss:boolean,p:Progression,finalHp:number,damageByKind:DamageBreakdown,killsByType:KillBreakdown,bossAttackStarts:number):RunReport {
+export function makeRunReport(result:RunResult,difficulty:DifficultyId,advancedBoss:boolean,p:Progression,finalHp:number,damageByKind:DamageBreakdown,killsByType:KillBreakdown,bossAttackStarts:number,rules:RunRules=resolveRunRules()):RunReport {
   const build:RunBuild=Object.freeze({spit:p.spit,slappy:p.slappy,bubble:p.bubble,wiring:p.wiring,shock:p.shock,slobber:p.slobber,attack:p.attack,speed:p.speed,health:p.health,maxHp:p.maxHp,unstableId:p.unstableId,fusionHistory:Object.freeze([...p.fusionHistory])});
-  return Object.freeze({result,difficulty,advancedBoss,build,finalHp,damageTaken:Object.values(damageByKind).reduce((sum,n)=>sum+(n??0),0),damageByKind:Object.freeze({...damageByKind}),killsByType:Object.freeze({...killsByType}),bossAttackStarts});
+  return Object.freeze({result,difficulty,advancedBoss,rules:Object.freeze({...rules}),build,finalHp,damageTaken:Object.values(damageByKind).reduce((sum,n)=>sum+(n??0),0),damageByKind:Object.freeze({...damageByKind}),killsByType:Object.freeze({...killsByType}),bossAttackStarts});
 }
