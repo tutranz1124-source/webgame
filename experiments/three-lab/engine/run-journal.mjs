@@ -17,7 +17,7 @@ export function cosmeticUnlocks(records,discoveries,practice=false){
  return ['base',...(practice||discoveries.includes('shock-bubbles')?['conductive']:[]),...(practice||records.victories>0?['survivor']:[]),...(practice||records.bestKills>=100?['predator']:[])];
 }
 export function createRunJournal({storage=null,owns=()=>false,practice=false}={}){
- let raw=null,rows=[],discovered=new Set(),records=emptyRecords(),status=practice?'practice':'session-only';const seen=new WeakSet();
+ let raw=null,rows=[],discovered=new Set(),records=emptyRecords(),status=practice?'practice':'session-only';const practiceRecords=new Map();const seen=new WeakSet();
  if(!practice&&storage&&owns()){
   try{
    raw=storage.getItem(JOURNAL_KEY);
@@ -34,12 +34,13 @@ export function createRunJournal({storage=null,owns=()=>false,practice=false}={}
  }
  return {
   get status(){return status;},
-  entries(){return rows.map(r=>({...r}));},
-  best(){return {...records};},
+  entries(category){return rows.filter(r=>!practice||category===undefined||r.category===category).map(r=>({...r}));},
+  best(category){return {...(practice&&category!==undefined?practiceRecords.get(category)??emptyRecords():records)};},
   cosmetics(){return cosmeticUnlocks(records,[...discovered],practice);},
   discoveries(){return [...discovered].sort();},
-  record(receipt,fusions=[]){
+  record(receipt,fusions=[],category='practice'){
    const entry=clean(receipt);if(!entry||seen.has(receipt))return false;
+   if(practice){entry.category=typeof category==='string'&&/^[a-z0-9+_-]{1,100}$/.test(category)?category:'practice';practiceRecords.set(entry.category,accumulate(practiceRecords.get(entry.category)??emptyRecords(),entry));}
    seen.add(receipt);const next=[entry,...rows].slice(0,LIMIT);
    for(const item of fusions)if(knownRecipes.includes(item?.recipe))discovered.add(item.recipe);
    records=accumulate(records,entry);
