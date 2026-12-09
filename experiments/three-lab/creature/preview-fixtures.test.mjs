@@ -6,3 +6,5 @@ test('every fixture deterministic at a fixed seek time',()=>{for(const f of prev
 test('fusion seek actually passes through a morph',()=>{const f=previewFixtures().find(x=>x.id==='fusion-morph'),a=seekFixture(f,.7),b=seekFixture(f,2);assert.ok(a.visual.fusion.progress>0&&a.visual.fusion.progress<1);assert.ok(a.visual.attachment.progress<1);assert.equal(b.visual.attachment.progress,1);});
 test('terminal fixture uses independent render time',()=>{for(const id of ['defeat','victory']){const f=previewFixtures().find(x=>x.id===id),p=seekFixture(f,3);assert.ok(id==='defeat'?p.visual.death.done:p.visual.terminal.done);}});
 test('reduced preview settles terminal and fusion',()=>{const f=previewFixtures().find(x=>x.id==='fusion-morph');assert.equal(seekFixture(f,.7,true).visual.attachment.progress,1);});
+
+test('reactor fixture exposes off-center locked warning',()=>{const p=seekFixture(previewFixtures().find(x=>x.id==='professor-reactor'),1);assert.equal(p.warning.attackKind,'reactor');assert.equal(p.warning.x,76);assert.equal(p.warning.z,30);assert.equal(p.warning.radius,62);});
