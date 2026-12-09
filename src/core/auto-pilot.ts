@@ -1,10 +1,11 @@
 import { WORLD, RADIUS, type Vec } from './feasibility.ts';
+import type { ControlZone } from './tactical-enemies.ts';
 import { EXPLODER, type ExploderState } from './ecosystem.ts';
 import { REACTOR_RULES, INSPECTION_RULES, type BossState } from './boss-director.ts';
 import { CHARGER, SHOOTER, ELITE, segmentDistance, type ChargerState, type ShooterState, type EliteState } from './encounters.ts';
 
 export type AutoEnemy = Readonly<Vec & {id:number; hp:number; emergesAt?:number; charger?:Readonly<ChargerState>; shooter?:Readonly<ShooterState>; elite?:Readonly<EliteState>; boss?:Readonly<BossState>; exploder?:Readonly<ExploderState>}>;
-export type AutoState = Readonly<{position:Readonly<Vec>; elapsed:number; enemies:readonly AutoEnemy[]; pickups:readonly Readonly<Vec & {id:number}>[]; goldDrops?:readonly Readonly<Vec & {id:number}>[]; hostileShots:readonly Readonly<Vec & {vx:number;vy:number;life:number}>[]; paused:boolean; defeated:boolean; progression?:Readonly<{spit:number;slappy:number;bubble:number;wiring:number;shock:number;slobber?:number;acid?:number;handshake?:number}>}>;
+export type AutoState = Readonly<{position:Readonly<Vec>; elapsed:number; enemies:readonly AutoEnemy[]; pickups:readonly Readonly<Vec & {id:number}>[]; goldDrops?:readonly Readonly<Vec & {id:number}>[]; hostileShots:readonly Readonly<Vec & {vx:number;vy:number;life:number}>[]; controlZones?:readonly ControlZone[]; paused:boolean; defeated:boolean; progression?:Readonly<{spit:number;slappy:number;bubble:number;wiring:number;shock:number;slobber?:number;acid?:number;handshake?:number}>}>;
 const LOOK = 48;
 const SAFE = 95;
 const MELEE_DISTANCE=65;
@@ -36,6 +37,7 @@ export function autoPilot(s:AutoState):Vec {
     if(c&&(c.phase==='windup'||c.phase==='charge'))hazards.push({start:e,end:{x:e.x+c.dx*c.distance,y:e.y+c.dy*c.distance},radius:CHARGER.hitRadius+18});
     if(h?.phase==='windup')hazards.push({start:e,end:{x:e.x+h.dx*SHOOTER.shotSpeed*SHOOTER.shotLife,y:e.y+h.dy*SHOOTER.shotSpeed*SHOOTER.shotLife},radius:SHOOTER.hitRadius+18});
   }
+  for(const zone of s.controlZones??[]){if(zone.endsAt>s.elapsed)hazards.push({start:zone,end:zone,radius:zone.radius+18});}
   for(const shot of s.hostileShots){if(shot.life>0&&finite(shot)&&Number.isFinite(shot.vx)&&Number.isFinite(shot.vy)){const t=Math.min(.55,shot.life);hazards.push({start:shot,end:{x:shot.x+shot.vx*t,y:shot.y+shot.vy*t},radius:SHOOTER.hitRadius+18});}}
   let best=-Infinity,result:Readonly<Vec>=ZERO;
   for(const dir of directions)for(const scale of meleeOnly&&dir!==ZERO?[1,.5,.25]:[1]){
