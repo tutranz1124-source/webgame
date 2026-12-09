@@ -152,6 +152,11 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
  if(visual){applyFusionPose(o,visual.fusion,bone);if(visual.attack.antenna.neural)for(let i=0;i<2;i++)o.antennae[i][1].position.set(...visual.attachment.antennaTips[i]);o.attachmentRig.update(visual.attachment,reduced);}
 }
 const actors=new Map(),corpses=new Map(),player=makeCreature('player');scene.add(player.root);
+const shieldMat=new THREE.MeshBasicMaterial({color:0x85e7d2,transparent:true,opacity:.22,depthWrite:false,wireframe:true});
+const shieldShell=mesh(ball,shieldMat,player.body);shieldShell.position.set(0,24,0);shieldShell.scale.set(23,27,22);shieldShell.visible=false;
+const healMat=new THREE.MeshBasicMaterial({color:0xb1e991,transparent:true,opacity:.65,depthWrite:false,side:THREE.DoubleSide});
+const healGeo=new THREE.RingGeometry(.78,1,20);healGeo.rotateX(-Math.PI/2);
+const healBatch=createSphereBatch({THREE,scene,geometry:healGeo,material:healMat,height:1.1,size:19,initialCapacity:8});const healItems=[];
 // Only detached enemy rigs are pooled; corpses keep their lease until removal.
 const creaturePool=createCreaturePool({scene,create:makeCreature,
  onReuse:actor=>{actor.limbRig.reset();actor.enemyTransition=null;},onDiscard:actor=>actor.limbRig.dispose()});
@@ -172,7 +177,7 @@ const roleVisuals={
 };
 const roleItems=Object.fromEntries(Object.keys(roleVisuals).map(k=>[k,[]]));
 const roleBatches=Object.fromEntries(Object.entries(roleVisuals).map(([k,v])=>[k,batch(v.material,48,4,8,v.geometry)]));
-const itemBatches=[shotBatch,neuralBatch,hostileBatch,bubbleBatch,pickupBatch,goldBatch,...Object.values(roleBatches)];
+const itemBatches=[shotBatch,neuralBatch,healBatch,hostileBatch,bubbleBatch,pickupBatch,goldBatch,...Object.values(roleBatches)];
 const burstEffects=createBurstEffects({THREE,scene});
 const labWarning=makeWarning();scene.add(labWarning.root);
 const machineMarker=mesh(new THREE.CylinderGeometry(22,28,32,8),mat(0x8b76a5,.45),scene);machineMarker.visible=false;
@@ -221,7 +226,7 @@ const ui=createRunUI({document,getRun:()=>runHost,getProfile:()=>profile,restart
 const projected=new THREE.Vector3();
 const polish=createPolishUI({document,stage,project:(x,y,z)=>projected.set(x,y,z).project(camera),getSim:()=>sim,getJournal:()=>journal,experimental:experimentalFusion,neural:neuralEnabled,passive:passiveFusionEnabled,getCategory:()=>practiceCategory(activePreset),resetClock:()=>frameLoop.resetClock(),releaseInput:()=>resetInput()});
 function retrySave(){if(!profile?.active||!runHost)return false;if(sim.runPhase==='settlement')return runHost.retrySettlement();return profile.session.retryStorage?.()===true;}
-const skinColors={base:0x687d5d,conductive:0x5d8c9c,survivor:0xb38b54,predator:0xa26877},skinNames={base:'Original',conductive:'Conductive · fuse Shock Bubbles',survivor:'Survivor · win a run',predator:'Predator · 100 kills'};
+const skinColors={base:0x687d5d,conductive:0x5d8c9c,survivor:0xb38b54,predator:0xa26877,professor:0x766989},skinNames={base:'Original',conductive:'Conductive · fuse Shock Bubbles',survivor:'Survivor · win a run',predator:'Predator · 100 kills',professor:'Professor · discover boss core'};
 const skin=$('skin'),flashColor=new THREE.Color(0xffe1b9);
 function applySkin(){
  const value=skin.value;if(!journal?.cosmetics().includes(value))return;
@@ -240,7 +245,7 @@ function newSimulation(wallet){
  s.setPause('start',false);return s;
 }
 function resetScene(){
- polish.reset();burstEffects.clear();labWarning.root.visible=false;clearMap(actors);for(const id of corpses.keys())removeCorpse(id);for(const itemBatch of itemBatches)itemBatch.clear();
+ polish.reset();shieldShell.visible=false;burstEffects.clear();labWarning.root.visible=false;clearMap(actors);for(const id of corpses.keys())removeCorpse(id);for(const itemBatch of itemBatches)itemBatch.clear();
  impacts=[];latestHits.clear();particles.count=0;heading=0;player.gait=null;player.feet=null;player.presentationState=null;player.limbRig.reset();player.attachmentRig.reset();paused=false;resetInput();
  $('pause').textContent='Pause';frameMetrics.reset();adaptive.resetEvidence();frames=9;frameLoop.resetClock();ui.refresh(true);frameLoop.start();
 }
@@ -300,7 +305,7 @@ function teardown(){
  safely(()=>audio.dispose());safely(()=>clearMap(actors));safely(()=>{for(const id of corpses.keys())removeCorpse(id);});
  safely(()=>creaturePool.drainIdle());safely(()=>player.attachmentRig.dispose());safely(()=>player.limbRig.dispose());
  safely(()=>arenaDetails.dispose());safely(()=>burstEffects.dispose());
- const geometries=new Set([ball,flat,rod,xpGeo,goldGeo,...Object.values(roleVisuals).map(v=>v.geometry),deathRingGeo,warnPlane,...Object.values(cores),...Object.values(teethByKind)]),materials=new Set([shotMat,neuralMat,hostileMat,coinMat,goldMat,...Object.values(roleVisuals).map(v=>v.material),ivory,pupil,mouthMat,organMat,bubbleMat,electricMat,shadowMat,warnMat,spawnMat,deathRingMat,...Object.values(mats),...Object.values(coreMats),...Object.values(flashMats)]);
+ const geometries=new Set([ball,flat,rod,xpGeo,goldGeo,healGeo,...Object.values(roleVisuals).map(v=>v.geometry),deathRingGeo,warnPlane,...Object.values(cores),...Object.values(teethByKind)]),materials=new Set([shotMat,neuralMat,shieldMat,healMat,hostileMat,coinMat,goldMat,...Object.values(roleVisuals).map(v=>v.material),ivory,pupil,mouthMat,organMat,bubbleMat,electricMat,shadowMat,warnMat,spawnMat,deathRingMat,...Object.values(mats),...Object.values(coreMats),...Object.values(flashMats)]);
  scene.traverse(node=>{if(node.geometry)geometries.add(node.geometry);if(node.material)for(const m of Array.isArray(node.material)?node.material:[node.material])materials.add(m);});
  for(const batch of itemBatches)safely(()=>batch.dispose());safely(()=>particles.dispose());
  for(const g of geometries)safely(()=>g.dispose());for(const m of materials)safely(()=>m.dispose());
@@ -319,11 +324,13 @@ function frame(_now,dt,frameMs){
  if(sim.sweep){const u=Math.max(0,Math.min(1,(sim.elapsed-sim.sweep.born)/.18)),a=sim.sweep.angle+(2*u*u*(3-2*u)-1)*Math.PI/3;w.slapWorldHeading=Math.atan2(Math.cos(a),Math.sin(a));}else w.slapWorldHeading=heading;
  player.root.position.set(sim.position.x,0,sim.position.y);poseCreature(player,sim.elapsed,0,heading,moving,sim.progression,w,reduced,undefined,hitFor(-1,heading,reduced),dt,sim.defeated,latestHits.get(-1));
  let posedCount=0,skippedCount=0;
+ shieldShell.visible=sim.shield>0&&!sim.runResult;shieldMat.opacity=.1+.15*sim.shield/Math.max(1,sim.maxShield);
  const live=new Set();for(const e of sim.enemies){if(e.hp<=0)continue;live.add(e.id);let o=actors.get(e.id);if(!o){o=creaturePool.acquire(creatureVisualKind(e.variant|| (e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy'),!!e.boss));actors.set(e.id,o);}o.root.position.set(e.x,0,e.y);const act=enemyAct(e,sim.elapsed,enemyRules,WORLD);o.root.visible=!act.emerging;o.gait=gaitSample(o.gait,e.x,e.y,sim.elapsed,e.variant||act.kind,reduced);updateWarning(o.warning,e,act.warning);if(!spatial.shouldPose(o.visualKind,e.x,e.y)){spatial.skip(o);o.enemyTransition=null;skippedCount++;continue;}spatial.consumeStale(o);posedCount++;const face=act.heading??Math.atan2(sim.position.x-e.x,sim.position.y-e.y);poseCreature(o,sim.elapsed,e.id,face,o.gait.moving,{}, {},reduced,act,hitFor(e.id,face,reduced));}
  for(const [id,o] of actors)if(!live.has(id)){removeActor(o);actors.delete(id);}updateCorpses(reduced);
  // Presentation-only batches; gameplay arrays remain authoritative.
  for(const list of Object.values(roleItems))list.length=0;for(const e of sim.enemies)if(e.variant&&e.hp>0&&(e.emergesAt??0)<=sim.elapsed)roleItems[e.variant].push(e);
  for(const [role,batch] of Object.entries(roleBatches))batch.sync(roleItems[role],itemVisibility);
+ healItems.length=0;if(!sim.runResult)for(const e of sim.enemies)if(e.hp>0&&Number.isFinite(e.healedAt)&&sim.elapsed-e.healedAt<.35)healItems.push(e);healBatch.sync(healItems,itemVisibility);
  normalShots.length=neuralShots.length=0;for(const shot of sim.shots)(shot.neural?neuralShots:normalShots).push(shot);
  const gold=sim.goldDrops,visibleItems=shotBatch.sync(normalShots,itemVisibility)+neuralBatch.sync(neuralShots,itemVisibility)+hostileBatch.sync(sim.hostileShots,itemVisibility)+bubbleBatch.sync(sim.bubbles,itemVisibility)+pickupBatch.sync(sim.pickups,itemVisibility)+goldBatch.sync(gold,itemVisibility);
  const totalItems=sim.shots.length+sim.hostileShots.length+sim.bubbles.length+sim.pickups.length+gold.length;
