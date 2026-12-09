@@ -34,7 +34,8 @@ export function resolveFusion(r:FusionRanks,a:FusionWeapon,b:FusionWeapon,experi
 export function sameFusion(a:FusionPreview,b:unknown):boolean {
   if(!b||typeof b!=='object')return false;
   const candidate=b as Partial<FusionPreview>;
-  if(!Array.isArray(candidate.inputs)||!candidate.result)return false;
-  return a.recipe===candidate.recipe&&a.inputs.every((input,i)=>input.id===candidate.inputs[i]?.id&&input.rank===candidate.inputs[i]?.rank)&&
+  const inputs=candidate.inputs;
+  if(!Array.isArray(inputs)||!candidate.result)return false;
+  return a.recipe===candidate.recipe&&a.inputs.every((input,i)=>input.id===inputs[i]?.id&&input.rank===inputs[i]?.rank)&&
     a.inputs.length===candidate.inputs.length&&a.result.id===candidate.result.id&&a.result.rank===candidate.result.rank&&a.slotsBefore===candidate.slotsBefore&&a.slotsAfter===candidate.slotsAfter;
 }
