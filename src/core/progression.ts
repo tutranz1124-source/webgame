@@ -4,7 +4,7 @@ import { unstableFactors, isUnstableId, type UnstableId } from './unstable.ts';
 import { shopPrice, type ShopQuote, type ShopUpgradeId } from './evolution-shop.ts';
 import type { GoldWallet } from './gold-economy.ts';
 
-export type UpgradeId = 'spit' | 'slappy' | 'bubble' | 'wiring' | 'fusion' | 'shock' | 'slobber' | 'neural' | 'attack' | 'speed' | 'health' | 'recover';
+export type UpgradeId = 'spit' | 'slappy' | 'bubble' | 'wiring' | 'fusion' | 'shock' | 'slobber' | 'neural' | 'kinetic' | 'fortress' | 'attack' | 'speed' | 'health' | 'recover';
 export type Upgrade = Readonly<{id:UpgradeId;name:string;description:string;fusion?:FusionPreview}>;
 export type Offer = Readonly<{id:number;level:number;choices:ReadonlyArray<Upgrade>}>;
 export const BUBBLE_RULES = Object.freeze({damage:18,rankDamage:5,interval:1.7,speed:70,life:2.4,contact:18,radius:62,range:300,cap:12});
@@ -22,6 +22,9 @@ export class Progression {
   shock = 0;
   slobber = 0;
   neural = 0;
+  kinetic = 0;
+  fortress = 0;
+  private readonly passiveFusionEnabled:boolean;
   private readonly neuralEnabled:boolean;
   private readonly experimentalFusion:boolean;
   private readonly fusionEnabled:boolean;
@@ -33,7 +36,7 @@ export class Progression {
   }
   private history:FusionPreview[] = [];
   // Until the attack and confirmation UI ship, the normal game never opts in.
-  constructor(fusionEnabled=false,experimentalFusion=false,neuralEnabled=false){this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;this.neuralEnabled=neuralEnabled;}
+  constructor(fusionEnabled=false,experimentalFusion=false,neuralEnabled=false,passiveFusionEnabled=false){this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;this.neuralEnabled=neuralEnabled;this.passiveFusionEnabled=passiveFusionEnabled;}
   get fusionHistory():ReadonlyArray<FusionPreview>{return Object.freeze([...this.history]);}
   attack = 0;
   speed = 0;
@@ -58,17 +61,17 @@ export class Progression {
   get slobberGooDamage():number {return SLOBBER_RULES.gooDamage+Math.max(0,this.slobber-1)*SLOBBER_RULES.gooRankDamage;}
   private availableFusion():FusionPreview|null {
     if(!this.fusionEnabled)return null;
-    for(const r of FUSION_CATALOG){const f=resolveFusion(this,r.inputs[0],r.inputs[1],this.experimentalFusion,this.neuralEnabled);if(f)return f;}
+    for(const r of FUSION_CATALOG){const f=resolveFusion(this,r.inputs[0],r.inputs[1],this.experimentalFusion,this.neuralEnabled,this.passiveFusionEnabled);if(f)return f;}
     return null;
   }
   private fusionChoice(fusion:FusionPreview):Upgrade {
     const recipe=FUSION_CATALOG.find(r=>r.recipe===fusion.recipe)!;
     const inputs=fusion.inputs.map(i=>i.id+' '+i.rank).join(' + ');
-    return {id:'fusion',name:recipe.name,description:`Consume ${inputs}; gain ${recipe.name} ${fusion.result.rank}; free 1 weapon slot. ${fusion.recipe==='shock-bubbles'?'Charged bubbles burst then chain.':fusion.recipe==='slobber-slapper'?'Sweeping limb ejects a three-shot goo fan.':'Neural projectile chains on impact.'}`,fusion};
+    return {id:'fusion',name:recipe.name,description:`Consume ${inputs}; gain ${recipe.name} ${fusion.result.rank}; ${fusion.slotsAfter<fusion.slotsBefore?'free 1 weapon slot':'weapon slots unchanged; consumed passive bonus retained'}. ${fusion.recipe==='shock-bubbles'?'Charged bubbles burst then chain.':fusion.recipe==='slobber-slapper'?'Sweeping limb ejects a three-shot goo fan.':fusion.recipe==='neural-venom'?'Neural projectile chains on impact.':fusion.recipe==='kinetic-slam'?'Movement charges a stronger sweep.':'Regenerating shield releases a burst when broken.'}`,fusion};
   }
   get slapDamage():number {return 12+Math.max(0,this.slappy-1)*6;}
-  get moveFactor():number {return (1+this.speed*.1)*unstableFactors(this.unstableId).move;}
-  get maxHp():number {return Math.round((100+this.health*20)*unstableFactors(this.unstableId).health);}
+  get moveFactor():number {return (1+(this.kinetic>0?3:this.speed)*.1)*unstableFactors(this.unstableId).move;}
+  get maxHp():number {return Math.round((100+(this.fortress>0?3:this.health)*20)*unstableFactors(this.unstableId).health);}
   addXp(amount:number):void {
     if (!Number.isSafeInteger(amount)||amount<=0||!Number.isSafeInteger(this.xp+amount)) return;
     this.xp+=amount;this.prepare();
@@ -79,12 +82,13 @@ export class Progression {
     if(weaponAvailable(this,'slappy')&&this.slappy<5&&(this.slappy>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'slappy',name:'Slappy Arm',description:this.slappy===0?'New weapon · 12 damage · 120° sweep · 1.2s base interval':`Rank ${this.slappy} → ${this.slappy+1}: damage ${this.slapDamage} → ${this.slapDamage+6}`});
     if(weaponAvailable(this,'bubble')&&this.bubble<5&&(this.bubble>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'bubble',name:'Bubble Gut',description:this.bubble===0?'New weapon · 18 damage · area burst on contact or expiry':`Rank ${this.bubble} → ${this.bubble+1}: burst damage ${this.bubbleDamage} → ${this.bubbleDamage+BUBBLE_RULES.rankDamage}`});
     if(weaponAvailable(this,'wiring')&&this.wiring<5&&(this.wiring>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id:'wiring',name:'Bad Wiring',description:this.wiring===0?'New weapon · 11 damage · up to 3 linked targets':`Rank ${this.wiring} → ${this.wiring+1}: damage ${this.wiringDamage} → ${this.wiringDamage+WIRING_RULES.rankDamage}; targets ${this.wiringTargets} → ${3+Math.floor(this.wiring/2)}`});
-    if(this.speed<3)choices.push({id:'speed',name:'Spring Legs',description:`Movement ${Math.round(this.moveFactor*100)}% → ${Math.round((1+(this.speed+1)*.1)*unstableFactors(this.unstableId).move*100)}% of base`});
-    if(this.health<3)choices.push({id:'health',name:'Thick Skin',description:`Max HP ${this.maxHp} → ${Math.round((120+this.health*20)*unstableFactors(this.unstableId).health)}; preserve health fraction`});
+    if(weaponAvailable(this,'speed')&&this.speed<3)choices.push({id:'speed',name:'Spring Legs',description:`Movement ${Math.round(this.moveFactor*100)}% → ${Math.round((1+(this.speed+1)*.1)*unstableFactors(this.unstableId).move*100)}% of base`});
+    if(weaponAvailable(this,'health')&&this.health<3)choices.push({id:'health',name:'Thick Skin',description:`Max HP ${this.maxHp} → ${Math.round((120+this.health*20)*unstableFactors(this.unstableId).health)}; preserve health fraction`});
     if(this.attack<3)choices.push({id:'attack',name:'Hyper Nerves',description:`Attack frequency ${Math.round(this.attackFactor*100)}% → ${Math.round((1+(this.attack+1)*.15)*unstableFactors(this.unstableId).attack*100)}% of base`});
     if(this.fusionEnabled&&this.shock>0&&this.shock<5)choices.push({id:'shock',name:'Shock Bubbles',description:`Rank ${this.shock} → ${this.shock+1}: burst ${this.shockDamage} → ${this.shockDamage+6}; chain ${this.shockChainDamage} → ${this.shockChainDamage+3}`});
     if(this.fusionEnabled&&this.experimentalFusion&&this.slobber>0&&this.slobber<5)choices.push({id:'slobber',name:'Slobber Slapper',description:`Rank ${this.slobber} → ${this.slobber+1}: sweep damage ${this.slobberDamage} → ${this.slobberDamage+6}; goo ${this.slobberGooDamage} → ${this.slobberGooDamage+2}`});
     if(this.fusionEnabled&&this.neuralEnabled&&this.neural>0&&this.neural<5)choices.push({id:'neural',name:'Neural Venom',description:`Rank ${this.neural} → ${this.neural+1}: impact ${this.neuralDamage} → ${this.neuralDamage+NEURAL_RULES.rankDamage}; chain ${this.neuralChainDamage} → ${this.neuralChainDamage+NEURAL_RULES.chainRankDamage}`});
+    if(this.fusionEnabled&&this.passiveFusionEnabled)for(const id of ['kinetic','fortress'] as const)if(this[id]>0&&this[id]<5)choices.push({id,name:id==='kinetic'?'Kinetic Slam':'Living Fortress',description:`Rank ${this[id]} → ${this[id]+1}: strengthen ${id==='kinetic'?'charged sweep':'shield and break burst'}`});
     return choices;
   }
   private prepare():void {
@@ -94,6 +98,7 @@ export class Progression {
     if(this.fusionEnabled&&this.shock>0)order.push('shock');
     if(this.fusionEnabled&&this.experimentalFusion&&this.slobber>0)order.push('slobber');
     if(this.fusionEnabled&&this.neuralEnabled&&this.neural>0)order.push('neural');
+    if(this.fusionEnabled&&this.passiveFusionEnabled){if(this.kinetic>0)order.push('kinetic');if(this.fortress>0)order.push('fortress');}
     const start=(this.level-1)*3%order.length;
     const ordered=order.slice(start).concat(order.slice(0,start)).flatMap(id=>choices.filter(c=>c.id===id)).slice(0,3);
     const fusion=this.availableFusion();
@@ -112,7 +117,7 @@ export class Progression {
     let fusion:FusionPreview|null=null;
     if(choice==='fusion'){
       if(!this.fusionEnabled||!confirmed||!selected.fusion)return false;
-      fusion=resolveFusion(this,selected.fusion.inputs[0].id,selected.fusion.inputs[1].id,this.experimentalFusion,this.neuralEnabled);
+      fusion=resolveFusion(this,selected.fusion.inputs[0].id,selected.fusion.inputs[1].id,this.experimentalFusion,this.neuralEnabled,this.passiveFusionEnabled);
       if(!fusion||!sameFusion(selected.fusion,fusion))return false;
     }
     if(this.xp<this.threshold)return false;
@@ -122,7 +127,7 @@ export class Progression {
   }
   private applyMutation(choice:UpgradeId,fusion:FusionPreview|null):void {
     if(fusion){for(const input of fusion.inputs)this[input.id]=0;this[fusion.result.id]=fusion.result.rank;this.history.push(fusion);}
-    if(choice==='spit')this.spit++;else if(choice==='slappy')this.slappy++;else if(choice==='bubble')this.bubble++;else if(choice==='wiring')this.wiring++;else if(choice==='shock')this.shock++;else if(choice==='slobber')this.slobber++;else if(choice==='neural')this.neural++;else if(choice==='attack')this.attack++;else if(choice==='speed')this.speed++;else if(choice==='health')this.health++;
+    if(choice==='spit')this.spit++;else if(choice==='slappy')this.slappy++;else if(choice==='bubble')this.bubble++;else if(choice==='wiring')this.wiring++;else if(choice==='shock')this.shock++;else if(choice==='slobber')this.slobber++;else if(choice==='neural')this.neural++;else if(choice==='kinetic')this.kinetic++;else if(choice==='fortress')this.fortress++;else if(choice==='attack')this.attack++;else if(choice==='speed')this.speed++;else if(choice==='health')this.health++;
   }
   /** Same eligibility as XP upgrades, without rotating the available catalog. */
   shopQuotes():readonly ShopQuote[] {
