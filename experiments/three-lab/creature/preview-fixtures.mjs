@@ -59,7 +59,7 @@ export function sampleFixture(previous,fixture,time,reduced=false){
  // Synthetic preview-only snapshot models the real A14 warning contract, not a live attack.
  let warning=fixture.mode==='reactor'?enemyAct({id:7,x:0,y:0,elite:{phase:'windup',remaining:1.3*(1-q)},boss:{reactorTarget:{x:76,y:30}}},t,{elite:{windup:1.3,recovery:1.8,radius:84}},900,{id:7,kind:'reactor',x:76,y:30,radius:62,progress:q}).warning:null;
  if(fixture.mode==='inspection')warning=enemyAct({id:7,x:0,y:0,elite:{phase:'windup',remaining:1.3*(1-q)},boss:{laneEnd:{x:125,y:50}}},t,{elite:{windup:1.3,recovery:1.8,radius:84}},900,{id:7,kind:'inspection',x:0,y:0,endX:125,endY:50,radius:24,progress:q}).warning;
- if(fixture.mode==='emergence'&&emergence.active)warning={kind:'circle',x:0,z:0,radius:26,progress:emergence.progress};
+ if(fixture.mode==='emergence'&&emergence.active)warning={kind:'spawn',x:0,z:0,radius:26,progress:emergence.progress};
  if(fixture.mode==='exploder')warning=enemyAct({id:7,x:0,y:0,exploder:{phase:'windup',remaining:1.15*(1-q)}},t,{exploder:{windup:1.15}},900,null,{id:7,x:0,y:0,radius:78,progress:q}).warning;
  return {id:fixture.id,time:t,kind:fixture.kind,progression:{},visual,bossDetail,coreScale,growth,warning,emergence};
 }
