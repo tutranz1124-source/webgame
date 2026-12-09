@@ -7,7 +7,7 @@ import { BOSS_RULES, bossTier, newBoss, beginBossAttack, bossStatus, bossSpawnAl
 import { steerEnemy, CROWD_RULES, type CrowdEnemy } from './enemy-steering.ts';
 import { AUTO_GOLD_INTERVAL, chooseAutoXp, chooseAutoGold, validPolicy, type AutoUpgradePolicy, type AutoUpgradeResult, type UpgradeContext } from './auto-upgrade.ts';
 
-import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, SLOBBER_RULES, type UpgradeId } from './progression.ts';
+import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, SLOBBER_RULES, NEURAL_RULES, type UpgradeId } from './progression.ts';
 
 import { MACHINE_RULES, isUnstableId, preserveHealthFraction, type UnstableId } from './unstable.ts';
 
@@ -15,7 +15,7 @@ import { CHARGER, SHOOTER, ELITE, newElite, type EliteState, SPAWN_WARNING, enco
 
 export type Pickup = Vec & {id:number;value:number};
 export type Enemy = Vec & { id: number; hp: number; charger?:ChargerState; shooter?:ShooterState; elite?:EliteState; boss?:BossState; emergesAt?:number; variant?:EncounterVariant; variantState?:VariantState };
-export type Shot = Vec & { id: number; vx: number; vy: number; life: number; damage:number };
+export type Shot = Vec & { id: number; vx: number; vy: number; life: number; damage:number; neural?:Readonly<{damage:number;targets:number}> };
 export type Bubble = Shot & {radius:number;charge?:Readonly<{damage:number;targets:number}>};
 export type Burst = Vec & {id:number;radius:number;born:number;chain?:Vec[]};
 export type Arc = {points:Vec[];born:number};
@@ -28,7 +28,7 @@ export class VisualCombat extends Foundation {
   private readonly wallet:GoldWallet;
   private readonly goldLoot=new GoldLoot();
   private readonly experimentalEncounters:boolean;
-  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false){super();this.progression=new Progression(fusionEnabled,experimentalFusion);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,neuralEnabled=false){super();this.progression=new Progression(fusionEnabled,experimentalFusion,neuralEnabled);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   private readonly lifecycle=new RunLifecycle();
@@ -160,8 +160,9 @@ export class VisualCombat extends Foundation {
     if(choice==='recover')this.hp=Math.min(this.progression.maxHp,this.hp+15);
     this.setPause('upgrade',!!this.progression.offer);this.prepareSettlement();return true;
   }
-  private resetFusionTimers(result:'shock'|'slobber'|undefined):void {
+  private resetFusionTimers(result:'shock'|'slobber'|'neural'|undefined):void {
     if(result==='shock')this.bubbleTimer=0;
+    if(result==='neural'){this.fireTimer=0;this.lastSpitAt=-Infinity;this.arc=null;}
     if(result==='slobber'){this.slapTimer=0;this.lastSpitAt=-Infinity;}
   }
   // Bounded presentation journal: independent of entity IDs, damage and RNG.
@@ -207,7 +208,7 @@ export class VisualCombat extends Foundation {
     for(const e of this.enemies){if(e.hp<=0)continue;const dx=e.x-this.position.x,dy=e.y-this.position.y,d=Math.hypot(dx,dy);if(d<=78)melee=true;if(d<nearest){nearest=d;aimX=d?dx/d:0;aimY=d?dy/d:0;}}
     const release=Math.max(0,1-(this.elapsed-this.lastSpitAt)/.24);
     const ready=this.fireTimer/this.progression.attackFactor,slap=this.slapTimer/this.progression.attackFactor;
-    const charge=!this.defeated&&this.progression.spit>0&&nearest<240&&this.shots.length<24&&ready>0&&ready<.18?1-ready/.18:0;
+    const charge=!this.defeated&&(this.progression.spit>0||this.progression.neural>0)&&nearest<240&&this.shots.length<24&&ready>0&&ready<.18?1-ready/.18:0;
     const meleeCharge=!this.defeated&&(this.progression.slappy>0||this.progression.slobber>0)&&melee&&!this.sweep&&slap>0&&slap<.18?1-slap/.18:0;
     return {charge,release,hurt:Math.max(0,(this.hurtTimer-.49)/.26),aimX:release>0?this.spitDirection.x:aimX,aimY:release>0?this.spitDirection.y:aimY,aiming:release>0||nearest<240,meleeCharge};
   }
@@ -241,17 +242,17 @@ export class VisualCombat extends Foundation {
     }
     this.updateHostileShots(dt);
     if(this.defeated)return;
-    if (this.progression.spit>0 && this.fireTimer === 0 && this.shots.length < 24) {
+    if ((this.progression.spit>0||this.progression.neural>0) && this.fireTimer === 0 && this.shots.length < 24) {
       let target: Enemy | undefined, distance = 240;
       for (const e of this.enemies) {
         const d = Math.hypot(e.x - this.position.x, e.y - this.position.y);
         if (d < distance) { target = e; distance = d; }
       }
       if (target) {
-        this.shots.push({id:this.nextId++, ...this.position, vx:distance > 0 ? (target.x-this.position.x)/distance*300 : 0, vy:distance > 0 ? (target.y-this.position.y)/distance*300 : 0, life:1,damage:this.progression.damage});
+        this.shots.push({id:this.nextId++, ...this.position, vx:distance > 0 ? (target.x-this.position.x)/distance*300 : 0, vy:distance > 0 ? (target.y-this.position.y)/distance*300 : 0, life:1,damage:this.progression.neural>0?this.progression.neuralDamage:this.progression.damage,...(this.progression.neural>0?{neural:Object.freeze({damage:this.progression.neuralChainDamage,targets:this.progression.neuralTargets})}:{})});
         this.lastSpitAt=this.elapsed;
         this.spitDirection={x:distance>0?(target.x-this.position.x)/distance:0,y:distance>0?(target.y-this.position.y)/distance:0};
-        this.fireTimer = .55;
+        this.fireTimer = this.progression.neural>0?NEURAL_RULES.interval:.55;
       }
     }
     if((this.progression.slappy>0||this.progression.slobber>0)&&this.slapTimer===0){
@@ -274,6 +275,7 @@ export class VisualCombat extends Foundation {
       for (const e of this.enemies) {
         if (e.hp > 0 && Math.hypot(e.x-s.x,e.y-s.y) <= 15) {
           this.hit(e,s.damage,{x:s.x-s.vx*dt,y:s.y-s.vy*dt},'spit'); s.life = 0;
+          if(s.neural){const points=this.chainFrom(e,s.neural.targets,s.neural.damage,NEURAL_RULES.hop,new Set([e.id]));if(points.length>1)this.arc={points,born:this.elapsed};}
           break;
         }
       }
