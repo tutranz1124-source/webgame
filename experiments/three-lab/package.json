@@ -1,0 +1,9 @@
+{
+  "name": "mutation-mayhem-three-lab",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "three": "0.180.0"
+  }
+}
