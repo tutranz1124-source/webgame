@@ -1,8 +1,9 @@
 import { WORLD, RADIUS, type Vec } from './feasibility.ts';
+import { EXPLODER, type ExploderState } from './ecosystem.ts';
 import { REACTOR_RULES, type BossState } from './boss-director.ts';
 import { CHARGER, SHOOTER, ELITE, segmentDistance, type ChargerState, type ShooterState, type EliteState } from './encounters.ts';
 
-export type AutoEnemy = Readonly<Vec & {id:number; hp:number; emergesAt?:number; charger?:Readonly<ChargerState>; shooter?:Readonly<ShooterState>; elite?:Readonly<EliteState>; boss?:Readonly<BossState>}>;
+export type AutoEnemy = Readonly<Vec & {id:number; hp:number; emergesAt?:number; charger?:Readonly<ChargerState>; shooter?:Readonly<ShooterState>; elite?:Readonly<EliteState>; boss?:Readonly<BossState>; exploder?:Readonly<ExploderState>}>;
 export type AutoState = Readonly<{position:Readonly<Vec>; elapsed:number; enemies:readonly AutoEnemy[]; pickups:readonly Readonly<Vec & {id:number}>[]; goldDrops?:readonly Readonly<Vec & {id:number}>[]; hostileShots:readonly Readonly<Vec & {vx:number;vy:number;life:number}>[]; paused:boolean; defeated:boolean; progression?:Readonly<{spit:number;slappy:number;bubble:number;wiring:number;shock:number;slobber?:number}>}>;
 const LOOK = 48;
 const SAFE = 95;
@@ -29,6 +30,7 @@ export function autoPilot(s:AutoState):Vec {
   const hazards:{start:Readonly<Vec>;end:Readonly<Vec>;radius:number}[]=[];
   for(const e of enemies){
     const c=e.charger,h=e.shooter,reactor=e.elite?.phase==='windup'?e.boss?.reactorTarget:undefined;
+    if(e.exploder?.phase==='windup')hazards.push({start:e,end:e,radius:EXPLODER.radius+18});
     if(reactor)hazards.push({start:reactor,end:reactor,radius:REACTOR_RULES.radius+18});
     if(c&&(c.phase==='windup'||c.phase==='charge'))hazards.push({start:e,end:{x:e.x+c.dx*c.distance,y:e.y+c.dy*c.distance},radius:CHARGER.hitRadius+18});
     if(h?.phase==='windup')hazards.push({start:e,end:{x:e.x+h.dx*SHOOTER.shotSpeed*SHOOTER.shotLife,y:e.y+h.dy*SHOOTER.shotSpeed*SHOOTER.shotLife},radius:SHOOTER.hitRadius+18});
