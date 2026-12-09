@@ -1,4 +1,5 @@
 import {anatomyProfile,sculptPoint} from '../anatomy.mjs';
+import {ellipsoidFloorLift} from './organ-clearance.mjs';
 // G03.B21–B23/B26 — rank silhouette accents, stable variants and HP-based surface marks.
 export function creatureVariation(kind,id){
  // Hash only stable render identity; no Math.random, no gameplay or pool topology changes.
@@ -48,6 +49,11 @@ export function sampleCreatureDetails(input={}){
   const mark=(key,x,y,r)=>{const p=sculptPoint(x,y,Math.sqrt(1-x*x-y*y),kind);add(key,[p[0]*scale[0],24+p[1]*scale[1],p[2]*scale[2]],[r,r*.65,r*.30]);};
   mark('scar1',variant.scarSide*.48,-.12,1.1+damage);
   if(damage>=.65)mark('scar2',-variant.scarSide*.43,-.42,1+damage*.8);
+ }
+ // Optional accents must not force a new limb pose or shift authoritative anatomy.
+ if(kind==='player'&&visual?.death?.active)for(const [key,slot] of Object.entries(slots)){
+  const bottom=ellipsoidFloorLift(slot.center,slot.scale,visual.body).bottom;
+  if(!Number.isFinite(bottom)||bottom<-.001)delete slots[key];
  }
  return {variant,damage,slots};
 }
