@@ -8,3 +8,32 @@ test('charger warning retains locked world heading and exact reach',()=>{const a
 test('shooter warning is clipped at world boundary',()=>{const a=enemyAct({x:1790,y:50,shooter:{phase:'windup',remaining:.425,dx:1,dy:0}},1,rules,1800);assert.equal(a.warning.length,10);assert.equal(a.warning.radius,18);});
 test('elite and spawn circles are distinct and recovery has no warning',()=>{const e={x:20,y:20,elite:{phase:'windup',remaining:.65}};assert.equal(enemyAct(e,1,rules,1800).warning.radius,84);assert.equal(enemyAct({...e,emergesAt:1.2},1,rules,1800).warning.kind,'spawn');assert.equal(enemyAct({...e,elite:{phase:'recovery',remaining:.9}},1,rules,1800).warning,null);});
 test('all ordinary states finite; no mutation',()=>{const e=Object.freeze({x:1,y:2});const a=enemyAct(e,0,rules,1800);assert.equal(a.kind,'enemy');assert.equal(a.heading,null);assert.equal(a.wind,0);});
+
+test('boss recovery normalizes against its locked attack duration',()=>{
+ for(const duration of [1.8,1.35,.9]){
+  const e={x:20,y:20,elite:{phase:'recovery',remaining:duration},boss:{recoveryDuration:duration}};
+  const start=enemyAct(e,1,rules,900);
+  assert.equal(start.kind,'reject');assert.equal(start.recovery,1);assert.equal(start.warning,null);
+  assert.equal(enemyAct({...e,elite:{...e.elite,remaining:duration/2}},1,rules,900).recovery,.5);
+  assert.equal(enemyAct({...e,elite:{...e.elite,remaining:0}},1,rules,900).recovery,0);
+ }
+});
+test('ordinary elite and invalid boss duration use elite recovery',()=>{
+ const e={x:20,y:20,elite:{phase:'recovery',remaining:.9}};
+ assert.equal(enemyAct(e,1,rules,900).recovery,.5);
+ for(const recoveryDuration of [0,-1,NaN,Infinity,undefined]){
+  assert.equal(enemyAct({...e,boss:{recoveryDuration}},1,rules,900).recovery,.5);
+ }
+});
+test('boss windup retains original elite circle and ignores recovery duration',()=>{
+ const e=Object.freeze({x:20,y:20,elite:Object.freeze({phase:'windup',remaining:.65}),boss:Object.freeze({recoveryDuration:.9})});
+ const a=enemyAct(e,1,rules,900);
+ assert.equal(a.wind,.5);assert.equal(a.recovery,0);assert.equal(a.warning.radius,84);
+ assert.equal(a.warning.kind,'circle');assert.equal(a.heading,null);
+});
+test('boss duration cannot affect charger or shooter',()=>{
+ for(const [key,duration] of [['charger',1.05],['shooter',1.4]]){
+  const e={x:20,y:20,[key]:{phase:'recovery',remaining:duration/2,dx:1,dy:0},boss:{recoveryDuration:.9}};
+  assert.equal(enemyAct(e,1,rules,900).recovery,.5);
+ }
+});

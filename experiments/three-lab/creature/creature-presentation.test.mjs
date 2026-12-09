@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {samplePlayerPresentation,handFloorClearance,creatureSurfaceTint} from './creature-presentation.mjs';
+function verify(samplePlayerPresentation,handFloorClearance,creatureSurfaceTint,check){
+ const base={time:0,heading:0,progression:{spit:1,slappy:5,bubble:1,wiring:1},cues:{slapReach:1,slapWorldHeading:1,spitCharge:1}};
+ const alive=samplePlayerPresentation(null,base);
+ check('alive uses attack arms',alive.arms[1].tension===1&&!alive.death.active);
+ const morph=samplePlayerPresentation(alive.state,{...base,time:2,progression:{shock:2,slappy:5}});
+ check('fusion starts on accepted rank',morph.fusion.progress===0&&morph.fusion.fused);
+ const dying=samplePlayerPresentation(morph.state,{...base,time:2,progression:{shock:2,slappy:5},defeated:true,heading:1,dt:.1});
+ check('defeat settles frozen fusion',dying.fusion.progress===1&&dying.fusion.state.started===null);
+ check('defeat suppresses attack',dying.attack.arms[1].tension===0&&dying.attack.shockCharge===0);
+ check('defeat clock starts at zero',dying.death.progress===0);
+ let f=dying;
+ for(let i=0;i<12;i++)f=samplePlayerPresentation(f.state,{...base,time:2,progression:{shock:2,slappy:5},defeated:true,heading:3,dt:.1});
+ check('death advances with frozen sim clock',f.death.done);
+ check('death heading latched',f.heading===1);
+ check('death body scale retained',f.body.scale[1]<1&&f.fusion.fused);
+ check('fallen hand clearance both sides',f.arms.every(a=>handFloorClearance(a,f.body).lift<1e-8));
+ const huge={start:[9,25,1],middle:[14,14,6],end:[12,1,12],handRadius:10,tension:0};
+ const guard=handFloorClearance(huge,f.body);
+ check('floor guard raises clipping hand',guard.lift>0&&guard.arm.end[1]>huge.end[1]);
+ check('floor guard preserves shoulder',JSON.stringify(guard.arm.start)===JSON.stringify(huge.start));
+ check('floor guard is idempotent',handFloorClearance(guard.arm,f.body).lift<1e-8);
+ check('floor guard preserves hand radius',guard.arm.handRadius===huge.handRadius);
+ check('restart clears terminal state',!samplePlayerPresentation(f.state,{...base,reset:true}).death.active);
+ check('reduced death terminal',samplePlayerPresentation(null,{...base,defeated:true,reduced:true}).death.done);
+ check('alive reduced neutral body',samplePlayerPresentation(null,{...base,reduced:true,bounce:8,gaitRoll:1,hitTilt:1}).body.y===0);
+ const tint=creatureSurfaceTint(.4,.1,.8,'biter');
+ check('surface tint bounded',tint.every(v=>Number.isFinite(v)&&v>=0&&v<=1));
+ check('surface tint deterministic',JSON.stringify(tint)===JSON.stringify(creatureSurfaceTint(.4,.1,.8,'biter')));
+ check('surface differs per kind',JSON.stringify(tint)!==JSON.stringify(creatureSurfaceTint(.4,.1,.8,'reject')));
+ check('surface invalid input neutral',creatureSurfaceTint(NaN,0,0).every(v=>v===1));
+ check('surface spatial variation',JSON.stringify(tint)!==JSON.stringify(creatureSurfaceTint(-.4,.1,.8,'biter')));
+}
+verify(samplePlayerPresentation,handFloorClearance,creatureSurfaceTint,(name,ok)=>test(name,()=>assert.ok(ok)));
