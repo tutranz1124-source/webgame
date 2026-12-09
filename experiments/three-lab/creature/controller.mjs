@@ -1,6 +1,6 @@
 // Render-only player creature controller. Main renderer owns scene and GPU resources.
 import { creatureMorphology, morphologyDelta } from './morphology.mjs';
-import { createBodySurface } from './asymmetry.mjs';
+import { createBodySurface, blendBodySurfaces, bodyVisual } from './asymmetry.mjs';
 import { createSocketSampler } from './sockets.mjs';
 import { createNeck, poseNeck, growthProgress, neckEndpoint } from './growth.mjs';
 import { organicMaterialSpec } from './materials.mjs';
@@ -42,13 +42,23 @@ function externalFrame(start,end){
 // sync() before torso geometry/scale updates; pose() after final posed core scale.
 // No internal clock or simulation writes. Reset on a new simulation/run.
 // Returned neck buffers are borrowed, mutable storage; consume before next pose.
-export function createCreatureController({growthDuration=.65}={}) {
+export function createCreatureController({growthDuration=.65,bodyDuration=0}={}) {
   if(!Number.isFinite(growthDuration)||growthDuration<0)throw new RangeError('Invalid growth duration');
-  let current=null,surface=null,time=-Infinity;
+  if(!Number.isFinite(bodyDuration)||bodyDuration<0)throw new RangeError('Invalid body duration');
+  let current=null,surface=null,time=-Infinity,bodyTrack=null;
   const nodes=new Map(),samplers=new Map(),frames=new Map(),migrations=new Map(),shapeTransitions=new Map();
   let lastVisual=new Map();
   let lastScale=null,lastCenter=null,lastClearance=null;
   const invalidate=()=>{samplers.clear();frames.clear();lastScale=lastCenter=lastClearance=null;};
+  function advanceSurface(elapsed,reduced){
+    if(!bodyTrack)return;
+    const k=growthProgress(elapsed,bodyTrack.born,bodyDuration,reduced);
+    if(k===bodyTrack.last)return;
+    const next=blendBodySurfaces(bodyTrack.from,bodyTrack.to,k);bodyTrack.last=k;
+    if(next!==surface){surface=next;invalidate();}
+    if(k>=1)bodyTrack=null;
+  }
+  const synced=delta=>({plan:current,surface,delta,bodyVisual:bodyVisual(current,surface)});
   function frameFor(name,scale,center,inset=.75){
     if(!samplers.has(name))samplers.set(name,createSocketSampler('player',name,surface.sculpt));
     const key=name+':'+inset;
@@ -64,15 +74,11 @@ export function createCreatureController({growthDuration=.65}={}) {
     if(current&&progression&&typeof progression==='object'&&!Array.isArray(progression)&&RANK_KEYS.every(k=>(progression[k]===undefined?0:progression[k])===current.ranks[k])){
       time=elapsed;
       if(reduced)for(const node of nodes.values())node.complete=true;
-      return {plan:current,surface,delta:null};
+      advanceSurface(elapsed,reduced);return synced(null);
     }
     const next=freezeTree(creatureMorphology(progression));
     const nextSurface=createBodySurface(next.ranks);
-    if(surface&&surface.key===nextSurface.key){
-      time=elapsed;
-      if(reduced)for(const node of nodes.values())node.complete=true;
-      return {plan:current,surface,delta:null};
-    }
+    advanceSurface(elapsed,reduced);
     const initial=current===null;
     const delta=morphologyDelta(current||creatureMorphology({}),next);
     // Capture the last actually posed source organ before its ID is retired.
@@ -94,8 +100,10 @@ export function createCreatureController({growthDuration=.65}={}) {
       if(!nodes.has(organ.id))nodes.set(organ.id,{neck:createNeck(),born:elapsed,complete:initial||reduced||growthDuration===0,last:null});
     }
     if(reduced)for(const node of nodes.values())node.complete=true;
-    current=next;surface=nextSurface;time=elapsed;invalidate();
-    return {plan:current,surface,delta};
+    if(!initial&&!reduced&&bodyDuration>0&&surface.key!==nextSurface.key){bodyTrack={from:surface,to:nextSurface,born:elapsed,last:0};}
+    else{surface=nextSurface;bodyTrack=null;}
+    current=next;time=elapsed;invalidate();
+    return synced(delta);
   }
   function pose({elapsed,coreScale,center=[0,24,0],weapon={},hit=0,reduced=false,protectedBounds,shockProgress,attachment,fusion}){
     if(!current)throw new Error('Sync progression before posing');
@@ -180,6 +188,6 @@ export function createCreatureController({growthDuration=.65}={}) {
     time=elapsed;
     return {organs,clearance,skin:organicMaterialSpec('player','skin',{hit,reduced})};
   }
-  function reset(){current=null;surface=null;time=-Infinity;nodes.clear();migrations.clear();shapeTransitions.clear();lastVisual.clear();invalidate();}
+  function reset(){current=null;surface=null;bodyTrack=null;time=-Infinity;nodes.clear();migrations.clear();shapeTransitions.clear();lastVisual.clear();invalidate();}
   return Object.freeze({sync,pose,reset});
 }

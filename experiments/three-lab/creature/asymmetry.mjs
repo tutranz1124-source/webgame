@@ -29,6 +29,13 @@ export function createBodySurface(ranks) {
   }
   if(r.shock&&(r.bubble||r.wiring)) throw new RangeError('Conflicting fusion snapshot');
   if(r.slobber&&(r.spit||r.slappy)) throw new RangeError('Conflicting Slobber snapshot');
+  return surfaceFromWeights(r);
+}
+
+// Cosmetic fractional weights are not accepted gameplay ranks. Mixed source/target
+// fusion weights exist only inside a bounded render transition.
+function surfaceFromWeights(weights){
+  const r=Object.freeze({...weights});
   const active=regions.filter(([k])=>r[k]>0).map(([k,dir,amp,power])=>[dir,amp*r[k],power]);
   const key=KEYS.map(k=>r[k]).join(':');
   const sculpt=(x,y,z,kind)=>{
@@ -44,5 +51,16 @@ export function createBodySurface(ranks) {
     const f=1+clamp(bulge-waist+shell,-.08,.32);
     return base.map(v=>v*f);
   };
-  return Object.freeze({key,sculpt});
+  return Object.freeze({key,sculpt,weights:r});
+}
+
+export function blendBodySurfaces(from,to,progress){
+ if(!Number.isFinite(progress))throw new RangeError('Invalid surface progress');
+ if(progress<=0)return from;if(progress>=1)return to;
+ const weights={};for(const k of KEYS)weights[k]=from.weights[k]+(to.weights[k]-from.weights[k])*progress;
+ return surfaceFromWeights(weights);
+}
+export function bodyVisual(plan,surface){
+ const h=surface.weights.health,s=surface.weights.speed;
+ return {...plan.body,scale:[1+.18*h,1+.105*h,1+.18*h],legTaper:1-.18*s};
 }

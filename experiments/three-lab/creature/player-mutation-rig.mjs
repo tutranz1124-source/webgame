@@ -7,8 +7,8 @@ import {passiveLayout,createPassiveRig} from './passive-visuals.mjs';
 import {applyLivingSkin} from './living-skin.mjs';
 import {createShapeMorph} from './shape-morph.mjs';
 
-export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank,torsoMaterial=null}){
- const controller=createCreatureController(),nodes=new Map(),anchors=new Map(),baseAnchors=new Map();
+export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank,torsoMaterial=null,bodyDuration=0}){
+ const controller=createCreatureController({bodyDuration}),nodes=new Map(),anchors=new Map(),baseAnchors=new Map();
  const geometryBank=createOrganGeometryBank(unitGeometry),passives=createPassiveRig({THREE,actor,geometryBank,bank});
  let surface=null,plan=null,ownedCore=null,disposed=false;
  const basis=new THREE.Matrix4(),x=new THREE.Vector3(),y=new THREE.Vector3(),z=new THREE.Vector3();
@@ -25,15 +25,15 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
   if(disposed)throw new Error('Mutation rig disposed');
   const result=controller.sync(progression,elapsed,{reduced});
   if(surface!==result.surface){
-   const g=unitGeometry.clone(),p=g.attributes.position;
-   for(let i=0;i<p.count;i++)p.setXYZ(i,...result.surface.sculpt(p.getX(i),p.getY(i),p.getZ(i),'player'));
-   if(torsoMaterial)applyLivingSkin(THREE,g,unitGeometry,'player',Math.max(...Object.values(result.plan.ranks)));
+   const g=bodyDuration>0&&ownedCore?ownedCore:unitGeometry.clone(),p=g.attributes.position,original=unitGeometry.attributes.position;
+   for(let i=0;i<p.count;i++)p.setXYZ(i,...result.surface.sculpt(original.getX(i),original.getY(i),original.getZ(i),'player'));
+   if(torsoMaterial)applyLivingSkin(THREE,g,unitGeometry,'player',5*Math.max(...Object.values(result.surface.weights)));
    p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();
-   actor.core.geometry=g;ownedCore?.dispose();ownedCore=g;
+   actor.core.geometry=g;if(ownedCore!==g)ownedCore?.dispose();ownedCore=g;
    surface=result.surface;anchors.clear();
   }
   for(const id of result.delta?.removed||[])remove(id);
-  plan=result.plan;return plan;
+  plan={...result.plan,body:result.bodyVisual};return plan;
  }
  // Preserve existing rig art offsets while tracking actual torso deformation.
  function anchorDelta(name,scale,center){

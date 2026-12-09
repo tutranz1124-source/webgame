@@ -15,9 +15,10 @@ export function livingSkinTint(x,y,z,kind='enemy',rank=0){
 export function applyLivingSkin(THREE,target,unit,kind,rank=0){
  const p=unit.attributes.position,q=target.attributes.position;
  if(p.count!==q.count)throw new RangeError('Skin topology mismatch');
- const colors=new Float32Array(p.count*3);
+ const existing=target.attributes.color;
+ const colors=existing?.count===p.count?existing.array:new Float32Array(p.count*3);
  for(let i=0;i<p.count;i++)colors.set(livingSkinTint(p.getX(i),p.getY(i),p.getZ(i),kind,rank),i*3);
- target.setAttribute('color',new THREE.BufferAttribute(colors,3));
+ if(existing?.array===colors)existing.needsUpdate=true;else target.setAttribute('color',new THREE.BufferAttribute(colors,3));
  return target;
 }
 export function skinTone(kind,id){
@@ -35,6 +36,6 @@ export function createTorsoMaterialBank(){
   let variants=cache.get(base);if(!variants){variants=new Map();cache.set(base,variants);}
   if(!variants.has(tone)){const m=base.clone();m.vertexColors=true;m.color.multiplyScalar(tone);variants.set(tone,m);}
   return variants.get(tone);
- },get size(){return [...cache.values()].reduce((s,v)=>s+v.size,0);},
+ },owns(material){for(const v of cache.values())for(const m of v.values())if(m===material)return true;return false;},get size(){return [...cache.values()].reduce((s,v)=>s+v.size,0);},
  dispose(){if(disposed)return;disposed=true;for(const v of cache.values())for(const m of v.values())m.dispose();cache.clear();}};
 }

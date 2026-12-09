@@ -108,7 +108,7 @@ function makeCreature(visualKind){
 const hipScratch=new THREE.Vector3(),armCurve=new THREE.QuadraticBezierCurve3(),curveStart=new THREE.Vector3();
 function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wind:0,recovery:0},hit=null,dt=0,defeated=false,fatalImpact=null,health=null){
  const isPlayer=o.kind==='player',gait=o.gait,bounce=(gait?.lift||0)*(.45+(p.speed||0)*.25),gaitRoll=(gait?.sway||0)*.035;
- let visual=null,enemy=null;const plan=isPlayer?playerMutation.sync(p,t,reduced):null;
+ let visual=null,enemy=null;const plan=isPlayer?playerMutation.sync(p,t,reduced||defeated||['settlement','victory','abandoned','defeat'].includes(sim.runPhase)):null;
  const quiet=isPlayer&&(defeated||['settlement','victory','abandoned','defeat'].includes(sim.runPhase));if(quiet)hit=null;
  if(isPlayer){
   visual=samplePlayerPresentation(o.presentationState,{progression:p,cues:w,heading,time:t,dt,reduced,defeated,fatalImpact,bounce,gaitRoll,hitTilt:hit?.tilt||0,id,gait,runPhase:sim.runPhase,runOutcome:sim.runResult?.outcome});
@@ -130,7 +130,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
  o.core.scale.set(...profile.core.map((v,i)=>v*variant[i]*coreFactor[i]*(i===0?1+flesh.breath:i===1?1+flesh.jiggle:1)));
  const bossDetail=o.visualKind==='professor'?sampleBossDetails(health?.boss,act,reduced):null;if(bossDetail)o.core.scale.y*=bossDetail.cranialScale;
  if(hit&&!defeated){o.core.scale.y*=hit.compress;o.core.scale.x*=hit.spread;o.core.scale.z*=hit.spread;}
- o.core.material=torsoBank.get(hit&&!defeated&&hit.flash>.22?flashMats[o.visualKind]:coreMats[o.visualKind],o.visualKind,id);
+ o.core.material=isPlayer?(hit?.flash>.22?flashMats.player:coreMats.player):torsoBank.get(hit&&hit.flash>.22?flashMats[o.visualKind]:coreMats[o.visualKind],o.visualKind,id);
  const shift=name=>isPlayer?playerMutation.anchorDelta(name,o.core.scale.toArray(),o.core.position.toArray()):[0,0,0];
  if(isPlayer){const j=shift('jaw');o.jaw.position.set(j[0],20+j[1],12+j[2]);o.lip.position.set(j[0],20+j[1],11+j[2]);o.jaw.scale.set(...profile.jaw.map((v,i)=>v*jawFactor[i]));o.lip.scale.set(...o.jaw.scale.toArray().map((v,i)=>v*[1.16,1.22,1.18][i]));for(let i=0;i<2;i++){const d=shift(i?'eyeRight':'eyeLeft'),base=i?[5,28,9,3.5]:[-5,32,8,4.5];o.eyeSockets[i].position.set(base[0]+d[0],base[1]+d[1],base[2]+d[2]);o.eyeRigs[i].position.set(base[0]+d[0],base[1]+d[1],base[2]+base[3]*.30+d[2]);o.eyeRigs[i].scale.set(1,visual.death.active?visual.death.eyeOpen:flesh.blink,1);}}
  else applyFacePose(o,facePose(o.visualKind,o.core.scale.toArray(),profile.jaw.map((v,i)=>v*jawFactor[i]),flesh.blink*(bossDetail?.eyeOpen??1)));
@@ -169,7 +169,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
 const actors=new Map(),corpses=new Map(),player=makeCreature('player');scene.add(player.root);
 const organicBank=createOrganicMaterialBank(THREE.MeshStandardMaterial),playerFlashSkin=mats.player.clone();
 const playerSkin={get(kind,tag,cues){return tag==='skin'?(cues?.hit>.22?playerFlashSkin:mats.player):organicBank.get(kind,tag,cues);}};
-const playerMutation=createPlayerMutationRig({THREE,actor:player,unitGeometry:ball,baseGeometry:cores.player,bank:playerSkin,torsoMaterial:base=>base===playerFlashSkin?flashMats.player:coreMats.player});
+const playerMutation=createPlayerMutationRig({THREE,actor:player,unitGeometry:ball,baseGeometry:cores.player,bank:playerSkin,bodyDuration:.45,torsoMaterial:base=>base===playerFlashSkin?flashMats.player:coreMats.player});
 // Only detached enemy rigs are pooled; corpses keep their lease until removal.
 const creaturePool=createCreaturePool({scene,create:makeCreature,
  onReuse:actor=>{actor.limbRig.reset();actor.detailRig?.reset();actor.detail='high';actor.enemyTransition=null;},onDiscard:actor=>{actor.limbRig.dispose();actor.detailRig?.dispose();}});
@@ -315,7 +315,7 @@ function teardown(){
  const geometries=new Set([ball,flat,rod,xpGeo,goldGeo,...Object.values(roleVisuals).map(v=>v.geometry),deathRingGeo,warnPlane,...Object.values(cores),...Object.values(teethByKind)]),materials=new Set([shotMat,hostileMat,coinMat,goldMat,...Object.values(roleVisuals).map(v=>v.material),ivory,pupil,mouthMat,organMat,bubbleMat,electricMat,shadowMat,warnMat,spawnMat,deathRingMat,...Object.values(mats),...Object.values(coreMats),...Object.values(flashMats),playerFlashSkin]);
  scene.traverse(node=>{if(node.geometry)geometries.add(node.geometry);if(node.material)for(const m of Array.isArray(node.material)?node.material:[node.material])materials.add(m);});
  for(const batch of itemBatches)safely(()=>batch.dispose());safely(()=>particles.dispose());
- for(const g of geometries)safely(()=>g.dispose());for(const m of materials)safely(()=>m.dispose());
+ for(const g of geometries)safely(()=>g.dispose());for(const m of materials)if(!torsoBank.owns(m))safely(()=>m.dispose());
  safely(()=>organicBank.dispose());safely(()=>torsoBank.dispose());safely(()=>renderer.dispose());
 }
 window.addEventListener('pagehide',teardown);
