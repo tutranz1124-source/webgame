@@ -53,3 +53,21 @@ test('dispose is idempotent and supports rebuilding',()=>{
   h.batch.sync(items(1)); assert.equal(h.active.size,1); assert.equal(h.meshes.length,2);
 });
 test('invalid initial capacity is rejected',()=>{assert.throws(()=>harness(0),RangeError); assert.throws(()=>harness(1.5),RangeError);});
+test('filter compacts frozen input in order and forwards world sphere bounds',()=>{
+  const h=harness(),input=items(5),seen=[];
+  const count=h.batch.sync(input,(x,y,z,r)=>{seen.push([x,y,z,r]);return x%2===1;});
+  assert.equal(count,3);assert.equal(h.meshes[0].count,3);assert.equal(h.meshes[0].capacity,4);
+  assert.deepEqual(seen,input.map(i=>[i.x,12,i.y,2.8]));
+  assert.deepEqual(h.meshes[0].matrices.slice(0,3).map(m=>m.position),[[1,12,2],[3,12,4],[5,12,6]]);
+  assert.equal(input.length,5);
+});
+test('all culled is lazy or hidden, reentry reuses and rewrites buffer',()=>{
+  const h=harness(),input=items(8);assert.equal(h.batch.sync(input,()=>false),0);assert.equal(h.meshes.length,0);
+  assert.equal(h.batch.sync(input,x=>x===8),1);const m=h.meshes[0];assert.equal(m.capacity,2);
+  assert.equal(h.batch.sync(input,()=>false),0);assert.equal(m.visible,false);assert.equal(m.count,0);
+  assert.equal(h.batch.sync(input,x=>x===2),1);assert.equal(h.meshes.length,1);assert.equal(m.visible,true);assert.deepEqual(m.matrices[0].position,[2,12,3]);
+});
+test('unfiltered mode restores every instance after filtering and grows as needed',()=>{
+  const h=harness(),input=items(9);h.batch.sync(input,x=>x===1);
+  assert.equal(h.batch.sync(input),9);assert.equal(h.meshes[0].disposed,1);assert.equal(h.meshes[1].count,9);assert.deepEqual(h.meshes[1].matrices[8].position,[9,12,10]);
+});
