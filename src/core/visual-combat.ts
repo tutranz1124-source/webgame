@@ -1,6 +1,7 @@
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 import { GoldWallet, GoldLoot, type GoldDrop, type GoldEnemy } from './gold-economy.ts';
 import type { ShopQuote } from './evolution-shop.ts';
+import type { FusionPreview } from './fusion.ts';
 import { EXPLODER, newExploder, SYNERGY_RULES, wiringHitDamage, type ExploderState } from './ecosystem.ts';
 import { CHALLENGES, resolveRunRules, spawnAnchor, type RunOptions, type RunRules } from './challenges.ts';
 import { makeRunReport, type RunReport } from './run-report.ts';
@@ -163,10 +164,10 @@ export class VisualCombat extends Foundation {
     }
   }
   protected override get movementSpeed():number {return SPEED*this.progression.moveFactor;}
-  choose(offerId:number,choice:UpgradeId,confirmed=false):boolean {
+  choose(offerId:number,choice:UpgradeId,confirmed=false,recipe?:FusionPreview['recipe']):boolean {
     if(this.runResult||this.lifecycle.settlementReady||this.defeated||this.shopOpen)return false;
     const oldMax=this.progression.maxHp;
-    if(!this.progression.accept(offerId,choice,confirmed))return false;
+    if(!this.progression.accept(offerId,choice,confirmed,recipe))return false;
     if(choice==='fusion')this.resetFusionTimers(this.progression.fusionHistory.at(-1)?.result.id);
     if(choice==='health')this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
     if(choice==='recover')this.hp=Math.min(this.progression.maxHp,this.hp+15);
