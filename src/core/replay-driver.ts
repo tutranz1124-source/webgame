@@ -33,7 +33,8 @@ export const MAX_REPLAY_BATCH=600;
 const sameAuto=(a:AutoUpgradeResult,b:AutoUpgradeResult)=>a.kind===b.kind&&a.id===b.id&&a.cost===b.cost;
 /** Internal driver. Factory must create an isolated simulation; never use the live wallet. */
 export function openReplay(input:unknown,factory:(d:RunDescriptor,initialGold:number)=>ReplayPort):ReplaySession|null {
- const trace=readCombatTrace(input);if(!trace)return null;
+ const checked=readCombatTrace(input);if(!checked)return null;
+ const trace:CombatTrace=checked;
  const descriptor=decodeRunDescriptor(trace.descriptor)!;
  const sim=factory(descriptor,trace.initialGold);
  let index=0,repeat=0,processed=0,started=false,manual=false;
