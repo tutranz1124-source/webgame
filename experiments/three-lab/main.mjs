@@ -15,6 +15,7 @@ import { createCombatAudio } from './audio/combat-audio.mjs';
 import { createArenaDetails } from './world/arena-details.mjs';
 import { WORLD } from '../../src/core/feasibility.ts';
 import {VARIANT_RULES} from '../../src/core/experimental-encounters.mjs';
+import {BOSS_RULES} from '../../src/core/boss-director.ts';
 import { BUBBLE_RULES,WIRING_RULES,SHOCK_RULES } from '../../src/core/progression.ts';
 import { gaitSample,enemyAct } from './motion.mjs';
 import { CHARGER,SHOOTER,ELITE,SPAWN_WARNING } from '../../src/core/encounters.ts';
@@ -198,6 +199,8 @@ let sim,profile,runHost,journal,paused=false,heading=0,frames=9,closed=false,act
 const practice=params.get('practice')==='1',ecosystem=practice&&params.get('ecosystem')==='1';
 const experimentalFusion=practice&&params.get('slobber')==='1';
 $('slobber-plan-option').hidden=$('slobber-plan-option').disabled=!experimentalFusion;
+$('slobber-preset').hidden=$('slobber-preset').disabled=!experimentalFusion;
+if(practice&&Array.from($('preset').options).some(o=>!o.disabled&&o.value===params.get('preset')))$('preset').value=params.get('preset');
 const spatialEnabled=params.get('spatial')==='1',spatial=createCreatureVisibility({THREE,enabled:spatialEnabled});
 const itemVisibility=spatialEnabled?spatial.shouldRenderSphere:undefined;
 const frameMetrics=createFrameMetrics();
@@ -206,9 +209,21 @@ const ui=createRunUI({document,getRun:()=>runHost,getProfile:()=>profile,restart
 const projected=new THREE.Vector3();
 const polish=createPolishUI({document,stage,project:(x,y,z)=>projected.set(x,y,z).project(camera),getSim:()=>sim,getJournal:()=>journal,experimental:practice&&params.get('slobber')==='1',resetClock:()=>frameLoop.resetClock(),releaseInput:()=>resetInput()});
 function retrySave(){if(!profile?.active||!runHost)return false;if(sim.runPhase==='settlement')return runHost.retrySettlement();return profile.session.retryStorage?.()===true;}
+const skinColors={base:0x687d5d,conductive:0x5d8c9c,survivor:0xb38b54,predator:0xa26877},skinNames={base:'Original',conductive:'Conductive · fuse Shock Bubbles',survivor:'Survivor · win a run',predator:'Predator · 100 kills'};
+const skin=$('skin'),flashColor=new THREE.Color(0xffe1b9);
+function applySkin(){
+ const value=skin.value;if(!journal?.cosmetics().includes(value))return;
+ const hex=skinColors[value];mats.player.color.setHex(hex);coreMats.player.color.setHex(hex);flashMats.player.color.copy(coreMats.player.color).lerp(flashColor,.55);
+}
+function refreshCosmetics(){
+ const available=journal.cosmetics(),previous=skin.value;
+ skin.replaceChildren(...available.map(id=>{const option=document.createElement('option');option.value=id;option.textContent=skinNames[id];return option;}));
+ skin.value=available.includes(previous)?previous:'base';skin.disabled=false;applySkin();
+}
+skin.onchange=applySkin;
 function newSimulation(wallet){
  const s=new VisualCombat(true,wallet,practice&&params.get('slobber')==='1',ecosystem);
- if(practice){const preset=$('preset').value;if(preset==='all')Object.assign(s.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(s.progression,{slappy:1,shock:1,speed:2});if(preset==='melee')Object.assign(s.progression,{spit:0,slappy:3,speed:1});if(preset==='tank'){Object.assign(s.progression,{health:3,speed:1});s.hp=s.progression.maxHp;}}
+ if(practice){const preset=$('preset').value;if(preset==='all')Object.assign(s.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(s.progression,{slappy:1,shock:1,speed:2});if(preset==='melee')Object.assign(s.progression,{spit:0,slappy:3,speed:1});if(preset==='tank'){Object.assign(s.progression,{health:3,speed:1});s.hp=s.progression.maxHp;}if(preset==='boss'){Object.assign(s.progression,{spit:3,slappy:2,shock:2,health:2,speed:2});s.hp=s.progression.maxHp;s.elapsed=BOSS_RULES.appearAt;}if(preset==='slobber'&&experimentalFusion)Object.assign(s.progression,{spit:0,slappy:0,slobber:3,speed:2});}
  s.setPause('start',false);return s;
 }
 function resetScene(){
@@ -221,7 +236,7 @@ function restart(){
  const previous=sim;let result=runHost.restart();
  if(result.reason==='confirmation-required'&&window.confirm('Abandon this run and forfeit '+result.goldPending+' uncollected Gold? Spent Gold is not refunded.'))result=runHost.restart({confirmed:true});
  if(!result.ok){frameLoop.resetClock();if(result.reason!=='confirmation-required')ui.feedback('Restart blocked: '+result.reason);return false;}
- journal?.record(previous.runResult,previous.progression.fusionHistory);sim=runHost.simulation;activePreset=$('preset').value;resetScene();return true;
+ if(journal?.record(previous.runResult,previous.progression.fusionHistory))refreshCosmetics();sim=runHost.simulation;activePreset=$('preset').value;resetScene();return true;
 }
 async function boot(){
  $('preset').hidden=!practice;
@@ -230,7 +245,7 @@ async function boot(){
  if(closed){if(profile.ok)await profile.close();return;}
  if(!profile.ok){status.textContent='Profile unavailable';const el=$('boot-error');el.hidden=false;el.textContent='Cannot start persistent play: '+profile.reason+'. Existing save is unchanged. Close other game tabs or use an HTTPS browser supporting Web Locks.';const retry=document.createElement('button');retry.textContent='Reload';retry.onclick=()=>location.reload();el.append(' ',retry);const link=document.createElement('a');const url=new URL(location.href);url.searchParams.set('practice','1');link.href=url.href;link.textContent='Open unsaved practice mode';el.append(' ',link);if(profile.raw!==null){const raw=document.createElement('textarea');raw.readOnly=true;raw.value=profile.raw;raw.setAttribute('aria-label','Original save for manual recovery');el.append(raw);}return;}
  let historyStorage=null;if(!practice){try{historyStorage=window.localStorage;}catch{}}
- journal=createRunJournal({storage:historyStorage,owns:()=>profile.active,practice});
+ journal=createRunJournal({storage:historyStorage,owns:()=>profile.active,practice});refreshCosmetics();
  runHost=createRunHost({profile,createSimulation:newSimulation});sim=runHost.simulation;activePreset=$('preset').value;resetScene();
 }
 
@@ -302,6 +317,6 @@ function frame(_now,dt,frameMs){
  sweep.visible=!!sim.sweep&&!sim.runResult;if(sweep.visible){sweep.position.set(sim.sweep.x,.4,sim.sweep.y);sweep.rotation.set(-Math.PI/2,0,-sim.sweep.angle);}
  const points=sim.arc?.points||sim.bursts.find(b=>b.chain?.length>1)?.chain||[];const count=Math.min(32,points.length);for(let i=0;i<count;i++){arcPositions[i*3]=points[i].x;arcPositions[i*3+1]=16;arcPositions[i*3+2]=points[i].y;}arcGeo.attributes.position.needsUpdate=true;arcGeo.setDrawRange(0,count);electricArc.visible=count>1&&!sim.runResult;
  const nextRatio=adaptive.sample(frameMs,!sim.paused&&!sim.runResult&&!runHost.saveBlocked);if(nextRatio!==null){renderer.setPixelRatio(nextRatio);frameMetrics.reset();frames=9;}
- renderer.render(scene,camera);if(sim.runResult)journal?.record(sim.runResult,sim.progression.fusionHistory);ui.refresh();polish.refresh(sim,dt,reduced);
+ renderer.render(scene,camera);if(sim.runResult&&journal?.record(sim.runResult,sim.progression.fusionHistory))refreshCosmetics();ui.refresh();polish.refresh(sim,dt,reduced);
  if(++frames%10===0||sim.defeated){const stats=profiling?frameMetrics.snapshot():null,poolStats=profiling?creaturePool.snapshot():null;status.textContent=(sim.runResult?sim.runResult.outcome+' · ':runHost.saveBlocked?'Save blocked · ':'')+'HP '+Math.ceil(sim.hp)+'/'+sim.progression.maxHp+' · Kills '+sim.kills+' · '+sim.elapsed.toFixed(1)+'s · '+renderer.info.render.calls+' draw calls'+(stats?' · '+stats.fps.toFixed(1)+' FPS · p95 '+stats.p95Ms.toFixed(1)+' ms · '+renderer.info.render.triangles+' triangles':'')+(poolStats?' · Rigs '+poolStats.created+' new / '+poolStats.reused+' reused / '+poolStats.idle+' idle':'')+(profiling&&spatialEnabled?' · Posed '+posedCount+' / skipped '+skippedCount+' · Items '+visibleItems+'/'+totalItems:'')+(profiling?' · DPR '+adaptive.ratio.toFixed(2)+' ('+resolution.mode+(resolution.mode==='adaptive'?' / '+resolution.targetFps+' FPS target':'')+')':'');}
 }
