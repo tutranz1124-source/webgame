@@ -2,6 +2,7 @@ import type { Archive, ArchiveEntry, DiscoveryId } from './run-archive.ts';
 import { CHALLENGES, type ChallengeId } from './challenges.ts';
 import type { DifficultyId } from './difficulty.ts';
 import type { StageId } from './stages.ts';
+import { SPECIES_IDS, SPECIES_NAMES } from './species.ts';
 
 export type RecentRecord=Readonly<{difficulty:DifficultyId;challenge:ChallengeId;runs:number;wins:number;bestVictorySeconds:number|null;mostKills:number}>;
 /** Recent records intentionally describe retained entries, not all-time challenge records. */
@@ -25,3 +26,6 @@ export const CODEX_CATALOG=Object.freeze([
 export function readCodex(archive:Archive){return Object.freeze(CODEX_CATALOG.map(e=>Object.freeze({...e,discovered:archive.discoveries.includes(e.id)})));}
 /** Compact build from an actual retained run; informational only, never equips ranks. */
 export function recentBuild(archive:Archive,id:number):ArchiveEntry['build']|null{return archive.entries.find(e=>e.id===id)?.build??null;}
+
+/** Legacy category discoveries never imply a specific species kill. */
+export function readSpeciesCodex(archive:Archive){return Object.freeze(SPECIES_IDS.map(id=>Object.freeze({id,name:SPECIES_NAMES[id],discovered:archive.speciesDiscovered?.includes(id)??false,recentKills:archive.entries.reduce((sum,e)=>sum+(e.speciesKills?.[id]??0),0)})));}
