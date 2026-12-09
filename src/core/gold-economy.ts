@@ -1,0 +1,52 @@
+import type { Vec } from './feasibility.ts';
+
+export type GoldEnemy = 'normal' | 'special' | 'elite';
+export const GOLD_RULES = Object.freeze({normal:2,special:4,elite:16,cap:96,collectRadius:32,magnetRadius:100,magnetSpeed:260});
+export type GoldDrop = Readonly<Vec & {id:number;value:number}>;
+type MutableDrop = Vec & {id:number;value:number};
+const validAmount=(value:number)=>Number.isSafeInteger(value)&&value>0;
+const finite=(p:Readonly<Vec>)=>Number.isFinite(p.x)&&Number.isFinite(p.y);
+
+/** In-memory wallet. Share this instance across retries; persistence is a separate adapter. */
+export class GoldWallet {
+  #balance:number;
+  constructor(initial=0){if(!Number.isSafeInteger(initial)||initial<0)throw new RangeError('Invalid gold balance');this.#balance=initial;}
+  get balance():number{return this.#balance;}
+  credit(amount:number):boolean {
+    if(!validAmount(amount)||!Number.isSafeInteger(this.#balance+amount))return false;
+    this.#balance+=amount;return true;
+  }
+  spend(amount:number):boolean {
+    if(!validAmount(amount)||amount>this.#balance)return false;
+    this.#balance-=amount;return true;
+  }
+}
+
+/** Run-local loot. Gold IDs are independent of XP and combat entity IDs. */
+export class GoldLoot {
+  #drops:MutableDrop[]=[];
+  #nextId=1;
+  get drops():readonly GoldDrop[]{return Object.freeze(this.#drops.map(d=>Object.freeze({...d})));}
+  drop(position:Readonly<Vec>,kind:GoldEnemy):void {
+    if(!finite(position)||(kind!=='normal'&&kind!=='special'&&kind!=='elite'))return;
+    const value=GOLD_RULES[kind];
+    if(!validAmount(value))return;
+    if(this.#drops.length<GOLD_RULES.cap){this.#drops.push({id:this.#nextId++,x:position.x,y:position.y,value});return;}
+    // Keep every reward when the visual loot budget is exhausted.
+    let closest=this.#drops[0],best=Infinity;
+    for(const d of this.#drops){const dist=Math.hypot(d.x-position.x,d.y-position.y);if(dist<best){best=dist;closest=d;}}
+    if(!Number.isSafeInteger(closest.value+value))throw new RangeError('Gold drop overflow');
+    closest.value+=value;
+  }
+  collect(position:Readonly<Vec>,dt:number,wallet:GoldWallet):number {
+    if(!finite(position)||!Number.isFinite(dt)||dt<=0)return 0;
+    let gained=0;
+    this.#drops=this.#drops.filter(d=>{
+      const dx=position.x-d.x,dy=position.y-d.y,dist=Math.hypot(dx,dy);
+      if(dist>GOLD_RULES.collectRadius&&dist<=GOLD_RULES.magnetRadius){const step=Math.min(dist,GOLD_RULES.magnetSpeed*dt);d.x+=dx/dist*step;d.y+=dy/dist*step;}
+      if(Math.hypot(position.x-d.x,position.y-d.y)>GOLD_RULES.collectRadius||!wallet.credit(d.value))return true;
+      gained+=d.value;return false;
+    });
+    return gained;
+  }
+}
