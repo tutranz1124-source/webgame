@@ -1,4 +1,4 @@
-import { activeWeaponSlots, MAX_ACTIVE_WEAPONS, resolveFusion, sameFusion, weaponAvailable, validFusionBuild, type FusionPreview, FUSION_CATALOG } from './fusion.ts';
+import { activeWeaponSlots, MAX_ACTIVE_WEAPONS, resolveFusion, sameFusion, weaponAvailable, validFusionBuild, type FusionPreview, type FusionRecipeId, FUSION_CATALOG } from './fusion.ts';
 
 import { unstableFactors, isUnstableId, type UnstableId } from './unstable.ts';
 import { shopPrice, type ShopQuote, type ShopUpgradeId } from './evolution-shop.ts';
@@ -59,9 +59,18 @@ export class Progression {
   get attackFactor():number {return (1+this.attack*.15)*unstableFactors(this.unstableId).attack;}
   get slobberDamage():number {return SLOBBER_RULES.damage+Math.max(0,this.slobber-1)*SLOBBER_RULES.rankDamage;}
   get slobberGooDamage():number {return SLOBBER_RULES.gooDamage+Math.max(0,this.slobber-1)*SLOBBER_RULES.gooRankDamage;}
+  private fusionPreference:FusionRecipeId|null=null;
+  get preferredFusion(){return this.fusionPreference;}
+  /** Preference changes future offers only, never an already issued XP or shop quote. */
+  setFusionPreference(id:FusionRecipeId|null):boolean {
+    if(id!==null&&!FUSION_CATALOG.some(r=>r.recipe===id))return false;
+    this.fusionPreference=id;return true;
+  }
   private availableFusion():FusionPreview|null {
     if(!this.fusionEnabled)return null;
-    for(const r of FUSION_CATALOG){const f=resolveFusion(this,r.inputs[0],r.inputs[1],this.experimentalFusion,this.neuralEnabled,this.passiveFusionEnabled);if(f)return f;}
+    const preferred=FUSION_CATALOG.find(r=>r.recipe===this.fusionPreference);
+    const recipes=preferred?[preferred,...FUSION_CATALOG.filter(r=>r!==preferred)]:FUSION_CATALOG;
+    for(const r of recipes){const f=resolveFusion(this,r.inputs[0],r.inputs[1],this.experimentalFusion,this.neuralEnabled,this.passiveFusionEnabled);if(f)return f;}
     return null;
   }
   private fusionChoice(fusion:FusionPreview):Upgrade {
@@ -120,6 +129,7 @@ export class Progression {
       fusion=resolveFusion(this,selected.fusion.inputs[0].id,selected.fusion.inputs[1].id,this.experimentalFusion,this.neuralEnabled,this.passiveFusionEnabled);
       if(!fusion||!sameFusion(selected.fusion,fusion))return false;
     }
+    if(choice!=='fusion'&&choice!=='recover'&&!this.eligibleChoices().some(c=>c.id===choice))return false;
     if(this.xp<this.threshold)return false;
     this.xp-=this.threshold;this.level++;
     this.applyMutation(choice,fusion);
