@@ -1,6 +1,6 @@
 # Mutation Mayhem — 3D Combat
 
-**Active development:** Three.js / WebGL2, G02.I3E. **Working title, not cleared for commercial use.** The 3D game is the sole root Vite entry on this development branch. Previous Canvas/Phaser playable entry and npm offline preview command are retired. The nested lab URL redirects to the root. Historical source, assets, docs and tests remain available for migration/regression purposes; archive branch: `archive/pre-3d-cutover-i3d`. Main and public Pages are not promoted by this change.
+**Active development:** Three.js / WebGL2, G02.I3F. **Working title, not cleared for commercial use.** The 3D game is the sole root Vite entry on this development branch. Previous Canvas/Phaser playable entry and npm offline preview command are retired. The nested lab URL redirects to the root. Historical source, assets, docs and tests remain available for migration/regression purposes; archive branch: `archive/pre-3d-cutover-i3d`. Main and public Pages are not promoted by this change.
 
 ## Run
 Node 22 (repository engine range).
