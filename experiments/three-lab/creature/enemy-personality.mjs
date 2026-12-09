@@ -10,6 +10,10 @@ export function enemyPersonality(kind,act={},gait={},reduced=false){
  const out={bodyY:0,pitch:0,roll:0,core:[1,1,1],jaw:[1,1,1],armSpread:0,armLift:0,armForward:0,armSwing:0,handScale:1,tension:0};
  if(reduced||kind==='player'||act.emerging)return out;
  switch(kind){
+ case 'gloopParent':
+  out.bodyY=lift*.09;out.roll=.065*stride;out.core=[1+.09*Math.abs(stride),1-.07*Math.abs(stride),1+.06*Math.abs(stride)];out.armSwing=2*stride;break;
+ case 'gloopChild':
+  out.bodyY=lift*.18;out.roll=.10*stride;out.core=[1-.04*Math.abs(stride),1+.06*Math.abs(stride),1];out.armSwing=3*stride;break;
  case 'exploder':
   // Panic Button: swollen stationary windup; no renderer-owned explosion.
   out.bodyY=-2*wind;out.pitch=-.12*wind;out.core=[1+.28*wind,1+.18*wind,1+.28*wind];out.jaw=[1+.12*wind,1+.32*wind,1];out.armSpread=3*wind;out.armLift=4*wind;out.tension=wind;break;
