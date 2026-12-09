@@ -1,3 +1,3 @@
-Mutation Mayhem G01.V6Q.7 — Glossy Laboratory
-Source: 7b8ee116dfd208f71d4e3bdd272eb2235b2465a7fbac0b86c3e02d9afb3d6343
+Mutation Mayhem G01.V6Q.8 — Attached Roll
+Source: 886ddfb7a47524a839b57983090006d3a59469ca856e538d269ce27f3f6f5e58
 Static Canvas playtest; reference asset rights unverified
