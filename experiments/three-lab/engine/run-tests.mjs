@@ -13,12 +13,12 @@ for(const folder of ['', 'engine', 'creature', 'world', 'ui', 'audio']){
     if(entry.isFile()&&entry.name.endsWith('.test.mjs'))suites.push(join(dir,entry.name));
   }
 }
-const contract=join(root,'creature','creature-pool-contract.integration.mjs');
+const contracts=['creature-pool-contract.integration.mjs','renderer-contract.integration.mjs'].map(name=>join(root,'creature',name));
 if(integration){
-  if(!existsSync(contract)||!suites.some(file=>file.startsWith(join(root,'creature')+'/')||file.startsWith(join(root,'creature')+'\\'))){
-    console.error('Integration requires the creature suites and B/D pool contract.');process.exit(1);
+  if(contracts.some(file=>!existsSync(file))||!suites.some(file=>file.startsWith(join(root,'creature')+'/')||file.startsWith(join(root,'creature')+'\\'))){
+    console.error('Integration requires creature suites and both B/D renderer and pool contracts.');process.exit(1);
   }
-  suites.push(contract);
+  suites.push(...contracts);
 }
 if(!suites.length){console.error('No 3D tests found.');process.exit(1);}
 suites.sort();
