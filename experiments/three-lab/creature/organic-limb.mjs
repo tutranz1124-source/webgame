@@ -2,7 +2,7 @@
 // Geometry is allocated once per limb; callers own lifecycle and shared material.
 export function limbTopology(pointCount,sides=8){
  if(!Number.isInteger(pointCount)||pointCount<2||pointCount>8||!Number.isInteger(sides)||sides<6||sides>16)throw new RangeError('Invalid limb resolution');
- const rings=2+3*(pointCount-2),indices=new Uint16Array((rings-1)*sides*6);
+ const rings=pointCount===2?4:2+3*(pointCount-2),indices=new Uint16Array((rings-1)*sides*6);
  let k=0;
  for(let i=0;i<rings-1;i++)for(let j=0;j<sides;j++){
   const a=i*sides+j,b=i*sides+(j+1)%sides,c=a+sides,d=b+sides;
@@ -30,6 +30,7 @@ export function sampleOrganicLimb(topology,points,options={},positions=new Float
   const p=points[i],a=mix(p,points[i-1],.23),b=mix(p,points[i+1],.23);
   centers.push(a,mix(mix(a,p,.5),mix(p,b,.5),.5),b);
  }
+ if(pointCount===2)centers.push(mix(points[0],points[1],1/3),mix(points[0],points[1],2/3));
  centers.push(points[points.length-1]);
  let n=null,lastT=[0,1,0],length=0;
  const lengths=[0];
