@@ -52,3 +52,5 @@ test('preview rejects a mismatched actor kind',()=>{
  const {THREE,scene,merge}=mockThree(),rig=createPreviewRig(THREE,merge,scene,'enemy');
  try{assert.throws(()=>rig.update(seekFixture(previewFixtures()[0],0)));}finally{rig.dispose();}
 });
+
+test('failed tooth merge rolls back partially constructed preview resources',()=>{const {THREE,allocated,scene}=mockThree();assert.throws(()=>createPreviewRig(THREE,()=>{throw Error('merge failed');},scene,'player'));assert.equal(scene.children.length,0);assert.ok(allocated.every(r=>r.disposals===1));});
