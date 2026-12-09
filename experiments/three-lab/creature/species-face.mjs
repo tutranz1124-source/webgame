@@ -1,7 +1,7 @@
 import {anatomyProfile,sculptPoint} from '../anatomy.mjs';
 // G03.B12 — species-specific body-local face anatomy and shared tooth geometry.
 export function creatureVisualKind(kind,isBoss=false){
- return kind==='reject'&&isBoss===true?'professor':['player','enemy','biter','intern','reject','professor'].includes(kind)?kind:'enemy';
+ return kind==='reject'&&isBoss===true?'professor':['player','enemy','biter','intern','reject','professor','swarm','armored','toxic','support'].includes(kind)?kind:'enemy';
 }
 
 export function faceLayout(kind){
@@ -12,7 +12,11 @@ export function faceLayout(kind){
   biter:{eyes:[[-.53,.43,3.8],[.51,.37,3.3]],mouth:[.02,-.26],teeth:6,fang:.32},
   intern:{eyes:[[.02,.39,6.0]],mouth:[.12,-.31],teeth:3,fang:0},
   reject:{eyes:[[-.44,.40,3.8],[.31,.58,4.5],[.62,.04,2.7]],mouth:[-.13,-.30],teeth:5,fang:.20},
-  professor:{eyes:[[-.43,.49,4.3],[.42,.50,4.3],[.02,.80,2.1]],mouth:[.04,-.31],teeth:7,fang:.24}
+  professor:{eyes:[[-.43,.49,4.3],[.42,.50,4.3],[.02,.80,2.1]],mouth:[.04,-.31],teeth:7,fang:.24},
+  swarm:{eyes:[[-.52,.3,3],[.52,.3,3],[-.18,.64,2],[.18,.64,2]],mouth:[0,-.25],teeth:4,fang:.3},
+  armored:{eyes:[[-.35,.42,2.8],[.35,.42,2.8]],mouth:[0,-.39],teeth:4,fang:0},
+  toxic:{eyes:[[0,.35,5.2]],mouth:[0,-.3],teeth:3,fang:.06},
+  support:{eyes:[[-.45,.34,3.1],[.45,.34,3.1],[0,.66,3.4]],mouth:[0,-.28],teeth:3,fang:0}
  };
  const f=layouts[kind]||layouts.enemy;
  return {eyes:f.eyes.map(e=>e.slice()),mouth:f.mouth.slice(),teeth:f.teeth,fang:f.fang};

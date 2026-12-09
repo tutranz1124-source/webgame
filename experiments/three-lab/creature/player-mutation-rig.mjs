@@ -99,5 +99,5 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
   passives.update(passiveLayout(plan.body,surface,actor.core.scale.toArray(),actor.core.position.toArray(),legAnchors),{hit,reduced});
   return p.clearance;
  }
- return {sync,anchorDelta,pose,reset,dispose(){if(disposed)return;reset();geometryBank.dispose();disposed=true;}};
+ return {sync,anchorDelta,surfacePoint(direction,scale,center){if(!surface)throw new Error('Sync before sampling surface');return surface.sculpt(...direction,'player').map((v,i)=>v*scale[i]+center[i]);},pose,reset,dispose(){if(disposed)return;reset();geometryBank.dispose();disposed=true;}};
 }
