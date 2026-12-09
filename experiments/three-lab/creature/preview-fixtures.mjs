@@ -21,7 +21,8 @@ export function previewFixtures(){
  out.push({id:'professor-reactor',kind:'professor',mode:'reactor',tier:3,progression:{}},
  {id:'professor-inspection',kind:'professor',mode:'inspection',tier:3,progression:{}},
  {id:'panic-button-windup',kind:'enemy',mode:'exploder',progression:{}},
- {id:'acid-wiring-slappy',kind:'player',mode:'attack',progression:{acid:5,wiring:3,slappy:3}});
+ {id:'acid-wiring-slappy',kind:'player',mode:'attack',progression:{acid:5,wiring:3,slappy:3}},
+ {id:'acid-morph',kind:'player',mode:'acid-fusion',progression:{acid:3,wiring:3}});
  return out;
 }
 export function sampleFixture(previous,fixture,time,reduced=false){
@@ -32,6 +33,7 @@ export function sampleFixture(previous,fixture,time,reduced=false){
  if(fixture.kind==='player'){
   let progression={...fixture.progression};
   if(fixture.mode==='fusion'&&t<.5)progression={spit:3,slappy:3,bubble:3,wiring:3};
+  if(fixture.mode==='acid-fusion'&&t<.5)progression={spit:3,bubble:3,wiring:3};
   if(fixture.mode==='growth'&&t<.5)progression={slobber:2,shock:2};
   const attack=fixture.mode!=='idle'&&fixture.mode!=='growth';
   const defeated=fixture.mode==='defeat'&&t>=.6,won=fixture.mode==='victory'&&t>=.6;
