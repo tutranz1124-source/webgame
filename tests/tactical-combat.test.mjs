@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {VisualCombat} from '../src/core/visual-combat.ts';
+import {GoldWallet} from '../src/core/gold-economy.ts';
+import {newTactical,TACTICAL_SPAWN} from '../src/core/tactical-enemies.ts';
+import {newCharger} from '../src/core/encounters.ts';
+import {newExploder} from '../src/core/ecosystem.ts';
+const start=(tactics=true)=>{const s=new VisualCombat(true,new GoldWallet(),false,'standard',false,{tactics});s.setPause('start',false);s.progression.spit=0;return s;};
+const tick=(s,input={x:0,y:0})=>s.advance(1/60,input);
+const shot=(s,id,x,y,damage,vx=0)=>s.shots.push({id,x,y,vx,vy:0,life:1,damage});
+test('tactical spawn is opt-in and reserves ordinary threat and species budget',()=>{for(const enabled of [false,true]){const s=start(enabled);s.elapsed=TACTICAL_SPAWN.appearAt;for(let i=0;i<32;i++)tick(s);assert.equal(s.enemies.some(e=>!!e.tactical),enabled);if(enabled){assert.equal(s.enemies[0].tactical.kind,'tank');assert.equal(s.enemies[0].hp,90);assert.equal(s.threat,3);}}});
+test('tank guard uses locked facing and bypasses rear attack',()=>{const s=start(),e={id:100,x:700,y:600,hp:90,tactical:{kind:'tank',facing:{x:1,y:0},turnAt:10}};s.enemies.push(e);shot(s,200,710,600,10,-60);shot(s,201,690,600,10,60);tick(s);assert.equal(e.hp,76);assert.equal(s.kills,0);assert.equal(e.tactical.facing.x,1);});
+test('support shields an ally once and consumes finite shield before HP',()=>{const s=start(),medic={id:100,x:730,y:600,hp:38,tactical:newTactical('support')},ally={id:101,x:800,y:600,hp:20};s.enemies.push(medic,ally);shot(s,200,800,600,10);tick(s);assert.equal(ally.hp,20);assert.equal(ally.shield.hp,2);assert.equal(medic.tactical.support.charges,2);shot(s,201,ally.x,ally.y,5);tick(s);assert.equal(ally.hp,17);assert.equal(ally.shield,undefined);assert.equal(medic.tactical.support.charges,2);});
+test('controller locks slow zone, blocks new special attack, and cancels zone on death',()=>{const s=start(),e={id:100,x:730,y:600,hp:36,tactical:newTactical('controller')};s.enemies.push(e);tick(s);const zone=s.controlZones[0];assert.deepEqual([zone.x,zone.y],[600,600]);assert.ok(zone.startsAt>s.elapsed);const charger={id:101,x:680,y:600,hp:48,charger:newCharger()};s.enemies.push(charger);tick(s);assert.equal(charger.charger.phase,'approach');const x=s.position.x;s.elapsed=zone.startsAt;tick(s,{x:1,y:0});assert.ok(Math.abs(s.position.x-x-1.75)<1e-8);shot(s,202,e.x,e.y,100);tick(s);assert.equal(s.controlZones.length,0);assert.equal(s.kills,1);const before=s.position.x;tick(s,{x:1,y:0});assert.ok(Math.abs(s.position.x-before-2.5)<1e-8);});
+test('ally shield cannot prevent or duplicate self detonation',()=>{const s=start(),e={id:100,x:700,y:600,hp:24,exploder:{...newExploder(),phase:'windup',remaining:.01},shield:{sourceId:99,hp:12,expiresAt:10}};s.enemies.push(e);tick(s);assert.equal(s.enemies.length,0);assert.equal(s.kills,1);assert.equal(s.runStats.goldPending,4);tick(s);assert.equal(s.kills,1);});
