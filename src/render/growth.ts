@@ -39,3 +39,19 @@ export function settleRoll(q:GrowthQ,amount:number):GrowthQ {
   const r:GrowthQ=[q[0]*(1-u),q[1]*(1-u),q[2]*(1-u),q[3]*(1-u)+sign*u],n=Math.hypot(...r);
   return r.map(v=>v/n) as GrowthQ;
 }
+
+// Connect only anatomical organs, not full-body overlays or facial features.
+const seamKeys=new Set(['springLeft','springRight','glandLeft','glandRight','arm','bellyLeft','bellyRight','shockLeft','shockRight','shockAntennaLeft','shockAntennaRight','coilLeft','coilRight']);
+export function organSeam(p:GrowthPart,body:GrowthPart){
+  const root=roots[p.key];if(!root||!seamKeys.has(p.key))return null;
+  const c=Math.cos(p.rotation),s=Math.sin(p.rotation),x=(root[1]-72)*p.w/144,y=(root[2]-72)*p.h/144;
+  const ex=p.x+x*c-y*s,ey=p.y+x*s+y*c,dx=ex-body.x,dy=ey-body.y,d=Math.hypot(dx,dy);
+  if(!Number.isFinite(d)||d<1e-6||body.w<=0||body.h<=0)return null;
+  const ux=dx/d,uy=dy/d,bc=Math.cos(body.rotation),bs=Math.sin(body.rotation);
+  const rx=body.w*54/112,ry=body.h*54/112;
+  const reach=1/Math.hypot((ux*bc+uy*bs)/rx,(-ux*bs+uy*bc)/ry);
+  // Overlap the core even when the organ root lies outside its new round silhouette.
+  const width=Math.min(8,Math.max(.8,Math.min(p.w,p.h)*.085));
+  const start=Math.max(0,Math.min(reach*.76,d-width*.8));
+  return {ax:body.x+ux*start,ay:body.y+uy*start,bx:ex+ux*width*.35,by:ey+uy*width*.35,width,ux,uy};
+}
