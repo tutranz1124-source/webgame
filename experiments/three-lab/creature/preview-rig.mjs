@@ -18,7 +18,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  const dispose=()=>{if(disposed)return;disposed=true;const errors=[];for(const fn of cleanup.reverse())try{fn();}catch(e){errors.push(e);}if(errors.length)throw new AggregateError(errors,'Preview disposal failed');};
  try{
  const mat=(color,extra={})=>own(new THREE.MeshStandardMaterial({color,roughness:.55,...extra}));
- const palette={player:0x687d5d,enemy:0x73766b,biter:0x94664e,intern:0x648a91,reject:0x876277,professor:0x766989};
+ const palette={player:0x687d5d,enemy:0x73766b,biter:0x94664e,intern:0x648a91,reject:0x876277,professor:0x766989,gloopParent:0x779b72,gloopChild:0xa5b879,overseer:0x617d8c};
  const skin=mat(palette[kind]??palette.enemy),coreMat=mat(palette[kind]??palette.enemy,{vertexColors:true});
  const ivory=mat(0xe4e2bd),pupil=mat(0x191d20),mouthMat=mat(0x34212c),glandMat=mat(0x9bbd67),gutMat=mat(0x71c4ac),acidMat=mat(0xc5b85a),electricMat=mat(0x93d8e9),scarMat=mat(0x473739);
  const ball=own(new THREE.SphereGeometry(1,16,12)),rodGeo=own(new THREE.CylinderGeometry(1,1,1,6)),coreGeo=own(new THREE.SphereGeometry(1,28,20));
@@ -37,8 +37,8 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
   eyeSockets.push(orb(body,skin,0,0,0,r*1.22,r*1.18,r*.86));
   const eye=new THREE.Group();body.add(eye);orb(eye,ivory,0,0,0,r,r,r*.85);orb(eye,pupil,0,0,r*.75,r*.38,r*.5,r*.30);eyeRigs.push(eye);
  }
- const player=kind==='player',gameKind=kind==='professor'?'reject':kind;
- const makeLimb=(p,count)=>{const l=createAdaptiveOrganicLimb(THREE,p,skin,count,adaptive&&!player&&kind!=='professor');own(l);return l;};
+ const player=kind==='player',gameKind=['professor','overseer'].includes(kind)?'reject':['gloopParent','gloopChild'].includes(kind)?'enemy':kind;
+ const makeLimb=(p,count)=>{const l=createAdaptiveOrganicLimb(THREE,p,skin,count,adaptive&&!player&&!['professor','overseer'].includes(kind));own(l);return l;};
  const legs=Array.from({length:gameKind==='reject'?6:4},()=>makeLimb(root,3));
  const arms=Array.from({length:2},()=>({limb:makeLimb(body,4),hand:orb(body,skin)}));
  const gland=orb(body,glandMat),gut=orb(body,gutMat),acidResidual=player?orb(body,glandMat):null;
@@ -54,7 +54,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  return {root,update(sample,{reduced=false,accents=true,projectedPixels=Infinity,critical=false,allowLow=false}={}){
   if(disposed)throw Error('Preview rig disposed');
   if(sample.kind!==kind)throw Error('Preview fixture kind mismatch');
-  const p=sample.visual,profile=anatomyProfile(kind),bulk=gameKind==='reject'?1.65:gameKind==='biter'?1.15:gameKind==='intern'?.9:1;
+  const p=sample.visual,profile=anatomyProfile(kind),bulk=kind==='gloopChild'?.65:kind==='gloopParent'?1.18:gameKind==='reject'?1.65:gameKind==='biter'?1.15:gameKind==='intern'?.9:1;
   root.scale.setScalar(bulk);
   lod=selectCreatureDetail(lod,{enabled:adaptive&&allowLow,kind,critical,projectedPixels});
   const blink=fleshMotion(sample.time,7,0,0,reduced).blink;
