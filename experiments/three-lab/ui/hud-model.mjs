@@ -8,6 +8,7 @@ export function hudModel(sim,{bossAt,machineAt,maxSlots}){
  const p=sim.progression,boss=sim.bossEncounter;
  const build=weapons.filter(([id])=>p[id]>0).map(([id,name])=>name+' '+p[id]);
  const bonuses=passives.filter(([id])=>p[id]>0).map(([id,name])=>name+' '+p[id]);
+ if(sim.noShop)bonuses.push('No-shop challenge');
  if(p.kinetic>0)bonuses.push('Momentum '+Math.round(finite(sim.kineticCharge)*100)+'% · Spring Legs retained');
  if(p.fortress>0)bonuses.push('Shield '+Math.ceil(finite(sim.shield))+'/'+sim.maxShield+' · Thick Skin retained');
  if(p.unstableId)bonuses.push(p.unstableId==='absolute_unit'?'Absolute Unit':p.unstableId==='badly_overcharged'?'Badly Overcharged':p.unstableId);
