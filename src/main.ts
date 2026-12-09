@@ -8,6 +8,7 @@ import { mutationLayers, type LayerKey } from './render/mutation-layers';
 import { UnstableUI } from './ui/unstable-ui';
 import { MACHINE_RULES } from './core/unstable';
 import { CHARGER, SHOOTER, ELITE, rayDistance } from './core/encounters';
+import { PlayerMotion, playerRig, RIG_KEYS } from './render/player-rig';
 import './style.css';
 
 const arena = document.querySelector<HTMLElement>('#arena')!;
@@ -119,7 +120,8 @@ function inputVector(): Vec {
 }
 
 class TestChamber extends Phaser.Scene {
-  private bodyLayers = new Map<LayerKey,Phaser.GameObjects.Image>();
+  private bodyLayers = new Map<string,Phaser.GameObjects.Image>();
+  private rigMotion = new PlayerMotion();
   private playerRing!: Phaser.GameObjects.Graphics;
   private dna!: Phaser.GameObjects.Graphics;
   private enemyWarnings!: Phaser.GameObjects.Graphics;
@@ -143,6 +145,14 @@ class TestChamber extends Phaser.Scene {
   private shotSprites = new Map<number, Phaser.GameObjects.Image>();
   preload(): void {
     for (const key of Object.keys(mutationArt) as LayerKey[]) this.load.svg(key,mutationArt[key]);
+    this.load.svg('leftArm', new URL('../assets/characters/rig/leftArm.svg', import.meta.url).href);
+    this.load.svg('rightArm', new URL('../assets/characters/rig/rightArm.svg', import.meta.url).href);
+    this.load.svg('leftLeg', new URL('../assets/characters/rig/leftLeg.svg', import.meta.url).href);
+    this.load.svg('rightLeg', new URL('../assets/characters/rig/rightLeg.svg', import.meta.url).href);
+    this.load.svg('leftEye', new URL('../assets/characters/rig/leftEye.svg', import.meta.url).href);
+    this.load.svg('rightEye', new URL('../assets/characters/rig/rightEye.svg', import.meta.url).href);
+    this.load.svg('mouth', new URL('../assets/characters/rig/mouth.svg', import.meta.url).href);
+    this.load.svg('torso', new URL('../assets/characters/rig/torso.svg', import.meta.url).href);
     this.load.svg('strideA', new URL('../assets/characters/nib-stride-a.svg', import.meta.url).href);
     this.load.svg('strideB', new URL('../assets/characters/nib-stride-b.svg', import.meta.url).href);
     this.load.svg('blink', new URL('../assets/characters/nib-blink.svg', import.meta.url).href);
@@ -170,6 +180,7 @@ class TestChamber extends Phaser.Scene {
   create(): void {
     this.add.image(0,0,'floor').setOrigin(0).setDisplaySize(WORLD,WORLD).setDepth(0);
     this.decor = labProps.map(prop=>({prop,image:this.add.image(prop.x,prop.y,prop.key).setDisplaySize(prop.w,prop.h).setRotation(prop.angle).setDepth(1).setAlpha(prop.alpha)}));
+    for(const key of RIG_KEYS)this.bodyLayers.set(key,this.add.image(sim.position.x,sim.position.y-12,key).setVisible(false).setDisplaySize(70,70).setDepth(3));
     this.playerRing = this.add.graphics().setDepth(2);
     this.dna = this.add.graphics().setDepth(1.5);
     this.enemyWarnings=this.add.graphics().setDepth(1.6);
@@ -211,15 +222,11 @@ class TestChamber extends Phaser.Scene {
     for (const p of sim.pickups) {
       this.dna.beginPath().moveTo(p.x,p.y-7).lineTo(p.x+6,p.y).lineTo(p.x,p.y+7).lineTo(p.x-6,p.y).closePath().fillPath().strokePath();
     }
-    const moving = Math.hypot(inputVector().x,inputVector().y)>.05 && !sim.paused;
-    const wobble = reduced.checked ? 0 : Math.sin(sim.elapsed*(moving?12:4))*(moving?.075:.035);
-    const lift=reduced.checked?0:moving?Math.abs(Math.sin(sim.elapsed*12))*4:0;
     this.feedback.observe(sim);
-    const recoil=reduced.checked ? 0 : this.feedback.recoil(sim.elapsed)*.12;
-    for (const sprite of this.bodyLayers.values()) sprite.setVisible(false);
-    const w=70*(1+wobble+recoil),h=70*(1-wobble-recoil);
-    mutationLayers(sim.progression).forEach((part,i)=>{
-      this.bodyLayers.get(part.key)!.setTexture(part.key==='nib'?playerFrame(sim.elapsed,moving,reduced.checked):part.key).setVisible(true).setPosition(sim.position.x,sim.position.y-12+part.y*h-lift).setDisplaySize(w*part.scale,h*part.scale).setRotation(part.key==='arm'&&sim.sweep?armSwing(sim.elapsed,sim.sweep.born,sim.sweep.angle,reduced.checked):0).setDepth(3+i*.1);
+    const motion=this.rigMotion.sample(sim.elapsed,sim.position.x,sim.position.y);
+    for(const sprite of this.bodyLayers.values())sprite.setVisible(false);
+    playerRig(sim.elapsed,motion,this.feedback.recoil(sim.elapsed),sim.sweep,reduced.checked,mutationLayers(sim.progression)).forEach((part,i)=>{
+      this.bodyLayers.get(part.key)!.setVisible(true).setPosition(sim.position.x+part.x,sim.position.y-12+part.y).setDisplaySize(part.w,part.h).setRotation(part.rotation).setDepth(3+i*.05);
     });
     this.playerRing.clear().lineStyle(2,0x35413b,.95).strokeEllipse(sim.position.x,sim.position.y+14,48,19).lineStyle(1.5,0xf6e8cc,.95).strokeEllipse(sim.position.x,sim.position.y+14,44,15);
     for (const {image,prop} of this.decor) if(prop.key==='portal') {const pulse=reduced.checked?1:propPulse(prop.key,sim.elapsed);image.setDisplaySize(prop.w*pulse,prop.h*pulse);}
