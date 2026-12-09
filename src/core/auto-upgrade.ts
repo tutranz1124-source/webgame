@@ -1,0 +1,48 @@
+import type { Offer, Progression, UpgradeId } from './progression.ts';
+import type { ShopQuote } from './evolution-shop.ts';
+
+export type UpgradeStyle='balanced'|'survival'|'fusion-prep';
+export type AutoUpgradePolicy=Readonly<{xp:boolean;gold:boolean;style:UpgradeStyle;reserveGold:number;maxGoldPerRun:number}>;
+export const DEFAULT_AUTO_UPGRADE:AutoUpgradePolicy=Object.freeze({xp:false,gold:false,style:'balanced',reserveGold:60,maxGoldPerRun:100});
+export const AUTO_GOLD_INTERVAL=5;
+export type UpgradeContext=Readonly<{progression:Readonly<Pick<Progression,'spit'|'slappy'|'bubble'|'wiring'|'shock'|'attack'|'speed'|'health'|'maxHp'|'activeSlots'>>;hp:number;nearbyEnemies:number}>;
+export type AutoUpgradeResult=Readonly<{kind:'idle'|'manual-fusion'|'blocked'|'xp'|'gold'|'purchase-failed';id?:UpgradeId;cost?:number}>;
+export function validPolicy(p:AutoUpgradePolicy):boolean {
+  return !!p&&typeof p.xp==='boolean'&&typeof p.gold==='boolean'&&['balanced','survival','fusion-prep'].includes(p.style)&&Number.isSafeInteger(p.reserveGold)&&p.reserveGold>=0&&Number.isSafeInteger(p.maxGoldPerRun)&&p.maxGoldPerRun>=0;
+}
+export function upgradeScore(id:UpgradeId,c:UpgradeContext,style:UpgradeStyle):number {
+  const p=c.progression,ratio=p.maxHp>0?Math.max(0,Math.min(1,c.hp/p.maxHp)):0,pressure=Math.max(0,Math.min(8,c.nearbyEnemies));
+  const survival=style==='survival'?16:0,prep=style==='fusion-prep'&&p.shock===0?28:0;
+  switch(id){
+    case 'recover':return ratio<.3?95:ratio<.65?48:1;
+    case 'health':return 24+60*(1-ratio)+survival;
+    case 'speed':return 27+pressure*4+survival-p.speed*4;
+    case 'attack':return 28+p.activeSlots*8-p.attack*3;
+    case 'spit':return 40-p.spit*4;
+    case 'slappy':return 28+pressure*3+(p.slappy===0?16:0)-p.slappy*4;
+    case 'bubble':return 34+pressure*2+(p.bubble===0?14:0)-p.bubble*4+prep+(p.wiring>0&&p.bubble<3?8:0);
+    case 'wiring':return 38+pressure*2+(p.wiring===0?14:0)-p.wiring*4+prep+(p.bubble>0&&p.wiring<3?8:0);
+    case 'shock':return 54+pressure*2-p.shock*4;
+    case 'fusion':return -Infinity;
+  }
+}
+/** Scores only legal, core-generated choices. Fusion offers always require a human decision. */
+export function chooseAutoXp(offer:Offer,c:UpgradeContext,policy:AutoUpgradePolicy):UpgradeId|null {
+  if(!validPolicy(policy)||!policy.xp||offer.choices.some(q=>q.id==='fusion'))return null;
+  let id:UpgradeId|null=null,best=-Infinity;
+  for(const q of offer.choices){const score=upgradeScore(q.id,c,policy.style);if(score>best){id=q.id;best=score;}}
+  return id;
+}
+export function chooseAutoGold(quotes:readonly ShopQuote[],c:UpgradeContext,policy:AutoUpgradePolicy,balance:number,spent:number):ShopQuote|null {
+  if(!validPolicy(policy)||!policy.gold||!Number.isSafeInteger(balance)||balance<0||!Number.isSafeInteger(spent)||spent<0)return null;
+  const budget=Math.min(balance-policy.reserveGold,policy.maxGoldPerRun-spent);
+  if(budget<=0)return null;
+  let best:ShopQuote|null=null,high=-Infinity;
+  for(const q of quotes){
+    if(q.id==='fusion'||!Number.isSafeInteger(q.cost)||q.cost<=0||q.cost>budget)continue;
+    // Mild price penalty retains strategic priority while discouraging expensive marginal upgrades.
+    const score=upgradeScore(q.id,c,policy.style)-q.cost*.35;
+    if(score>=15&&score>high){best=q;high=score;}
+  }
+  return best;
+}
