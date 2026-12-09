@@ -218,7 +218,7 @@ const frameMetrics=createFrameMetrics();
 const audio=createCombatAudio({enabled:()=>$('sound').checked,AudioContext:window.AudioContext||window.webkitAudioContext});
 const ui=createRunUI({document,getRun:()=>runHost,getProfile:()=>profile,restart,resetClock:()=>frameLoop.resetClock(),confirm:message=>{try{return window.confirm(message);}finally{frameLoop.resetClock();}},retry:retrySave,playSound:kind=>audio.cue(kind)});
 const projected=new THREE.Vector3();
-const polish=createPolishUI({document,stage,project:(x,y,z)=>projected.set(x,y,z).project(camera),getSim:()=>sim,getJournal:()=>journal,experimental:experimentalFusion,neural:neuralEnabled,resetClock:()=>frameLoop.resetClock(),releaseInput:()=>resetInput()});
+const polish=createPolishUI({document,stage,project:(x,y,z)=>projected.set(x,y,z).project(camera),getSim:()=>sim,getJournal:()=>journal,experimental:experimentalFusion,neural:neuralEnabled,getCategory:()=>practiceCategory(activePreset),resetClock:()=>frameLoop.resetClock(),releaseInput:()=>resetInput()});
 function retrySave(){if(!profile?.active||!runHost)return false;if(sim.runPhase==='settlement')return runHost.retrySettlement();return profile.session.retryStorage?.()===true;}
 const skinColors={base:0x687d5d,conductive:0x5d8c9c,survivor:0xb38b54,predator:0xa26877},skinNames={base:'Original',conductive:'Conductive · fuse Shock Bubbles',survivor:'Survivor · win a run',predator:'Predator · 100 kills'};
 const skin=$('skin'),flashColor=new THREE.Color(0xffe1b9);
@@ -232,6 +232,7 @@ function refreshCosmetics(){
  skin.value=available.includes(previous)?previous:'base';skin.disabled=false;applySkin();
 }
 skin.onchange=applySkin;
+function practiceCategory(preset){return practice?[preset,...(ecosystem?['ecosystem']:[]),...(experimentalFusion?['slobber']:[]),...(neuralEnabled?['neural']:[]),...(advancedBoss?['boss-patterns']:[]),...(environmentalHazards?['hazards']:[])].join('+'):undefined;}
 function newSimulation(wallet){
  const s=new VisualCombat(true,wallet,experimentalFusion,ecosystem,neuralEnabled,advancedBoss,environmentalHazards);
  if(practice){const preset=$('preset').value;if(preset==='all')Object.assign(s.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(s.progression,{slappy:1,shock:1,speed:2});if(preset==='melee')Object.assign(s.progression,{spit:0,slappy:3,speed:1});if(preset==='tank'){Object.assign(s.progression,{health:3,speed:1});s.hp=s.progression.maxHp;}if(preset==='boss'){Object.assign(s.progression,{spit:3,slappy:2,shock:2,health:2,speed:2});s.hp=s.progression.maxHp;s.elapsed=BOSS_RULES.appearAt;}if(preset==='slobber'&&experimentalFusion)Object.assign(s.progression,{spit:0,slappy:0,slobber:3,speed:2});if(preset==='neural'&&neuralEnabled)Object.assign(s.progression,{spit:0,wiring:0,neural:3,speed:2});}
@@ -247,7 +248,7 @@ function restart(){
  const previous=sim;let result=runHost.restart();
  if(result.reason==='confirmation-required'&&window.confirm('Abandon this run and forfeit '+result.goldPending+' uncollected Gold? Spent Gold is not refunded.'))result=runHost.restart({confirmed:true});
  if(!result.ok){frameLoop.resetClock();if(result.reason!=='confirmation-required')ui.feedback('Restart blocked: '+result.reason);return false;}
- if(journal?.record(previous.runResult,previous.progression.fusionHistory))refreshCosmetics();sim=runHost.simulation;activePreset=$('preset').value;resetScene();return true;
+ if(journal?.record(previous.runResult,previous.progression.fusionHistory,practiceCategory(activePreset)))refreshCosmetics();sim=runHost.simulation;activePreset=$('preset').value;resetScene();return true;
 }
 async function boot(){
  $('preset').hidden=!practice;
@@ -331,6 +332,6 @@ function frame(_now,dt,frameMs){
  sweep.visible=!!sim.sweep&&!sim.runResult;if(sweep.visible){sweep.position.set(sim.sweep.x,.4,sim.sweep.y);sweep.rotation.set(-Math.PI/2,0,-sim.sweep.angle);}
  const points=sim.arc?.points||sim.bursts.find(b=>b.chain?.length>1)?.chain||[];const count=Math.min(32,points.length);for(let i=0;i<count;i++){arcPositions[i*3]=points[i].x;arcPositions[i*3+1]=16;arcPositions[i*3+2]=points[i].y;}arcGeo.attributes.position.needsUpdate=true;arcGeo.setDrawRange(0,count);electricArc.visible=count>1&&!sim.runResult;
  const nextRatio=adaptive.sample(frameMs,!sim.paused&&!sim.runResult&&!runHost.saveBlocked);if(nextRatio!==null){renderer.setPixelRatio(nextRatio);frameMetrics.reset();frames=9;}
- renderer.render(scene,camera);if(sim.runResult&&journal?.record(sim.runResult,sim.progression.fusionHistory))refreshCosmetics();ui.refresh();polish.refresh(sim,dt,reduced);
+ renderer.render(scene,camera);if(sim.runResult&&journal?.record(sim.runResult,sim.progression.fusionHistory,practiceCategory(activePreset)))refreshCosmetics();ui.refresh();polish.refresh(sim,dt,reduced);
  if(++frames%10===0||sim.defeated){const stats=profiling?frameMetrics.snapshot():null,poolStats=profiling?creaturePool.snapshot():null;status.textContent=(sim.runResult?sim.runResult.outcome+' · ':runHost.saveBlocked?'Save blocked · ':'')+'HP '+Math.ceil(sim.hp)+'/'+sim.progression.maxHp+' · Kills '+sim.kills+' · '+sim.elapsed.toFixed(1)+'s · '+renderer.info.render.calls+' draw calls'+(stats?' · '+stats.fps.toFixed(1)+' FPS · p95 '+stats.p95Ms.toFixed(1)+' ms · '+renderer.info.render.triangles+' triangles':'')+(poolStats?' · Rigs '+poolStats.created+' new / '+poolStats.reused+' reused / '+poolStats.idle+' idle':'')+(profiling&&spatialEnabled?' · Posed '+posedCount+' / skipped '+skippedCount+' · Items '+visibleItems+'/'+totalItems:'')+(profiling?' · DPR '+adaptive.ratio.toFixed(2)+' ('+resolution.mode+(resolution.mode==='adaptive'?' / '+resolution.targetFps+' FPS target':'')+')':'');}
 }
