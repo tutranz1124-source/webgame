@@ -1,3 +1,4 @@
+import {runCreatureCleanup} from './renderer-contract.mjs';
 // Convex capsule/circle outline from authoritative world-space warning descriptors.
 export const WARNING_POINTS=34;
 export function warningPolygon(w){
@@ -19,8 +20,8 @@ export function createWarningFootprint(THREE,parent){
  const material=new THREE.MeshBasicMaterial({color:0xf2aa77,transparent:true,opacity:.3,side:THREE.DoubleSide,depthWrite:false});
  const mesh=new THREE.Mesh(geo,material);mesh.visible=false;parent.add(mesh);
  let disposed=false;
- return {update(w){if(disposed)throw Error('Warning footprint disposed');const points=warningPolygon(w);mesh.visible=!!points;if(!points)return;
+ return {mesh,reset(){if(disposed)return false;mesh.visible=false;return true;},update(w){if(disposed)throw Error('Warning footprint disposed');const points=warningPolygon(w);mesh.visible=!!points;if(!points)return;
   for(let i=0;i<points.length;i++){positions[i*3]=points[i][0];positions[i*3+1]=.5;positions[i*3+2]=points[i][1];}
   attr.needsUpdate=true;geo.computeBoundingSphere();material.opacity=.18+.32*Math.max(0,Math.min(1,Number.isFinite(w.progress)?w.progress:0));
- },dispose(){if(disposed)return;disposed=true;parent.remove(mesh);geo.dispose();material.dispose();}};
+ },dispose(){if(disposed)return;disposed=true;runCreatureCleanup([()=>parent.remove(mesh),()=>geo.dispose(),()=>material.dispose()],'Warning footprint disposal failed');}};
 }
