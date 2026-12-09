@@ -10,7 +10,7 @@ import { BOSS_RULES, REACTOR_RULES, INSPECTION_RULES, bossTier, newBoss, beginBo
 import { steerEnemy, CROWD_RULES, type CrowdEnemy } from './enemy-steering.ts';
 import { AUTO_GOLD_INTERVAL, chooseAutoXp, chooseAutoGold, validPolicy, type AutoUpgradePolicy, type AutoUpgradeResult, type UpgradeContext } from './auto-upgrade.ts';
 
-import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, SLOBBER_RULES, type UpgradeId } from './progression.ts';
+import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, SLOBBER_RULES, ACID_RULES, type UpgradeId } from './progression.ts';
 
 import { MACHINE_RULES, isUnstableId, preserveHealthFraction, type UnstableId } from './unstable.ts';
 
@@ -19,7 +19,7 @@ import { CHARGER, SHOOTER, ELITE, newElite, type EliteState, SPAWN_WARNING, enco
 export type Pickup = Vec & {id:number;value:number};
 export type Enemy = Vec & { id: number; hp: number; charger?:ChargerState; shooter?:ShooterState; elite?:EliteState; boss?:BossState; exploder?:ExploderState; conductiveUntil?:number; emergesAt?:number };
 export type Shot = Vec & { id: number; vx: number; vy: number; life: number; damage:number };
-export type Bubble = Shot & {radius:number;charge?:Readonly<{damage:number;targets:number}>};
+export type Bubble = Shot & {radius:number;acid?:boolean;charge?:Readonly<{damage:number;targets:number}>};
 export type Burst = Vec & {id:number;radius:number;born:number;chain?:Vec[]};
 export type Arc = {points:Vec[];born:number};
 export type Sweep = Vec & {angle:number;born:number};
@@ -172,8 +172,9 @@ export class VisualCombat extends Foundation {
     if(choice==='recover')this.hp=Math.min(this.progression.maxHp,this.hp+15);
     this.setPause('upgrade',!!this.progression.offer);this.prepareSettlement();return true;
   }
-  private resetFusionTimers(result:'shock'|'slobber'|undefined):void {
-    if(result==='shock')this.bubbleTimer=0;
+  private resetFusionTimers(result:'shock'|'slobber'|'acid'|undefined):void {
+    if(result==='shock'||result==='acid')this.bubbleTimer=0;
+    if(result==='acid')this.lastSpitAt=-Infinity;
     if(result==='slobber'){this.slapTimer=0;this.lastSpitAt=-Infinity;}
   }
   // Bounded presentation journal: independent of entity IDs, damage and RNG.
@@ -418,14 +419,14 @@ export class VisualCombat extends Foundation {
   }
   private updateBubbles(dt:number):void {
     const rules=BUBBLE_RULES;
-    const fused=this.progression.shock>0;
-    if((fused||this.progression.bubble>0)&&this.bubbleTimer===0&&this.bubbles.length<rules.cap){
+    const fused=this.progression.shock>0,acid=this.progression.acid>0;
+    if((fused||acid||this.progression.bubble>0)&&this.bubbleTimer===0&&this.bubbles.length<rules.cap){
       let target:Enemy|undefined,nearest:number=rules.range;
       for(const e of this.enemies){const d=Math.hypot(e.x-this.position.x,e.y-this.position.y);if(this.activeEnemy(e)&&d<=nearest&&(!target||d<nearest)){target=e;nearest=d;}}
       if(target){
         const angle=Math.atan2(target.y-this.position.y,target.x-this.position.x);
-        this.bubbles.push({id:this.nextId++,...this.position,vx:Math.cos(angle)*(fused?SHOCK_RULES.speed:rules.speed),vy:Math.sin(angle)*(fused?SHOCK_RULES.speed:rules.speed),life:rules.life,damage:fused?this.progression.shockDamage:this.progression.bubbleDamage,radius:fused?SHOCK_RULES.radius:rules.radius,...(fused?{charge:Object.freeze({damage:this.progression.shockChainDamage,targets:this.progression.shockTargets})}:{})});
-        this.bubbleTimer=fused?SHOCK_RULES.interval:rules.interval;
+        this.bubbles.push({id:this.nextId++,...this.position,vx:Math.cos(angle)*(acid?ACID_RULES.speed:fused?SHOCK_RULES.speed:rules.speed),vy:Math.sin(angle)*(acid?ACID_RULES.speed:fused?SHOCK_RULES.speed:rules.speed),life:acid?ACID_RULES.life:rules.life,damage:acid?this.progression.acidDamage:fused?this.progression.shockDamage:this.progression.bubbleDamage,radius:acid?ACID_RULES.radius:fused?SHOCK_RULES.radius:rules.radius,...(acid?{acid:true}:{}),...(fused?{charge:Object.freeze({damage:this.progression.shockChainDamage,targets:this.progression.shockTargets})}:{})});
+        this.bubbleTimer=acid?ACID_RULES.interval:fused?SHOCK_RULES.interval:rules.interval;
       }
     }
     this.bubbles=this.bubbles.filter(b=>{
@@ -434,7 +435,7 @@ export class VisualCombat extends Foundation {
       const contact=this.enemies.some(e=>this.activeEnemy(e)&&Math.hypot(e.x-b.x,e.y-b.y)<=rules.contact);
       if(b.life>0&&!contact&&x===b.x&&y===b.y)return true;
       const splash=new Set<number>();
-      for(const e of this.enemies)if(this.activeEnemy(e)&&Math.hypot(e.x-b.x,e.y-b.y)<=b.radius){splash.add(e.id);this.hit(e,b.damage,b,'bubble');if(this.runRules.synergies&&!b.charge&&e.hp>0&&this.progression.bubble>0&&this.progression.wiring>0)e.conductiveUntil=this.elapsed+SYNERGY_RULES.conductiveDuration;}
+      for(const e of this.enemies)if(this.activeEnemy(e)&&Math.hypot(e.x-b.x,e.y-b.y)<=b.radius){splash.add(e.id);this.hit(e,b.damage,b,'bubble');if(this.runRules.synergies&&!b.charge&&!b.acid&&e.hp>0&&this.progression.bubble>0&&this.progression.wiring>0)e.conductiveUntil=this.elapsed+SYNERGY_RULES.conductiveDuration;}
       const chain=b.charge?this.chainFrom(b,b.charge.targets,b.charge.damage,WIRING_RULES.hop,splash):undefined;
       if(this.bursts.length>=24)this.bursts.shift();
       this.bursts.push({id:b.id,x:b.x,y:b.y,radius:b.radius,born:this.elapsed,chain});
