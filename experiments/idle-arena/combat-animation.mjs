@@ -29,5 +29,73 @@ function frame(now){`);
  rep("if(inView(s.x,s.y,44))flightSprite(s,'spit',1,'goo',18,10,projectedAngle(s.vx,s.vy));","if(inView(s.x,s.y,44)){luminousTrail(s,'spit',1);flightSprite(s,'spit',1,'goo',18,10,projectedAngle(s.vx,s.vy));}");
  rep('else draw(imgs.splat,impact.x,impact.y,size,size);ctx.globalAlpha=1;}','else draw(imgs.splat,impact.x,impact.y,size,size);ctx.globalAlpha=1;impactSpark(impact,age);}');
  rep('G02.I1 · Idle Evolution Arena','G02.I2A · Combat Motion');rep('Mutation Mayhem — Idle Evolution Arena','Mutation Mayhem — Combat Motion');
+ return makeCreatureDesign(html);
+}
+
+// G02.I2B: shared non-humanoid anatomy. Rendering only.
+export function creaturePose(time,id,movement,reduced){
+ const t=Number.isFinite(time)?time:0,seed=Number.isFinite(id)?id:0,m=reduced?0:Math.max(0,Math.min(1,Number.isFinite(movement)?movement:0));
+ return {stride:Math.sin(t*13+seed*1.71)*m,bob:Math.abs(Math.sin(t*13+seed*1.71))*m*2,breath:reduced?0:Math.sin(t*3.5+seed)*.65};
+}
+export function paintCreature(ctx,x,y,size,kind,pose,aim,rank,combat,reduced){
+ const palette={player:['#adb8a3','#596c60','#26352f'],enemy:['#a0a59b','#555a51','#282d29'],biter:['#c3a28b','#796052','#392e2b'],intern:['#a5b9b9','#576e76','#283b43'],reject:['#baa3ae','#755565','#382a36']}[kind];
+ if(!palette||!Number.isFinite(size)||size<=0)return;
+ const [hi,mid,lo]=palette,p=rank||{},c=combat||{},dir=aim<-.15?-1:1;
+ const charge=reduced?0:(c.charge||0),release=reduced?0:(c.release||0),swing=reduced?0:(c.swing||0),pulse=reduced?0:(c.pulse||0);
+ const {stride,bob,breath}=pose,bulk=kind==='reject'?1.22:kind==='biter'?1.1:kind==='intern'?.86:1;
+ ctx.save();ctx.translate(x,y);ctx.scale(size/64,size/64);
+ try{
+ const limb=(ax,ay,bx,by,cx,cy,w,color=mid)=>{
+  ctx.lineCap='round';ctx.lineJoin='round';
+  for(const [width,stroke] of [[w+2,lo],[w,color],[Math.max(1,w*.22),hi]]){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(ax,ay);ctx.quadraticCurveTo(bx,by,cx,cy);ctx.stroke();}
+ };
+ const orb=(ox,oy,rx,ry,a=hi,b=mid,d=lo)=>{
+  ctx.save();ctx.translate(ox,oy);ctx.scale(rx,ry);
+  if(reduced){ctx.fillStyle=b;}else{const g=ctx.createRadialGradient(-.35,-.48,.07,0,0,1.1);g.addColorStop(0,a);g.addColorStop(.48,b);g.addColorStop(1,d);ctx.fillStyle=g;}
+  ctx.beginPath();ctx.arc(0,0,1,0,Math.PI*2);ctx.fill();ctx.restore();
+ };
+ const eye=(ox,oy,r)=>{
+  orb(ox,oy,r,r*.88,'#ffffe7','#d4d7ae','#756e54');ctx.fillStyle='#202626';ctx.beginPath();ctx.ellipse(ox+dir*r*.24,oy,r*.30,r*.57,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#fffde5';ctx.beginPath();ctx.arc(ox+dir*r*.14,oy-r*.2,r*.13,0,Math.PI*2);ctx.fill();
+ };
+ const maw=(mx,my,rx,ry)=>{
+  ctx.save();ctx.translate(mx,my);ctx.scale(rx,ry);ctx.fillStyle='#271d23';ctx.beginPath();ctx.ellipse(0,0,1,1,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#ded0ad';for(let i=-2;i<=2;i++){const q=i*.32;ctx.beginPath();ctx.moveTo(q-.12,-.65);ctx.lineTo(q+.13,-.65);ctx.lineTo(q,.05);ctx.closePath();ctx.fill();}ctx.restore();
+ };
+ const cy=-28-bob,w=14*bulk+(p.health||0)*.7,h=17*bulk+breath,legs=kind==='reject'?6:4;
+ for(let i=0;i<legs;i++){
+  const side=i%2===0?-1:1,row=Math.floor(i/2),phase=side*(row%2===0?1:-1),foot=side*(16+row*6)+stride*phase*5;
+  limb(side*w*.63,cy+7,side*(22+row*3+(p.speed||0)*2),cy+13,foot,-Math.abs(stride*phase)*3,kind==='reject'?5:3.8);
+  orb(foot,-1-Math.abs(stride*phase)*3,4.1,2.7);
+ }
+ if(kind==='intern'||p.wiring||p.shock){for(const side of [-1,1]){const a=side*(8+3*pulse);limb(side*5,cy-9,side*19,cy-25,a,cy-24,3.2,'#789f9e');orb(a,cy-24,4+pulse*2,4+pulse*2,'#e8ffff','#8fd5d2','#395b68');}}
+ const hand=kind==='biter'?9:kind==='reject'?11:5+(p.slappy||0)*1.2;
+ for(const side of [-1,1]){
+  const power=side===dir?Math.max(release,swing):0,reach=side*(20+power*16+(p.slappy||0)*2);
+  limb(side*w*.64,cy-2,side*(23+charge*6),cy+5-power*14,reach,cy+10-power*20,side===dir?hand*.78:4.2);
+  if(kind==='biter'||kind==='reject'||p.slappy)orb(reach,cy+10-power*20,side===dir?hand:5,side===dir?hand*.68:4);
+ }
+ if(p.bubble||p.shock){const r=6+(p.bubble||p.shock)*.9+pulse*4;orb(-dir*w*.9,cy+4,r,r*1.1,'#d9f7d9','#7fbdac','#405f5a');}
+ orb(0,cy,w,h);orb(-dir*5,cy+7,w*.73,h*.50);
+ if(p.health||kind==='reject')for(let i=0;i<3;i++)orb(-dir*w*.65+dir*i*4,cy-10+i*3,3.4,5,'#c7c8b5','#818477',lo);
+ const ey=cy-7;
+ if(kind==='intern')eye(0,ey+1,10);
+ else if(kind==='reject'){eye(-8,ey,5.3);eye(5,ey-4,6.5);eye(10,ey+5,3.8);}
+ else{eye(-5,ey-2,kind==='biter'?5:6.2);eye(6,ey+2,4.5);}
+ if(kind==='player'&&(p.spit||0)>0){const swell=5+charge*5;orb(dir*11,cy+5,swell,swell*.8,'#d7e6a9','#80985f','#3e5036');}
+ maw(dir*(kind==='biter'?4:3),cy+7,kind==='biter'?10:kind==='reject'?11:7+release*4,3+release*5+charge*2);
+ if(p.attack)for(let i=0;i<Math.min(3,p.attack);i++)orb(-8+i*7,cy+12,1.8,1.8,'#e5bda6','#b07b73','#634d48');
+ }finally{ctx.restore();}
+}
+export function makeCreatureDesign(html){
+ const rep=(a,b)=>{if(!html.includes(a))throw Error('creature anchor missing '+a.slice(0,100));html=html.replace(a,()=>b);};
+ rep('function frame(now){',[creaturePose,paintCreature].map(f=>f.toString()).join('\n')+'\nfunction frame(now){');
+ const start='queue(sim.position.y,()=>{const layers=mutationLayers(sim.progression)',end='});for(const b of sim.bubbles)';
+ const a=html.indexOf(start),b=html.indexOf(end,a);
+ if(a<0||b<a)throw Error('creature player anchor missing');
+ html=html.slice(0,a)+"queue(sim.position.y,()=>upright(sim.position.x,sim.position.y,()=>attackTransform(combatPose,sim.position.x,sim.position.y+8,()=>paintCreature(ctx,sim.position.x,sim.position.y+8,64,'player',creaturePose(sim.elapsed,0,motion.amount,reduced.checked),expression.aimX+.22*expression.aimY,sim.progression,combatPose,reduced.checked))));"+html.slice(b+3);
+ rep("draw(imgs[enemyFrame(elite?'reject':c?'biter':s?'intern':'enemy',elite?.phase||c?.phase||s?.phase||'approach',sim.elapsed,e.id,reduced.checked)],e.x,e.y-7-pose.lift,size*pose.sx*(1+(reduced.checked?0:flash*.16)),size*pose.sy/(1+(reduced.checked?0:flash*.16)),pose.tilt);","ctx.translate(e.x,e.y+8-pose.lift);ctx.rotate(pose.tilt);const squash=1+(reduced.checked?0:flash*.16);ctx.scale(pose.sx*squash,pose.sy/squash);const phase=elite?.phase||c?.phase||s?.phase||'approach',aim=sim.position.x-e.x+.22*(sim.position.y-e.y);paintCreature(ctx,0,0,size,elite?'reject':c?'biter':s?'intern':'enemy',creaturePose(sim.elapsed,e.id,phase==='windup'||phase==='recovery'?0:1,reduced.checked),aim,null,{charge:phase==='windup'?1:0,release:phase==='charge'?1:0,hurt:flash},reduced.checked);");
+ rep('G02.I2A · Combat Motion','G02.I2B · Organic Stick Creatures');
+ rep('Mutation Mayhem — Combat Motion','Mutation Mayhem — Organic Stick Creatures');
  return html;
 }
