@@ -2,7 +2,7 @@ import {createCombatFeedback,edgeThreat,milestoneKey,fusionGuide} from './game-p
 import {FUSION_CATALOG,resolveFusion} from '../../../src/core/fusion.ts';
 const names={spit:'Spit Gland',slappy:'Slappy Arm',bubble:'Bubble Gut',wiring:'Bad Wiring',shock:'Shock Bubbles',slobber:'Slobber Slapper'};
 const messages={machine:'Unstable Mutation Machine available','boss-emerging':'Professor Blunder is emerging','boss:1':'Professor Blunder has arrived','boss:2':'Boss phase II','boss:3':'Boss phase III',aftermath:'Boss cleared · finish remaining threats',settlement:'Secure your remaining Gold','result:victory':'Victory','result:defeat':'Experiment terminated','result:abandoned':'Run abandoned'};
-export function createPolishUI({document,stage,project,getSim,getJournal,experimental=false,neural=false,resetClock,releaseInput}){
+export function createPolishUI({document,stage,project,getSim,getJournal,experimental=false,neural=false,getCategory=()=>undefined,resetClock,releaseInput}){
  const $=id=>document.getElementById(id),feedback=createCombatFeedback(24),layer=$('combat-overlay'),threat=$('edge-threat'),banner=$('milestone'),laboratory=$('laboratory'),history=$('history');
  const labels=Array.from({length:24},()=>{const node=document.createElement('span');node.className='damage-label';node.hidden=true;layer.append(node);return node;});
  let lastMilestone=null,bannerLife=0,lastGuide='',lastHistory='';
@@ -45,7 +45,7 @@ export function createPolishUI({document,stage,project,getSim,getJournal,experim
     if(text!==lastGuide){put($('fusion-guide'),'textContent',text);lastGuide=text;}
    }
    const journal=getJournal();if(history.open&&journal){
-    const best=journal.best(),text='History: '+journal.status+' · last 30 runs\nLifetime runs '+best.totalRuns+' · Best kills '+best.bestKills+' · Longest survival '+best.bestTime+'s · Victories '+best.victories+'\n\n'+journal.entries().map(r=>r.outcome+' · '+r.elapsed+'s · '+r.kills+' kills · Lv '+r.level+' · Gold +'+r.goldCollected+' / -'+r.goldSpent).join('\n');
+    const category=getCategory(),best=journal.best(category),text='History: '+journal.status+(category?' · '+category:'')+' · last 30 runs\nLifetime runs '+best.totalRuns+' · Best kills '+best.bestKills+' · Longest survival '+best.bestTime+'s · Victories '+best.victories+'\n\n'+journal.entries(category).map(r=>r.outcome+' · '+r.elapsed+'s · '+r.kills+' kills · Lv '+r.level+' · Gold +'+r.goldCollected+' / -'+r.goldSpent).join('\n');
     if(text!==lastHistory){put($('run-history'),'textContent',text);lastHistory=text;}
    }
   }
