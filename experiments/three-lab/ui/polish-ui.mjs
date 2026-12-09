@@ -12,6 +12,7 @@ export function createPolishUI({document,stage,project,getSim,getJournal,experim
  laboratory.addEventListener('toggle',togglePanel);history.addEventListener('toggle',togglePanel);
  $('plan-shock').onclick=()=>{$('strategy').value='fusion-prep';$('plan-status').textContent='Shock Bubbles target selected. Auto XP and Gold settings unchanged.';};
  $('plan-slobber').hidden=!experimental;$('plan-slobber').onclick=()=>{if(!experimental)return;$('strategy').value='slobber-prep';$('plan-status').textContent='Slobber Slapper target selected. Auto XP and Gold settings unchanged.';};
+ $('plan-neural').hidden=!neural;$('plan-neural').onclick=()=>{if(!neural)return;$('strategy').value='neural-prep';$('plan-status').textContent='Neural Venom target selected. Auto XP and Gold settings unchanged.';};
  const put=(n,k,v)=>{if(n[k]!==v)n[k]=v;};
  function reset(){
   feedback.clear();for(const node of labels)node.hidden=true;threat.hidden=true;banner.hidden=true;lastMilestone=null;bannerLife=0;
