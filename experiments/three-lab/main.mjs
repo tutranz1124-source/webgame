@@ -171,7 +171,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
   bounds.push({id:'jaw',center:o.jaw.position.toArray(),radius:Math.max(...o.jaw.scale.toArray())});
   // Actual body-local fist envelopes; the active arm's own details remain IK-owned.
   for(let i=0;i<2;i++){const hand=o.arms[i][3];bounds.push({id:'hand'+i,center:hand.position.toArray(),radius:Math.max(...hand.scale.toArray())});}
-  mutation.pose({elapsed:t,weapon:visual?.death.active?{}:w,hit:hit?.flash||0,reduced:reduced||!!visual?.death.active,protectedBounds:bounds,legAnchors,shockProgress:visual?.fusion.progress,attachment:visual?.attachment,fusion:visual?.fusion});
+  mutation.pose({elapsed:t,weapon:visual?.death.active?{}:w,hit:hit?.flash||0,reduced:reduced||!!visual?.death.active||!!visual?.terminal?.active,protectedBounds:bounds,legAnchors,shockProgress:visual?.fusion.progress,attachment:visual?.attachment,fusion:visual?.fusion});
   if(o.limbRig)for(const limb of [...o.limbRig.legs,...o.limbRig.arms])limb.mesh.material=playerMaterialBank.get('player','skin',{hit:hit?.flash||0,reduced});
  }
  if(o.detailRig)o.detailRig.update(sampleCreatureDetails({kind:o.visualKind,id,coreScale:o.core.scale.toArray(),hp:damageMarks?health?.hp:undefined,maxHp:damageMarks?health?.maxHp:undefined,bossDetail}));
@@ -276,7 +276,8 @@ function frame(_now,dt,frameMs){
  const playerHit=hitFor(-1,heading,reduced);
  const visual=samplePlayerPresentation(presentationState,{progression:sim.progression,cues:w,heading,time:sim.elapsed,dt,reduced,defeated:sim.defeated,fatalImpact:latestHits.get(-1),runPhase:sim.runPhase,runOutcome:sim.runResult?.outcome,id:0,gait:player.gait,bounce:(player.gait?.lift||0)*(.45+(sim.progression.speed||0)*.25),gaitRoll:(player.gait?.sway||0)*.035,hitTilt:playerHit?.tilt||0});
  presentationState=visual.state;
- player.root.position.set(sim.position.x,0,sim.position.y);poseCreature(player,sim.elapsed,0,heading,moving,sim.progression,visual.death.active?{spitCharge:0,spitRelease:0,slapCharge:0,slapReach:0,bubbleCharge:0,bubbleRelease:0,electricCharge:0,electricRelease:0,slapWorldHeading:visual.heading}:w,reduced,undefined,playerHit,visual);
+ const quiet=visual.death.active||visual.terminal?.active||['settlement','victory','abandoned','defeat'].includes(sim.runPhase);
+ player.root.position.set(sim.position.x,0,sim.position.y);poseCreature(player,sim.elapsed,0,heading,moving,sim.progression,quiet?{spitCharge:0,spitRelease:0,slapCharge:0,slapReach:0,bubbleCharge:0,bubbleRelease:0,electricCharge:0,electricRelease:0,slapWorldHeading:visual.heading}:w,reduced,undefined,playerHit,visual);
  let posedCount=0,skippedCount=0;
  const live=new Set();for(const e of sim.enemies){if(e.hp<=0)continue;live.add(e.id);let o=actors.get(e.id);if(!o){o=creaturePool.acquire(creatureVisualKind(e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy',Boolean(e.boss)));actors.set(e.id,o);}o.root.position.set(e.x,0,e.y);const act=enemyAct(e,sim.elapsed,enemyRules,WORLD);o.root.visible=!act.emerging;o.gait=gaitSample(o.gait,e.x,e.y,sim.elapsed,act.kind,reduced);updateWarning(o.warning,e,act.warning);if(!spatial.shouldPose(o.visualKind||o.kind,e.x,e.y)){spatial.skip(o);skippedCount++;continue;}if(spatial.consumeStale(o))o.enemyPoseState=null;posedCount++;const face=act.heading??Math.atan2(sim.position.x-e.x,sim.position.y-e.y);poseCreature(o,sim.elapsed,e.id,face,o.gait.moving,{}, {},reduced,act,hitFor(e.id,face,reduced),null,{hp:e.hp,maxHp:e.maxHp??(e.boss?sim.bossEncounter?.maxHp:undefined),boss:e.boss?sim.bossEncounter:undefined});}
  for(const [id,o] of actors)if(!live.has(id)){removeActor(o);actors.delete(id);}updateCorpses(reduced);

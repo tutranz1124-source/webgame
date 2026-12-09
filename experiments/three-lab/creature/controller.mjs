@@ -45,7 +45,7 @@ function externalFrame(start,end){
 export function createCreatureController({growthDuration=.65}={}) {
   if(!Number.isFinite(growthDuration)||growthDuration<0)throw new RangeError('Invalid growth duration');
   let current=null,surface=null,time=-Infinity;
-  const nodes=new Map(),samplers=new Map(),frames=new Map(),migrations=new Map();
+  const nodes=new Map(),samplers=new Map(),frames=new Map(),migrations=new Map(),shapeTransitions=new Map();
   let lastVisual=new Map();
   let lastScale=null,lastCenter=null,lastClearance=null;
   const invalidate=()=>{samplers.clear();frames.clear();lastScale=lastCenter=lastClearance=null;};
@@ -83,7 +83,13 @@ export function createCreatureController({growthDuration=.65}={}) {
       if(current.ranks.bubble)carry('bubble','shock-gut');
       if(current.ranks.wiring){carry('wiring-left','shock-left');carry('wiring-right','shock-right');}
     }
-    for(const id of delta.removed){nodes.delete(id);migrations.delete(id);}
+    // Shape-only transitions use the accepted rank change clock; they never
+    // replace the attachment/IK transform or allocate renderer resources here.
+    for(const organ of next.organs){
+      const source=current?.organs.find(o=>o.id===organ.id||(organ.id==='slobber-arm'&&o.id==='slappy'));
+      if(source&&source.shape!==organ.shape)shapeTransitions.set(organ.id,{from:source.shape,born:elapsed});
+    }
+    for(const id of delta.removed){nodes.delete(id);migrations.delete(id);shapeTransitions.delete(id);}
     for(const organ of next.organs){
       if(!nodes.has(organ.id))nodes.set(organ.id,{neck:createNeck(),born:elapsed,complete:initial||reduced||growthDuration===0,last:null});
     }
@@ -149,7 +155,9 @@ export function createCreatureController({growthDuration=.65}={}) {
       if(organ.id==='shock-gut')gutCenter=toBody(frame,node.neck.tip);
       if(morph&&k>=1)migrations.delete(organ.id);
       const materialCues={charge:Math.max(charge,release),hit,reduced};
-      const shapeMorph=morph&&k<1?{from:old.shape,progress:k}:null;
+      const transition=shapeTransitions.get(organ.id),shapeProgress=transition?growthProgress(elapsed,transition.born,.32,reduced):1;
+      if(shapeProgress>=1)shapeTransitions.delete(organ.id);
+      const shapeMorph=morph&&k<1?{from:old.shape,progress:k}:transition&&shapeProgress<1?{from:transition.from,progress:shapeProgress}:null;
       organs.push({id:organ.id,descriptor:organ,frame,neck:node.neck,neckDirty:dirty,growth:g,visible:g>0,
         // Shoulder is only a connector; existing arm IK owns distal fist.
         anchorMode:organ.neck==='arm'?'existing-arm-ik':'neck-tip',
@@ -172,6 +180,6 @@ export function createCreatureController({growthDuration=.65}={}) {
     time=elapsed;
     return {organs,clearance,skin:organicMaterialSpec('player','skin',{hit,reduced})};
   }
-  function reset(){current=null;surface=null;time=-Infinity;nodes.clear();migrations.clear();lastVisual.clear();invalidate();}
+  function reset(){current=null;surface=null;time=-Infinity;nodes.clear();migrations.clear();shapeTransitions.clear();lastVisual.clear();invalidate();}
   return Object.freeze({sync,pose,reset});
 }

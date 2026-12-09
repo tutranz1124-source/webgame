@@ -73,3 +73,14 @@ test('observed Shock fusion retains the last visible source centers at morph ent
  const b=pose(c,2,v,{protectedBounds:[]}).organs,gut=center(b.find(o=>o.id==='shock-gut'));
  for(const [i,id] of ['shock-left','shock-right'].entries())near(center(b.find(o=>o.id===id)),v.fusion.tips[i].end.map((x,k)=>x+gut[k]-v.fusion.center[k]));
 });
+
+test('rank changes interpolate shape only on accepted semantic transition and Reduced Motion settles',()=>{
+ const c=createCreatureController();c.sync({spit:2,slappy:2},0);c.pose({elapsed:0,coreScale:[12,15,10]});
+ c.sync({spit:3,slappy:3},1);
+ const a=c.pose({elapsed:1,coreScale:[12,15,10]});
+ assert.deepEqual(a.organs.find(o=>o.id==='spit').shapeMorph,{from:'gland',progress:0});
+ assert.deepEqual(a.organs.find(o=>o.id==='slappy').shapeMorph,{from:'fist',progress:0});
+ const b=c.pose({elapsed:1.16,coreScale:[12,15,10]});assert.ok(Math.abs(b.organs[0].shapeMorph.progress-.5)<1e-8);
+ const d=c.pose({elapsed:1.17,coreScale:[12,15,10],reduced:true});assert.ok(d.organs.every(o=>o.shapeMorph===null));
+ assert.ok(c.pose({elapsed:1.18,coreScale:[12,15,10]}).organs.every(o=>o.shapeMorph===null));
+});
