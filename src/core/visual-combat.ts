@@ -1,6 +1,7 @@
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
 import type { ShopQuote } from './evolution-shop.ts';
+import { steerEnemy, CROWD_RULES, type CrowdEnemy } from './enemy-steering.ts';
 import { AUTO_GOLD_INTERVAL, chooseAutoXp, chooseAutoGold, validPolicy, type AutoUpgradePolicy, type AutoUpgradeResult, type UpgradeContext } from './auto-upgrade.ts';
 
 import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, type UpgradeId } from './progression.ts';
@@ -171,16 +172,15 @@ export class VisualCombat extends Foundation {
       this.spawnTimer = encounterBand(this.elapsed).interval;
       if (this.enemies.length < 36) this.spawn();
     }
+    // Snapshot positions before steering so earlier actors do not move later actors' obstacles.
+    const crowd=this.enemies.filter(e=>e.hp>0&&(e.emergesAt??0)<=this.elapsed).map(e=>this.crowdEnemy(e));
     for (const e of this.enemies) {
       if(e.hp<=0||(e.emergesAt??0)>this.elapsed)continue;
-      if(e.charger){this.updateCharger(e,e.charger,dt);if(this.defeated)return;continue;}
-      if(e.elite){this.updateElite(e,e.elite,dt);if(this.defeated)return;continue;}
-      if(e.shooter){this.updateShooter(e,e.shooter,dt);continue;}
+      if(e.charger){this.updateCharger(e,e.charger,dt,crowd);if(this.defeated)return;continue;}
+      if(e.elite){this.updateElite(e,e.elite,dt,crowd);if(this.defeated)return;continue;}
+      if(e.shooter){this.updateShooter(e,e.shooter,dt,crowd);continue;}
       const dx = this.position.x - e.x, dy = this.position.y - e.y, d = Math.hypot(dx, dy);
-      if (d > 20) {
-        const step = Math.min(d - 20, 55 * dt);
-        e.x += dx / d * step; e.y += dy / d * step;
-      }
+      this.moveEnemy(e,crowd,55,dt,20,20,true);
       if(d<=23){this.hurtPlayer(8,e);if(this.defeated)return;}
     }
     this.updateHostileShots(dt);
@@ -235,7 +235,14 @@ export class VisualCombat extends Foundation {
     this.recordImpact(-1,this.position,source,before-this.hp,this.hp<=0,kind,'player');
     if(this.defeated)this.setPause('defeat',true);
   }
-  private updateCharger(e:Enemy,c:ChargerState,dt:number):void {
+  private crowdEnemy(e:Enemy):CrowdEnemy {
+    return {id:e.id,x:e.x,y:e.y,radius:e.elite?CROWD_RULES.eliteRadius:e.charger||e.shooter?CROWD_RULES.specialRadius:CROWD_RULES.normalRadius};
+  }
+  private moveEnemy(e:Enemy,crowd:readonly CrowdEnemy[],speed:number,dt:number,minRange:number,maxRange:number,orbitAtRest=false):void {
+    const p=steerEnemy(this.crowdEnemy(e),this.position,crowd,{speed,dt,minRange,maxRange,orbitAtRest});
+    e.x=p.x;e.y=p.y;
+  }
+  private updateCharger(e:Enemy,c:ChargerState,dt:number,crowd:readonly CrowdEnemy[]):void {
     if(c.phase==='recovery'){c.remaining-=dt;if(c.remaining<=0)c.phase='approach';return;}
     if(c.phase==='windup'){c.remaining-=dt;if(c.remaining<=0)c.phase='charge';return;}
     if(c.phase==='charge'){
@@ -245,7 +252,7 @@ export class VisualCombat extends Foundation {
       if(c.distance<=1e-8){c.phase='recovery';c.remaining=CHARGER.recovery;}return;
     }
     const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
-    if(d>CHARGER.range){const step=Math.min(d-CHARGER.range,CHARGER.approach*dt);e.x+=dx/d*step;e.y+=dy/d*step;return;}
+    if(d>CHARGER.range){this.moveEnemy(e,crowd,CHARGER.approach,dt,CHARGER.range,CHARGER.range);return;}
     const busy=this.enemies.filter(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup')).length;
     if(busy>=CHARGER.concurrent||this.elitePriority())return;
     c.dx=d?dx/d:1;c.dy=d?dy/d:0;c.distance=chargeDistance(e.x,e.y,c.dx,c.dy,WORLD,RADIUS);c.hit=false;
@@ -253,7 +260,7 @@ export class VisualCombat extends Foundation {
     c.phase='windup';c.remaining=CHARGER.windup;
   }
   private elitePriority():boolean {return this.enemies.some(e=>e.hp>0&&(e.emergesAt??0)<=this.elapsed&&(e.elite?.phase==='windup'||(e.elite?.phase==='approach'&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=ELITE.range)));}
-  private updateElite(e:Enemy,s:EliteState,dt:number):void {
+  private updateElite(e:Enemy,s:EliteState,dt:number,crowd:readonly CrowdEnemy[]):void {
     if(s.phase==='recovery'){s.remaining-=dt;if(s.remaining<=0)s.phase='approach';return;}
     if(s.phase==='windup'){
       s.remaining-=dt;if(s.remaining>1e-8)return;
@@ -261,12 +268,12 @@ export class VisualCombat extends Foundation {
       s.phase='recovery';s.remaining=ELITE.recovery;return;
     }
     const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
-    if(d>ELITE.range){const step=Math.min(d-ELITE.range,ELITE.speed*dt);e.x+=dx/d*step;e.y+=dy/d*step;return;}
+    if(d>ELITE.range){this.moveEnemy(e,crowd,ELITE.speed,dt,ELITE.range,ELITE.range);return;}
     if(this.enemies.some(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup'||a.elite?.phase==='windup')))return;
     if(this.hostileShots.length)return;
     s.phase='windup';s.remaining=ELITE.windup;
   }
-  private updateShooter(e:Enemy,s:ShooterState,dt:number):void {
+  private updateShooter(e:Enemy,s:ShooterState,dt:number,crowd:readonly CrowdEnemy[]):void {
     if(s.phase==='recovery'){s.remaining-=dt;if(s.remaining<=0)s.phase='position';return;}
     if(s.phase==='windup'){
       s.remaining-=dt;if(s.remaining>0)return;
@@ -275,9 +282,7 @@ export class VisualCombat extends Foundation {
     }
     const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
     if(d>SHOOTER.maxRange||d<SHOOTER.minRange){
-      const sign=d>SHOOTER.maxRange?1:-1,step=Math.min(Math.abs(d-(sign===1?SHOOTER.maxRange:SHOOTER.minRange)),SHOOTER.speed*dt);
-      e.x=Math.max(RADIUS,Math.min(WORLD-RADIUS,e.x+(d?dx/d:1)*step*sign));
-      e.y=Math.max(RADIUS,Math.min(WORLD-RADIUS,e.y+(d?dy/d:0)*step*sign));return;
+      this.moveEnemy(e,crowd,SHOOTER.speed,dt,SHOOTER.minRange,SHOOTER.maxRange);return;
     }
     const busy=this.enemies.filter(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup')).length;
     const aiming=this.enemies.filter(a=>a.hp>0&&a.shooter?.phase==='windup').length;
