@@ -1,27 +1,27 @@
 import type { Offer, Progression, UpgradeId } from './progression.ts';
 import type { ShopQuote } from './evolution-shop.ts';
 
-export type UpgradeStyle='balanced'|'survival'|'fusion-prep'|'slobber-prep';
+export type UpgradeStyle='balanced'|'survival'|'fusion-prep'|'slobber-prep'|'neural-prep';
 export type AutoUpgradePolicy=Readonly<{xp:boolean;gold:boolean;style:UpgradeStyle;reserveGold:number;maxGoldPerRun:number}>;
 export const DEFAULT_AUTO_UPGRADE:AutoUpgradePolicy=Object.freeze({xp:false,gold:false,style:'balanced',reserveGold:60,maxGoldPerRun:100});
 export const AUTO_GOLD_INTERVAL=5;
 export type UpgradeContext=Readonly<{progression:Readonly<Pick<Progression,'spit'|'slappy'|'bubble'|'wiring'|'shock'|'slobber'|'attack'|'speed'|'health'|'maxHp'|'activeSlots'>&{neural?:number}>;hp:number;nearbyEnemies:number}>;
 export type AutoUpgradeResult=Readonly<{kind:'idle'|'manual-fusion'|'blocked'|'xp'|'gold'|'purchase-failed';id?:UpgradeId;cost?:number}>;
 export function validPolicy(p:AutoUpgradePolicy):boolean {
-  return !!p&&typeof p.xp==='boolean'&&typeof p.gold==='boolean'&&['balanced','survival','fusion-prep','slobber-prep'].includes(p.style)&&Number.isSafeInteger(p.reserveGold)&&p.reserveGold>=0&&Number.isSafeInteger(p.maxGoldPerRun)&&p.maxGoldPerRun>=0;
+  return !!p&&typeof p.xp==='boolean'&&typeof p.gold==='boolean'&&['balanced','survival','fusion-prep','slobber-prep','neural-prep'].includes(p.style)&&Number.isSafeInteger(p.reserveGold)&&p.reserveGold>=0&&Number.isSafeInteger(p.maxGoldPerRun)&&p.maxGoldPerRun>=0;
 }
 export function upgradeScore(id:UpgradeId,c:UpgradeContext,style:UpgradeStyle):number {
   const p=c.progression,ratio=p.maxHp>0?Math.max(0,Math.min(1,c.hp/p.maxHp)):0,pressure=Math.max(0,Math.min(8,c.nearbyEnemies));
-  const survival=style==='survival'?16:0,prep=style==='fusion-prep'&&p.shock===0?28:0,meleePrep=style==='slobber-prep'&&p.slobber===0?30:0;
+  const survival=style==='survival'?16:0,prep=style==='fusion-prep'&&p.shock===0?28:0,meleePrep=style==='slobber-prep'&&p.slobber===0?30:0,neuralPrep=style==='neural-prep'&&(p.neural??0)===0?30:0;
   switch(id){
     case 'recover':return ratio<.3?95:ratio<.65?48:1;
     case 'health':return 24+60*(1-ratio)+survival;
     case 'speed':return 27+pressure*4+survival-p.speed*4;
     case 'attack':return 28+p.activeSlots*8-p.attack*3;
-    case 'spit':return 40-p.spit*4+(p.spit<3?meleePrep:0);
+    case 'spit':return 40-p.spit*4+(p.spit<3?meleePrep+neuralPrep:0);
     case 'slappy':return 28+pressure*3+(p.slappy===0?16:0)-p.slappy*4+(p.slappy<3?meleePrep:0);
     case 'bubble':return 34+pressure*2+(p.bubble===0?14:0)-p.bubble*4+prep+(p.wiring>0&&p.bubble<3?8:0);
-    case 'wiring':return 38+pressure*2+(p.wiring===0?14:0)-p.wiring*4+prep+(p.bubble>0&&p.wiring<3?8:0);
+    case 'wiring':return 38+pressure*2+(p.wiring===0?14:0)-p.wiring*4+prep+(p.wiring<3?neuralPrep:0)+(p.bubble>0&&p.wiring<3?8:0);
     case 'shock':return 54+pressure*2-p.shock*4;
     case 'slobber':return 54+pressure*3-p.slobber*4;
     case 'neural':return 54+pressure*2-(p.neural??0)*4;
