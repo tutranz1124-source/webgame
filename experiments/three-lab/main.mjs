@@ -144,7 +144,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
  }
  const antenna=visual?.attack.antenna;
  for(let i=0;i<2;i++){const [rod,tip]=o.antennae[i],side=i?1:-1,enabled=antenna?antenna.visible:o.kind==='intern';rod.visible=tip.visible=enabled;const x=side*(antenna?.spread??9),y=antenna?.height??45;bone(rod,side*4,34,0,x,y,0,1.5);tip.position.set(x,y,0);tip.scale.setScalar(antenna?.tipRadius??3);}
- if(visual){applyFusionPose(o,visual.fusion,bone);o.attachmentRig.update(visual.attachment,reduced);}
+ if(visual){applyFusionPose(o,visual.fusion,bone);if(visual.attack.antenna.neural)for(let i=0;i<2;i++)o.antennae[i][1].position.set(...visual.attachment.antennaTips[i]);o.attachmentRig.update(visual.attachment,reduced);}
 }
 const actors=new Map(),corpses=new Map(),player=makeCreature('player');scene.add(player.root);
 // Only detached enemy rigs are pooled; corpses keep their lease until removal.
@@ -156,6 +156,7 @@ function updateImpacts(reduced){const events=sim.drainImpacts();polish.push(even
 function hitFor(id,heading,reduced){const e=latestHits.get(id);return e?impactPose(e,sim.elapsed,heading,reduced):null;}
 const shotMat=mat(0xadd96b,.32),hostileMat=mat(0xf19677,.45),coinMat=mat(0x70cae5,.32);
 const batch=(material,height,size,initialCapacity,geometry=ball)=>createSphereBatch({THREE,scene,geometry,material,height,size,initialCapacity});
+const neuralMat=mat(0xa4f6e4,.28),neuralBatch=batch(neuralMat,12,3.4,32),normalShots=[],neuralShots=[];
 const shotBatch=batch(shotMat,12,2.8,32),hostileBatch=batch(hostileMat,12,4,16),bubbleBatch=batch(bubbleMat,12,7,16),xpGeo=new THREE.OctahedronGeometry(1),pickupBatch=batch(coinMat,8,3,128,xpGeo);
 const goldMat=mat(0xf6d34e,.24),goldGeo=new THREE.CylinderGeometry(.95,.95,.4,12),goldBatch=batch(goldMat,9,4.8,128,goldGeo);
 const roleVisuals={
@@ -166,7 +167,7 @@ const roleVisuals={
 };
 const roleItems=Object.fromEntries(Object.keys(roleVisuals).map(k=>[k,[]]));
 const roleBatches=Object.fromEntries(Object.entries(roleVisuals).map(([k,v])=>[k,batch(v.material,48,4,8,v.geometry)]));
-const itemBatches=[shotBatch,hostileBatch,bubbleBatch,pickupBatch,goldBatch,...Object.values(roleBatches)];
+const itemBatches=[shotBatch,neuralBatch,hostileBatch,bubbleBatch,pickupBatch,goldBatch,...Object.values(roleBatches)];
 const burstEffects=createBurstEffects({THREE,scene});
 const machineMarker=mesh(new THREE.CylinderGeometry(22,28,32,8),mat(0x8b76a5,.45),scene);machineMarker.visible=false;
 const machineRing=mesh(new THREE.RingGeometry(86,90,40),new THREE.MeshBasicMaterial({color:0xd9a8ef,transparent:true,opacity:.45,side:THREE.DoubleSide}),scene);machineRing.rotation.x=-Math.PI/2;machineRing.visible=false;
@@ -199,7 +200,8 @@ const sweep=mesh(new THREE.RingGeometry(67,78,32,1,-Math.PI/3,Math.PI*2/3),new T
 sweep.rotation.x=-Math.PI/2;sweep.visible=false;
 let sim,profile,runHost,journal,paused=false,heading=0,frames=9,closed=false,activePreset='base';
 const practice=params.get('practice')==='1',ecosystem=practice&&params.get('ecosystem')==='1';
-const experimentalFusion=practice&&params.get('slobber')==='1';
+const experimentalFusion=practice&&params.get('slobber')==='1',neuralEnabled=practice&&params.get('neural')==='1';
+$('neural-preset').hidden=$('neural-preset').disabled=!neuralEnabled;
 $('slobber-plan-option').hidden=$('slobber-plan-option').disabled=!experimentalFusion;
 $('slobber-preset').hidden=$('slobber-preset').disabled=!experimentalFusion;
 if(practice&&Array.from($('preset').options).some(o=>!o.disabled&&o.value===params.get('preset')))$('preset').value=params.get('preset');
@@ -209,7 +211,7 @@ const frameMetrics=createFrameMetrics();
 const audio=createCombatAudio({enabled:()=>$('sound').checked,AudioContext:window.AudioContext||window.webkitAudioContext});
 const ui=createRunUI({document,getRun:()=>runHost,getProfile:()=>profile,restart,resetClock:()=>frameLoop.resetClock(),confirm:message=>{try{return window.confirm(message);}finally{frameLoop.resetClock();}},retry:retrySave,playSound:kind=>audio.cue(kind)});
 const projected=new THREE.Vector3();
-const polish=createPolishUI({document,stage,project:(x,y,z)=>projected.set(x,y,z).project(camera),getSim:()=>sim,getJournal:()=>journal,experimental:practice&&params.get('slobber')==='1',resetClock:()=>frameLoop.resetClock(),releaseInput:()=>resetInput()});
+const polish=createPolishUI({document,stage,project:(x,y,z)=>projected.set(x,y,z).project(camera),getSim:()=>sim,getJournal:()=>journal,experimental:experimentalFusion,neural:neuralEnabled,resetClock:()=>frameLoop.resetClock(),releaseInput:()=>resetInput()});
 function retrySave(){if(!profile?.active||!runHost)return false;if(sim.runPhase==='settlement')return runHost.retrySettlement();return profile.session.retryStorage?.()===true;}
 const skinColors={base:0x687d5d,conductive:0x5d8c9c,survivor:0xb38b54,predator:0xa26877},skinNames={base:'Original',conductive:'Conductive · fuse Shock Bubbles',survivor:'Survivor · win a run',predator:'Predator · 100 kills'};
 const skin=$('skin'),flashColor=new THREE.Color(0xffe1b9);
@@ -224,8 +226,8 @@ function refreshCosmetics(){
 }
 skin.onchange=applySkin;
 function newSimulation(wallet){
- const s=new VisualCombat(true,wallet,practice&&params.get('slobber')==='1',ecosystem);
- if(practice){const preset=$('preset').value;if(preset==='all')Object.assign(s.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(s.progression,{slappy:1,shock:1,speed:2});if(preset==='melee')Object.assign(s.progression,{spit:0,slappy:3,speed:1});if(preset==='tank'){Object.assign(s.progression,{health:3,speed:1});s.hp=s.progression.maxHp;}if(preset==='boss'){Object.assign(s.progression,{spit:3,slappy:2,shock:2,health:2,speed:2});s.hp=s.progression.maxHp;s.elapsed=BOSS_RULES.appearAt;}if(preset==='slobber'&&experimentalFusion)Object.assign(s.progression,{spit:0,slappy:0,slobber:3,speed:2});}
+ const s=new VisualCombat(true,wallet,experimentalFusion,ecosystem,neuralEnabled);
+ if(practice){const preset=$('preset').value;if(preset==='all')Object.assign(s.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(s.progression,{slappy:1,shock:1,speed:2});if(preset==='melee')Object.assign(s.progression,{spit:0,slappy:3,speed:1});if(preset==='tank'){Object.assign(s.progression,{health:3,speed:1});s.hp=s.progression.maxHp;}if(preset==='boss'){Object.assign(s.progression,{spit:3,slappy:2,shock:2,health:2,speed:2});s.hp=s.progression.maxHp;s.elapsed=BOSS_RULES.appearAt;}if(preset==='slobber'&&experimentalFusion)Object.assign(s.progression,{spit:0,slappy:0,slobber:3,speed:2});if(preset==='neural'&&neuralEnabled)Object.assign(s.progression,{spit:0,wiring:0,neural:3,speed:2});}
  s.setPause('start',false);return s;
 }
 function resetScene(){
@@ -289,7 +291,7 @@ function teardown(){
  safely(()=>audio.dispose());safely(()=>clearMap(actors));safely(()=>{for(const id of corpses.keys())removeCorpse(id);});
  safely(()=>creaturePool.drainIdle());safely(()=>player.attachmentRig.dispose());safely(()=>player.limbRig.dispose());
  safely(()=>arenaDetails.dispose());safely(()=>burstEffects.dispose());
- const geometries=new Set([ball,flat,rod,xpGeo,goldGeo,...Object.values(roleVisuals).map(v=>v.geometry),deathRingGeo,warnPlane,...Object.values(cores),...Object.values(teethByKind)]),materials=new Set([shotMat,hostileMat,coinMat,goldMat,...Object.values(roleVisuals).map(v=>v.material),ivory,pupil,mouthMat,organMat,bubbleMat,electricMat,shadowMat,warnMat,spawnMat,deathRingMat,...Object.values(mats),...Object.values(coreMats),...Object.values(flashMats)]);
+ const geometries=new Set([ball,flat,rod,xpGeo,goldGeo,...Object.values(roleVisuals).map(v=>v.geometry),deathRingGeo,warnPlane,...Object.values(cores),...Object.values(teethByKind)]),materials=new Set([shotMat,neuralMat,hostileMat,coinMat,goldMat,...Object.values(roleVisuals).map(v=>v.material),ivory,pupil,mouthMat,organMat,bubbleMat,electricMat,shadowMat,warnMat,spawnMat,deathRingMat,...Object.values(mats),...Object.values(coreMats),...Object.values(flashMats)]);
  scene.traverse(node=>{if(node.geometry)geometries.add(node.geometry);if(node.material)for(const m of Array.isArray(node.material)?node.material:[node.material])materials.add(m);});
  for(const batch of itemBatches)safely(()=>batch.dispose());safely(()=>particles.dispose());
  for(const g of geometries)safely(()=>g.dispose());for(const m of materials)safely(()=>m.dispose());
@@ -313,7 +315,8 @@ function frame(_now,dt,frameMs){
  // Presentation-only batches; gameplay arrays remain authoritative.
  for(const list of Object.values(roleItems))list.length=0;for(const e of sim.enemies)if(e.variant&&e.hp>0&&(e.emergesAt??0)<=sim.elapsed)roleItems[e.variant].push(e);
  for(const [role,batch] of Object.entries(roleBatches))batch.sync(roleItems[role],itemVisibility);
- const gold=sim.goldDrops,visibleItems=shotBatch.sync(sim.shots,itemVisibility)+hostileBatch.sync(sim.hostileShots,itemVisibility)+bubbleBatch.sync(sim.bubbles,itemVisibility)+pickupBatch.sync(sim.pickups,itemVisibility)+goldBatch.sync(gold,itemVisibility);
+ normalShots.length=neuralShots.length=0;for(const shot of sim.shots)(shot.neural?neuralShots:normalShots).push(shot);
+ const gold=sim.goldDrops,visibleItems=shotBatch.sync(normalShots,itemVisibility)+neuralBatch.sync(neuralShots,itemVisibility)+hostileBatch.sync(sim.hostileShots,itemVisibility)+bubbleBatch.sync(sim.bubbles,itemVisibility)+pickupBatch.sync(sim.pickups,itemVisibility)+goldBatch.sync(gold,itemVisibility);
  const totalItems=sim.shots.length+sim.hostileShots.length+sim.bubbles.length+sim.pickups.length+gold.length;
  const machine=sim.machinePosition;machineMarker.visible=machineRing.visible=!!machine&&!sim.runResult;if(machine){machineMarker.position.set(machine.x,16,machine.y);machineRing.position.set(machine.x,.6,machine.y);}
  burstEffects.sync(sim.runResult?[]:sim.bursts,sim.elapsed,reduced);
