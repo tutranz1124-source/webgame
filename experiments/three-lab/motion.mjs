@@ -47,5 +47,5 @@ export function enemyAct(e,t,rules,world,bossWarning=null,exploderWarning=null){
    warning={kind:'lane',length,radius:rule.hitRadius,heading:heading??0,progress:wind};
   }
  }
- return {kind,phase,wind,recovery,heading,emerging,warning,...(e.exploder?{visualKind:'exploder'}:{})};
+ return {kind,phase,wind:e.exploder&&warning?.attackKind==='exploder'?warning.progress:wind,recovery,heading,emerging,warning,...(e.exploder?{visualKind:'exploder'}:{})};
 }
