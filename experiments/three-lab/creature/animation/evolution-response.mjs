@@ -14,6 +14,13 @@ const STYLE=Object.freeze({
  'thick-membrane':Object.freeze({power:.75,y:-.7,pitch:-.075}),
  'quick-membrane':Object.freeze({power:1.7,y:-.3,pitch:-.035})
 });
+// Body-only counter-motion, within the original receipt decay window.
+// C/D still receive the exact release envelope and immutable geometry.
+function recoveryBeat(receipt,time,weapon){
+ if(!receipt)return 0;
+ const u=clamp((time-receipt.born)/WINDOWS[weapon]);
+ return Math.sin(Math.PI*u)**2;
+}
 function membraneVariant(progression){
  const id=progression?.specializations?.membrane;
  return progression?.membrane>=3&&(id==='thick-membrane'||id==='quick-membrane')?id:undefined;
@@ -59,7 +66,19 @@ export function sampleEvolutionResponse(previous,input={}){
  const ms=STYLE[recent.membrane?.specialization]??{y:-.45,pitch:-.05};
  // The held meter is actual shield state, never a healing or release event.
  const mv=membraneVariant(input.progression),guard=neutral?0:membraneRatio*(mv==='thick-membrane'?1:mv==='quick-membrane'?.4:0);
- const body=Object.freeze({y:clamp(ts.y*tendril+bs.y*bone+ms.y*absorb-.28*guard,-1.5,1.5),pitch:clamp(ts.pitch*tendril+bs.pitch*bone+ms.pitch*absorb-.025*guard,-.18,.18),roll:clamp(ts.roll*tendril*Math.sin(heading-(finite(input.heading)?input.heading:0)),-.1,.1)});
+ // Tendril retracts into a counterlean; Bone settles into a compress/rebound.
+ // Receipt geometry selects capstone accents, never rank alone. No extra cast.
+ const tr=neutral?0:recoveryBeat(recent.tendril,time,'tendril');
+ const br=neutral?0:recoveryBeat(recent.bone,time,'bone');
+ const wide=recent.tendril?.capstone==='wide-lash',ring=recent.bone?.capstone==='spike-ring';
+ const fork=recent.tendril?.specialization==='forked-tendril';
+ const dense=recent.bone?.specialization==='dense-spikes';
+ const lateral=Math.sin(heading-(finite(input.heading)?input.heading:0));
+ const body=Object.freeze({
+  y:clamp(ts.y*tendril+bs.y*bone+ms.y*absorb-.28*guard+tr*(wide?.55:.32)-br*(ring?1.05:dense?.78:.62),-1.5,1.5),
+  pitch:clamp(ts.pitch*tendril+bs.pitch*bone+ms.pitch*absorb-.025*guard-tr*(wide?.12:.085)+br*(ring?.10:.07),-.18,.18),
+  roll:clamp((ts.roll*tendril-tr*(wide?.075:fork?.06:.045))*lateral,-.1,.1)
+ });
  const geometry=k=>recent[k]?Object.freeze({radius:recent[k].radius,halfAngle:recent[k].halfAngle,angle:recent[k].angle,...(recent[k].capstone!==undefined?{capstone:recent[k].capstone}:{}),...(recent[k].innerRadius!==undefined?{innerRadius:recent[k].innerRadius}:{}),...(recent[k].intercepted?{intercepted:recent[k].intercepted}:{}),...(recent[k].specialization!==undefined?{specialization:recent[k].specialization}:{})}):null;
  return {state:Object.freeze({time,high,recent:Object.freeze(recent)}),pose:Object.freeze({cues,body,membraneRatio,membraneSpecialization:mv??null,tendrilGeometry:geometry('tendril'),boneGeometry:geometry('bone')})};
 }

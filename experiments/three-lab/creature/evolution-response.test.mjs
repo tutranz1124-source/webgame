@@ -10,3 +10,38 @@ test('independent release and absorb cues preserve actual angle and geometry, in
 test('invalid receipts never animate: duplicates, unknown, wrong sector, duplicate targets, no target, future, stale, unowned',()=>{for(const receipts of [[t,t],[{...t,weapon:'future'}],[{...t,halfAngle:Math.PI}],[{...t,targets:[target,target]}],[{...t,targets:[]}],[{...t,born:3}],[{...t,born:1}],[{...t,targets:[{...target,hpDamage:-1}]}]])assert.equal(run(null,{receipts}).pose.cues.tendrilRelease,0);assert.equal(run(null,{receipts:[t],progression:{}}).pose.cues.tendrilRelease,0);});
 test('same sim time is stable, duplicates do not extend decay, terminal/reset clear and reduced keeps meter',()=>{const a=run(null,{receipts:[t,b,m]});assert.deepEqual(run(a.state,{receipts:[t,b,m]}).pose,a.pose);assert.equal(run(a.state,{time:2.4,receipts:[t,b,m]}).pose.cues.boneRelease,0);assert.equal(run(a.state,{reduced:true}).pose.cues.membraneCharge,0);assert.equal(run(a.state,{reduced:true}).pose.membraneRatio,.5);assert.equal(run(a.state,{runPhase:'victory'}).pose.tendrilGeometry,null);assert.equal(run(a.state,{reset:true}).pose.cues.tendrilRelease,0);assert.equal(run(a.state,{progression:{bone:1}}).pose.cues.tendrilRelease,0);});
 test('held membrane does not imply a release, composed torso is bounded without modifying scale or source',()=>{const a=run(null);assert.equal(a.pose.cues.membraneCharge,.5);assert.equal(a.pose.cues.membraneAbsorb,0);assert.equal(a.pose.cues.tendrilRelease,0);const body={y:6.8,pitch:.4,roll:.3,scale:[1,1,1]},before=JSON.stringify(body);const r=applyEvolutionBody(body,run(null,{receipts:[b]}).pose);assert.equal(r.y,7);assert.equal(JSON.stringify(body),before);assert.deepEqual(r.scale,body.scale);});
+
+test('Tendril receipt counterlean mirrors actor heading without changing release geometry',()=>{
+ const initial=run(null,{receipts:[t]}),right=run(initial.state,{time:2.14}),left=run(initial.state,{time:2.14,heading:Math.PI});
+ assert.ok(initial.pose.body.roll>0&&right.pose.body.roll<0&&left.pose.body.roll>0);
+ assert.ok(Math.abs(right.pose.body.roll+left.pose.body.roll)<1e-9);
+ assert.ok(right.pose.body.pitch<0);
+ assert.equal(right.pose.cues.tendrilRelease,left.pose.cues.tendrilRelease);
+ assert.deepEqual(right.pose.tendrilGeometry,initial.pose.tendrilGeometry);
+});
+test('Bone compression and capstone accents are distinct without changing the original cue envelope',()=>{
+ const progression={...base.progression,tendril:5,bone:5};
+ const ring={...b,capstone:'spike-ring',innerRadius:30};
+ const wide={...t,capstone:'wide-lash',halfAngle:Math.PI/4};
+ for(const [plain,special,kind,time] of [[b,ring,'bone',2.19],[t,wide,'tendril',2.14]]){
+  const a=run(null,{progression,receipts:[plain],time}),q=run(null,{progression,receipts:[special],time});
+  assert.equal(a.pose.cues[kind+'Release'],q.pose.cues[kind+'Release']);
+  assert.notDeepEqual(a.pose.body,q.pose.body);
+  assert.equal(q.pose[kind+'Geometry'].capstone,special.capstone);
+  if(kind==='bone')assert.ok(q.pose.body.y<a.pose.body.y&&a.pose.body.y<0);
+ }
+});
+test('combined receipt counter-motion is continuous and bounded, freezes at equal time and clears safely',()=>{
+ const a=run(null,{receipts:[t,b,m]});
+ let prev=a.pose.body;
+ for(let i=0;i<=380;i++){
+  const q=run(a.state,{time:2+i/1000});
+  for(const k of ['y','pitch','roll'])assert.ok(Number.isFinite(q.pose.body[k])&&Math.abs(q.pose.body[k]-prev[k])<.04);
+  assert.ok(Math.abs(q.pose.body.y)<=1.5&&Math.abs(q.pose.body.pitch)<=.18&&Math.abs(q.pose.body.roll)<=.1);
+  assert.deepEqual(run(q.state,{time:2+i/1000,receipts:[t,b,m]}).pose,q.pose);
+  prev=q.pose.body;
+ }
+ const zero={y:0,pitch:0,roll:0};
+ for(const extra of [{reduced:true},{defeated:true},{reset:true},{progression:{}}])assert.deepEqual(run(a.state,{time:2.14,...extra}).pose.body,zero);
+ assert.deepEqual(run(a.state,{time:2.4}).pose.body,zero);
+});
