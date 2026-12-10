@@ -12,7 +12,8 @@ const PROFILES=Object.freeze({
  'fortress-pod':[.12,5,.07],'fortress-lobed':[.21,6,.09],'fortress-crown':[.29,7,.12]
 });
 export const ORGAN_SHAPES=Object.freeze(Object.keys(PROFILES));
-export function organPoint(shape,x,y,z){
+// Prior shape reference for numerical regression, not a second live mesh.
+export function organPointG08(shape,x,y,z){
  if(!Object.hasOwn(PROFILES,shape))throw new RangeError('Unknown organ shape '+shape);
  if(![x,y,z].every(Number.isFinite))throw new RangeError('Invalid organ vertex');
  const [depth,lobes,taper]=PROFILES[shape],belt=Math.max(0,1-y*y);
@@ -21,6 +22,26 @@ export function organPoint(shape,x,y,z){
  const f=Math.max(.55,1-groove-taper*(1-y)*.5);
  // Keep the poles distinct; local +Y is the distal organ axis.
  return [x*f,y*f,z*f];
+}
+// Broad proximal tissue makes neck-to-organ junction less pinched while
+// respecting the max-axis clearance sphere. Detail meshes and IK fists
+// retain their previous profile. The axial coordinate and poles are unchanged.
+const proximalRelief=Object.freeze({
+ gland:.11,'lobed-gland':.13,'crowned-gland':.14,
+ sac:.09,'lobed-sac':.11,'mantled-sac':.12,'acid-sac':.11,
+ resonator:.10,'crowned-resonator':.12,
+ 'neural-pod':.11,'neural-lobed':.13,'neural-crown':.14,
+ 'fortress-pod':.08,'fortress-lobed':.10,'fortress-crown':.12,
+ tip:.06,'branched-tip':.08,'crowned-tip':.09
+});
+export function organPoint(shape,x,y,z){
+ const p=organPointG08(shape,x,y,z),amp=Object.hasOwn(proximalRelief,shape)?proximalRelief[shape]:0;
+ if(!amp||y>=0||y<=-1)return p;
+ const w=Math.sin(Math.PI*(-y))**2;
+ const lateral=Math.hypot(p[0],p[2]);
+ const cap=Math.sqrt(Math.max(0,1-p[1]*p[1]));
+ const factor=lateral>1e-12?Math.min(1+amp*w,Math.max(1,cap/lateral)):1;
+ return [p[0]*factor,p[1],p[2]*factor];
 }
 export function createOrganGeometryBank(unit){
  if(!unit||typeof unit.clone!=='function')throw new TypeError('Unit geometry required');
