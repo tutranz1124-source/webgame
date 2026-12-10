@@ -274,7 +274,7 @@ try{
    await g08Page.waitForFunction(()=>{const s=JSON.parse(document.querySelector('#stage').dataset.toxicPresentation??'{}');return s.exposures?.length===0&&s.pulses?.length===0;});
    pass('G10 Toxic Glands target exposure parity, pause, actual tick and restart cleanup');
   }
-  await g08Page.goto(host+'/?practice=1&g08=1&bioelectricHorn=1&hornTest=1&preset=bioelectric-horn&profile=1');await gameReady(g08Page);
+  await g08Page.goto(host+'/?practice=1&g08=1&director=1&bioelectricHorn=1&hornTest=1&preset=bioelectric-horn&profile=1');await gameReady(g08Page);
   if(await g08Page.locator('#stage').getAttribute('data-bioelectric-horn')==='true'){
    assert.match(await g08Page.locator('#build').innerText(),/Bioelectric Horn 1/);
    const castHandle=await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,casts=JSON.parse(d.hornPresentation??'[]'),stats=JSON.parse(d.hornStats??'null');return casts.length&&stats?.casts>0?{cast:casts.at(-1),stats}:false;});
@@ -289,6 +289,19 @@ try{
    await g08Page.screenshot({path:output+'/g10-bioelectric-horn.png'});
    await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.hornPresentation??'[]').length===0);
    pass('G10 Bioelectric Horn actual cast receipt, straight footprint, pause and restart');
+   // Optional B/C spring contract: never manufacture a nonzero spring in D.
+   await g08Page.locator('#preset').selectOption('bioelectric-horn');await gameReady(g08Page);
+   const initialOrgan=await g08Page.locator('#stage').evaluate(el=>JSON.parse(el.dataset.organMotion??'{"channels":{},"layouts":[]}'));
+   if(Object.hasOwn(initialOrgan.channels,'bioelectricHorn')){
+    const handle=await g08Page.waitForFunction(()=>{const s=JSON.parse(document.querySelector('#stage').dataset.organMotion??'{}');return s.channels?.bioelectricHorn?.strain>0?s:false;});
+    const motion=await handle.jsonValue();await handle.dispose();const channel=motion.channels.bioelectricHorn;
+    assert.ok(channel.strain<=1);assert.ok(channel.scale.every(v=>v>=.9&&v<=1.12));assert.ok(Math.abs(channel.scale.reduce((a,b)=>a*b,1)-1)<1e-8);
+    assert.deepEqual(Object.keys(motion.channels),['bioelectricHorn']);assert.ok(motion.layouts.every(r=>r.id==='bioelectricHorn'&&r.coreScale.every(Number.isFinite)));
+    await g08Page.locator('#reduced').check();await g08Page.waitForFunction(()=>Object.keys(JSON.parse(document.querySelector('#stage').dataset.organMotion??'{}').channels??{}).length===0);
+    await g08Page.locator('#reduced').uncheck();
+    await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>Object.keys(JSON.parse(document.querySelector('#stage').dataset.organMotion??'{}').channels??{}).length===0);
+    pass('G11 actual B organ spring input, bounded strain, reduced-motion and rank-removal suppression');
+   }
   }
   await g08Page.goto(host+'/?practice=1&g08=1&serratedTissue=1&bleedTest=1&preset=serrated-tissue&profile=1');await gameReady(g08Page);
   if(await g08Page.locator('#stage').getAttribute('data-serrated-tissue')==='true'){
