@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {previewFixtures,seekFixture} from './preview-fixtures.mjs';
 import {createPreviewRig} from './preview-rig.mjs';
+import {reviewSkinOptions} from './preview-review.mjs';
 import {createSkinTextureBank,createOrganSurfaceParams} from './skin-textures.mjs';
 import {createFloorSurface} from '../world/floor-surface.mjs';
 import {createAcidPoolArt} from '../world/acid-pool-art.mjs';
@@ -220,4 +221,24 @@ test('native Acid Trail pool art is one borrowed map on exact unit disk UVs',()=
  const bank=createAcidPoolArt(THREE),g=new THREE.CircleGeometry(1,32),m=new THREE.MeshBasicMaterial({map:bank.map,transparent:true,opacity:.23,depthWrite:false});let disposed=0;bank.map.addEventListener('dispose',()=>disposed++);
  try{assert.equal(g.attributes.uv.count,g.attributes.position.count);assert.equal(m.map,bank.map);assert.equal(m.opacity,.23);assert.equal(m.depthWrite,false);assert.equal(bank.map.image.data.length,65536);g.computeBoundingSphere();assert.ok(Math.abs(g.boundingSphere.radius-1)<1e-6);}
  finally{g.dispose();m.dispose();assert.equal(disposed,0);bank.dispose();bank.dispose();}assert.equal(disposed,1);
+});
+
+test('native textured Acid Trail skin study preserves geometry, organ color and map identity',()=>{
+ const f=previewFixtures().find(f=>f.id==='g10-acidTrail-mixed'),bank=createSkinTextureBank(THREE,256),maps=bank.materialParams(),aScene=new THREE.Scene(),bScene=new THREE.Scene();
+ const opts={...options(f),skinTextures:bank,regionalTextures:true,limbTextures:true};
+ const a=createPreviewRig(THREE,mergeGeometries,aScene,'player',opts),b=createPreviewRig(THREE,mergeGeometries,bScene,'player',{...opts,...reviewSkinOptions({skin:'9859b8',bands:65,mottle:85})});
+ const collect=rig=>{rig.root.updateMatrixWorld(true);const out=[];rig.root.traverse(o=>{if(o.isMesh)out.push(o);});return out;};
+ try{for(const [time,reduced] of [[0,false],[.4,false],[1,false],[.1,true]]){
+  const sample=seekFixture(f,time,reduced);a.update(sample,{reduced});b.update(sample,{reduced});
+  const x=collect(a),y=collect(b);assert.equal(x.length,y.length);let changed=0,pigment=0,acid=0;
+  for(let i=0;i<x.length;i++){
+   const u=x[i],v=y[i];assert.deepEqual(u.matrixWorld.elements,v.matrixWorld.elements);assert.equal(u.visible,v.visible);
+   for(const key of Object.keys(u.geometry.attributes)){const old=u.geometry.attributes[key].array,next=v.geometry.attributes[key].array;if(key==='color'){if(old.some((w,j)=>w!==next[j]))pigment++;}else assert.deepEqual(old,next);}
+   const old=u.material.color.getHex(),next=v.material.color.getHex();
+   if(old===0x687d5d){assert.equal(next,0x9859b8);changed++;}else assert.equal(next,old);
+   if(old===0xa2c54c){acid++;assert.equal(v.material.map,maps.map);}
+   assert.equal(u.material.map,v.material.map);assert.equal(u.material.normalMap,v.material.normalMap);assert.equal(u.material.roughnessMap,v.material.roughnessMap);
+  }assert.ok(changed>0&&pigment>0&&acid>0);
+ }}finally{a.dispose();b.dispose();bank.dispose();}
+ assert.equal(aScene.children.length,0);assert.equal(bScene.children.length,0);
 });
