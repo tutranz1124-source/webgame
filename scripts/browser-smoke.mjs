@@ -30,7 +30,7 @@ try{
  assert.deepEqual(await recovery.evaluate(()=>[localStorage.getItem('mutation-mayhem:profile'),localStorage.getItem('mutation-mayhem:run-archive')]),['{"version":1,"revision":7,"gold":99}','not-json']);await recoveryContext.close();pass('read-only recovery mode avoids renderer and preserves invalid archive and wallet');
  const context=await browser.newContext({viewport:{width:1280,height:800}});
  const owner=await context.newPage();observe(owner);await seed(owner);owner.on('dialog',d=>d.accept());
- await owner.goto(host+'/?profile=1&g08=1');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-mutation-tray'),'true');const supportsLiveMutation=await owner.locator('#stage').getAttribute('data-live-mutation')==='true';pass('persistent boot with real WebGL canvas and default arena tray');
+ await owner.goto(host+'/?profile=1&g08=1');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-heavy-impact'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-mutation-tray'),'true');const supportsLiveMutation=await owner.locator('#stage').getAttribute('data-live-mutation')==='true';pass('persistent boot with real WebGL canvas and default arena tray');
  assert.ok(await owner.locator('canvas').count()===1);
  assert.ok(await owner.locator('#hp-meter').isVisible());assert.ok(await owner.locator('#xp-meter').isVisible());
  assert.match(await owner.locator('#build').innerText(),/Weapons 1\/4.*Spit Gland 1/);

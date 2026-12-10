@@ -37,7 +37,9 @@ import {tacticalVisual,controlWarning,shieldVisible} from './creature/ecosystem-
 import { gaitSample,enemyAct } from './motion.mjs';
 import { CHARGER,SHOOTER,ELITE,SPAWN_WARNING,newElite } from '../../src/core/encounters.ts';
 import { weaponPose } from './weapon-pose.mjs';
-import { combineImpactPoses,indexImpactsByTarget,activeImpacts,impactParticle,MAX_IMPACTS } from './impact.mjs';
+import * as impactModule from './impact.mjs';
+import {heavyImpactEnabled,routeHeavyImpact} from './engine/heavy-impact-host.mjs';
+const {combineImpactPoses,indexImpactsByTarget,activeImpacts,impactParticle,MAX_IMPACTS}=impactModule;
 import {deathPose,deathEvents,corpseEvictions} from './death.mjs';
 import {createFrameLoop,createFrameMetrics} from './engine/frame-loop.mjs';
 import {benchmarkEnabled,createGameBenchmark,benchmarkState,BENCHMARK_STEP} from './engine/game-benchmark.mjs';
@@ -118,6 +120,8 @@ const bossPractice=bossPracticeConfig(params,g08.enabled,VisualCombat,enemyAttac
 stage.dataset.advancedBoss=String(bossPractice.enabled);
 const creatureArt=createCreatureArtHost({params,g08:g08.enabled,THREE,faceFactory:optionalArt['./creature/species-face.mjs']?.createFaceGeometryBank,spineSampler:tendrilModule?.sampleSpinePose});
 stage.dataset.faceArt=String(creatureArt.faceEnabled);stage.dataset.spineArt=String(creatureArt.spineEnabled);
+const heavyImpact=heavyImpactEnabled(params,g08.enabled,impactModule.weightImpactPose);
+stage.dataset.heavyImpact=String(heavyImpact);
 let playerAttacks=[],directorPose=null,organEvidence=null;
 let resolution=resolutionConfig(params,window.devicePixelRatio),adaptive=createAdaptiveResolution(resolution);
 const detailLOD=params.get('creatureLOD')==='1',damageMarks=params.get('damageMarks')==='1',directionalMarks=params.get('directionalMarks')==='1',torsoBank=createTorsoMaterialBank();
@@ -202,6 +206,7 @@ function makeCreature(visualKind){
 // Reuse Three.js curve interpolation and matrices; never allocate geometry in the animation loop.
 const hipScratch=new THREE.Vector3(),armCurve=new THREE.QuadraticBezierCurve3(),curveStart=new THREE.Vector3();
 function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wind:0,recovery:0},hit=null,dt=0,defeated=false,fatalImpact=null,health=null){
+ hit=routeHeavyImpact(hit,{enabled:heavyImpact,weight:impactModule.weightImpactPose,actor:o,health,act,reduced});
  const isPlayer=o.kind==='player',gait=o.gait,bounce=(gait?.lift||0)*(.45+(p.speed||0)*.25),gaitRoll=(gait?.sway||0)*.035;
  let visual=null,enemy=null,bossTrack=null,bossAccent=null;
  if(o.bossArt){const tier=health?.boss?.tier;bossTrack=o.bossArt.advance(bossModule.sampleBossMetamorph,{tier,time:t,reduced});bossAccent=bossAccentModule.sampleBossAccent({act,tier,stage:g08.theme,reduced,defeated,metamorph:bossTrack});}
@@ -358,7 +363,7 @@ let gameBenchmark=null;
 function publishBenchmark(){if(gameBenchmark&&gameBenchmark.status!=='recording'){stage.dataset.benchmark=JSON.stringify(gameBenchmark.report());stage.dataset.benchmarkStatus=gameBenchmark.status;}}
 function cancelBenchmark(reason){gameBenchmark?.cancel(reason);publishBenchmark();}
 const activeCrowd=()=>crowdCount(params,g08.enabled,tacticalPractice,$('preset').value);
-function benchmarkConfig(){return {adaptiveMembrane,serratedTissue,bioelectricHorn,toxicGlands,toxicCloud:toxicCloudEnabled,chitinBlades,chitinArt:chitinHost.artSnapshot().mode,parasiteSeeds,acidTrail,acidPoolArt:acidTrailHost.artSnapshot().mapped,skinTexture:skinTextureHost.size,floorSurface:floorSurfaceHost.mode,biomeDepth:environmentEvidence.depth,bossPartArt:!!artDetails.partGeometry,ornamentArt:artDetails.roleEnabled,faceArt:creatureArt.faceEnabled,spineArt:creatureArt.spineEnabled,director:useDirector,rigidBatch:!!rigidBatch,crowd:activeCrowd(),preset:$('preset').value,width:viewportWidth,height:viewportHeight,windowWidth:window.innerWidth,windowHeight:window.innerHeight,dpr:adaptive.ratio,quality:resolution.mode,spatial:spatialEnabled,lod:detailLOD,effects:$('combat-effects').value,reduced:$('reduced').checked,camera:$('camera-mode').value,recoil:$('impact-camera').checked,damage:$('damage-feedback').checked,threat:$('threat-feedback').checked,sound:$('sound').checked,auto:$('auto').checked,policy:ui.policy(),three:THREE.REVISION,ecosystem,tacticalPractice,experimentalFusion,g08:g08.enabled,biome:g08.theme,damageMarks,directionalMarks};}
+function benchmarkConfig(){return {heavyImpact,adaptiveMembrane,serratedTissue,bioelectricHorn,toxicGlands,toxicCloud:toxicCloudEnabled,chitinBlades,chitinArt:chitinHost.artSnapshot().mode,parasiteSeeds,acidTrail,acidPoolArt:acidTrailHost.artSnapshot().mapped,skinTexture:skinTextureHost.size,floorSurface:floorSurfaceHost.mode,biomeDepth:environmentEvidence.depth,bossPartArt:!!artDetails.partGeometry,ornamentArt:artDetails.roleEnabled,faceArt:creatureArt.faceEnabled,spineArt:creatureArt.spineEnabled,director:useDirector,rigidBatch:!!rigidBatch,crowd:activeCrowd(),preset:$('preset').value,width:viewportWidth,height:viewportHeight,windowWidth:window.innerWidth,windowHeight:window.innerHeight,dpr:adaptive.ratio,quality:resolution.mode,spatial:spatialEnabled,lod:detailLOD,effects:$('combat-effects').value,reduced:$('reduced').checked,camera:$('camera-mode').value,recoil:$('impact-camera').checked,damage:$('damage-feedback').checked,threat:$('threat-feedback').checked,sound:$('sound').checked,auto:$('auto').checked,policy:ui.policy(),three:THREE.REVISION,ecosystem,tacticalPractice,experimentalFusion,g08:g08.enabled,biome:g08.theme,damageMarks,directionalMarks};}
 const audio=createCombatAudio({enabled:()=>$('sound').checked,AudioContext:window.AudioContext||window.webkitAudioContext});
 const cosmeticOnlyGold=cosmeticOnlyGoldPolicy(params,practice,g08.enabled);
 stage.dataset.cosmeticOnlyGold=String(cosmeticOnlyGold);
