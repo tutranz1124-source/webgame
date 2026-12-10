@@ -229,6 +229,21 @@ try{
    await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset;return JSON.parse(d.parasiteStats??'null')?.detonations>0&&JSON.parse(d.parasitePresentation??'{}').releases?.length>0;});
    await g08Page.screenshot({path:output+'/g10-parasite-seeds.png'});await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>{const d=JSON.parse(document.querySelector('#stage').dataset.parasitePresentation??'{}');return d.infections?.length===0&&d.releases?.length===0;});pass('G10 Parasite Seeds actual host tracking, pause, detonation receipt and restart cleanup');
   }
+  await g08Page.goto(host+'/?practice=1&g08=1&chitinBlades=1&preset=chitin-blades&profile=1');await gameReady(g08Page);
+  if(await g08Page.locator('#stage').getAttribute('data-chitin-blades')==='true'){
+   assert.match(await g08Page.locator('#build').innerText(),/Chitin Blades 1/);
+   await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.chitinPresentation??'{}').blades?.length===2);
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
+   const held=await g08Page.locator('#stage').evaluate(el=>({visual:JSON.parse(el.dataset.chitinPresentation),core:JSON.parse(el.dataset.coreChitinBlades),time:el.dataset.simElapsed,frame:Number(el.dataset.profileFrame)}));
+   assert.deepEqual(held.visual.blades,held.core);
+   await g08Page.waitForFunction(f=>Number(document.querySelector('#stage').dataset.profileFrame)>f+2,held.frame);
+   assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);
+   assert.deepEqual(JSON.parse(await g08Page.locator('#stage').getAttribute('data-chitin-presentation')),held.visual);
+   await g08Page.screenshot({path:output+'/g10-chitin-blades.png'});
+   await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);
+   await g08Page.waitForFunction(()=>{const s=JSON.parse(document.querySelector('#stage').dataset.chitinPresentation??'{}');return s.blades?.length===0&&s.contacts?.length===0;});
+   pass('G10 Chitin Blades authoritative orbit, pause and restart cleanup');
+  }
   // Runtime torso PBR maps, fixed quality per unsaved renderer lifetime.
   if(textureAvailable){
    const evidenceRows=[];
