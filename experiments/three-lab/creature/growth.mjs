@@ -47,6 +47,15 @@ export function neckEndpoint(type,{growth=1,flex=0,size=1,straightLength}={}){
   return straightLength!==undefined?[0,g>0?straightLength:0,0]:
     [(p.bendX+f*p.length*.18)*size*g,p.length*size*g,p.bendZ*size*g];
 }
+// Shallow longitudinal connective-tissue valleys, tapered away at both ends.
+// Keep all rings within the previous circular radius envelope; external
+// B-owned straight tethers retain the legacy cross-section exactly.
+export function neckTissueFactor(type,t,cosine,sine){
+ const u=clamp(t),w=Math.sin(Math.PI*u)**2;
+ const depth=type==='gland'?.12:type==='gut'?.10:type==='antenna'?.07:0;
+ const groove=type==='antenna'?(.5+.5*(4*cosine**3-3*cosine)):(.5+.5*(cosine*cosine-sine*sine));
+ return 1-depth*w*clamp(groove);
+}
 // Update the existing buffer in place. Growth is already eased by growthProgress.
 // The base stays at the inset socket origin, independent of motion and growth.
 export function poseNeck(neck,type,{growth=1, flex=0, size=1, straightLength}={}) {
@@ -71,7 +80,9 @@ export function poseNeck(neck,type,{growth=1, flex=0, size=1, straightLength}={}
     const middle=r===0||r===rings-1?0:Math.sin(Math.PI*t)**2;
     const radius=p.radius*size*Math.sqrt(g)*(1+(p.tip-1)*t+.32*(1-t)**3+.13*Math.sin(Math.PI*t))*(1+(strain-1)*middle);
     for(let s=0;s<sides;s++) {
-      const a=radius*circle[s*2],b=radius*circle[s*2+1],i=(r*sides+s)*3;
+      const c=circle[s*2],d=circle[s*2+1];
+      const tissue=straight?1:neckTissueFactor(type,t,c,d);
+      const a=radius*c*tissue,b=radius*d*tissue,i=(r*sides+s)*3;
       positions[i]=cx+a*xx+b*zx; positions[i+1]=cy+a*xy+b*zy; positions[i+2]=cz+a*xz+b*zz;
     }
   }

@@ -1,7 +1,7 @@
 import {anatomyProfile,sculptPoint,fleshMotion} from '../anatomy.mjs';
 import {solveTwoLink} from '../ik.mjs';
 import {enemyArmOffsets} from './enemy-personality.mjs';
-import {faceLayout,facePose,applyFacePose,createSpeciesTeeth} from './species-face.mjs';
+import {faceLayout,facePose,applyFacePose,createSpeciesTeeth,createFaceGeometryBank} from './species-face.mjs';
 import {createOrganicLimb} from './organic-limb.mjs';
 import {createAdaptiveOrganicLimb,selectCreatureDetail} from './detail-feedback.mjs';
 import {createMutationAttachmentRig} from './mutation-attachment.mjs';
@@ -36,11 +36,13 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  const mesh=(g,m,p)=>{const o=new THREE.Mesh(g,m);p.add(o);return o;};
  const orb=(p,m,x=0,y=0,z=0,sx=1,sy=sx,sz=sx)=>{const o=mesh(ball,m,p);o.position.set(x,y,z);o.scale.set(sx,sy,sz);return o;};
  const core=mesh(coreGeo,coreMat,body);core.position.set(0,24,0);
+ const faceBank=own(createFaceGeometryBank(THREE));
  const jaw=orb(body,mouthMat),lip=orb(body,skin),eyeRigs=[],eyeSockets=[];
+ lip.geometry=faceBank.get(kind,'lip');
  mesh(own(createSpeciesTeeth(THREE,mergeGeometries,kind)),ivory,jaw);
  for(const [,,r] of (kind==='player'&&morphology?[[0,0,4.5],[0,0,3.5]]:faceLayout(kind).eyes)){
-  eyeSockets.push(orb(body,skin,0,0,0,r*1.22,r*1.18,r*.86));
-  const eye=new THREE.Group();body.add(eye);orb(eye,ivory,0,0,0,r,r,r*.85);orb(eye,pupil,0,0,r*.75,r*.38,r*.5,r*.30);eyeRigs.push(eye);
+  const socket=orb(body,skin,0,0,0,r*1.22,r*1.18,r*.86);socket.geometry=faceBank.get(kind,'socket');eyeSockets.push(socket);
+  const eye=new THREE.Group();body.add(eye);const white=orb(eye,ivory,0,0,0,r,r,r*.85),iris=orb(eye,pupil,0,0,r*.75,r*.38,r*.5,r*.30);white.geometry=faceBank.get(kind,'eye');iris.geometry=faceBank.get(kind,'pupil');eyeRigs.push(eye);
  }
  const player=kind==='player',gameKind=kind==='professor'?'reject':kind;
  const makeLimb=(p,count)=>{const l=createAdaptiveOrganicLimb(THREE,p,skin,count,adaptive&&!player&&kind!=='professor');own(l);return l;};
