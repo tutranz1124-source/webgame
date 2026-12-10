@@ -1,3 +1,4 @@
+import {evolutionGalleryFixtures,galleryArtCues} from './gallery-catalog.mjs';
 import {samplePlayerPresentation} from './creature-presentation.mjs';
 import {sampleEnemyTransition} from './combat-transition.mjs';
 import {sampleBossDetails} from './run-combat-details.mjs';
@@ -6,7 +7,7 @@ import {anatomyProfile} from '../anatomy.mjs';
 import {sampleCreatureDetails} from './creature-details.mjs';
 import {sampleDetailGrowth,silhouetteScale,fusionSynergy} from './visual-polish.mjs';
 // G03.B28: deterministic art fixtures. No simulation, wallet, storage or live gameplay.
-const kinds=['enemy','biter','intern','reject','professor'];
+const kinds=['enemy','biter','intern','reject','professor','swarm','armored','toxic','support'];
 const weapons=['spit','slappy','bubble','wiring','shock','slobber','acid'];
 export function previewFixtures(){
  const out=[{id:'player-base',kind:'player',progression:{},mode:'idle'}];
@@ -23,7 +24,7 @@ export function previewFixtures(){
  {id:'panic-button-windup',kind:'enemy',mode:'exploder',progression:{}},
  {id:'acid-wiring-slappy',kind:'player',mode:'attack',progression:{acid:5,wiring:3,slappy:3}},
  {id:'acid-morph',kind:'player',mode:'acid-fusion',progression:{acid:3,wiring:3}});
- return out;
+ return [...out,...evolutionGalleryFixtures()];
 }
 export function sampleFixture(previous,fixture,time,reduced=false){
  const t=Number.isFinite(time)?Math.max(0,time):0;
@@ -40,7 +41,7 @@ export function sampleFixture(previous,fixture,time,reduced=false){
   const p=samplePlayerPresentation(old?.visual?.state,{progression,time:(defeated||won)? .6:t,dt,heading:0,reduced,defeated,runPhase:won?'victory':defeated?'defeat':'running',runOutcome:won?'victory':defeated?'defeat':undefined,cues:attack?{spitCharge:q,spitRelease:1-q,slapCharge:q,slapReach:1-q,slapWorldHeading:.8,bubbleCharge:q,bubbleRelease:1-q,electricCharge:q,electricRelease:1-q}:{},fatalImpact:defeated?{target:-1,dead:true,dx:1,dy:0}:null});
   const coreScale=anatomyProfile('player').core.map((v,i)=>v*p.attack.core[i]);
   const growth=sampleDetailGrowth(old?.growth?.state,sampleCreatureDetails({kind:'player',id:7,coreScale,progression,visual:p,hp:defeated?0:100,maxHp:100}),t,reduced);
-  return {id:fixture.id,time:t,kind:fixture.kind,progression,visual:p,coreScale,growth,synergy:fusionSynergy(p,progression,reduced)};
+  return {id:fixture.id,time:t,kind:fixture.kind,progression,visual:p,coreScale,growth,artCues:fixture.art?galleryArtCues(t,reduced):null,synergy:fusionSynergy(p,progression,reduced)};
  }
  const kind=fixture.mode==='exploder'?'exploder':fixture.kind==='professor'?'reject':fixture.kind;
  const phase=fixture.mode==='idle'?'approach':['reactor','inspection','exploder'].includes(fixture.mode)?'windup':fixture.mode;

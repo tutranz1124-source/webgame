@@ -4,6 +4,7 @@ import {previewFixtures} from './preview-fixtures.mjs';
 import {createPreviewCrowd} from './preview-crowd.mjs';
 import {createWarningFootprint} from './warning-footprint.mjs';
 import {createPreviewRig} from './preview-rig.mjs';
+import {ART_THEME_IDS,createBiomeDressing} from '../world/biome-dressing.mjs';
 import {summarizeCreatureBudget} from './visual-polish.mjs';
 const $=id=>document.getElementById(id);
 function boot(){
@@ -18,10 +19,12 @@ function boot(){
  const grid=new THREE.GridHelper(400,40,0x6b7c71,0x52675e);grid.position.y=.12;scene.add(grid);
  const warning=createWarningFootprint(THREE,scene);
  const fixtures=previewFixtures();for(const f of fixtures){const o=document.createElement('option');o.value=f.id;o.textContent=f.id;$('fixture').append(o);}
+ let dressing=null;for(const theme of ART_THEME_IDS){const option=document.createElement('option');option.value=option.textContent=theme;$('biome').append(option);}
+ const changeBiome=()=>{dressing?.dispose();dressing=createBiomeDressing(THREE,scene,$('biome').value,400,{quality:'low'});dressing.group.position.set(-200,0,-200);floor.material.color.setHex(dressing.theme.floor);scene.background.setHex(dressing.theme.fog);light.color.setHex(dressing.theme.key);rim.color.setHex(dressing.theme.rim);};changeBiome();
  let fixture=fixtures[0],crowd=null,time=0,playing=false,prev=null,accumulator=0,frameId=0,closed=false,lost=false,rows=[],lastReport=0;
  const reduced=()=>$('reduced').checked;
  const seek=t=>{time=Math.max(0,Math.min(3,t));crowd.seek(time,reduced());accumulator=0;$('time').value=String(time);$('time-label').textContent=time.toFixed(2)+' s';};
- const changeRig=()=>{crowd?.dispose();crowd=null;fixture=fixtures.find(x=>x.id===$('fixture').value)||fixtures[0];crowd=createPreviewCrowd(fixture,Number($('count').value),kind=>createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive:$('lod').checked}));rows=[];seek(time);};
+ const changeRig=()=>{crowd?.dispose();crowd=null;fixture=fixtures.find(x=>x.id===$('fixture').value)||fixtures[0];crowd=createPreviewCrowd(fixture,Number($('count').value),(kind,f)=>createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive:$('lod').checked,morphology:!!f.art}));$('fixture-mode').textContent=fixture.art?'G08 morphology · synthetic art cues, not combat acceptance':'Legacy animation reference';rows=[];seek(time);};
  const resize=()=>{const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};
  const observer=new ResizeObserver(resize);observer.observe(stage);resize();changeRig();
  const pose=()=>{
@@ -46,7 +49,7 @@ function boot(){
   frameId=requestAnimationFrame(frame);
  }
  function on(id,event,fn){$(id).addEventListener(event,fn);}
- on('fixture','change',()=>{time=0;changeRig();});
+ on('fixture','change',()=>{time=0;changeRig();});on('biome','change',()=>{changeBiome();rows=[];});on('view','change',()=>{$('angle').value=$('view').value;rows=[];});
  on('time','input',()=>{playing=false;$('play').textContent='Play';seek(Number($('time').value));});
  on('restart','click',()=>seek(0));
  on('play','click',()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play';});
@@ -55,7 +58,7 @@ function boot(){
  for(const id of ['angle','distance','accents'])on(id,'change',()=>{rows=[];});
  on('capture','click',()=>{if(closed||lost)return;pose();renderer.domElement.toBlob(blob=>{if(!blob||closed)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=fixture.id+'-'+time.toFixed(2)+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);},'image/png');});
  renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;cancelAnimationFrame(frameId);$('error').textContent='WebGL context lost. Reload the preview.';});
- const close=()=>{if(closed)return;closed=true;cancelAnimationFrame(frameId);observer.disconnect();crowd?.dispose();floor.geometry.dispose();floor.material.dispose();grid.geometry.dispose();grid.material.dispose();warning.dispose();renderer.dispose();};
+ const close=()=>{if(closed)return;closed=true;cancelAnimationFrame(frameId);observer.disconnect();crowd?.dispose();dressing?.dispose();floor.geometry.dispose();floor.material.dispose();grid.geometry.dispose();grid.material.dispose();warning.dispose();renderer.dispose();};
  window.addEventListener('pagehide',close,{once:true});frameId=requestAnimationFrame(frame);
 }
 try{boot();}catch(e){$('error').textContent='Preview startup failed: '+String(e?.message||e);}
