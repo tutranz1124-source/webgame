@@ -56,5 +56,5 @@ export function enemyAct(e,t,rules,world,bossWarning=null,exploderWarning=null,p
   }
  }
  const act={kind,phase,wind:e.exploder&&warning?.attackKind==='exploder'?warning.progress:wind,recovery,heading,emerging,warning,...(e.exploder?{visualKind:'exploder'}:{})};
- return presentation?.bossAccent===true&&e.boss?{...act,bossPose:sampleBossAccent({act,tier:presentation.tier??e.boss.tier,stage:presentation.stage,reduced:presentation.reduced,defeated:e.hp<=0})}:act;
+ return presentation?.bossAccent===true&&e.boss?{...act,bossPose:sampleBossAccent({act,tier:presentation.tier??e.boss.tier,stage:presentation.stage,reduced:presentation.reduced,defeated:e.hp<=0,metamorph:presentation.metamorph})}:act;
 }
