@@ -1,4 +1,4 @@
-import {evolutionGalleryFixtures,appendageGalleryFixtures,secretionGalleryFixtures,seedGalleryFixtures,chitinGalleryFixtures,toxicGalleryFixtures,hornGalleryFixtures,galleryArtCues} from './gallery-catalog.mjs';
+import {evolutionGalleryFixtures,appendageGalleryFixtures,secretionGalleryFixtures,seedGalleryFixtures,chitinGalleryFixtures,toxicGalleryFixtures,hornGalleryFixtures,directMixedGalleryFixtures,directStudyProgression,galleryArtCues} from './gallery-catalog.mjs';
 import {chitinReviewRows} from './chitin-blade-art.mjs';
 import {samplePlayerPresentation} from './creature-presentation.mjs';
 import {sampleEnemyTransition} from './combat-transition.mjs';
@@ -28,7 +28,7 @@ export function previewFixtures(){
  {id:'acid-morph',kind:'player',mode:'acid-fusion',progression:{acid:3,wiring:3}});
  for(const tier of [1,2,3])out.push({id:'g08-professor-form-'+tier,kind:'professor',mode:'idle',tier,progression:{},bossArt:true});
  out.push({id:'g08-professor-metamorph',kind:'professor',mode:'idle',progression:{},bossArt:true,metamorph:true});
- return [...out,...evolutionGalleryFixtures(),...appendageGalleryFixtures(),...secretionGalleryFixtures(),...seedGalleryFixtures(),...chitinGalleryFixtures(),...toxicGalleryFixtures(),...hornGalleryFixtures()];
+ return [...out,...evolutionGalleryFixtures(),...appendageGalleryFixtures(),...secretionGalleryFixtures(),...seedGalleryFixtures(),...chitinGalleryFixtures(),...toxicGalleryFixtures(),...hornGalleryFixtures(),...directMixedGalleryFixtures()];
 }
 export function sampleFixture(previous,fixture,time,reduced=false){
  const t=Number.isFinite(time)?Math.max(0,time):0;
@@ -36,7 +36,7 @@ export function sampleFixture(previous,fixture,time,reduced=false){
  const dt=old?Math.min(.1,t-old.time):0;
  const q=(1+Math.sin(t*5))/2;
  if(fixture.kind==='player'){
-  let progression={...fixture.progression};
+  let progression=fixture.directRankStudy?directStudyProgression(fixture.progression,t):{...fixture.progression};
   if(fixture.mode==='fusion'&&t<.5)progression={spit:3,slappy:3,bubble:3,wiring:3};
   if(fixture.mode==='acid-fusion'&&t<.5)progression={spit:3,bubble:3,wiring:3};
   if(fixture.mode==='growth'&&t<.5)progression={slobber:2,shock:2};

@@ -32,6 +32,21 @@ export function toxicGalleryFixtures(){
 export function hornGalleryFixtures(){
  return [1,3,5].map(rank=>({id:'g10-bioelectricHorn-'+rank,kind:'player',progression:{bioelectricHorn:rank},mode:'art-evolution',art:true,hornArt:true})).concat([{id:'g10-bioelectricHorn-mixed',kind:'player',progression:{bioelectricHorn:5,toxicGlands:5,parasiteSeeds:3,acidTrail:3},mode:'art-evolution',art:true,hornArt:true,toxicArt:true,seedArt:true,secretionArt:true}]);
 }
+// Frozen list of the A7.6 five direct art families; not a gameplay registry.
+export const DIRECT_ART_IDS=Object.freeze(['acidTrail','parasiteSeeds','chitinBlades','toxicGlands','bioelectricHorn']);
+const directFlags=Object.freeze({acidTrail:'secretionArt',parasiteSeeds:'seedArt',chitinBlades:'chitinArt',toxicGlands:'toxicArt',bioelectricHorn:'hornArt'});
+export function directMixedGalleryFixtures(){
+ return DIRECT_ART_IDS.map(omitted=>{
+  const ids=DIRECT_ART_IDS.filter(id=>id!==omitted);
+  return {id:'g10-direct-mix-without-'+omitted,kind:'player',progression:Object.fromEntries(ids.map(id=>[id,5])),mode:'idle',art:true,directRankStudy:true,...Object.fromEntries(ids.map(id=>[directFlags[id],true]))};
+ });
+}
+// Explicit art-only timeline. All four installed weapons grow together,
+// so rank changes are repeatable; the actual game never uses this schedule.
+export function directStudyProgression(progression,time){
+ const rank=time<.6?1:time<1.4?3:5;
+ return Object.fromEntries(Object.keys(progression).map(id=>[id,rank]));
+}
 // Art-only descriptors are deliberately separate from the canonical rank map.
 export function appendageGalleryFixtures(){
  const rows=[];

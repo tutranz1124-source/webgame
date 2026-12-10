@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {previewFixtures,seekFixture} from './preview-fixtures.mjs';
+import {previewFixtures,seekFixture,sampleFixture} from './preview-fixtures.mjs';
 import {createPreviewRig} from './preview-rig.mjs';
 import {createChitinBladeArt,chitinBladeTransform} from './chitin-blade-art.mjs';
 import {reviewSkinOptions} from './preview-review.mjs';
@@ -302,4 +302,18 @@ test('native Bioelectric Horn rank gallery borrows existing electric material ma
    rig.root.traverse(o=>{if(!o.isMesh||o.material.color.getHex()!==0x93d8e9||!o.visible)return;assert.equal(o.material.map,maps.map);assert.equal(o.material.normalScale.x,.32);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);horns++;});assert.ok(horns>0,id);
   }}finally{rig.dispose();}track.assertDisposed(id);assert.equal(scene.children.length,0);
  }}finally{bank.dispose();}
+});
+
+test('native mixed direct rank studies preserve finite meshes, shared maps and stable orbit slots through upgrades',()=>{
+ const rows=previewFixtures().filter(f=>f.directRankStudy);assert.equal(rows.length,5);
+ const bank=createSkinTextureBank(THREE,256),maps=bank.materialParams();let disposed=0;maps.map.addEventListener('dispose',()=>disposed++);
+ try{for(const f of rows){
+  const scene=new THREE.Scene(),track=trackResources(),rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{...options(f),skinTextures:bank,regionalTextures:true,limbTextures:true});
+  let previous=null,bladeGeometry=null;
+  try{for(const [time,reduced] of [[0,false],[.59,false],[.6,false],[.8,false],[1.39,false],[1.4,false],[1.6,false],[2,false],[2,false],[2,true],[.2,false]]){
+   const sample=sampleFixture(previous,f,time,reduced);previous=sample;rig.update(sample,{reduced});track.inspect(rig.root,f.id+'@'+time);
+   let mapped=0;rig.root.traverse(o=>{if(o.isMesh&&o.material.map){assert.equal(o.material.map,maps.map);assert.equal(o.material.normalMap,maps.normalMap);assert.equal(o.material.roughnessMap,maps.roughnessMap);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);mapped++;}});assert.ok(mapped>0);
+   if(f.chitinArt){const blades=rig.root.children.filter(o=>o.isMesh&&o.material.normalScale.x===.42&&o.material.map===maps.map);assert.equal(blades.length,4);assert.equal(blades.filter(o=>o.visible).length,sample.chitinBladeReview.length);assert.ok(blades.every(o=>o.geometry===blades[0].geometry));bladeGeometry??=blades[0].geometry;assert.equal(blades[0].geometry,bladeGeometry);}
+  }}finally{rig.dispose();rig.dispose();}track.assertDisposed(f.id);assert.equal(scene.children.length,0);assert.equal(disposed,0);
+ }}finally{bank.dispose();}assert.equal(disposed,1);
 });
