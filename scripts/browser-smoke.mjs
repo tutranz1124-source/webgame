@@ -398,6 +398,21 @@ try{
    await g08Page.waitForFunction(()=>{const a=JSON.parse(document.querySelector('#stage').dataset.skinTexture??'{}');return a.size===256&&a.mapped&&a.textureCount===3;});
    assert.match(await g08Page.locator('#build').innerText(),/Tendril.*2/);await g08Page.screenshot({path:output+'/g10-textured-arsenal.png'});
    pass('G10 real torso PBR maps at off/256/512, shared bank, restart and mixed mutation morphology');
+   // Actual visible organ meshes and material identity, not just configured bank.
+   await g08Page.goto(host+'/?practice=1&g08=1&director=1&profile=1&skinTexture=256&bioelectricHorn=1&preset=bioelectric-horn');await gameReady(g08Page);
+   if(await requiredGate(g08Page,'organ-surface-enabled')){
+    const visible=await g08Page.waitForFunction(()=>{const s=JSON.parse(document.querySelector('#stage').dataset.organSurface??'{}');return s.regions?.some(r=>r.expectedMapped)?s:false;});
+    const regional=await visible.jsonValue();await visible.dispose();assert.ok(regional.regions.filter(r=>r.expectedMapped).every(r=>r.uv&&r.mapped&&r.normal.every((v,i)=>v===r.expectedNormal[i])));
+    assert.equal(JSON.parse(await g08Page.locator('#stage').getAttribute('data-skin-texture')).textureCount,3);
+    await g08Page.screenshot({path:output+'/g11-regional-organ-pbr.png'});
+    await openSettings(g08Page);await g08Page.locator('#reduced').check();
+    await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.organSurface??'{}').regions?.some(r=>r.expectedMapped&&r.mapped));
+    await g08Page.locator('#restart').click();await gameReady(g08Page);await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.organSurface??'{}').regions?.some(r=>r.expectedMapped&&r.mapped));
+    await g08Page.goto(host+'/?practice=1&g08=1&director=1&profile=1&skinTexture=256&organSurface=0&bioelectricHorn=1&preset=bioelectric-horn');await gameReady(g08Page);
+    assert.equal(await g08Page.locator('#stage').getAttribute('data-organ-surface-enabled'),'false');await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.organSurface??'{}').regions?.length>0);
+    assert.ok(JSON.parse(await g08Page.locator('#stage').getAttribute('data-organ-surface')).regions.every(r=>!r.mapped));assert.equal(JSON.parse(await g08Page.locator('#stage').getAttribute('data-skin-texture')).textureCount,3);
+    pass('G11 live regional organ UVs, shared map identity, U/V normals, reduced motion, restart and off comparison');
+   }
   }
   await g08Page.goto(host+'/?practice=1&g08=1&biome=containment&preset=boss&profile=1');await gameReady(g08Page);
   await g08Page.waitForFunction(()=>Number(document.querySelector('#stage').dataset.bossArtTier)>=1&&Number(document.querySelector('#stage').dataset.bossArtSlots)>=2,{},{timeout:30000});
