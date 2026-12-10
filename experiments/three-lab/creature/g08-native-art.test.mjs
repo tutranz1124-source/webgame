@@ -361,7 +361,7 @@ test('native crowd static geometry sharing preserves exact meshes and reduces un
 test('native static material bank preserves exact enemy render parameters across tiers and crowd rebuilds',()=>{
  for(const tier of [0,256,512]){
   const texture=tier?createSkinTextureBank(THREE,tier):null,bank=createPreviewStaticMaterialBank(THREE,texture,!!texture),owned=new Map();
-  const maps=texture?.materialParams(),mapDisposals=[];if(maps)for(const map of Object.values(maps)){const row={count:0};map.addEventListener('dispose',()=>row.count++);mapDisposals.push(row);}
+  const maps=texture?.materialParams(),mapDisposals=[],serializationMeta={textures:{},images:{}};if(maps)for(const map of Object.values(maps)){const row={count:0};map.addEventListener('dispose',()=>row.count++);mapDisposals.push(row);}
   try{for(const count of [12,24,36]){
    const sceneA=new THREE.Scene(),sceneB=new THREE.Scene(),as=[],bs=[],before=new Set(),after=new Set();
    const collect=root=>{root.updateMatrixWorld(true);const out=[];root.traverse(o=>{if(o.isMesh)out.push(o);});return out;};
@@ -375,8 +375,10 @@ test('native static material bank preserves exact enemy render parameters across
      for(let j=0;j<x.length;j++){
       const u=x[j],v=y[j];assert.equal(u.visible,v.visible);assert.deepEqual(u.matrixWorld.elements,v.matrixWorld.elements);
       const am=u.material,bm=v.material;before.add(am);after.add(bm);
-      // Compare full serialized material configuration except generated identity.
-      const ap=am.toJSON(),bp=bm.toJSON();delete ap.uuid;delete bp.uuid;assert.deepEqual(ap,bp);
+      // Compare every serialized material field except generated identity.
+      // Three r180 non-root serialization stores texture/image payloads once
+      // per shared meta cache, not once per mesh; map identity stays explicit.
+      const ap=am.toJSON(serializationMeta),bp=bm.toJSON(serializationMeta);delete ap.uuid;delete bp.uuid;assert.deepEqual(ap,bp);
       for(const k of ['map','normalMap','roughnessMap'])assert.equal(am[k],bm[k]);
      }
     }
@@ -389,6 +391,8 @@ test('native static material bank preserves exact enemy render parameters across
    assert.equal(sceneA.children.length,0);assert.equal(sceneB.children.length,0);for(const count of owned.values())assert.equal(count,0);
   }
   assert.equal(owned.size,tier?20:16);
+  assert.equal(Object.keys(serializationMeta.textures).length,tier?3:0);
+  assert.equal(Object.keys(serializationMeta.images).length,tier?3:0);
   }finally{bank.dispose();bank.dispose();for(const row of mapDisposals)assert.equal(row.count,0);texture?.dispose();}
   for(const count of owned.values())assert.equal(count,1);for(const row of mapDisposals)assert.equal(row.count,1);
  }
