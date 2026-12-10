@@ -1,9 +1,10 @@
+import {EVOLUTION_WEAPONS,validEvolutionRanks,type EvolutionRanks} from './evolution.ts';
 // Single fusion registry. All mutations are run-local; passive sources do not occupy weapon slots.
-export const WEAPON_IDS=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress'] as const;
+export const WEAPON_IDS=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress',...EVOLUTION_WEAPONS] as const;
 export type FusionWeapon=typeof WEAPON_IDS[number];
 export type FusionInput='spit'|'slappy'|'bubble'|'wiring'|'speed'|'health';
-export type FusionResult=Exclude<FusionWeapon,'spit'|'slappy'|'bubble'|'wiring'>;
-export type FusionRanks=Readonly<{spit:number;slappy:number;bubble:number;wiring:number;shock:number;slobber?:number;acid?:number;handshake?:number;neural?:number;kinetic?:number;fortress?:number;speed?:number;health?:number}>;
+export type FusionResult='shock'|'slobber'|'acid'|'handshake'|'neural'|'kinetic'|'fortress';
+export type FusionRanks=Readonly<{spit:number;slappy:number;bubble:number;wiring:number;shock:number;slobber?:number;acid?:number;handshake?:number;neural?:number;kinetic?:number;fortress?:number;speed?:number;health?:number}>&EvolutionRanks;
 export const FUSION_CATALOG=Object.freeze([
  Object.freeze({recipe:'shock-bubbles' as const,inputs:Object.freeze(['bubble','wiring'] as const),result:'shock' as const,name:'Shock Bubbles',experimental:false,g08:false,description:'Charged bubbles burst then chain.'}),
  Object.freeze({recipe:'slobber-slapper' as const,inputs:Object.freeze(['spit','slappy'] as const),result:'slobber' as const,name:'Slobber Slapper',experimental:true,g08:false,description:'Sweeping limb ejects a three-shot goo fan.'}),
@@ -26,7 +27,7 @@ export function sourceConsumed(r:FusionRanks,id:FusionInput):boolean {
  return FUSION_CATALOG.some(q=>(r[q.result]??0)>0&&(q.inputs as readonly FusionInput[]).includes(id));
 }
 export function validFusionRanks(r:FusionRanks):boolean {
- if(![r.spit,r.slappy,r.bubble,r.wiring,r.shock].every(n=>Number.isInteger(n)&&n>=0&&n<=5))return false;
+ if(!validEvolutionRanks(r)||![r.spit,r.slappy,r.bubble,r.wiring,r.shock].every(n=>Number.isInteger(n)&&n>=0&&n<=5))return false;
  if(![...WEAPON_IDS,'speed','health'] .every(id=>{const k=id as FusionWeapon|FusionInput,n=r[k]??0;return Number.isInteger(n)&&n>=0&&n<=fusionRankCap(k);})||activeWeaponSlots(r)>MAX_ACTIVE_WEAPONS)return false;
  const consumed=new Set<FusionInput>();
  for(const q of FUSION_CATALOG)if((r[q.result]??0)>0)for(const input of q.inputs){

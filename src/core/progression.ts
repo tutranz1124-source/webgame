@@ -1,10 +1,11 @@
+import {EVOLUTION_CATALOG,EVOLUTION_IDS,evolutionDamage,type EvolutionId} from './evolution.ts';
 import { activeWeaponSlots, MAX_ACTIVE_WEAPONS, sourceConsumed, validFusionRanks, resolveFusion, sameFusion, type FusionPreview, FUSION_CATALOG } from './fusion.ts';
 
 import { unstableFactors, isUnstableId, type UnstableId } from './unstable.ts';
 import { shopPrice, type ShopQuote, type ShopUpgradeId } from './evolution-shop.ts';
 import type { GoldWallet } from './gold-economy.ts';
 
-export type UpgradeId = 'spit' | 'slappy' | 'bubble' | 'wiring' | 'fusion' | 'shock' | 'slobber' | 'acid' | 'handshake' | 'neural' | 'kinetic' | 'fortress' | 'attack' | 'speed' | 'health' | 'recover';
+export type UpgradeId = EvolutionId | 'spit' | 'slappy' | 'bubble' | 'wiring' | 'fusion' | 'shock' | 'slobber' | 'acid' | 'handshake' | 'neural' | 'kinetic' | 'fortress' | 'attack' | 'speed' | 'health' | 'recover';
 export type Upgrade = Readonly<{id:UpgradeId;name:string;description:string;fusion?:FusionPreview}>;
 export type Offer = Readonly<{id:number;level:number;choices:ReadonlyArray<Upgrade>;fusionOptions?:readonly FusionPreview[]}>;
 export const BUBBLE_RULES = Object.freeze({damage:18,rankDamage:5,interval:1.7,speed:70,life:2.4,contact:18,radius:62,range:300,cap:12});
@@ -28,6 +29,11 @@ export class Progression {
   neural = 0;
   kinetic = 0;
   fortress = 0;
+  tendril=0;
+  bone=0;
+  membrane=0;
+  regeneration=0;
+  readonly evolutionEnabled:boolean;
   private readonly g08Fusion:boolean;
   private readonly experimentalFusion:boolean;
   private readonly fusionEnabled:boolean;
@@ -39,7 +45,7 @@ export class Progression {
   }
   private history:FusionPreview[] = [];
   // Until the attack and confirmation UI ship, the normal game never opts in.
-  constructor(fusionEnabled=false,experimentalFusion=false,g08Fusion=false){this.g08Fusion=g08Fusion;this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;}
+  constructor(fusionEnabled=false,experimentalFusion=false,g08Fusion=false,evolutionEnabled=false){this.evolutionEnabled=evolutionEnabled;this.g08Fusion=g08Fusion;this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;}
   get fusionHistory():ReadonlyArray<FusionPreview>{return Object.freeze([...this.history]);}
   attack = 0;
   speed = 0;
@@ -95,6 +101,9 @@ export class Progression {
     if(this.fusionEnabled&&this.experimentalFusion&&this.acid>0&&this.acid<5)choices.push({id:'acid',name:'Acid Pop',description:`Rank ${this.acid} → ${this.acid+1}: splash damage ${this.acidDamage} → ${this.acidDamage+ACID_RULES.rankDamage}`});
     if(this.fusionEnabled&&this.experimentalFusion&&this.handshake>0&&this.handshake<5)choices.push({id:'handshake',name:'Shocking Handshake',description:`Rank ${this.handshake} → ${this.handshake+1}: sweep ${this.handshakeDamage} → ${this.handshakeDamage+6}; chain ${this.handshakeChainDamage} → ${this.handshakeChainDamage+3}`});
     if(this.fusionEnabled&&this.experimentalFusion&&this.g08Fusion)for(const id of ['neural','kinetic','fortress'] as const)if(this[id]>0&&this[id]<5){const recipe=FUSION_CATALOG.find(q=>q.result===id)!;choices.push({id,name:recipe.name,description:`Rank ${this[id]} → ${this[id]+1}: strengthen ${id==='neural'?'projectile and chain':id==='kinetic'?'charged sweep':'shield and break burst'}.`});}
+    if(this.evolutionEnabled)for(const id of EVOLUTION_IDS){const rule=EVOLUTION_CATALOG[id],rank=this[id];if(rank>=rule.maxRank||(rule.kind==='weapon'&&rank===0&&this.activeSlots>=MAX_ACTIVE_WEAPONS))continue;
+      const next=rank+1,description=id==='tendril'?`${evolutionDamage(id,next)} damage · 60° sector · radius 128 · up to 3 enemies`:id==='bone'?`${evolutionDamage(id,next)} damage · 360° burst · radius 96`:id==='membrane'?`${8+(next-1)*4} separate shield · recharge 3/s after 5s without hit`:`${next*.5} HP/s after 4s without hit`;
+      choices.push({id,name:rule.name,description:`Rank ${rank} → ${next}: ${description}.`});}
     return choices;
   }
   private prepare():void {
@@ -106,6 +115,7 @@ export class Progression {
     if(this.fusionEnabled&&this.experimentalFusion&&this.acid>0)order.push('acid');
     if(this.fusionEnabled&&this.experimentalFusion&&this.handshake>0)order.push('handshake');
     if(this.fusionEnabled&&this.experimentalFusion&&this.g08Fusion)for(const id of ['neural','kinetic','fortress'] as const)if(this[id]>0)order.push(id);
+    if(this.evolutionEnabled)order.push(...EVOLUTION_IDS);
     const start=(this.level-1)*3%order.length;
     const ordered=order.slice(start).concat(order.slice(0,start)).flatMap(id=>choices.filter(c=>c.id===id)).slice(0,3);
     const fusionOptions=this.availableFusions(),fusion=fusionOptions[0];
@@ -138,6 +148,7 @@ export class Progression {
   }
   private applyMutation(choice:UpgradeId,fusion:FusionPreview|null):void {
     if(fusion){for(const input of fusion.inputs)this[input.id]=0;this[fusion.result.id]=fusion.result.rank;this.history.push(fusion);}
+    if(choice==='tendril'||choice==='bone'||choice==='membrane'||choice==='regeneration'){this[choice]++;return;}
     if(choice==='spit')this.spit++;else if(choice==='slappy')this.slappy++;else if(choice==='bubble')this.bubble++;else if(choice==='wiring')this.wiring++;else if(choice==='shock')this.shock++;else if(choice==='slobber')this.slobber++;else if(choice==='acid')this.acid++;else if(choice==='handshake')this.handshake++;else if(choice==='neural')this.neural++;else if(choice==='kinetic')this.kinetic++;else if(choice==='fortress')this.fortress++;else if(choice==='attack')this.attack++;else if(choice==='speed')this.speed++;else if(choice==='health')this.health++;
   }
   /** Same eligibility as XP upgrades, without rotating the available catalog. */

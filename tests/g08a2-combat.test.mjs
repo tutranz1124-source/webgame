@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Progression} from '../src/core/progression.ts';
+import {VisualCombat} from '../src/core/visual-combat.ts';
+import {GoldWallet} from '../src/core/gold-economy.ts';
+import {activeWeaponSlots} from '../src/core/fusion.ts';
+const start=()=>{const s=new VisualCombat(true,new GoldWallet(500),true,false,{},true,true);s.setPause('start',false);s.progression.spit=0;return s;};
+const tick=s=>s.advance(1/60,{x:0,y:0});
+test('A2 opt-in, shared four weapon slots, independent passive caps and stale gold quote',()=>{const old=new Progression(true,true,true);assert.ok(!old.shopQuotes().some(q=>q.id==='tendril'||q.id==='membrane'));const p=new Progression(true,true,true,true),w=new GoldWallet(200);Object.assign(p,{slappy:1,bubble:1,wiring:1});assert.equal(activeWeaponSlots(p),4);assert.ok(!p.shopQuotes().some(q=>q.id==='bone'));const q=p.shopQuotes().find(q=>q.id==='membrane');assert.ok(p.purchaseGold(w,q));assert.equal(p.purchaseGold(w,q),false);assert.equal(p.activeSlots,4);p.membrane=3;assert.ok(!p.shopQuotes().some(q=>q.id==='membrane'));});
+test('both weapons fire while stationary with exact independent geometry and immutable receipts',()=>{const s=start();Object.assign(s.progression,{tendril:1,bone:1});s.enemies.push({id:100,x:650,y:600,hp:100},{id:101,x:600,y:680,hp:100},{id:102,x:600,y:600-115,hp:100});tick(s);const cues=s.drainEvolutionCues();assert.deepEqual(cues.map(e=>e.weapon),['tendril','bone']);assert.equal(cues[0].radius,128);assert.equal(cues[1].radius,96);assert.ok(cues.every(e=>Object.isFrozen(e.targets)));assert.deepEqual(s.enemies.map(e=>e.hp),[70,84,100]);tick(s);assert.deepEqual(s.drainEvolutionCues(),[]);});
+test('membrane has precedence over fortress and pause freezes recharge',()=>{const s=start();Object.assign(s.progression,{membrane:1,fortress:1});s.membraneState={value:8,delay:0};s.shieldState={value:24,delay:0};s.hurtPlayer(10);assert.equal(s.membraneShield,0);assert.equal(s.shield,22);assert.equal(s.hp,100);assert.equal(s.drainEvolutionCues()[0].absorbed,8);assert.equal(s.drainFusionCues()[0].absorbed,2);s.setPause('manual',true);s.advance(.1,{x:0,y:0});assert.equal(s.membraneShield,0);assert.equal(s.shield,22);});
+test('regeneration heals only in active fixed steps and cannot heal defeat',()=>{const s=start();s.progression.regeneration=3;s.hp=50;s.lastAcceptedHitAt=s.elapsed;tick(s);assert.equal(s.hp,50);s.elapsed=4.1;tick(s);assert.ok(s.hp>50);s.hp=0;tick(s);assert.equal(s.hp,0);});
