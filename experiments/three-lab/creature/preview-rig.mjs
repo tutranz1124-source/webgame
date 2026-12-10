@@ -10,10 +10,11 @@ import {createCreatureDetailRig} from './creature-details.mjs';
 import {livingSkinTint} from './living-skin.mjs';
 import {createPlayerMutationRig} from './player-mutation-rig.mjs';
 import {createOrganicMaterialBank} from './materials.mjs';
-import {createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
+import {createBossMetamorphRig} from './boss-metamorph.mjs';
+import {surfaceFrame,createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
 import {ornamentLayout} from './species-ornaments.mjs';
 // Preview-only rig, independent of main.mjs, gameplay state and renderer host.
-export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,appendage=null}={}){
+export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,appendage=null,bossMetamorph=false}={}){
  const cleanup=[],root=new THREE.Group(),body=new THREE.Group();
  root.add(body);scene.add(root);
  cleanup.push(()=>scene.remove(root));
@@ -51,7 +52,8 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  const organicBank=player&&morphology?own(createOrganicMaterialBank(THREE.MeshStandardMaterial)):null;
  const mutation=organicBank?own(createPlayerMutationRig({THREE,actor,unitGeometry:ball,baseGeometry:coreGeo,bank:organicBank,bodyDuration:.45,torsoMaterial:()=>coreMat})):null;
  const concept=player&&appendage?own(createAppendageArtRig({THREE,parent:body,skinMaterial:skin,boneMaterial:ivory,form:appendage.form,createLimb:(parent,material,count)=>createOrganicLimb(THREE,parent,material,count)})):null;
- const ornaments=ornamentLayout(kind).map(()=>orb(body,kind==='toxic'?gutMat:kind==='support'?electricMat:kind==='armored'?ivory:skin));
+ const bossArt=kind==='professor'&&bossMetamorph?own(createBossMetamorphRig({THREE,parent:body,geometry:ball,materials:{armor:ivory,organ:glandMat,core:electricMat}})):null;
+ const ornaments=(bossArt?[]:ornamentLayout(kind)).map(()=>orb(body,kind==='toxic'?gutMat:kind==='support'?electricMat:kind==='armored'?ivory:skin));
  const attachment=player&&!mutation?own(createMutationAttachmentRig(actor,(p,count)=>createOrganicLimb(THREE,p,skin,count,6))):null;
  const details=own(createCreatureDetailRig(kind,body,(p,key)=>orb(p,key.startsWith('scar')?scarMat:key.startsWith('gland')?glandMat:key.startsWith('gut')?gutMat:key.startsWith('antenna')?electricMat:skin)));
  const synergy=player&&!mutation?own(createOrganicLimb(THREE,body,electricMat,3,6)):null;
@@ -76,6 +78,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
   const eyeOpen=player?p.death.active?p.death.eyeOpen:blink:blink*(sample.bossDetail?.eyeOpen??1);
   if(mutation){const j=shift('jaw');jaw.position.set(j[0],20+j[1],12+j[2]);lip.position.set(j[0],20+j[1],11+j[2]);jaw.scale.set(...jawScale);lip.scale.set(...jawScale.map((v,i)=>v*[1.16,1.22,1.18][i]));for(let i=0;i<2;i++){const d=shift(i?'eyeRight':'eyeLeft'),base=i?[5,28,9,3.5]:[-5,32,8,4.5];eyeSockets[i].position.set(base[0]+d[0],base[1]+d[1],base[2]+d[2]);eyeRigs[i].position.set(base[0]+d[0],base[1]+d[1],base[2]+base[3]*.3+d[2]);eyeRigs[i].scale.set(1,eyeOpen,1);}}
   else applyFacePose(actor,facePose(kind,posedScale,jawScale,eyeOpen));
+  if(bossArt)bossArt.update(sample.bossMorph,{sampleSurface:direction=>surfaceFrame((x,y,z)=>sculptPoint(x,y,z,kind),direction,posedScale,[0,24,0]),bossPose:sample.bossDetail,reduced,visible:accents});
   const role=ornamentLayout(kind,posedScale,[0,24,0],sample.bossDetail??{});for(let i=0;i<ornaments.length;i++){ornaments[i].position.set(...role[i].center);ornaments[i].scale.set(...role[i].scale);ornaments[i].visible=accents;}
   const legAnchors=[];for(let i=0;i<legs.length;i++){
    const side=i%2?-1:1,z=5-Math.floor(i/2)*8;

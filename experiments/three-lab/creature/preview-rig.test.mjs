@@ -37,7 +37,7 @@ function inspect(node){
 }
 test('every preview fixture updates finite transforms without geometry allocation and tears down resources',()=>{
  for(const fixture of previewFixtures()){
-  const {THREE,allocated,scene,merge}=mockThree(),rig=createPreviewRig(THREE,merge,scene,fixture.kind,{adaptive:true});
+  const {THREE,allocated,scene,merge}=mockThree(),rig=createPreviewRig(THREE,merge,scene,fixture.kind,{adaptive:true,bossMetamorph:!!fixture.bossArt});
   const before=allocated.length;
   for(const time of [0,.7,1.3,3]){
    rig.update(seekFixture(fixture,time),{projectedPixels:40,allowLow:true,accents:true});
