@@ -1,6 +1,6 @@
 // Presentation snapshots only: no mutation, currency or damage calculations.
-const weapons=[['spit','Spit Gland'],['slappy','Slappy Arm'],['bubble','Bubble Gut'],['wiring','Bad Wiring'],['shock','Shock Bubbles'],['slobber','Slobber Slapper'],['acid','Acid Pop'],['handshake','Shocking Handshake']];
-const passives=[['attack','Hyper Nerves'],['speed','Spring Legs'],['health','Thick Skin']];
+const weapons=[['spit','Spit Gland'],['slappy','Slappy Arm'],['bubble','Bubble Gut'],['wiring','Bad Wiring'],['shock','Shock Bubbles'],['slobber','Slobber Slapper'],['acid','Acid Pop'],['handshake','Shocking Handshake'],['neural','Neural Venom'],['kinetic','Kinetic Slam'],['fortress','Living Fortress'],['tendril','Tendril Lash'],['bone','Bone Spikes']];
+const passives=[['attack','Hyper Nerves'],['speed','Spring Legs'],['health','Thick Skin'],['membrane','Reinforced Membrane'],['regeneration','Regeneration']];
 const finite=n=>Number.isFinite(n)?Math.max(0,n):0;
 function meter(value,max){const ceiling=Math.max(1,finite(max)),current=finite(value);return {value:Math.min(current,ceiling),max:ceiling,text:Math.ceil(current)+' / '+Math.ceil(ceiling)};}
 function timeLeft(seconds){const n=Math.ceil(finite(seconds));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');}
@@ -18,13 +18,13 @@ export function hudModel(sim,{bossAt,machineAt,maxSlots}){
  else if(sim.machinePosition)objective=sim.canOpenMachine?'Mutation machine ready · interact now':'Mutation machine available · '+Math.ceil(finite(sim.machineDistance))+' units away';
  else if(sim.elapsed<machineAt)objective='Mutation machine in '+timeLeft(machineAt-sim.elapsed);
  else objective='Professor Blunder in '+timeLeft(bossAt-sim.elapsed);
- return {health:meter(sim.hp,p.maxHp),xp:meter(p.xp,p.threshold),bossHealth:boss.status==='active'||boss.status==='emerging'?meter(boss.hp,boss.maxHp):null,objective,build:'Weapons '+p.activeSlots+'/'+maxSlots+' · '+(build.join(' · ')||'None'),bonuses:bonuses.join(' · '),economy:'Gold '+sim.gold+' · Level '+p.level+' · Auto spent '+sim.autoGoldSpent};
+ return {membrane:p.membrane>0&&Number.isFinite(sim.maxMembraneShield)&&sim.maxMembraneShield>0&&Number.isFinite(sim.membraneShield)?meter(sim.membraneShield,sim.maxMembraneShield):null,shield:p.fortress>0&&Number.isFinite(sim.maxShield)&&sim.maxShield>0&&Number.isFinite(sim.shield)?meter(sim.shield,sim.maxShield):null,charge:p.kinetic>0&&Number.isFinite(sim.kineticCharge)?meter(Math.round(Math.max(0,Math.min(1,sim.kineticCharge))*100),100):null,health:meter(sim.hp,p.maxHp),xp:meter(p.xp,p.threshold),bossHealth:boss.status==='active'||boss.status==='emerging'?meter(boss.hp,boss.maxHp):null,objective,build:'Weapons '+p.activeSlots+'/'+maxSlots+' · '+(build.join(' · ')||'None'),bonuses:bonuses.join(' · '),economy:'Gold '+sim.gold+' · Level '+p.level+' · Auto spent '+sim.autoGoldSpent};
 }
 // Avoid repeated DOM setters; these nodes are owned by the HUD controller.
 export function writeChanged(node,property,value){if(node[property]===value)return false;node[property]=value;return true;}
 export function renderHud(getNode,model){
  for(const [id,text] of [['economy',model.economy],['objective',model.objective],['build',model.build],['bonuses',model.bonuses]])writeChanged(getNode(id),'textContent',text);
- for(const [id,data] of [['hp',model.health],['xp',model.xp],['boss-hp',model.bossHealth]]){
+ for(const [id,data] of [['hp',model.health],['xp',model.xp],['boss-hp',model.bossHealth],['shield',model.shield],['kinetic-charge',model.charge],['membrane',model.membrane]]){
   const bar=getNode(id+'-meter'),label=getNode(id+'-label');
   writeChanged(getNode(id+'-row'),'hidden',!data);
   if(!data)continue;

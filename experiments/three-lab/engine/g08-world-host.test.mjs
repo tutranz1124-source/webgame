@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {g08PracticeConfig,bossArtLifecycle} from './g08-world-host.mjs';
+const query=s=>({get:key=>Object.fromEntries(s.split('&').map(x=>x.split('=')))[key]??null});
+class Core{drainEvolutionCues(){}drainFusionCues(){}}
+const modules=Object.fromEntries(['biome','boss','surface','tendril','bossAccent'].map(k=>[k,()=>{}]));
+test('G08 is strictly unsaved opt-in and requires reviewed modules',()=>{assert.equal(g08PracticeConfig(query('g08=1'),Core,modules).enabled,false);assert.equal(g08PracticeConfig(query('practice=1&g08=1'),class{},modules).enabled,false);assert.equal(g08PracticeConfig(query('practice=1&g08=1'),Core,{...modules,tendril:null}).enabled,false);assert.equal(g08PracticeConfig(query('practice=1&g08=1&biome=containment'),Core,modules).theme,'containment');assert.equal(g08PracticeConfig(query('practice=1&g08=1&biome=fungal-funhouse'),Core,modules).theme,'laboratory');});
+test('boss art track uses supplied tier and clears on pool reuse, disposes once',()=>{let clears=0,disposals=0;const seen=[],rig={update(s,o){seen.push([s,o.visible]);},clear(){clears++;},dispose(){disposals++;}};const life=bossArtLifecycle(rig),sample=(old,input)=>input.tier?{tier:input.tier,previous:old?.tier??null}:null;life.update(sample,{tier:1},{});life.update(sample,{tier:2},{});life.reset();life.update(sample,{tier:3},{});life.update(sample,{},{});assert.deepEqual(seen,[[{tier:1,previous:null},true],[{tier:2,previous:1},true],[{tier:3,previous:null},true],[null,false]]);assert.equal(clears,1);life.dispose();life.dispose();assert.equal(disposals,1);});

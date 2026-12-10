@@ -1,3 +1,4 @@
+import {recipeEnabled} from './upgrade-card.mjs';
 // Presentation-only: aggregate authoritative hit events, never infer critical damage.
 export function createCombatFeedback(capacity=24){
  if(!Number.isSafeInteger(capacity)||capacity<1||capacity>128)throw new RangeError('Invalid feedback capacity');
@@ -46,12 +47,12 @@ export function milestoneKey(sim){
  if(sim.machinePosition)return 'machine';
  return 'survive';
 }
-export function fusionGuide(progression,catalog,resolve,experimental=false){
+export function fusionGuide(progression,catalog,resolve,experimental=false,g08=false){
  return catalog.map(recipe=>{
   const ranks=recipe.inputs.map(id=>({id,rank:progression[id]??0}));
   const resultRank=progression[recipe.result]??0;
-  const enabled=!recipe.experimental||experimental;
-  const preview=enabled?resolve(progression,...recipe.inputs,experimental):null;
-  return {name:recipe.name,recipe:recipe.recipe,ranks,resultRank,preview,status:!enabled?'experimental':resultRank>0?'equipped':preview?'ready':'locked'};
+  const enabled=recipeEnabled(recipe,experimental,g08);
+  const preview=enabled?resolve(progression,...recipe.inputs,experimental,g08):null;
+  return {name:recipe.name,recipe:recipe.recipe,ranks,resultRank,preview,status:!enabled?(recipe.g08?'integration pending':'experimental'):resultRank>0?'equipped':preview?'ready':'locked'};
  });
 }

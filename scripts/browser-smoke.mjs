@@ -33,14 +33,15 @@ try{
  await owner.keyboard.press('w');assert.equal(await owner.locator('#auto').isChecked(),false);
  await owner.locator('#auto').check();pass('authoritative HUD and keyboard manual takeover');
 
- await owner.locator('#laboratory > summary').click();await owner.waitForFunction(()=>document.querySelector('#fusion-guide').textContent.includes('Shock Bubbles'));await owner.locator('#mutation-atlas-panel > summary').click();await owner.waitForFunction(()=>document.querySelector('#mutation-atlas').textContent.includes('Acid Pop'));assert.match(await owner.locator('#mutation-atlas').innerText(),/Thick Skin/);await owner.locator('#mutation-atlas-panel > summary').click();await owner.locator('#plan-shock').click();assert.equal(await owner.locator('#strategy').inputValue(),'fusion-prep');await owner.locator('#laboratory > summary').click();pass('mutation laboratory opens and closes');
+ await owner.locator('#laboratory > summary').click();await owner.waitForFunction(()=>document.querySelector('#fusion-guide').textContent.includes('Shock Bubbles'));await owner.locator('#discovery-filter').selectOption('discovered');await owner.waitForFunction(()=>document.querySelector('#fusion-guide').textContent.includes('No recipes match'));await owner.locator('#discovery-filter').selectOption('all');await owner.locator('.recipe-card').first().waitFor();const recipeCount=await owner.locator('.recipe-card').count();assert.ok(recipeCount>=4);assert.equal(await owner.locator('#discovery-count').innerText(),'0 / '+recipeCount+' recipes discovered');await owner.locator('#mutation-atlas-panel > summary').click();await owner.waitForFunction(()=>document.querySelector('#mutation-atlas').textContent.includes('Acid Pop'));assert.match(await owner.locator('#mutation-atlas').innerText(),/Thick Skin/);await owner.locator('#mutation-atlas-panel > summary').click();await owner.locator('#plan-shock').click();assert.equal(await owner.locator('#strategy').inputValue(),'fusion-prep');await owner.locator('#laboratory > summary').click();pass('mutation laboratory opens and closes');pass('discovery filters use journal and core catalog');
  await owner.locator('#shop').click();await owner.locator('#upgrade button').first().waitFor();
  const before=await balance(owner);
  const quote=owner.locator('#upgrade button').filter({hasText:'Spit Gland'}).first();
+ assert.match(await quote.locator('.upgrade-meta').innerText(),/Gold upgrade.*Rank 1 → 2/);assert.ok(await owner.locator('.upgrade-heading').isVisible());assert.equal(await owner.locator('#shield-row').isVisible(),false);assert.equal(await owner.locator('#kinetic-charge-row').isVisible(),false);
  const label=await quote.locator('strong').innerText();const cost=Number(label.match(/(\d+) Gold/)[1]);
  await quote.click();
  await owner.waitForFunction(({key,revision})=>JSON.parse(localStorage.getItem(key)).revision>revision,{key,revision:before.revision});
- const after=await balance(owner);assert.equal(after.gold,before.gold-cost);assert.equal(after.revision,before.revision+1);pass('authoritative shop debit and durable revision');
+ const after=await balance(owner);assert.equal(after.gold,before.gold-cost);assert.equal(after.revision,before.revision+1);pass('authoritative shop debit and durable revision');pass('structured upgrade cards and dormant G08 meters');
  await owner.locator('#shop').click();await owner.locator('#pause').click();await owner.waitForTimeout(300);
  const time=await owner.locator('#status').innerText();await owner.waitForTimeout(500);assert.equal((await owner.locator('#status').innerText()).match(/(\d+\.\d+)s/)[1],time.match(/(\d+\.\d+)s/)[1]);await owner.locator('#pause').click();pass('pause freezes simulation clock');
  const second=await context.newPage();observe(second);await second.goto(host);await second.locator('#boot-error').waitFor();assert.match(await second.locator('#boot-error').innerText(),/lock-busy/);pass('second same-origin tab denied profile ownership');
@@ -56,7 +57,7 @@ try{
  pass('experimental fusion presets and authoritative dual-build HUD');
  await second.locator('#preset').selectOption('shock');await second.locator('#preset').selectOption('all');
  await second.locator('#restart').click();await gameReady(second);pass('practice preset and restart');
- await second.locator('#advanced-settings summary').click();await second.locator('#quality').selectOption('low');await second.locator('#reduced').check();await second.setViewportSize({width:390,height:844});await second.waitForTimeout(500);
+ await second.locator('#advanced-settings summary').click();await second.locator('#strategy').selectOption('survival');await second.waitForFunction(()=>document.querySelector('#strategy-summary').textContent.includes('Prioritizes health'));assert.match(await second.locator('#strategy-summary').innerText(),/Fusion always requires confirmation/);pass('strategy explanation follows actual settings');await second.locator('#combat-effects').selectOption('enhanced');await second.locator('#impact-camera').check();await second.waitForFunction(()=>Number(document.querySelector('#stage').dataset.effects)>0,{},{timeout:20000});assert.ok(Number(await second.locator('#stage').getAttribute('data-effects'))<=96);await second.locator('#combat-effects').selectOption('minimal');await second.waitForFunction(()=>document.querySelector('#stage').dataset.effects==='0'&&document.querySelector('#stage').dataset.impactParticles==='0');await second.locator('#combat-effects').selectOption('enhanced');await second.locator('#reduced').check();await second.waitForFunction(()=>document.querySelector('#stage').dataset.effects==='0'&&document.querySelector('#stage').dataset.impactParticles==='0');pass('combat effects controls, bounded live streaks and reduced motion');await second.locator('#quality').selectOption('low');await second.setViewportSize({width:390,height:844});await second.waitForTimeout(500);
  assert.ok(await second.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));pass('portrait viewport without horizontal overflow');
  const stageOpen=await second.locator('#stage').boundingBox();await second.locator('#advanced-settings summary').click();const stageClosed=await second.locator('#stage').boundingBox();assert.ok(Math.abs(stageOpen.height-stageClosed.height)<=1,'settings must not shrink arena');
  await second.locator('#advanced-settings summary').click();await second.locator('#camera-mode').selectOption('close');await second.waitForTimeout(200);await second.locator('#camera-mode').selectOption('tactical');await second.locator('#camera-mode').selectOption('adaptive');pass('portrait settings overlay and camera modes');
@@ -69,6 +70,23 @@ try{
  const reopened=await context.newPage();observe(reopened);await reopened.goto(host);await gameReady(reopened);assert.ok((await balance(reopened)).revision>=after.revision);assert.equal(await reopened.evaluate(()=>localStorage.getItem('mutation-mayhem:run-journal:v1')),journalBefore);pass('ownership released and wallet survives page close');
  const lab=await context.newPage();observe(lab);await lab.goto(host+'/experiments/three-lab/creature/preview.html');await lab.locator('#fixture option').first().waitFor({state:'attached'});await lab.waitForFunction(()=>document.querySelector('#metrics')?.textContent.trim().length>0);assert.equal(await lab.locator('#error').innerText(),'');assert.equal(await lab.locator('canvas').count(),1);await lab.screenshot({path:output+'/creature-lab.png'});await lab.close();pass('built isolated creature inspection lab');
  await context.close();
+ // Same deterministic practice workload, fixed 1/60 simulation tick, sequential contexts.
+ // SwiftShader/CI is a reproducible diagnostic, not real desktop/mobile hardware.
+ const reports=[];
+ for(const dpr of [1,.75]){
+  const c=await browser.newContext({viewport:{width:1280,height:800},deviceScaleFactor:1,reducedMotion:'no-preference'}),page=await c.newPage();observe(page);
+  await page.goto(host+'/?practice=1&tactics=1&preset=tactical-test&benchmark=1&dpr='+dpr);
+  await page.waitForFunction(()=>['complete','cancelled'].includes(document.querySelector('#stage').dataset.benchmarkStatus),{},{timeout:120000});
+  const report=JSON.parse(await page.locator('#stage').getAttribute('data-benchmark'));
+  await writeFile(output+'/benchmark-dpr-'+dpr+'.json',JSON.stringify(report,null,2));
+  assert.equal(report.status,'complete',JSON.stringify({reason:report.reason,changedKeys:report.changedKeys,config:report.config}));assert.equal(report.validFrames,90);assert.equal(report.warmupCompleted,30);assert.equal(report.invalidFrames,0);assert.equal(report.config.dpr,dpr);assert.ok(report.metrics.maxActors>0);assert.ok(report.metrics.maxDrawCalls>0);
+  reports.push(report);await page.screenshot({path:output+'/benchmark-dpr-'+dpr+'.png'});await c.close();
+ }
+ assert.deepEqual(reports[0].final,reports[1].final,'render DPR must not change fixed-step gameplay');
+ const benchmarkEvidence={browser:browser.version(),backend:'ANGLE SwiftShader (software)',platform:process.platform,arch:process.arch,commit:process.env.GITHUB_SHA??null,reports};
+ await writeFile(output+'/g08-render-benchmark.json',JSON.stringify(benchmarkEvidence,null,2));
+ for(const r of reports)console.log('G08_BENCHMARK',JSON.stringify({config:r.config,metrics:r.metrics,final:r.final}));
+ pass('fixed-step practice render benchmark and DPR gameplay parity');
  assert.deepEqual(evidence.errors,[]);
 }finally{
  if(browser)await browser.close();
