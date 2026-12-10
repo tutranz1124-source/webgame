@@ -302,6 +302,18 @@ try{
    await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>{const s=JSON.parse(document.querySelector('#stage').dataset.bleedPresentation??'{}');return s.exposures?.length===0&&s.ticks?.length===0;});
    pass('G10 Serrated Tissue passive slot, target status, actual HP tick, pause and restart');
   }
+  await g08Page.goto(host+'/?practice=1&g08=1&adaptiveMembrane=1&adaptiveTest=1&preset=adaptive-membrane&profile=1');await gameReady(g08Page);
+  if(await g08Page.locator('#stage').getAttribute('data-adaptive-membrane')==='true'){
+   await g08Page.locator('#auto').uncheck();
+   assert.match(await g08Page.locator('#bonuses').innerText(),/Adaptive Membrane 3/);assert.equal(await g08Page.locator('#membrane-row').isVisible(),false);
+   await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,s=JSON.parse(d.adaptiveStats??'null');return s?.hits>0&&s.prevented>0;});
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
+   const held=await g08Page.locator('#stage').evaluate(el=>({visual:JSON.parse(el.dataset.adaptivePresentation),core:JSON.parse(el.dataset.coreAdaptation),time:el.dataset.simElapsed,frame:Number(el.dataset.profileFrame)}));assert.deepEqual(held.visual.learned,held.core);
+   await g08Page.waitForFunction(f=>Number(document.querySelector('#stage').dataset.profileFrame)>f+2,held.frame);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);assert.deepEqual(JSON.parse(await g08Page.locator('#stage').getAttribute('data-adaptive-presentation')),held.visual);
+   await g08Page.screenshot({path:output+'/g10-adaptive-membrane.png'});
+   await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>{const s=JSON.parse(document.querySelector('#stage').dataset.adaptivePresentation??'{}');return s.learned===null&&s.receipts?.length===0;});
+   pass('G10 Adaptive Membrane learned source, actual mitigation, pause and restart');
+  }
   // Runtime torso PBR maps, fixed quality per unsaved renderer lifetime.
   if(textureAvailable){
    const evidenceRows=[];
