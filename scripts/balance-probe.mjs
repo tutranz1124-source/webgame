@@ -48,7 +48,7 @@ function run(c){
   const checkpoints=[];
   const wavePhases={pressure:0,breather:0,boss:0,cleanup:0};
   // Probe-only counters of observed actors; no simulation state, reward or RNG mutation.
-  const waveExposure={normal:0,charger:0,shooter:0,other:0,shooterActorSteps:0,peakShooters:0};let lastSeenEnemy=0;
+  const waveExposure={normal:0,charger:0,shooter:0,other:0,shooterActorSteps:0,peakShooters:0,chargerActorSteps:0,peakChargers:0};let lastSeenEnemy=0;
   const bossPatterns={slam:0,reactor:0,inspection:0};let lastBossAttack=-1;
   const upgrades={};const recordUpgrade=id=>{if(id)upgrades[id]=(upgrades[id]??0)+1;};
   const defense={fortressPulses:0,fortressBreaks:0,fortressAbsorbed:0,membraneAbsorbed:0};let firstKillAt=null,firstLevelAt=null;
@@ -83,7 +83,7 @@ function run(c){
     if(sim.paused&&!sim.progression.offer){if(sim.runPhase==='settlement')continue;throw new Error('Unexpected pause: '+c.id);}
     sim.advance(STEP,c.idle?{x:0,y:0}:autoPilot(sim));
     if(c.g08){for(const cue of sim.drainFusionCues()){if(cue.weapon!=='fortress')continue;if(cue.phase==='pulse')defense.fortressPulses++;if(cue.phase==='break')defense.fortressBreaks++;if(cue.phase==='absorb')defense.fortressAbsorbed+=cue.absorbed??0;}for(const cue of sim.drainEvolutionCues())if(cue.weapon==='membrane'&&cue.phase==='absorb')defense.membraneAbsorbed+=cue.absorbed??0;assert.ok(sim.shield>=0&&sim.shield<=sim.maxShield&&sim.membraneShield>=0&&sim.membraneShield<=sim.maxMembraneShield);}
-    if(c.encounterWaves){const w=sim.encounterWave;wavePhases[w.phase]++;let newest=lastSeenEnemy,activeShooters=0;for(const e of sim.enemies){if(e.hp>0&&e.shooter)activeShooters++;if(e.id>lastSeenEnemy){const kind=e.shooter?'shooter':e.charger?'charger':e.boss||e.elite||e.variant||e.tactical||e.exploder||e.splitter?'other':'normal';waveExposure[kind]++;newest=Math.max(newest,e.id);}}lastSeenEnemy=newest;waveExposure.shooterActorSteps+=activeShooters;waveExposure.peakShooters=Math.max(waveExposure.peakShooters,activeShooters);}
+    if(c.encounterWaves){const w=sim.encounterWave;wavePhases[w.phase]++;let newest=lastSeenEnemy,activeShooters=0,activeChargers=0;for(const e of sim.enemies){if(e.hp>0&&e.shooter)activeShooters++;if(e.hp>0&&e.charger)activeChargers++;if(e.id>lastSeenEnemy){const kind=e.shooter?'shooter':e.charger?'charger':e.boss||e.elite||e.variant||e.tactical||e.exploder||e.splitter?'other':'normal';waveExposure[kind]++;newest=Math.max(newest,e.id);}}lastSeenEnemy=newest;waveExposure.shooterActorSteps+=activeShooters;waveExposure.peakShooters=Math.max(waveExposure.peakShooters,activeShooters);waveExposure.chargerActorSteps+=activeChargers;waveExposure.peakChargers=Math.max(waveExposure.peakChargers,activeChargers);}
     if(c.advancedBoss){const a=sim.enemyAttackSnapshots.find(q=>q.kind==='boss');if(a?.pattern&&a.id!==lastBossAttack){lastBossAttack=a.id;bossPatterns[a.pattern]++;}}
     for(const event of sim.drainImpacts())if(event.target===-1)damageTaken+=event.amount;
     if(firstKillAt===null&&sim.runStats.kills>0)firstKillAt=sim.elapsed;if(firstLevelAt===null&&sim.progression.level>1)firstLevelAt=sim.elapsed;
