@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {creatureMorphology,morphologyDelta} from './morphology.mjs';
 import {ORGAN_SHAPES,organPoint,organPointG08} from './organ-shapes.mjs';
+import {blendVertices} from './shape-morph.mjs';
 import {createBodySurface,bodyVisual} from './asymmetry.mjs';
 const keys=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress'];
 test('new fusion families use stable IDs and distinct rank 1/3/5 dimensions',()=>{for(const id of keys){const plans=[1,3,5].map(r=>creatureMorphology({[id]:r}));assert.ok(plans.every(p=>p.organs.length>0));assert.deepEqual(plans[0].organs.map(o=>o.id),plans[2].organs.map(o=>o.id));assert.ok(plans[2].organs[0].scale[0]>plans[0].organs[0].scale[0]);for(const p of plans)for(const o of p.organs)for(const d of [o,...o.details])assert.ok(ORGAN_SHAPES.includes(d.shape));}});
@@ -28,4 +29,22 @@ test('direct distal silhouettes differ by family while retaining axial coordinat
  }
  // Non-direct organs and detail geometry preserve their old distal shape.
  for(const shape of ORGAN_SHAPES.filter(s=>!shapes.flat().includes(s)))assert.deepEqual(organPoint(shape,.6,.8,0),organPointG08(shape,.6,.8,0));
+});
+
+test('direct rank morphs preserve a bounded common topology at intermediate fractions',()=>{
+ const dirs=[];
+ for(let k=0;k<=24;k++)for(let j=0;j<48;j++){const y=1-2*k/24,r=Math.sqrt(1-y*y),a=j*Math.PI/24;dirs.push([r*Math.cos(a),y,r*Math.sin(a)]);}
+ for(const family of ['secretion','seed','toxic','horn']){
+  const shapes=ORGAN_SHAPES.filter(s=>s.startsWith(family+'-'));
+  const vertices=shapes.map(s=>Float32Array.from(dirs.flatMap(d=>organPoint(s,...d))));
+  for(const [a,b] of [[0,1],[1,2],[0,2]]){
+   const from=vertices[a],to=vertices[b],out=new Float32Array(from.length);
+   for(const fraction of [0,.125,.25,.5,.75,.875,1]){
+    blendVertices(from,to,out,fraction);
+    assert.ok(out.every(Number.isFinite));
+    for(let i=0;i<out.length;i+=3)assert.ok(Math.hypot(out[i],out[i+1],out[i+2])<=1+1e-6);
+    if(fraction===0)assert.deepEqual(out,from);if(fraction===1)assert.deepEqual(out,to);
+   }
+  }
+ }
 });

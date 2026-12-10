@@ -438,3 +438,51 @@ test('native Adaptive Membrane rank panels retain mesh identity and shared PBR m
  }finally{rig.dispose();bank.dispose();}
  track.assertDisposed('adaptive');assert.equal(scene.children.length,0);
 });
+
+test('native mixed direct organs and adaptive panels keep resource identity through spring, rank growth and rewind',()=>{
+ const scene=new THREE.Scene(),bank=createSkinTextureBank(THREE,256),maps=bank.materialParams(),track=trackResources();
+ const rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{adaptive:true,morphology:true,skinTextures:bank,regionalTextures:true,limbTextures:true});
+ const colors={acidTrail:0xa2c54c,parasiteSeeds:0x9bbd67,toxicGlands:0xa67cba,bioelectricHorn:0x93d8e9};
+ const ids=Object.keys(colors),profiles=[[.035,-.065],[-.024,.045],[.046,-.075],[.020,-.032]];
+ const mapDisposals=new Map(Object.values(maps).map(m=>[m,0]));
+ for(const m of mapDisposals.keys())m.addEventListener('dispose',()=>mapDisposals.set(m,mapDisposals.get(m)+1));
+ const collect=()=>{
+  const cores={},panels=[];
+  rig.root.traverse(o=>{
+   if(!o.isMesh||!o.visible)return;
+   const color=o.material.color.getHex();
+   if(color===0xc4a477)panels.push(o);
+   for(const id of ids)if(color===colors[id]&&(!cores[id]||cores[id].scale.length()<o.scale.length()))cores[id]=o;
+   if(o.material.map){
+    assert.equal(o.material.map,maps.map);assert.equal(o.material.normalMap,maps.normalMap);assert.equal(o.material.roughnessMap,maps.roughnessMap);
+    assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);
+   }
+  });
+  return {cores,panels};
+ };
+ const make=(rank,time,reduced=false)=>seekFixture({id:'g11-combined-native-study',kind:'player',art:true,mode:'idle',secretionArt:true,seedArt:true,toxicArt:true,hornArt:true,
+  progression:{...Object.fromEntries(ids.map(id=>[id,rank])),adaptiveMembrane:Math.min(3,(rank+1)/2),membrane:3,regeneration:3}},time,reduced);
+ try{
+  let earlier=[];
+  for(const [rank,time] of [[1,0],[3,.65],[5,1.4],[5,2]]){
+   const sample=make(rank,time),label='rank '+rank+' @ '+time;
+   rig.update(sample);track.inspect(rig.root,label);
+   const a=collect(),neutral={};assert.equal(a.panels.length,Math.min(3,(rank+1)/2)*2);
+   for(let i=0;i<earlier.length;i++)assert.equal(a.panels[i],earlier[i]);earlier=a.panels;
+   for(const id of ids){const m=a.cores[id];assert.ok(m,id);neutral[id]={mesh:m,geometry:m.geometry,scale:m.scale.toArray()};}
+   for(const m of a.panels){assert.equal(m.material.normalScale.x,.12);assert.equal(m.material.normalScale.y,.30);assert.equal(m.material.emissiveIntensity,0);}
+   const motion=Object.fromEntries(ids.map((id,i)=>{const [u,v]=profiles[i],x=1+u,y=1+v;return [id,{strain:1,scale:[x,y,1/(x*y)]}];}));
+   rig.update({...sample,visual:{...sample.visual,organMotion:motion}});track.inspect(rig.root,label+' spring');
+   const b=collect();let changed=0;
+   for(const id of ids){const m=b.cores[id],old=neutral[id];assert.equal(m,old.mesh);assert.equal(m.geometry,old.geometry);if(m.scale.toArray().some((v,i)=>Math.abs(v-old.scale[i])>1e-8))changed++;}
+   assert.ok(changed>0);assert.deepEqual(b.panels,a.panels);
+   rig.update(sample);const c=collect();
+   for(const id of ids){assert.equal(c.cores[id],neutral[id].mesh);assert.deepEqual(c.cores[id].scale.toArray(),neutral[id].scale);}
+   assert.deepEqual(c.panels,a.panels);track.inspect(rig.root,label+' neutral');
+  }
+  rig.update(make(1,0,true),{reduced:true});track.inspect(rig.root,'rewind');assert.equal(collect().panels.length,2);
+  const base=previewFixtures().find(f=>f.id==='g08-base');rig.update(seekFixture(base,0,true),{reduced:true});track.inspect(rig.root,'removed');
+  assert.equal(collect().panels.length,0);
+ }finally{rig.dispose();rig.dispose();for(const n of mapDisposals.values())assert.equal(n,0);bank.dispose();bank.dispose();}
+ track.assertDisposed('combined direct art');for(const n of mapDisposals.values())assert.equal(n,1);assert.equal(scene.children.length,0);
+});
