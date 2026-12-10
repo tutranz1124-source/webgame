@@ -13,6 +13,13 @@ export function limbTopology(pointCount,sides=8){
  return {rings,sides,pointCount,indices,cosines,sines};
 }
 
+// Optional art-only radius profile. Default retains the original limb output.
+export function limbRadiusProfile(profile,u,base){
+ const t=Math.max(0,Math.min(1,u));
+ if(profile==='tendril')return base*(.30+.82*(1-t)**1.55);
+ if(profile==='muscle')return base*(1+.24*Math.sin(Math.PI*t)**2);
+ return base;
+}
 export function sampleOrganicLimb(topology,points,options={},positions=new Float32Array(topology.rings*topology.sides*3),normals=new Float32Array(positions.length)){
  const {rings,sides,pointCount}=topology;
  const cosines=topology.cosines??Array.from({length:sides},(_,j)=>Math.cos(j*2*Math.PI/sides));
@@ -48,7 +55,7 @@ export function sampleOrganicLimb(topology,points,options={},positions=new Float
   // b = t x n; this orientation matches the outward index winding.
   const b=unit(cross(t,n),[0,0,1]);lastT=t;
   const u=length>1e-8?lengths[i]/length:i/(rings-1);
-  const base=leg?2.35-1.05*u:3.05-.95*u;
+  const base=limbRadiusProfile(options.profile,u,leg?2.35-1.05*u:3.05-.95*u);
   const joint=i%3===2?1.14:1;
   const radius=(i===0||i===rings-1)?0:base*kindScale*radiusScale*joint*(1+.14*tension*Math.sin(Math.PI*u))/Math.sqrt(stretch);
   for(let j=0;j<sides;j++){
@@ -70,7 +77,7 @@ export function createOrganicLimb(THREE,parent,material,pointCount,sides=8){
  geometry.setIndex(new THREE.BufferAttribute(topology.indices,1));
  const mesh=new THREE.Mesh(geometry,material);mesh.visible=false;parent.add(mesh);
  let disposed=false,previous=null;
- const signature=(points,options={})=>[points.length,...points.flatMap(p=>[p.length,...p]),options.type,options.kind,options.reduced,options.radiusScale,options.stretch,options.tension,options.floor];
+ const signature=(points,options={})=>[points.length,...points.flatMap(p=>[p.length,...p]),options.type,options.kind,options.reduced,options.radiusScale,options.stretch,options.tension,options.floor,options.profile];
  return {mesh,update(points,options){
   if(disposed)throw new Error('Organic limb disposed');
   const next=signature(points,options);

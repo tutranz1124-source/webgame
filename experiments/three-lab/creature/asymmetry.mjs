@@ -35,6 +35,7 @@ export function createBodySurface(ranks) {
   if(r.shock&&(r.bubble||r.wiring)) throw new RangeError('Conflicting fusion snapshot');
   if(r.slobber&&(r.spit||r.slappy)) throw new RangeError('Conflicting Slobber snapshot');
   if(r.acid&&(r.spit||r.bubble||r.shock||r.slobber))throw new RangeError('Conflicting Acid snapshot');
+  r.retainedHealth=r.fortress>0?1:r.health;r.retainedSpeed=r.kinetic>0?1:r.speed;
   return surfaceFromWeights(r);
 }
 
@@ -43,7 +44,7 @@ export function createBodySurface(ranks) {
 function surfaceFromWeights(weights){
   const r=Object.freeze({...weights});
   const active=regions.filter(([k])=>r[k]>0).map(([k,dir,amp,power])=>[dir,amp*r[k],power]);
-  const key=KEYS.map(k=>r[k]).join(':');
+  const key=[...KEYS,'retainedHealth','retainedSpeed'].map(k=>r[k]).join(':');
   const sculpt=(x,y,z,kind)=>{
     const base=sculptPoint(x,y,z,kind);
     if(kind!=='player') return base;
@@ -53,7 +54,8 @@ function surfaceFromWeights(weights){
       bulge+=amp*weight**power;
     }
     // Passive shape bias only; uniform health scaling is handled by morphology.
-    const waist=.06*r.speed*(1-y*y),shell=.045*r.health*(x*x-z*z);
+    const retained=effectiveBodyTraits(r);
+    const waist=.06*retained.speed*(1-y*y),shell=.045*retained.health*(x*x-z*z);
     const f=1+clamp(bulge-waist+shell,-.08,.32);
     return base.map(v=>v*f);
   };
@@ -63,10 +65,15 @@ function surfaceFromWeights(weights){
 export function blendBodySurfaces(from,to,progress){
  if(!Number.isFinite(progress))throw new RangeError('Invalid surface progress');
  if(progress<=0)return from;if(progress>=1)return to;
- const weights={};for(const k of KEYS)weights[k]=from.weights[k]+(to.weights[k]-from.weights[k])*progress;
+ const weights={};for(const k of [...KEYS,'retainedHealth','retainedSpeed'])weights[k]=from.weights[k]+(to.weights[k]-from.weights[k])*progress;
  return surfaceFromWeights(weights);
 }
+// The passive is retained throughout source-to-fusion morph, regardless of
+// transferred weapon rank. Blend the effective traits, not result rank weights.
+export function effectiveBodyTraits(weights){
+ return {health:clamp(weights.retainedHealth??(weights.health||0),0,1),speed:clamp(weights.retainedSpeed??(weights.speed||0),0,1)};
+}
 export function bodyVisual(plan,surface){
- const h=Math.max(surface.weights.health,Math.min(1,surface.weights.fortress*5)),s=Math.max(surface.weights.speed,Math.min(1,surface.weights.kinetic*5));
+ const {health:h,speed:s}=effectiveBodyTraits(surface.weights);
  return {...plan.body,scale:[1+.18*h,1+.105*h,1+.18*h],legTaper:1-.18*s};
 }
