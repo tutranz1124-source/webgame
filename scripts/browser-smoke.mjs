@@ -94,10 +94,18 @@ try{
   assert.equal(await g08Page.evaluate(k=>localStorage.getItem(k),key),null);
   await g08Page.screenshot({path:output+'/g08-specialization.png'});
   pass('G08 real specialization purchase and isolated practice wallet');
-  await g08Page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-arsenal&profile=1');await gameReady(g08Page);
+  await g08Page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-arsenal&profile=1&enemyDirector=1');await gameReady(g08Page);
   assert.match(await g08Page.locator('#build').innerText(),/Weapons 4\/4.*Neural Venom 2.*Kinetic Slam 2.*Tendril Lash 2.*Bone Spikes 2/);
   await g08Page.waitForFunction(()=>Number(document.querySelector('#stage').dataset.evolutionReleases)>0,{},{timeout:30000});
   assert.ok(Number(await g08Page.locator('#stage').getAttribute('data-evolution-releases'))<=24);
+  if(await g08Page.locator('#stage').getAttribute('data-enemy-director')==='true'){
+   await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.enemyAttacks??'[]').some(a=>Number.isSafeInteger(a.id)&&Number.isSafeInteger(a.actorId)&&a.progress>=0&&a.progress<=1),{},{timeout:30000});
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
+   const held=await g08Page.locator('#stage').evaluate(e=>({time:e.dataset.simElapsed,attacks:e.dataset.enemyAttacks,frame:Number(e.dataset.profileFrame)}));
+   await g08Page.waitForFunction(f=>Number(document.querySelector('#stage').dataset.profileFrame)>=f+3,held.frame);
+   assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);assert.equal(await g08Page.locator('#stage').getAttribute('data-enemy-attacks'),held.attacks);
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='false');pass('G08 authoritative enemy snapshots reach renderer and freeze on pause');
+  }
   await g08Page.screenshot({path:output+'/g08-arsenal.png'});
   await g08Page.locator('#advanced-settings summary').click();await g08Page.locator('#reduced').check();
   await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.evolutionReleases==='0');
