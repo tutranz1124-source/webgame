@@ -2,14 +2,14 @@ import type { Offer, Progression, UpgradeId } from './progression.ts';
 import type { ShopQuote } from './evolution-shop.ts';
 
 export type UpgradeStyle='balanced'|'survival'|'fusion-prep'|'slobber-prep';
-export type MutationFocus='tendril'|'bone'|'acidTrail';
+export type MutationFocus='tendril'|'bone'|'acidTrail'|'parasiteSeeds';
 export type AutoUpgradePolicy=Readonly<{xp:boolean;gold:boolean;style:UpgradeStyle;reserveGold:number;maxGoldPerRun:number;buildAware?:boolean;mutationFocus?:MutationFocus;defenseFirst?:boolean}>;
 export const DEFAULT_AUTO_UPGRADE:AutoUpgradePolicy=Object.freeze({xp:false,gold:false,style:'balanced',reserveGold:60,maxGoldPerRun:100});
 export const AUTO_GOLD_INTERVAL=5;
-export type UpgradeContext=Readonly<{progression:Readonly<Pick<Progression,'spit'|'slappy'|'bubble'|'wiring'|'shock'|'slobber'|'attack'|'speed'|'health'|'maxHp'|'activeSlots'>&{acid?:number;handshake?:number;neural?:number;kinetic?:number;fortress?:number;tendril?:number;bone?:number;membrane?:number;regeneration?:number;acidTrail?:number}>;hp:number;nearbyEnemies:number}>;
+export type UpgradeContext=Readonly<{progression:Readonly<Pick<Progression,'spit'|'slappy'|'bubble'|'wiring'|'shock'|'slobber'|'attack'|'speed'|'health'|'maxHp'|'activeSlots'>&{acid?:number;handshake?:number;neural?:number;kinetic?:number;fortress?:number;tendril?:number;bone?:number;membrane?:number;regeneration?:number;acidTrail?:number;parasiteSeeds?:number}>;hp:number;nearbyEnemies:number}>;
 export type AutoUpgradeResult=Readonly<{kind:'idle'|'manual-fusion'|'manual-specialization'|'blocked'|'xp'|'gold'|'purchase-failed';id?:UpgradeId;cost?:number}>;
 export function validPolicy(p:AutoUpgradePolicy):boolean {
-  return !!p&&typeof p.xp==='boolean'&&typeof p.gold==='boolean'&&(p.buildAware===undefined||typeof p.buildAware==='boolean')&&(p.defenseFirst===undefined||typeof p.defenseFirst==='boolean')&&(p.mutationFocus===undefined||p.mutationFocus==='tendril'||p.mutationFocus==='bone'||p.mutationFocus==='acidTrail')&&['balanced','survival','fusion-prep','slobber-prep'].includes(p.style)&&Number.isSafeInteger(p.reserveGold)&&p.reserveGold>=0&&Number.isSafeInteger(p.maxGoldPerRun)&&p.maxGoldPerRun>=0;
+  return !!p&&typeof p.xp==='boolean'&&typeof p.gold==='boolean'&&(p.buildAware===undefined||typeof p.buildAware==='boolean')&&(p.defenseFirst===undefined||typeof p.defenseFirst==='boolean')&&(p.mutationFocus===undefined||p.mutationFocus==='tendril'||p.mutationFocus==='bone'||p.mutationFocus==='acidTrail'||p.mutationFocus==='parasiteSeeds')&&['balanced','survival','fusion-prep','slobber-prep'].includes(p.style)&&Number.isSafeInteger(p.reserveGold)&&p.reserveGold>=0&&Number.isSafeInteger(p.maxGoldPerRun)&&p.maxGoldPerRun>=0;
 }
 export function upgradeScore(id:UpgradeId,c:UpgradeContext,style:UpgradeStyle):number {
   const p=c.progression,ratio=p.maxHp>0?Math.max(0,Math.min(1,c.hp/p.maxHp)):0,pressure=Math.max(0,Math.min(8,c.nearbyEnemies));
@@ -33,6 +33,7 @@ export function upgradeScore(id:UpgradeId,c:UpgradeContext,style:UpgradeStyle):n
     case 'tendril':return 40+pressure*2-(p.tendril??0)*4;
     case 'bone':return 34+pressure*4-(p.bone??0)*4;
     case 'acidTrail':return 34+pressure*3-(p.acidTrail??0)*4;
+    case 'parasiteSeeds':return 40+pressure*2-(p.parasiteSeeds??0)*4;
     case 'membrane':return 26+pressure*2+survival-(p.membrane??0)*4;
     case 'regeneration':return 20+32*(1-ratio)+survival-(p.regeneration??0)*4;
     case 'fusion':return -Infinity;
@@ -48,7 +49,7 @@ export function buildAwareUpgradeScore(id:UpgradeId,c:UpgradeContext,policy:Auto
   if(policy.style!=='balanced'&&policy.style!=='survival')return score;
   const ratio=p.maxHp>0?Math.max(0,Math.min(1,c.hp/p.maxHp)):0;
   // Explicit preference, not a grant or reserved slot. Leave critical recovery priorities intact.
-  if((id==='tendril'||id==='bone'||id==='acidTrail')&&policy.mutationFocus===id&&ratio>=.5)score+=(p[id]??0)===0?32:16;
+  if((id==='tendril'||id==='bone'||id==='acidTrail'||id==='parasiteSeeds')&&policy.mutationFocus===id&&ratio>=.5)score+=(p[id]??0)===0?32:16;
   if(policy.buildAware!==true||!((p.tendril??0)>0||(p.bone??0)>0))return score;
   const danger=1-ratio;
   switch(id){

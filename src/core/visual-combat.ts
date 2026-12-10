@@ -1,3 +1,4 @@
+import {PARASITE_RULES,parasiteDamage,selectParasiteTarget,newParasiteInfection,type ParasiteInfection} from './parasite-seeds.ts';
 import {ACID_TRAIL_RULES,acidTrailStats,activeAcidPools,depositAcidPool,acidPoolAt,type AcidPool} from './acid-trail.ts';
 import {waveSnapshot,waveRole} from './encounter-waves.ts';
 import {AttackPresentation,worldHeading,type PlayerAttackWeapon,type EnemyAttackSnapshot} from './attack-presentation.ts';
@@ -34,7 +35,7 @@ export type Arc = {points:Vec[];born:number};
 export type Sweep = Vec & {angle:number;born:number;radius?:number};
 export type ImpactKind = 'contact'|'spit'|'slap'|'bubble'|'electric'|'charge'|'blast'|'hostile';
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
-export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean;acidTrail?:boolean}>;
+export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean;acidTrail?:boolean;parasiteSeeds?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
 export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';capstone?:'execution-relay'|'momentum-shockwave'|'bastion-pulse';innerRadius?:number;phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
 export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;capstone?:EvolutionCapstone;innerRadius?:number;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number;synergy?:'fracture-burst'}>[]}>;
@@ -56,6 +57,7 @@ export class VisualCombat extends Foundation {
         case 'tendril':return this.tendrilTimer;
         case 'bone':return this.boneTimer;
         case 'acidTrail':return Math.max(0,this.acidTrailNextDeposit-this.elapsed);
+        case 'parasiteSeeds':return Math.max(0,this.parasiteNextCast-this.elapsed);
       }
     });
   }
@@ -120,6 +122,44 @@ export class VisualCombat extends Foundation {
   /** Immutable presentation snapshot, distinct from Acid Pop projectiles. */
   get acidTrailPools():readonly AcidPool[]{return this.defeated||this.runResult||this.lifecycle.settlementReady?Object.freeze([]):Object.freeze([...this.acidPools]);}
   get acidTrailStats(){return Object.freeze({deposits:this.acidPoolSequence,hits:this.acidTrailHitCount});}
+  private parasiteInfections:ParasiteInfection[]=[];
+  private parasiteSequence=0;
+  private parasiteNextCast=0;
+  private parasitePrimaryCount=0;
+  private parasiteSpreadCount=0;
+  private parasiteDetonationCount=0;
+  private parasiteHitCount=0;
+  private parasiteCues:Readonly<Vec & {id:number;targetId:number;born:number;generation:0|1;hpDamage:number}>[]=[];
+  get parasiteSeedsStats(){return Object.freeze({primary:this.parasitePrimaryCount,spread:this.parasiteSpreadCount,detonations:this.parasiteDetonationCount,hits:this.parasiteHitCount});}
+  get parasiteSeedSnapshots(){
+    if(this.defeated||this.runResult||this.lifecycle.settlementReady)return Object.freeze([]);
+    return Object.freeze(this.parasiteInfections.flatMap(i=>{const e=this.enemies.find(e=>e.id===i.targetId&&this.activeEnemy(e));return e?[Object.freeze({...i,x:e.x,y:e.y})]:[];}));
+  }
+  drainParasiteCues(){const cues=this.parasiteCues;this.parasiteCues=[];return cues;}
+  private updateParasiteSeeds():void {
+    const damage=parasiteDamage(this.progression.parasiteSeeds);
+    if(!this.progression.parasiteSeedsEnabled||!damage||this.defeated){this.parasiteInfections=[];return;}
+    const at=this.elapsed,r=PARASITE_RULES;
+    this.parasiteInfections=this.parasiteInfections.filter(i=>this.enemies.some(e=>e.id===i.targetId&&this.activeEnemy(e)));
+    const due=this.parasiteInfections.filter(i=>at+1e-9>=i.detonatesAt);
+    for(const i of due){
+      this.parasiteInfections=this.parasiteInfections.filter(s=>s.id!==i.id);
+      const e=this.enemies.find(e=>e.id===i.targetId&&this.activeEnemy(e));if(!e)continue;
+      const before=e.hp;this.hit(e,i.damage,e,'bubble');const hpDamage=before-Math.max(0,e.hp);
+      this.parasiteDetonationCount++;if(hpDamage>0)this.parasiteHitCount++;
+      if(this.parasiteCues.length>=128)this.parasiteCues.shift();
+      this.parasiteCues.push(Object.freeze({id:i.id,targetId:i.targetId,born:at,x:e.x,y:e.y,generation:i.generation,hpDamage}));
+      if(i.generation!==0||hpDamage<=0||this.parasiteInfections.length>=r.cap)continue;
+      const next=selectParasiteTarget(e,this.enemies,at,new Set(this.parasiteInfections.map(s=>s.targetId)),r.spreadRadius,e.id);
+      if(next){this.parasiteInfections.push(newParasiteInfection(++this.parasiteSequence,next.id,at,i.damage*r.spreadFactor,1));this.parasiteSpreadCount++;}
+    }
+    if(at+1e-9<this.parasiteNextCast||this.parasiteInfections.length>=r.cap)return;
+    const target=selectParasiteTarget(this.position,this.enemies,at,new Set(this.parasiteInfections.map(s=>s.targetId)),r.range);
+    if(!target)return;
+    this.parasiteInfections.push(newParasiteInfection(++this.parasiteSequence,target.id,at,damage,0));this.parasitePrimaryCount++;
+    const interval=r.interval/this.progression.attackFactor;this.parasiteNextCast=at+interval;
+    this.playerRelease('parasiteSeeds',interval,.3,Math.atan2(target.y-this.position.y,target.x-this.position.x));
+  }
   private updateAcidTrail():void {
     if(!this.progression.acidTrailEnabled||!acidTrailStats(this.progression.acidTrail).damage||this.defeated){if(this.acidPools.length)this.acidPools=[];return;}
     const r=ACID_TRAIL_RULES,at=this.elapsed;
@@ -196,7 +236,7 @@ export class VisualCombat extends Foundation {
   private zones:ControlZone[]=[];
   get controlZones():readonly ControlZone[]{return Object.freeze([...this.zones]);}
   private activeEnemy(e:Enemy):boolean{return e.hp>0&&(e.emergesAt??0)<=this.elapsed;}
-  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.extendedXpAttraction=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.projectileCounterplayEnabled=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.ecosystem=Object.freeze({...ecosystem});this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled,ecosystem.evolutionCapstones===true,ecosystem.fusionCapstones===true,ecosystem.acidTrail===true);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.extendedXpAttraction=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.projectileCounterplayEnabled=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.ecosystem=Object.freeze({...ecosystem});this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled,ecosystem.evolutionCapstones===true,ecosystem.fusionCapstones===true,ecosystem.acidTrail===true,ecosystem.parasiteSeeds===true);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   private readonly lifecycle=new RunLifecycle();
@@ -509,6 +549,7 @@ export class VisualCombat extends Foundation {
     if(this.progression.fortress>0)this.updateFortressPulse();
     if(this.progression.evolutionEnabled)this.updateEvolutionAttacks();
     if(this.progression.acidTrailEnabled)this.updateAcidTrail();
+    if(this.progression.parasiteSeedsEnabled)this.updateParasiteSeeds();
     this.enemies = this.enemies.filter(e => e.hp > 0);
     this.attackPresentation.retainEnemies(new Set(this.enemies.map(e=>e.id)));
     for(const p of this.pendingSplits){if(this.enemies.length>=36)break;this.enemies.push({id:this.nextId++,...p,hp:SPLITTER.childHp,splitter:'child',emergesAt:this.elapsed+SPAWN_WARNING});}

@@ -1,3 +1,4 @@
+import {PARASITE_RULES,parasiteDamage} from './parasite-seeds.ts';
 import {ACID_TRAIL_RULES,acidTrailStats} from './acid-trail.ts';
 import {specializationOptions,validSpecialization,validSpecializations,specializedMembrane,specializedRegeneration,type SpecializationId,type SpecializableId,type SpecializationSnapshot} from './specialization.ts';
 import {EVOLUTION_CATALOG,EVOLUTION_IDS,evolutionDamage,evolutionFootprint,CAPSTONE_RULES,type EvolutionId} from './evolution.ts';
@@ -7,7 +8,7 @@ import { unstableFactors, isUnstableId, type UnstableId } from './unstable.ts';
 import { shopPrice, type ShopQuote, type ShopUpgradeId } from './evolution-shop.ts';
 import type { GoldWallet } from './gold-economy.ts';
 
-export type UpgradeId = EvolutionId | 'acidTrail' | 'spit' | 'slappy' | 'bubble' | 'wiring' | 'fusion' | 'shock' | 'slobber' | 'acid' | 'handshake' | 'neural' | 'kinetic' | 'fortress' | 'attack' | 'speed' | 'health' | 'recover';
+export type UpgradeId = EvolutionId | 'acidTrail' | 'parasiteSeeds' | 'spit' | 'slappy' | 'bubble' | 'wiring' | 'fusion' | 'shock' | 'slobber' | 'acid' | 'handshake' | 'neural' | 'kinetic' | 'fortress' | 'attack' | 'speed' | 'health' | 'recover';
 export type Upgrade = Readonly<{id:UpgradeId;name:string;description:string;fusion?:FusionPreview;specializationOptions?:readonly Readonly<{id:SpecializationId;name:string;description:string}>[]}>;
 export type Offer = Readonly<{id:number;level:number;choices:ReadonlyArray<Upgrade>;fusionOptions?:readonly FusionPreview[]}>;
 export const BUBBLE_RULES = Object.freeze({damage:18,rankDamage:5,interval:1.7,speed:70,life:2.4,contact:18,radius:62,range:300,cap:12});
@@ -41,6 +42,8 @@ export class Progression {
   regeneration=0;
   acidTrail=0;
   readonly acidTrailEnabled:boolean;
+  parasiteSeeds=0;
+  readonly parasiteSeedsEnabled:boolean;
   readonly evolutionEnabled:boolean;
   readonly specializationEnabled:boolean;
   readonly capstonesEnabled:boolean;
@@ -49,7 +52,7 @@ export class Progression {
   private branches:Partial<Record<SpecializableId,SpecializationId>>={};
   get specializations():SpecializationSnapshot{return Object.freeze({...this.branches});}
   specializationFor(id:SpecializableId):SpecializationId|undefined{return this.specializationEnabled&&this[id]>=3?this.branches[id]:undefined;}
-  private validBuild():boolean{return (this.acidTrailEnabled||this.acidTrail===0)&&validFusionRanks(this)&&validSpecializations(this.branches,this)&&(!this.specializationEnabled||this.evolutionEnabled);}
+  private validBuild():boolean{return (this.acidTrailEnabled||this.acidTrail===0)&&(this.parasiteSeedsEnabled||this.parasiteSeeds===0)&&validFusionRanks(this)&&validSpecializations(this.branches,this)&&(!this.specializationEnabled||this.evolutionEnabled);}
   private readonly g08Fusion:boolean;
   private readonly experimentalFusion:boolean;
   private readonly fusionEnabled:boolean;
@@ -61,7 +64,7 @@ export class Progression {
   }
   private history:FusionPreview[] = [];
   // Until the attack and confirmation UI ship, the normal game never opts in.
-  constructor(fusionEnabled=false,experimentalFusion=false,g08Fusion=false,evolutionEnabled=false,specializationEnabled=false,capstonesEnabled=false,fusionCapstonesEnabled=false,acidTrailEnabled=false){this.acidTrailEnabled=evolutionEnabled&&acidTrailEnabled===true;this.fusionCapstonesEnabled=fusionEnabled&&experimentalFusion&&g08Fusion&&fusionCapstonesEnabled===true;this.evolutionEnabled=evolutionEnabled;this.capstonesEnabled=evolutionEnabled&&capstonesEnabled===true;this.specializationEnabled=evolutionEnabled&&specializationEnabled;this.g08Fusion=g08Fusion;this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;}
+  constructor(fusionEnabled=false,experimentalFusion=false,g08Fusion=false,evolutionEnabled=false,specializationEnabled=false,capstonesEnabled=false,fusionCapstonesEnabled=false,acidTrailEnabled=false,parasiteSeedsEnabled=false){this.parasiteSeedsEnabled=evolutionEnabled&&parasiteSeedsEnabled===true;this.acidTrailEnabled=evolutionEnabled&&acidTrailEnabled===true;this.fusionCapstonesEnabled=fusionEnabled&&experimentalFusion&&g08Fusion&&fusionCapstonesEnabled===true;this.evolutionEnabled=evolutionEnabled;this.capstonesEnabled=evolutionEnabled&&capstonesEnabled===true;this.specializationEnabled=evolutionEnabled&&specializationEnabled;this.g08Fusion=g08Fusion;this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;}
   get fusionHistory():ReadonlyArray<FusionPreview>{return Object.freeze([...this.history]);}
   attack = 0;
   speed = 0;
@@ -122,6 +125,7 @@ export class Progression {
       const options=this.specializationEnabled&&next===3&&!branch?specializationOptions(id):undefined;
       choices.push({id,name:rule.name,description:`Rank ${rank} → ${next}: ${description}.${options?' Choose one specialization; modifiers are scoped to this mutation.':''}`,...(options?{specializationOptions:options}:{})});}
     if(this.acidTrailEnabled&&this.acidTrail<ACID_TRAIL_RULES.maxRank&&(this.acidTrail>0||this.activeSlots<MAX_ACTIVE_WEAPONS)){const next=this.acidTrail+1,s=acidTrailStats(next);choices.push({id:'acidTrail',name:ACID_TRAIL_RULES.name,description:`Rank ${this.acidTrail} → ${next}: persistent pools · ${s.damage} damage every ${ACID_TRAIL_RULES.tickInterval}s · radius ${s.radius} · lasts ${ACID_TRAIL_RULES.lifetime}s · overlapping pools do not stack · XP only.`});}
+    if(this.parasiteSeedsEnabled&&this.parasiteSeeds<PARASITE_RULES.maxRank&&(this.parasiteSeeds>0||this.activeSlots<MAX_ACTIVE_WEAPONS)){const next=this.parasiteSeeds+1;choices.push({id:'parasiteSeeds',name:PARASITE_RULES.name,description:`Rank ${this.parasiteSeeds} → ${next}: attach to a nearby enemy · ${parasiteDamage(next)} damage after ${PARASITE_RULES.delay}s · may infect one nearby enemy for 60% damage · no further spread · XP only.`});}
     return choices;
   }
   private prepare():void {
@@ -134,6 +138,7 @@ export class Progression {
     if(this.fusionEnabled&&this.experimentalFusion&&this.handshake>0)order.push('handshake');
     if(this.fusionEnabled&&this.experimentalFusion&&this.g08Fusion)for(const id of ['neural','kinetic','fortress'] as const)if(this[id]>0)order.push(id);
     if(this.acidTrailEnabled)order.push('acidTrail');
+    if(this.parasiteSeedsEnabled)order.push('parasiteSeeds');
     if(this.evolutionEnabled)order.push(...EVOLUTION_IDS);
     const start=(this.level-1)*3%order.length;
     const ordered=order.slice(start).concat(order.slice(0,start)).flatMap(id=>choices.filter(c=>c.id===id)).slice(0,3);
@@ -172,6 +177,7 @@ export class Progression {
   }
   private applyMutation(choice:UpgradeId,fusion:FusionPreview|null,specialization?:SpecializationId):void {
     if(fusion){for(const input of fusion.inputs)this[input.id]=0;this[fusion.result.id]=fusion.result.rank;this.history.push(fusion);}
+    if(choice==='parasiteSeeds'){this.parasiteSeeds++;return;}
     if(choice==='acidTrail'){this.acidTrail++;return;}
     if(choice==='tendril'||choice==='bone'||choice==='membrane'||choice==='regeneration'){this[choice]++;if(specialization)this.branches[choice]=specialization;return;}
     if(choice==='spit')this.spit++;else if(choice==='slappy')this.slappy++;else if(choice==='bubble')this.bubble++;else if(choice==='wiring')this.wiring++;else if(choice==='shock')this.shock++;else if(choice==='slobber')this.slobber++;else if(choice==='acid')this.acid++;else if(choice==='handshake')this.handshake++;else if(choice==='neural')this.neural++;else if(choice==='kinetic')this.kinetic++;else if(choice==='fortress')this.fortress++;else if(choice==='attack')this.attack++;else if(choice==='speed')this.speed++;else if(choice==='health')this.health++;
@@ -180,7 +186,7 @@ export class Progression {
   shopQuotes():readonly ShopQuote[] {
     if(this.current||this.xp>=this.threshold)return Object.freeze([]);
     if(!this.validBuild()||![this.attack,this.speed,this.health].every(n=>Number.isInteger(n)&&n>=0&&n<=3))return Object.freeze([]);
-    const quotes:ShopQuote[]=this.eligibleChoices().filter(choice=>choice.id!=='acidTrail').map(choice=>{
+    const quotes:ShopQuote[]=this.eligibleChoices().filter(choice=>choice.id!=='acidTrail'&&choice.id!=='parasiteSeeds').map(choice=>{
       const id=choice.id as Exclude<ShopUpgradeId,'fusion'>,fromRank=this[id],toRank=fromRank+1;
       return Object.freeze({...choice,id,fromRank,toRank,cost:shopPrice(id,toRank)});
     });
