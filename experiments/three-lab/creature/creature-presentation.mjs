@@ -1,3 +1,4 @@
+import {handFloorClearance} from './animation/hand-floor-clearance.mjs';
 import {playerAttackPose} from './player-attack-pose.mjs';
 import {sampleAnimationDirector} from './animation/director.mjs';
 import {sampleMutationGrowth,applyMutationGrowth} from './animation/mutation-growth.mjs';
@@ -13,18 +14,7 @@ import {clearAttachedGland} from './organ-clearance.mjs';
 import {sampleTerminalPose} from './run-combat-details.mjs';
 import {sampleAcidMorph} from './ecosystem-appearance.mjs';
 // G03.B6 — unified render-only composition and object-space skin tint.
-export function handFloorClearance(arm,body,floor=0){
- // Matches Three.js Euler XYZ, y=0, and body-local nonuniform scale.
- // Assumes the upright root has positive uniform scale and floor is root-local.
- const [sx,sy,sz]=body.scale;
- const cx=Math.cos(body.pitch),sinX=Math.sin(body.pitch),cz=Math.cos(body.roll),sinZ=Math.sin(body.roll);
- const ax=cx*sinZ*sx,ay=cx*cz*sy,az=-sinX*sz;
- const radius=arm.handRadius*Math.hypot(ax,ay,az);
- const bottom=body.y+ax*arm.end[0]+ay*arm.end[1]+az*arm.end[2]-radius;
- if(bottom>=floor||ay<=1e-6)return {arm,lift:0,bottom};
- const lift=(floor-bottom)/ay;
- return {arm:{...arm,middle:[arm.middle[0],arm.middle[1]+lift*.5,arm.middle[2]],end:[arm.end[0],arm.end[1]+lift,arm.end[2]]},lift,bottom:floor};
-}
+export {handFloorClearance} from './animation/hand-floor-clearance.mjs';
 
 export function samplePlayerPresentation(previous,input={}){
  const {progression={},cues:legacyCues={},reduced=false,defeated=false,reset=false}=input;
@@ -41,6 +31,7 @@ export function samplePlayerPresentation(previous,input={}){
  const fusionResponse=input.fusionResponse?sampleFusionResponse(old?.fusionResponse,{time:input.time,heading,progression,runPhase:input.runPhase,reduced,defeated,reset,receipts:input.fusionResponse.receipts,kineticCharge:input.fusionResponse.kineticCharge,shield:input.fusionResponse.shield,maxShield:input.fusionResponse.maxShield}):null;
  const evolutionResponse=input.evolutionResponse?sampleEvolutionResponse(old?.evolutionResponse,{time:input.time,heading,progression,runPhase:input.runPhase,reduced,defeated,reset,receipts:input.evolutionResponse.receipts,shield:input.evolutionResponse.shield,maxShield:input.evolutionResponse.maxShield}):null;
  let attack=playerAttackPose(progression,cues,heading,reduced,quiet,fusionResponse?.pose);
+ const finalGlandClearance=!!director&&attack.gland.visible&&attack.gland.attachment==='dominant-hand';
  const death=playerDeathPose(old?.death?.state,{defeated,dt:input.dt,reduced,heading,fatalImpact:input.fatalImpact,reset});
  // A frozen simulation clock must not strand a fused organ mid-morph after defeat.
  const fusion=fusionPose(old?.fusion,{time:input.time,shock:attack.gut.acid?0:progression.shock,charge:attack.shockCharge,release:attack.shockRelease,reduced:reduced||quiet,reset});
@@ -66,19 +57,19 @@ export function samplePlayerPresentation(previous,input={}){
  const combatStyle=director?sampleCombatStyle(director.pose.attacks,director.pose.heading,reduced||quiet):null;
  if(combatStyle&&!reduced&&!quiet&&!death.active){
   const styled=applyCombatStyle(attack,body,arms,combatStyle);
-  attack=styled.attack;body=styled.body;arms=styled.arms.map(a=>handFloorClearance(a,body).arm);
-  arms=clearAttachedGland(arms,attack,body);
+  attack=styled.attack;body=styled.body;arms=finalGlandClearance?styled.arms:styled.arms.map(a=>handFloorClearance(a,body).arm);
+  if(!finalGlandClearance)arms=clearAttachedGland(arms,attack,body);
  }
  // A2 receipt accents affect the torso only; no duplicate attacking limbs.
  if(evolutionResponse&&!reduced&&!quiet&&!death.active&&Object.values(evolutionResponse.pose.body).some(v=>v!==0)){
   body=applyEvolutionBody(body,evolutionResponse.pose);
-  arms=arms.map(a=>handFloorClearance(a,body).arm);
-  arms=clearAttachedGland(arms,attack,body);
+  if(!finalGlandClearance)arms=arms.map(a=>handFloorClearance(a,body).arm);
+  if(!finalGlandClearance)arms=clearAttachedGland(arms,attack,body);
  }
  if(growth?.weight>0&&!death.active){
   body=applyMutationGrowth(body,growth.weight);
-  arms=arms.map(a=>handFloorClearance(a,body).arm);
-  arms=clearAttachedGland(arms,attack,body);
+  if(!finalGlandClearance)arms=arms.map(a=>handFloorClearance(a,body).arm);
+  if(!finalGlandClearance)arms=clearAttachedGland(arms,attack,body);
  }
  // Capture the last visible living pose once. Do not revive attack cues during the blend.
  const entry=death.active&&!reduced&&!death.done?(old?.death?.active?old.entry:old?.lastVisual):null;
@@ -87,9 +78,10 @@ export function samplePlayerPresentation(previous,input={}){
   body={y:terminal.bodyY,pitch:terminal.pitch,roll:terminal.roll,scale:[1,1,1]};
   arms=arms.map((a,i)=>{const side=i?1:-1;return {...a,middle:[a.middle[0]+side*terminal.armSpread*.5,a.middle[1]+terminal.armLift*.5,a.middle[2]],end:[a.end[0]+side*terminal.armSpread,a.end[1]+terminal.armLift,a.end[2]],tension:0};});
  }
- if(death.active){arms=arms.map(arm=>handFloorClearance(arm,body).arm);arms=clearAttachedGland(arms,attack,body);}
+ if(death.active&&!finalGlandClearance){arms=arms.map(arm=>handFloorClearance(arm,body).arm);if(!finalGlandClearance)arms=clearAttachedGland(arms,attack,body);}
  // Morph and tethers follow the final visible arm pose, after death blending and hand clearance.
- const attachment=sampleMutationAttachments(old?.attachment,{time:input.time,attack,arms,fusion,reduced,defeated:quiet,reset,...(director?{slobberRank:progression.slobber??0,glandRankScale:secondary.gland.map(v=>v*(combatStyle?.gland??1))}:{})});
+ const attachment=sampleMutationAttachments(old?.attachment,{time:input.time,attack,arms,fusion,reduced,defeated:quiet,reset,...(director?{slobberRank:progression.slobber??0,glandRankScale:secondary.gland.map(v=>v*(combatStyle?.gland??1)),...(finalGlandClearance?{body,smoothHandRadius:!death.active&&attack.arms[1].handRadius===4+progression.slobber*1.2}: {})}:{})});
+ if(attachment.arms)arms=attachment.arms;
  const glandPosition=attachment.glandPosition;
  attack.gland.scale=attachment.glandScale;
  const acidMorph=sampleAcidMorph(old?.acidMorph,{attack,glandPosition,time:input.time,reduced,quiet,reset});

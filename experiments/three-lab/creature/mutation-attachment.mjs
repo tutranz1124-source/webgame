@@ -1,3 +1,5 @@
+import {ellipsoidFloorLift} from './organ-clearance.mjs';
+import {handFloorClearance} from './animation/hand-floor-clearance.mjs';
 // G03.B13 — render-only connected mutation tissue and Slobber fusion morph.
 export function sampleMutationAttachments(previous,input){
  const {attack,arms,fusion,reduced=false,defeated=false,reset=false}=input;
@@ -15,9 +17,7 @@ export function sampleMutationAttachments(previous,input){
  const progress=fused?(started===null?1:clamp((time-started)/.68)):0;
  if(progress===1){started=null;originScale=null;}
  const k=progress*progress*(3-2*progress);
- const hand=arms[1],bodySocket=[10,21,5];
- const handSocket=[hand.end[0],hand.end[1]+hand.handRadius*.85,hand.end[2]];
- const glandPosition=mix(bodySocket,handSocket,k);
+ const bodySocket=[10,21,5];
  // Retarget rank contribution only, before the existing migration blend.
  // Current attack/secondary multipliers remain immediate, not filtered.
  let rankTrack=null,visualRank=rank;
@@ -33,6 +33,30 @@ export function sampleMutationAttachments(previous,input){
  const gain=i=>Number.isFinite(input.glandRankScale?.[i])?input.glandRankScale[i]:1;
  const targetScale=fused?attack.gland.scale.map((v,i)=>v+rankDelta*(i===0?.35:.30)*gain(i)):attack.gland.scale.slice();
  const glandScale=originScale?mix(originScale,targetScale,k):targetScale;
+ // The opted-in host supplies the final body transform. Correct the actual
+ // interpolated ellipsoid, not the target organ dimensions. Use the same
+ // visual rank for hand radius; the hand is still driven by current attack.
+ let finalArms=arms,hand=arms[1];
+ if(input.body&&fused&&attack.gland.visible){
+  if(input.smoothHandRadius&&rank!==null&&visualRank!==null){
+   hand={...hand,handRadius:hand.handRadius+1.2*rankDelta};
+  }
+  finalArms=[handFloorClearance(arms[0],input.body).arm,handFloorClearance(hand,input.body).arm];
+  hand=finalArms[1];
+ }
+ const handSocket=[hand.end[0],hand.end[1]+hand.handRadius*.85,hand.end[2]];
+ let glandPosition=mix(bodySocket,handSocket,k);
+ if(input.body&&fused&&attack.gland.visible){
+  const {lift}=ellipsoidFloorLift(glandPosition,glandScale,input.body);
+  if(lift>0){
+   // At settled attachment k=1, the hand and gland translate together.
+   // During migration distribute a bounded lift without dividing by tiny k.
+   const handLift=lift*k;
+   hand={...hand,middle:[hand.middle[0],hand.middle[1]+handLift*.5,hand.middle[2]],end:[hand.end[0],hand.end[1]+handLift,hand.end[2]]};
+   finalArms=[finalArms[0],hand];
+   glandPosition=k===1?[hand.end[0],hand.end[1]+hand.handRadius*.85,hand.end[2]]:[glandPosition[0],glandPosition[1]+lift,glandPosition[2]];
+  }
+ }
  const armPoint=hand.start.map((v,i)=>(1-k)**2*v+2*(1-k)*k*hand.middle[i]+k*k*hand.end[i]);
  const root=mix([6,22,2],armPoint,k);
  const tether=(visible,start,end,radius,tension=0)=>{
@@ -45,7 +69,7 @@ export function sampleMutationAttachments(previous,input){
   const tip=fusion.fused?fusion.tips[i]:{start:[side*4,34,0],end:[side*attack.antenna.spread,attack.antenna.height,0],width:1.5};
   tethers[key]=tether(attack.antenna.visible,tip.start,tip.end,tip.width/3,.25*attack.shockCharge);
  }
- return {state:{time,fused,started,originScale,glandScale:glandScale.slice(),...(rankMode?{glandVisible:attack.gland.visible}:{}),...(rankTrack?{rankTrack:Object.freeze(rankTrack)}:{})},progress,glandPosition,glandScale,tethers};
+ return {state:{time,fused,started,originScale,glandScale:glandScale.slice(),...(rankMode?{glandVisible:attack.gland.visible}:{}),...(rankTrack?{rankTrack:Object.freeze(rankTrack)}:{})},progress,glandPosition,glandScale,tethers,...(input.body?{arms:finalArms}:{})};
 }
 
 export function createMutationAttachmentRig(actor,makeLimb){
