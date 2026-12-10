@@ -4,17 +4,17 @@ import {COMBAT_STYLE_IDS,sampleCombatStyle as sample,applyCombatStyle} from './a
 import {sampleAnimationDirector} from './animation/director.mjs';
 const a=(weapon,phase='active',progress=1,heading=0)=>({id:1,weapon,phase,progress,heading});
 const near=(x,y)=>{if(typeof x==='number')assert.ok(Math.abs(x-y)<1e-9,`${x} != ${y}`);else for(const k of Object.keys(x))near(x[k],y[k]);};
-test('nine authored accepted contact poses have distinct body/organ/arm signatures',()=>{
- const expected=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','acidTrail'];
+test('ten authored accepted contact poses have distinct body/organ/arm signatures',()=>{
+ const expected=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','acidTrail','parasiteSeeds'];
  assert.deepEqual(COMBAT_STYLE_IDS,expected);
  const poses=expected.map(w=>sample([{...a(w),releasedAt:1}]));
  assert.equal(new Set(poses.map(v=>JSON.stringify(v))).size,expected.length);
  for(const pose of poses)assert.notDeepEqual(pose,sample());
- assert.deepEqual(sample([a('acidTrail')]),sample());
+ assert.deepEqual(sample([a('acidTrail')]),sample());assert.deepEqual(sample([a('parasiteSeeds')]),sample());
 });
 test('legacy clip boundaries and actual post-release boundaries are continuous; recovery is neutral',()=>{
  for(const w of COMBAT_STYLE_IDS){
-  if(w!=='acidTrail'){
+  if(!['acidTrail','parasiteSeeds'].includes(w)){
    for(const [p,q] of [['anticipation','active'],['active','follow-through'],['follow-through','recovery']])near(sample([a(w,p,1)]),sample([a(w,q,0)]));
    near(sample([a(w,'recovery',1)]),sample());
   }

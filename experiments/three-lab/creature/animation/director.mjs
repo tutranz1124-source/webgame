@@ -1,7 +1,7 @@
 import {sampleImpactAngles} from '../../impact.mjs';
 // G08B1: read-only animation layers. All clocks and attack phases come from the host.
 // No Three.js, collision, damage, cooldown, projectile or gameplay state ownership.
-export const PLAYER_ATTACK_IDS=Object.freeze(['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','acidTrail']);
+export const PLAYER_ATTACK_IDS=Object.freeze(['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','acidTrail','parasiteSeeds']);
 const PHASES=Object.freeze(['anticipation','active','follow-through','recovery','interrupted']);
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:a));
 const smooth=t=>t*t*(3-2*t);
@@ -16,8 +16,9 @@ function readAttacks(input){
  if(!Array.isArray(input.attacks)||input.attacks.length>PLAYER_ATTACK_IDS.length)return Object.freeze(out);
  for(const a of input.attacks){
   if(!a||!validId(a.id)||!PLAYER_ATTACK_IDS.includes(a.weapon)||!PHASES.includes(a.phase)||!Number.isFinite(a.progress)||a.progress<0||a.progress>1||!Number.isFinite(ranks[a.weapon])||ranks[a.weapon]<=0)continue;
-  // Acid Trail is an actual deposit, never a speculative legacy windup.
-  if(a.weapon==='acidTrail'&&(a.releasedAt===undefined||!Number.isInteger(ranks.acidTrail)||ranks.acidTrail>5))continue;
+  // Direct weapons require actual primary releases, never speculative legacy windup.
+  if(['acidTrail','parasiteSeeds'].includes(a.weapon)&&(a.releasedAt===undefined||!Number.isInteger(ranks[a.weapon])||ranks[a.weapon]>5))continue;
+  if(a.weapon==='parasiteSeeds'&&!Number.isFinite(a.heading))continue;
   // A4.1 actual cast snapshots are post-release, not speculative windups.
   if(a.releasedAt!==undefined&&(!Number.isFinite(a.releasedAt)||a.releasedAt<0||a.releasedAt>input.time||a.phase==='anticipation'))continue;
   // Reject the entire ambiguous snapshot rather than choose one conflicting attack.
@@ -52,6 +53,7 @@ function weaponCues(attacks,heading){
    case 'bubble':case 'acid':case 'shock':merge('bubbleCharge','bubbleRelease',c,r);break;
    case 'wiring':merge('electricCharge','electricRelease',c,r);break;
    case 'acidTrail':out.acidTrailRelease=r;break;
+   case 'parasiteSeeds':out.parasiteSeedsRelease=r;break;
   }
  }
  return out;
@@ -98,8 +100,8 @@ export function sampleAnimationDirector(previous,input={}){
  const active=attacks.filter(a=>a.phase!=='interrupted');
  const primary=terminal??(hitWeight>0?'hit-react':(['active','anticipation','follow-through','recovery'].find(p=>active.some(a=>a.phase===p))??(moving?'locomotion':'idle')));
  const cues=neutral?zeroCues():weaponCues(attacks,heading);
- // Preserve legacy cue shape for builds without Acid Trail.
- if(Number.isInteger(input.progression?.acidTrail)&&input.progression.acidTrail>=1&&input.progression.acidTrail<=5)cues.acidTrailRelease??=0;
+ // Preserve legacy cue shape for builds without installed direct weapons.
+ for(const w of ['acidTrail','parasiteSeeds'])if(Number.isInteger(input.progression?.[w])&&input.progression[w]>=1&&input.progression[w]<=5)cues[w+'Release']??=0;
  const pose=Object.freeze({primary,attacks,body:Object.freeze(body),cues:Object.freeze(cues),hitId:hitWeight>0?hit.id:null,hitWeight:neutral?0:hitWeight,moving,heading});
  const state=Object.freeze({time,heading,turn:neutral?0:turn,hit,terminal,reduced,pose});
  return {state,pose};

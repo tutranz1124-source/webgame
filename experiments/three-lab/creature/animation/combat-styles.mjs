@@ -12,7 +12,10 @@ const PROFILES=Object.freeze({
  acid:profile([-.55,-.05,.015,0,.6,.55,.03,.035,.12],[.35,.14,-.025,0,-.7,.75,.13,-.045,-.15],[0,.015,0,0,0,.1,.015,0,.02]),
  handshake:profile([-1,-.045,-.08,-2,3.5,.85,.03,.045,0],[.4,.085,.11,4,2.5,1,.10,-.035,0],[-.15,.025,-.025,1,.7,.3,.02,0,0]),
  // Rear secretion: crouch and counterlean; no jaw, gut or melee duplication.
- acidTrail:profile([0,0,0,0,0,0,0,0,0],[-.55,-.095,.035,0,.25,.55,0,-.035,0],[.15,.04,-.012,0,0,.20,0,.025,0])
+ acidTrail:profile([0,0,0,0,0,0,0,0,0],[-.55,-.095,.035,0,.25,.55,0,-.035,0],[.15,.04,-.012,0,0,.20,0,.025,0]),
+ // Primary seed ejection: directional torso compression and elastic recoil.
+ // No jaw/gut/gland reuse, melee reach, delayed detonation or extra cast.
+ parasiteSeeds:profile([0,0,0,0,0,0,0,0,0],[.28,.075,.065,0,.35,.48,0,-.045,0],[-.22,-.045,-.03,0,.12,.15,0,.025,0])
 });
 export const COMBAT_STYLE_IDS=Object.freeze(Object.keys(PROFILES));
 // G10: authored recovery beats on the actual post-release phase.
@@ -27,14 +30,16 @@ const BEATS=Object.freeze({
  slobber:Object.freeze({at:.52,sweep:.56}),
  acid:Object.freeze({at:.4}),
  handshake:Object.freeze({at:.35,sweep:.45}),
- acidTrail:Object.freeze({at:.46})
+ acidTrail:Object.freeze({at:.46}),
+ parasiteSeeds:Object.freeze({at:.38})
 });
 const ZERO=Object.freeze(Array(9).fill(0));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:0));
 const mix=(a,b,t)=>{const u=clamp(t,0,1),s=u*u*(3-2*u);return a.map((v,i)=>v+(b[i]-v)*s);};
 function sampleClip(a){
  if(!a||!Object.hasOwn(PROFILES,a.weapon)||!Number.isFinite(a.progress)||a.progress<0||a.progress>1)return ZERO;
- if(a.weapon==='acidTrail'&&a.releasedAt===undefined)return ZERO;
+ if(['acidTrail','parasiteSeeds'].includes(a.weapon)&&a.releasedAt===undefined)return ZERO;
+ if(a.weapon==='parasiteSeeds'&&!Number.isFinite(a.heading))return ZERO;
  const [wind,contact,settle]=PROFILES[a.weapon],u=a.progress;
  if(a.releasedAt!==undefined){
   if(!Number.isFinite(a.releasedAt)||a.releasedAt<0)return ZERO;
@@ -76,6 +81,10 @@ export function sampleCombatStyle(attacks=[],heading=0,neutral=false,evolution=n
   // Body weight follows the accepted cast direction, not a fixed right lean.
   // The additive hand accent follows a small cross-body arc after contact.
   // Base arm reach and all hit geometry still belong to the existing layers.
+  if(a.weapon==='parasiteSeeds'){
+   sum[1]+=v[1]*(Math.cos(angle)-1);
+   sum[2]+=v[2]*(Math.sin(angle)-1);
+  }
   let reachAngle=angle;
   if(melee&&postRelease){
    sum[2]+=v[2]*(Math.sin(angle)-1);

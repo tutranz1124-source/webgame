@@ -38,3 +38,27 @@ test('Acid Trail uses actual post-release decay and clears through pause removal
  assert.equal(sample(later.state,input({time:1.31,progression,attacks:[{...a,phase:'recovery',progress:.2}]})).pose.cues.acidTrailRelease,0);
  assert.equal(sample(later.state,input({time:0,progression,reset:true,attacks:[]})).pose.cues.acidTrailRelease,0);
 });
+
+test('Parasite Seeds accepts only real primary cast with finite heading and installed rank; no inferred infection or detonation',()=>{
+ const progression={parasiteSeeds:1,acidTrail:1,spit:1};
+ const cast={id:31,weapon:'parasiteSeeds',phase:'active',progress:0,releasedAt:1,heading:Math.PI/2};
+ const p=sample(null,input({progression,attacks:[cast]})).pose;
+ assert.equal(p.cues.parasiteSeedsRelease,1);assert.equal(p.cues.acidTrailRelease,0);assert.equal(p.cues.spitRelease,0);assert.equal(p.attacks[0].heading,Math.PI/2);
+ for(const bad of [{...cast,heading:undefined},{...cast,heading:NaN},{...cast,releasedAt:undefined},{...cast,releasedAt:2},{...cast,phase:'anticipation'}]){
+  const q=sample(null,input({progression,attacks:[bad]})).pose;assert.equal(q.cues.parasiteSeedsRelease,0);assert.equal(q.attacks.length,0);
+ }
+ for(const rank of [0,-1,1.5,6,NaN])assert.equal(sample(null,input({progression:{parasiteSeeds:rank},attacks:[cast]})).pose.attacks.length,0);
+ const q=sample(null,input({progression,parasiteSeedSnapshots:[{id:1,generation:1}],parasiteCues:[{id:1,hpDamage:20}]})).pose;
+ assert.equal(q.cues.parasiteSeedsRelease,0);assert.equal(sample(null,input()).pose.cues.parasiteSeedsRelease,undefined);
+});
+test('Parasite Seeds uses accepted release decay and preserves independent simultaneous direct weapons',()=>{
+ const progression={parasiteSeeds:3,acidTrail:2},a={id:1,weapon:'parasiteSeeds',phase:'active',progress:0,releasedAt:1,heading:0},b={id:2,weapon:'acidTrail',phase:'active',progress:0,releasedAt:1};
+ const start=sample(null,input({progression,attacks:[a,b]}));
+ assert.equal(start.pose.cues.parasiteSeedsRelease,1);assert.equal(start.pose.cues.acidTrailRelease,1);
+ assert.equal(sample(start.state,input({progression,paused:true,attacks:[]})).state,start.state);
+ const next=sample(start.state,input({time:1.15,progression,attacks:[{...a,phase:'follow-through',progress:.5}]}));
+ assert.equal(next.pose.cues.parasiteSeedsRelease,.5);assert.equal(next.pose.cues.acidTrailRelease,0);
+ for(const extra of [{reduced:true},{defeated:true},{runPhase:'victory'}])assert.equal(sample(next.state,input({time:1.15,progression,attacks:[a],...extra})).pose.cues.parasiteSeedsRelease,0);
+ assert.equal(sample(next.state,input({time:1.15,progression:{acidTrail:2},paused:true,attacks:[]})).pose.cues.parasiteSeedsRelease,undefined);
+ assert.equal(sample(next.state,input({time:1.31,progression,attacks:[{...a,phase:'recovery',progress:0}]})).pose.cues.parasiteSeedsRelease,0);
+});

@@ -6,13 +6,13 @@ import {samplePlayerPresentation} from './creature-presentation.mjs';
 const attack=(id,weapon,phase='active',progress=0,extra={})=>({id,weapon,phase,progress,heading:Math.PI/2,releasedAt:2,...extra});
 const base={time:2,heading:0,progression:Object.fromEntries(PLAYER_ATTACK_IDS.map(k=>[k,1]))};
 const run=(attacks,extra={},old=null)=>sample(old,{...base,attacks,...extra});
-test('all fourteen accepted IDs retained; nine authored styles and five receipt-only weapons remain separate',()=>{
- const expected=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','acidTrail'];
+test('all fifteen accepted IDs retained; ten authored styles and five receipt-only weapons remain separate',()=>{
+ const expected=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','acidTrail','parasiteSeeds'];
  assert.deepEqual(PLAYER_ATTACK_IDS,expected);
  const attacks=expected.map((w,i)=>attack(i+1,w));
  const a=run(attacks).pose,legacy=run(attacks.filter(x=>COMBAT_STYLE_IDS.includes(x.weapon))).pose;
  assert.deepEqual(a.attacks.map(x=>x.weapon),expected);assert.deepEqual(a.cues,legacy.cues);
- assert.equal(a.cues.acidTrailRelease,1);
+ assert.equal(a.cues.acidTrailRelease,1);assert.equal(a.cues.parasiteSeedsRelease,1);
  assert.deepEqual(style(a.attacks),style(legacy.attacks));assert.ok(style(a.attacks).stance.brace>0);
  assert.ok(a.attacks.every(x=>x.releasedAt===2&&Object.isFrozen(x)));
  const g08=run(attacks.filter(x=>!COMBAT_STYLE_IDS.includes(x.weapon))).pose;

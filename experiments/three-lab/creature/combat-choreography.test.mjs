@@ -95,3 +95,19 @@ test('actual player presentation routes accepted Acid Trail cue to C without cha
  assert.ok(p.body.y<q.body.y);
  const reduced=samplePlayerPresentation(null,{...input,reduced:true});assert.equal(reduced.animation.cues.acidTrailRelease,0);
 });
+
+test('Parasite primary ejection is actor-local, mirrored and distinct from all other weapon channels',()=>{
+ const right=style([attack('parasiteSeeds','active',0,Math.PI/2)]),left=style([attack('parasiteSeeds','active',0,-Math.PI/2)]),front=style([attack('parasiteSeeds')]);
+ assert.ok(right.body.roll>0&&left.body.roll<0&&front.body.pitch>0);near(right.body.roll,-left.body.roll);
+ near(right.body.pitch,0);near(front.body.roll,0);near(style([attack('parasiteSeeds','active',0,Math.PI)],Math.PI/2).body.roll,right.body.roll);
+ assert.equal(right.gland,1);assert.equal(right.gut,1);assert.equal(right.jaw,1);assert.equal(right.arms[1][2],0);
+ assert.deepEqual(style([{...attack('parasiteSeeds'),releasedAt:undefined}]),style());assert.deepEqual(style([{...attack('parasiteSeeds'),heading:NaN}]),style());
+});
+test('actual player composition keeps Parasite Seeds independent from other organs and core attack geometry',()=>{
+ const input={time:2,heading:0,progression:{parasiteSeeds:1,acidTrail:1,level:2},animation:{attacks:[attack('parasiteSeeds')]},dt:1/60};
+ const p=samplePlayerPresentation(null,input),q=samplePlayerPresentation(null,{...input,animation:{attacks:[]}});
+ assert.equal(p.animation.cues.parasiteSeedsRelease,1);assert.equal(p.animation.cues.acidTrailRelease,0);
+ assert.deepEqual(p.attack.gut,q.attack.gut);assert.deepEqual(p.attack.gland,q.attack.gland);
+ assert.deepEqual(p.arms.map(a=>a.start),q.arms.map(a=>a.start));assert.ok(p.body.pitch>q.body.pitch);
+ assert.equal(samplePlayerPresentation(null,{...input,reduced:true}).animation.cues.parasiteSeedsRelease,0);
+});
