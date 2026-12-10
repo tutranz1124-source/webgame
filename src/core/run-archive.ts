@@ -1,3 +1,4 @@
+import {validSerratedRank} from './serrated-tissue.ts';
 import {XP_WEAPON_IDS,validXpWeaponRanks,presentXpWeaponRanks,type XpWeaponRanks} from './xp-weapon-registry.ts';
 import {validSpecializations,type SpecializationSnapshot} from './specialization.ts';
 import type { RunReport } from './run-report.ts';
@@ -13,8 +14,8 @@ export const ARCHIVE_KEY='mutation-mayhem:run-archive';
 export const ARCHIVE_LIMIT=100;
 export const ARCHIVE_MAX_BYTES=256_000;
 const RANK_IDS=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane','regeneration','attack','speed','health'] as const;
-export type ArchiveBuild=Readonly<Record<typeof RANK_IDS[number],number>&XpWeaponRanks>;
-export const DISCOVERY_IDS=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane','regeneration',...XP_WEAPON_IDS,'speed','health','absolute_unit','badly_overcharged','shock-bubbles','slobber-slapper','acid-pop','shocking-handshake','neural-venom','kinetic-slam','living-fortress','normal','special','elite','boss'] as const;
+export type ArchiveBuild=Readonly<Record<typeof RANK_IDS[number],number>&XpWeaponRanks&{serratedTissue?:number}>;
+export const DISCOVERY_IDS=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane','regeneration',...XP_WEAPON_IDS,'serratedTissue','speed','health','absolute_unit','badly_overcharged','shock-bubbles','slobber-slapper','acid-pop','shocking-handshake','neural-venom','kinetic-slam','living-fortress','normal','special','elite','boss'] as const;
 export type DiscoveryId=typeof DISCOVERY_IDS[number];
 export const ACHIEVEMENT_IDS=['first-victory','chaos-victory','untouched-victory','fusion-discovery','hundred-kills','thousand-kills'] as const;
 export type AchievementId=typeof ACHIEVEMENT_IDS[number];
@@ -26,7 +27,7 @@ const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n
 const outcome=(x:unknown):x is RunOutcome=>x==='victory'||x==='defeat'||x==='abandoned';
 const obj=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
 function ids<T extends string>(x:unknown,allowed:readonly T[]):x is T[]{return Array.isArray(x)&&x.length<=allowed.length&&new Set(x).size===x.length&&x.every(v=>allowed.includes(v));}
-function validBuild(x:unknown):x is ArchiveBuild {return obj(x)&&validXpWeaponRanks(x)&&RANK_IDS.every(k=>(['handshake','neural','kinetic','fortress','tendril','bone','membrane','regeneration'].includes(k)&&x[k]===undefined)||nat(x[k])&&(x[k] as number)<=(k==='attack'||k==='speed'||k==='health'||k==='membrane'||k==='regeneration'?3:5));}
+function validBuild(x:unknown):x is ArchiveBuild {return obj(x)&&(x.serratedTissue===undefined||validSerratedRank(x.serratedTissue))&&validXpWeaponRanks(x)&&RANK_IDS.every(k=>(['handshake','neural','kinetic','fortress','tendril','bone','membrane','regeneration'].includes(k)&&x[k]===undefined)||nat(x[k])&&(x[k] as number)<=(k==='attack'||k==='speed'||k==='health'||k==='membrane'||k==='regeneration'?3:5));}
 function entry(x:unknown):x is ArchiveEntry {
  return obj(x)&&nat(x.id)&&x.id>0&&outcome(x.outcome)&&isDifficultyId(x.difficulty)&&typeof x.challenge==='string'&&Object.hasOwn(CHALLENGES,x.challenge)&&(x.stage===undefined||isStageId(x.stage))&&nat(x.seed)&&x.seed<=0xffffffff&&finite(x.elapsed)&&nat(x.kills)&&finite(x.damageTaken)&&nat(x.goldCollected)&&nat(x.goldSpent)&&nat(x.level)&&x.level>0&&validBuild(x.build)&&(x.specializations===undefined||validSpecializations(x.specializations,x.build))&&(x.speciesKills===undefined||validSpeciesKills(x.speciesKills,x.kills))&&ids(x.discoveries,DISCOVERY_IDS);
 }
@@ -37,16 +38,16 @@ function valid(x:unknown):x is Archive {
  if(x.pending!==undefined&&x.pending!==null&&(!entry(x.pending)||x.pending.id!==x.activeId))return false;
  return x.entries.every((e,i,a)=>entry(e)&&e.id<(x.nextId as number)&&e.id!==x.activeId&&(i===0||a[i-1].id<e.id));
 }
-const freezeEntry=(e:ArchiveEntry):ArchiveEntry=>Object.freeze({id:e.id,outcome:e.outcome,difficulty:e.difficulty,challenge:e.challenge,stage:e.stage??'laboratory',seed:e.seed,elapsed:e.elapsed,kills:e.kills,damageTaken:e.damageTaken,goldCollected:e.goldCollected,goldSpent:e.goldSpent,level:e.level,build:Object.freeze({...Object.fromEntries(RANK_IDS.map(k=>[k,e.build[k]??0])),...presentXpWeaponRanks(e.build)} as ArchiveBuild),...(e.specializations?{specializations:Object.freeze({...e.specializations})}:{}),...(e.speciesKills?{speciesKills:snapshotSpeciesKills(e.speciesKills)}:{}),discoveries:Object.freeze([...e.discoveries])});
+const freezeEntry=(e:ArchiveEntry):ArchiveEntry=>Object.freeze({id:e.id,outcome:e.outcome,difficulty:e.difficulty,challenge:e.challenge,stage:e.stage??'laboratory',seed:e.seed,elapsed:e.elapsed,kills:e.kills,damageTaken:e.damageTaken,goldCollected:e.goldCollected,goldSpent:e.goldSpent,level:e.level,build:Object.freeze({...Object.fromEntries(RANK_IDS.map(k=>[k,e.build[k]??0])),...presentXpWeaponRanks(e.build),...(e.build.serratedTissue!==undefined?{serratedTissue:e.build.serratedTissue}:{})} as ArchiveBuild),...(e.specializations?{specializations:Object.freeze({...e.specializations})}:{}),...(e.speciesKills?{speciesKills:snapshotSpeciesKills(e.speciesKills)}:{}),discoveries:Object.freeze([...e.discoveries])});
 const freeze=(x:Archive):Archive=>Object.freeze({version:1,revision:x.revision,nextId:x.nextId,activeId:x.activeId,pending:x.pending?freezeEntry(x.pending):null,entries:Object.freeze(x.entries.map(freezeEntry)),speciesDiscovered:Object.freeze([...(x.speciesDiscovered??[])]),recordLedger:x.recordLedger?freezeLedger(x.recordLedger):deriveLedger(x.entries,x.totalRuns),discoveries:Object.freeze([...x.discoveries]),achievements:Object.freeze([...x.achievements]),totalRuns:x.totalRuns,victories:x.victories,totalKills:x.totalKills,bestVictorySeconds:x.bestVictorySeconds});
 const fresh=()=>freeze({version:1,revision:0,nextId:1,activeId:null,entries:[],discoveries:[],achievements:[],totalRuns:0,victories:0,totalKills:0,bestVictorySeconds:null});
 export function summarizeRun(id:number,r:RunReport):ArchiveEntry|null {
  const d=new Set<DiscoveryId>();
- for(const key of ['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane','regeneration',...XP_WEAPON_IDS] as const)if((r.build[key]??0)>0)d.add(key);
+ for(const key of ['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane','regeneration',...XP_WEAPON_IDS,'serratedTissue'] as const)if((r.build[key]??0)>0)d.add(key);
  for(const f of r.build.fusionHistory){d.add(f.recipe);for(const input of f.inputs)d.add(input.id);}
  if(r.build.unstableId)d.add(r.build.unstableId);
  for(const k of ['normal','special','elite','boss'] as const)if(r.killsByType[k]>0)d.add(k);
- const s=r.result,e={id,outcome:s.outcome,difficulty:r.difficulty,challenge:r.rules?.challenge??'classic',stage:r.rules?.stage??'laboratory',seed:r.rules?.seed??0,elapsed:s.elapsed,kills:s.kills,damageTaken:r.damageTaken,goldCollected:s.goldCollected,goldSpent:s.goldSpent,level:s.level,build:{...Object.fromEntries(RANK_IDS.map(k=>[k,['handshake','neural','kinetic','fortress','tendril','bone','membrane','regeneration'].includes(k)?r.build[k]??0:r.build[k]])),...presentXpWeaponRanks(r.build)} as ArchiveBuild,...(r.build.specializations&&Object.keys(r.build.specializations).length?{specializations:r.build.specializations}:{}),...(r.speciesKills!==undefined?{speciesKills:r.speciesKills}:{}),discoveries:[...d]};
+ const s=r.result,e={id,outcome:s.outcome,difficulty:r.difficulty,challenge:r.rules?.challenge??'classic',stage:r.rules?.stage??'laboratory',seed:r.rules?.seed??0,elapsed:s.elapsed,kills:s.kills,damageTaken:r.damageTaken,goldCollected:s.goldCollected,goldSpent:s.goldSpent,level:s.level,build:{...Object.fromEntries(RANK_IDS.map(k=>[k,['handshake','neural','kinetic','fortress','tendril','bone','membrane','regeneration'].includes(k)?r.build[k]??0:r.build[k]])),...presentXpWeaponRanks(r.build),...(r.build.serratedTissue!==undefined?{serratedTissue:r.build.serratedTissue}:{})} as ArchiveBuild,...(r.build.specializations&&Object.keys(r.build.specializations).length?{specializations:r.build.specializations}:{}),...(r.speciesKills!==undefined?{speciesKills:r.speciesKills}:{}),discoveries:[...d]};
  return entry(e)?e:null;
 }
 export type ArchiveSession=Readonly<{snapshot:Archive;beginRun:()=>{status:ArchiveWrite;id?:number};recordRun:(id:number,report:RunReport)=>ArchiveWrite;stageRun:(id:number,report:RunReport)=>ArchiveWrite;commitStaged:()=>ArchiveWrite;discardInterruptedRun:()=>ArchiveWrite}>;
