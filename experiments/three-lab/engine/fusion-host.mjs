@@ -1,5 +1,5 @@
 // G08A1 optional host seam. No attack timeline, new hit, or replay of existing arc/sweep.
-const phases=Object.freeze({neural:['release','impact'],kinetic:['release'],fortress:['absorb','break']});
+const phases=Object.freeze({neural:['release','impact'],kinetic:['release'],fortress:['absorb','break','pulse']});
 const finite=(...xs)=>xs.every(Number.isFinite);
 function valid(e,t){
  if(!e||typeof e.weapon!=='string'||!Object.hasOwn(phases,e.weapon)||!phases[e.weapon].includes(e.phase)||!Number.isSafeInteger(e.id)||e.id<1||!finite(e.x,e.y,e.born)||e.born<0||e.born>t+1e-7)return false;
@@ -24,7 +24,7 @@ export function createFusionHost(){
    if(!valid(e,elapsed)){invalid++;continue;}
    if(e.id<=watermark||seen.has(e.id))continue;
    seen.add(e.id);next=Math.max(next,e.id);latest.push(e);
-   if(e.weapon==='fortress'&&e.phase==='break')breaks.push({id:e.id,x:e.x,y:e.y,born:e.born,radius:e.radius,chain:false});
+   if(e.weapon==='fortress'&&(e.phase==='break'||e.phase==='pulse'))breaks.push({id:e.id,x:e.x,y:e.y,born:e.born,radius:e.radius,chain:false,...(e.phase==='pulse'?{pulse:true}:{})});
   }
   watermark=next;breaks=sim.runResult?[]:breaks.filter(b=>elapsed>=b.born&&elapsed-b.born<.24).slice(-24);
   return latest;
