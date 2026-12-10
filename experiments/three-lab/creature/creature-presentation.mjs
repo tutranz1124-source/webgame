@@ -51,7 +51,7 @@ export function samplePlayerPresentation(previous,input={}){
   electricRelease:attack.antenna.visible&&!fusion.fused?cues.electricRelease:0
  }});
  // Only opted-in G08 presentation gets elastic secondary recovery.
- const signature=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane','acidTrail','parasiteSeeds','chitinBlades'].map(k=>progression[k]??0).join(':');
+ const signature=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane','acidTrail','parasiteSeeds','chitinBlades','toxicGlands'].map(k=>progression[k]??0).join(':');
  const elastic=director||fusionResponse||evolutionResponse?sampleElasticSecondary(old?.elastic,{time:input.time,target:rawSecondary,signature,neutral:reduced||quiet,reset}):null;
  const secondary=elastic?.motion??rawSecondary;
  if(!death.active){const result=applyPlayerSecondary(attack,arms,secondary);attack=result.attack;arms=result.arms;}

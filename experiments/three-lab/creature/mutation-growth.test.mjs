@@ -108,3 +108,11 @@ test('Chitin Blades acquisition uses committed growth but does not add an attack
  assert.deepEqual(c.changed,['chitinBlades']);assert.ok(c.weight>.99);
  assert.equal(call(c.state,1.11,{...p,chitinBlades:0}).weight,0);
 });
+
+test('Toxic Glands committed acquisition uses shared growth pulse without inferring release',()=>{
+ const a=call(null,1),p={...base,level:2,toxicGlands:1};
+ assert.equal(call(a.state,1.02,{...base,toxicGlands:1}).weight,0);
+ const b=call(a.state,1.02,p),c=call(b.state,1.10,p);
+ assert.deepEqual(c.changed,['toxicGlands']);assert.ok(c.weight>.99);
+ assert.equal(call(c.state,1.11,{...p,toxicGlands:0}).weight,0);
+});

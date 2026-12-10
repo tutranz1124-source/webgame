@@ -15,7 +15,9 @@ const PROFILES=Object.freeze({
  acidTrail:profile([0,0,0,0,0,0,0,0,0],[-.55,-.095,.035,0,.25,.55,0,-.035,0],[.15,.04,-.012,0,0,.20,0,.025,0]),
  // Primary seed ejection: directional torso compression and elastic recoil.
  // No jaw/gut/gland reuse, melee reach, delayed detonation or extra cast.
- parasiteSeeds:profile([0,0,0,0,0,0,0,0,0],[.28,.075,.065,0,.35,.48,0,-.045,0],[-.22,-.045,-.03,0,.12,.15,0,.025,0])
+ parasiteSeeds:profile([0,0,0,0,0,0,0,0,0],[.28,.075,.065,0,.35,.48,0,-.045,0],[-.22,-.045,-.03,0,.12,.15,0,.025,0]),
+ // Radial exhalation: symmetric torso compression and expansion, not a projectile or a directional strike.
+ toxicGlands:profile([0,0,0,0,0,0,0,0,0],[-.7,.025,0,0,.45,.68,0,-.065,0],[.38,-.02,0,0,-.15,.18,0,.045,0])
 });
 export const COMBAT_STYLE_IDS=Object.freeze(Object.keys(PROFILES));
 // G10: authored recovery beats on the actual post-release phase.
@@ -31,14 +33,15 @@ const BEATS=Object.freeze({
  acid:Object.freeze({at:.4}),
  handshake:Object.freeze({at:.35,sweep:.45}),
  acidTrail:Object.freeze({at:.46}),
- parasiteSeeds:Object.freeze({at:.38})
+ parasiteSeeds:Object.freeze({at:.38}),
+ toxicGlands:Object.freeze({at:.48})
 });
 const ZERO=Object.freeze(Array(9).fill(0));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:0));
 const mix=(a,b,t)=>{const u=clamp(t,0,1),s=u*u*(3-2*u);return a.map((v,i)=>v+(b[i]-v)*s);};
 function sampleClip(a){
  if(!a||!Object.hasOwn(PROFILES,a.weapon)||!Number.isFinite(a.progress)||a.progress<0||a.progress>1)return ZERO;
- if(['acidTrail','parasiteSeeds'].includes(a.weapon)&&a.releasedAt===undefined)return ZERO;
+ if(['acidTrail','parasiteSeeds','toxicGlands'].includes(a.weapon)&&a.releasedAt===undefined)return ZERO;
  if(a.weapon==='parasiteSeeds'&&!Number.isFinite(a.heading))return ZERO;
  const [wind,contact,settle]=PROFILES[a.weapon],u=a.progress;
  if(a.releasedAt!==undefined){

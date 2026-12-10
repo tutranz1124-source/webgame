@@ -111,3 +111,20 @@ test('actual player composition keeps Parasite Seeds independent from other orga
  assert.deepEqual(p.arms.map(a=>a.start),q.arms.map(a=>a.start));assert.ok(p.body.pitch>q.body.pitch);
  assert.equal(samplePlayerPresentation(null,{...input,reduced:true}).animation.cues.parasiteSeedsRelease,0);
 });
+
+test('Toxic Glands radial exhalation is symmetric, independent of aim and existing organs',()=>{
+ const a=style([attack('toxicGlands')]),b=style([attack('toxicGlands','follow-through',.48)]);
+ assert.ok(a.body.y<0&&b.body.y>0);assert.equal(a.body.roll,0);assert.equal(a.stance.weightShift,0);
+ assert.deepEqual(style([attack('toxicGlands','active',0,Math.PI/2)],Math.PI),a);
+ assert.equal(a.gland,1);assert.equal(a.gut,1);assert.equal(a.jaw,1);assert.equal(a.arms[0][0],0);assert.equal(a.arms[1][2],0);
+ assert.notDeepEqual(a,style([attack('acidTrail')]));
+ assert.deepEqual(style([{...attack('toxicGlands'),releasedAt:undefined}]),style());
+});
+test('actual player composition routes Toxic Glands release without triggering other organ cues',()=>{
+ const input={time:2,heading:0,progression:{toxicGlands:1,acidTrail:1,parasiteSeeds:1,level:2},animation:{attacks:[attack('toxicGlands')]},dt:1/60};
+ const p=samplePlayerPresentation(null,input),q=samplePlayerPresentation(null,{...input,animation:{attacks:[]}});
+ assert.equal(p.animation.cues.toxicGlandsRelease,1);assert.equal(p.animation.cues.acidTrailRelease,0);assert.equal(p.animation.cues.parasiteSeedsRelease,0);
+ assert.deepEqual(p.attack.gut,q.attack.gut);assert.deepEqual(p.attack.gland,q.attack.gland);
+ assert.deepEqual(p.arms.map(a=>a.start),q.arms.map(a=>a.start));assert.ok(p.body.y<q.body.y);
+ assert.equal(samplePlayerPresentation(null,{...input,reduced:true}).animation.cues.toxicGlandsRelease,0);
+});

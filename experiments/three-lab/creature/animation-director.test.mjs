@@ -62,3 +62,30 @@ test('Parasite Seeds uses accepted release decay and preserves independent simul
  assert.equal(sample(next.state,input({time:1.15,progression:{acidTrail:2},paused:true,attacks:[]})).pose.cues.parasiteSeedsRelease,undefined);
  assert.equal(sample(next.state,input({time:1.31,progression,attacks:[{...a,phase:'recovery',progress:0}]})).pose.cues.parasiteSeedsRelease,0);
 });
+
+test('Toxic Glands requires actual accepted radial pulse, not exposure ticks, held rank, or speculative windup',()=>{
+ const progression={toxicGlands:1,acidTrail:1,parasiteSeeds:1};
+ const cast={id:41,weapon:'toxicGlands',phase:'active',progress:0,releasedAt:1};
+ const p=sample(null,input({progression,attacks:[cast]})).pose;
+ assert.equal(p.cues.toxicGlandsRelease,1);assert.equal(p.cues.acidTrailRelease,0);assert.equal(p.cues.parasiteSeedsRelease,0);
+ assert.equal(p.attacks[0].heading,null);assert.equal(p.cues.bubbleRelease,0);
+ for(const bad of [{...cast,releasedAt:undefined},{...cast,releasedAt:2},{...cast,phase:'anticipation'},{...cast,progress:NaN}]){
+  const q=sample(null,input({progression,attacks:[bad]})).pose;assert.equal(q.cues.toxicGlandsRelease,0);assert.equal(q.attacks.length,0);
+ }
+ for(const rank of [0,-1,1.5,6,NaN])assert.equal(sample(null,input({progression:{toxicGlands:rank},attacks:[cast]})).pose.attacks.length,0);
+ assert.equal(sample(null,input({progression,toxicExposureSnapshots:[{id:1,ticksLeft:2}],toxicCues:[{id:1,targetIds:[90]}]})).pose.cues.toxicGlandsRelease,0);
+ assert.equal(sample(null,input()).pose.cues.toxicGlandsRelease,undefined);
+});
+test('Toxic Glands follows core release envelope and remains independent in mixed direct weapons',()=>{
+ const progression={toxicGlands:3,acidTrail:2,parasiteSeeds:1};
+ const a={id:1,weapon:'toxicGlands',phase:'active',progress:0,releasedAt:1};
+ const b={...a,id:2,weapon:'acidTrail'},c={...a,id:3,weapon:'parasiteSeeds',heading:0};
+ const start=sample(null,input({progression,attacks:[a,b,c]}));
+ for(const w of ['toxicGlands','acidTrail','parasiteSeeds'])assert.equal(start.pose.cues[w+'Release'],1);
+ assert.equal(sample(start.state,input({progression,paused:true,attacks:[]})).state,start.state);
+ const q=sample(start.state,input({time:1.17,progression,attacks:[{...a,phase:'follow-through',progress:.5}]}));
+ assert.equal(q.pose.cues.toxicGlandsRelease,.5);assert.equal(q.pose.cues.acidTrailRelease,0);
+ for(const extra of [{reduced:true},{defeated:true},{runPhase:'victory'},{runPhase:'settlement'}])assert.equal(sample(q.state,input({time:1.17,progression,attacks:[a],...extra})).pose.cues.toxicGlandsRelease,0);
+ assert.equal(sample(q.state,input({time:1.17,progression:{acidTrail:2},paused:true,attacks:[]})).pose.cues.toxicGlandsRelease,undefined);
+ assert.equal(sample(q.state,input({time:1.36,progression,attacks:[{...a,phase:'recovery'}]})).pose.cues.toxicGlandsRelease,0);
+});
