@@ -1,5 +1,5 @@
 // Reproducible art-only review state. No gameplay, persistence or wallet.
-export const REVIEW_DEFAULTS=Object.freeze({time:0,angle:30,distance:160,count:1,depth:'layered',reduced:false,accents:true,lod:false});
+export const REVIEW_DEFAULTS=Object.freeze({time:0,angle:30,distance:160,count:1,depth:'layered',quality:'low',reduced:false,accents:true,lod:false});
 const numeric=(v,min,max,fallback)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max?v:fallback;
 const pick=(v,values,fallback)=>values.includes(v)?v:fallback;
 const flag=(v,fallback)=>typeof v==='boolean'?v:fallback;
@@ -8,20 +8,20 @@ export function normalizeReviewState(raw={},fixtureIds,themeIds){
  if(!fixtureIds?.length||!themeIds?.length)throw new RangeError('Empty review catalog');
  const d=REVIEW_DEFAULTS,count=pick(raw.count,COUNTS,d.count);
  return Object.freeze({fixture:pick(raw.fixture,fixtureIds,fixtureIds[0]),biome:pick(raw.biome,themeIds,themeIds[0]),
-  depth:pick(raw.depth,['baseline','layered'],d.depth),time:numeric(raw.time,0,3,d.time),
+  depth:pick(raw.depth,['baseline','layered'],d.depth),quality:pick(raw.quality,['low','high'],d.quality),time:numeric(raw.time,0,3,d.time),
   angle:Math.round(numeric(raw.angle,-180,180,d.angle)),distance:Math.round(numeric(raw.distance,95,850,count===1?d.distance:820)),count,
   reduced:flag(raw.reduced,d.reduced),accents:flag(raw.accents,d.accents),lod:flag(raw.lod,d.lod)});
 }
 export function parseReviewState(params,fixtureIds,themeIds){
  const str=k=>params.get(k),num=k=>{const v=str(k);return typeof v==='string'&&v.trim()!==''?Number(v):undefined;};
  const bool=k=>str(k)==='1'?true:str(k)==='0'?false:undefined;
- return normalizeReviewState({fixture:str('fixture'),biome:str('biome'),depth:str('depth'),time:num('time'),angle:num('angle'),distance:num('distance'),count:num('count'),reduced:bool('reduced'),accents:bool('accents'),lod:bool('lod')},fixtureIds,themeIds);
+ return normalizeReviewState({fixture:str('fixture'),biome:str('biome'),depth:str('depth'),quality:str('quality'),time:num('time'),angle:num('angle'),distance:num('distance'),count:num('count'),reduced:bool('reduced'),accents:bool('accents'),lod:bool('lod')},fixtureIds,themeIds);
 }
 export function reviewQuery(state){
- return '?'+['fixture','biome','depth','time','angle','distance','count','reduced','accents','lod'].map(k=>encodeURIComponent(k)+'='+encodeURIComponent(typeof state[k]==='boolean'?Number(state[k]):state[k])).join('&');
+ return '?'+['fixture','biome','depth','quality','time','angle','distance','count','reduced','accents','lod'].map(k=>encodeURIComponent(k)+'='+encodeURIComponent(typeof state[k]==='boolean'?Number(state[k]):state[k])).join('&');
 }
 // Snapshot state at capture request, not when asynchronous toBlob completes.
 export function reviewCaptureName(state){
  const safe=v=>String(v).replace(/[^a-zA-Z0-9_-]/g,'_');
- return [safe(state.fixture),safe(state.biome),state.depth,'t'+state.time.toFixed(6),'a'+state.angle,'d'+state.distance,'n'+state.count,'r'+Number(state.reduced),'acc'+Number(state.accents),'lod'+Number(state.lod)].join('-')+'.png';
+ return [safe(state.fixture),safe(state.biome),state.depth,state.quality,'t'+state.time.toFixed(6),'a'+state.angle,'d'+state.distance,'n'+state.count,'r'+Number(state.reduced),'acc'+Number(state.accents),'lod'+Number(state.lod)].join('-')+'.png';
 }
