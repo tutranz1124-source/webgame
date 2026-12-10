@@ -88,6 +88,6 @@ function run(c){
   const damage=sim.damageReport,t=damage.total;
   assert.ok(Math.abs(t.incoming-t.membrane-t.fortress-t.hp-t.overkill)<1e-6,'incoming damage conservation');
   assert.ok(Math.abs(t.hp-damageTaken)<1e-6,'damage ledger matches player impacts');
-  return {id:c.id,fixture:c,reason,hostSteps:steps,damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),checkpoints,...(c.g08?{defense,firstKillAt,firstLevelAt,damage,upgrades}:{})};
+  return {id:c.id,fixture:c,reason,hostSteps:steps,damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),checkpoints,...(c.g08?{defense,firstKillAt,firstLevelAt,damage,upgrades,interceptions:sim.projectileInterceptions}:{})};
 }
 console.log(JSON.stringify({schema:1,simulationSecondsLimit:seconds,scenarios:selected.map(run)},null,2));
