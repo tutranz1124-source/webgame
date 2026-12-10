@@ -6,6 +6,7 @@ import {previewFixtures,seekFixture} from './preview-fixtures.mjs';
 import {createPreviewRig} from './preview-rig.mjs';
 import {createSkinTextureBank,createOrganSurfaceParams} from './skin-textures.mjs';
 import {createFloorSurface} from '../world/floor-surface.mjs';
+import {createAcidPoolArt} from '../world/acid-pool-art.mjs';
 import {createNeck,poseNeck} from './growth.mjs';
 import {createNeckUVGeometry,neckUVTopology} from './neck-uv.mjs';
 import {ART_THEME_IDS,createBiomeDressing} from '../world/biome-dressing.mjs';
@@ -213,4 +214,10 @@ test('native Acid Trail secretion gallery supports ranks and mixed Acid Pop with
    rig.root.traverse(o=>{if(!o.isMesh||o.material.color.getHex()!==0xa2c54c)return;assert.equal(o.material.map,maps.map);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);acid++;});assert.ok(acid>0,id);
   }}finally{rig.dispose();}track.assertDisposed(id);assert.equal(scene.children.length,0);
  }}finally{bank.dispose();}
+});
+
+test('native Acid Trail pool art is one borrowed map on exact unit disk UVs',()=>{
+ const bank=createAcidPoolArt(THREE),g=new THREE.CircleGeometry(1,32),m=new THREE.MeshBasicMaterial({map:bank.map,transparent:true,opacity:.23,depthWrite:false});let disposed=0;bank.map.addEventListener('dispose',()=>disposed++);
+ try{assert.equal(g.attributes.uv.count,g.attributes.position.count);assert.equal(m.map,bank.map);assert.equal(m.opacity,.23);assert.equal(m.depthWrite,false);assert.equal(bank.map.image.data.length,65536);g.computeBoundingSphere();assert.ok(Math.abs(g.boundingSphere.radius-1)<1e-6);}
+ finally{g.dispose();m.dispose();assert.equal(disposed,0);bank.dispose();bank.dispose();}assert.equal(disposed,1);
 });
