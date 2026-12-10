@@ -45,3 +45,42 @@ test('actual presentation composes growth without delaying accepted attacks or m
  const reduced=samplePlayerPresentation(c.state,{...frame,reduced:true});assert.equal(reduced.mutationGrowth.weight,0);
  const legacy=samplePlayerPresentation(null,{...frame,animation:undefined});assert.equal(legacy.mutationGrowth,undefined);
 });
+
+test('rapid committed gains retarget from the exact current envelope without scale jumps',()=>{
+ const p={...base,level:2,spit:2},a=call(null,1),b=call(a.state,1.02,p);
+ for(const time of [1.04,1.10,1.18,1.32,1.35]){
+  let state=b.state;
+  for(let t=1.04;t<time-1e-9;t+=.02)state=call(state,t,p).state;
+  const before=call(state,time,p),q={...p,level:3,slappy:2},after=call(state,time,q);
+  assert.ok(Math.abs(before.weight-after.weight)<1e-9);
+  assert.ok(after.weight>=0&&after.weight<=1);
+  assert.deepEqual(after.changed,time>=1.35?['slappy']:['spit','slappy']);
+  assert.deepEqual(call(after.state,time,q),after);
+  const peak=call(after.state,time+.08,q);assert.ok(peak.weight>.99);
+  const falling=call(peak.state,time+.20,q);
+  const expired=call(falling.state,time+.33,q);assert.equal(expired.weight,0);
+ }
+});
+test('rapid fusion replaces consumed source identity without dropping ongoing pulse',()=>{
+ const a=call(null,2),p={...base,level:2,spit:2},b=call(a.state,2.02,p);
+ const before=call(b.state,2.10,p),q={level:3,spit:0,slappy:0,slobber:1},after=call(b.state,2.10,q);
+ assert.deepEqual(after.changed,['slobber']);assert.equal(after.weight,before.weight);
+ const r=call(after.state,2.10,{...q,level:4,slobber:2});assert.equal(r.weight,after.weight);
+ assert.deepEqual(r.changed,['slobber']);
+});
+test('cosmetic-only skin and wallet changes never trigger or restart mutation envelope',()=>{
+ const a=call(null,1),p={...base,skin:'moss',gold:120},b=call(a.state,1.04,p);
+ assert.equal(b.weight,0);
+ const q={...p,level:2,spit:2},c=call(b.state,1.06,q),d=call(c.state,1.14,q);
+ const e=call(c.state,1.14,{...q,skin:'obsidian',gold:0});
+ assert.deepEqual(e,d);
+});
+test('live sequential upgrade composition preserves scale continuity and accepted contact',()=>{
+ const input={time:1,dt:1/60,heading:0,progression:base,gait:{moving:true},bounce:2,animation:{attacks:[]}};
+ const a=samplePlayerPresentation(null,input),p={...base,level:2,spit:2},b=samplePlayerPresentation(a.state,{...input,time:1.02,progression:p});
+ const frame={...input,time:1.10,progression:p,animation:{attacks:[{id:9,weapon:'spit',phase:'active',progress:0,releasedAt:1.10,heading:0}]}};
+ const c=samplePlayerPresentation(b.state,frame),d=samplePlayerPresentation(b.state,{...frame,progression:{...p,level:3,slappy:2}});
+ assert.deepEqual(c.body.scale,d.body.scale);assert.deepEqual(c.animation.cues,d.animation.cues);
+ assert.equal(d.animation.primary,'active');assert.deepEqual(d.mutationGrowth.changed,['spit','slappy']);
+ assert.ok(d.arms.every(a=>[...a.start,...a.middle,...a.end].every(Number.isFinite)));
+});
