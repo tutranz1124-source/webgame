@@ -16,6 +16,10 @@ export function evolutionGalleryFixtures(){
 export function secretionGalleryFixtures(){
  return [1,3,5].map(rank=>({id:'g10-acidTrail-'+rank,kind:'player',progression:{acidTrail:rank},mode:'art-evolution',art:true,secretionArt:true})).concat([{id:'g10-acidTrail-mixed',kind:'player',progression:{acidTrail:5,acid:5,wiring:3,bone:3},mode:'art-evolution',art:true,secretionArt:true}]);
 }
+// A7.2 accepted registry ID, art-only pose inputs (not infection simulation).
+export function seedGalleryFixtures(){
+ return [1,3,5].map(rank=>({id:'g10-parasiteSeeds-'+rank,kind:'player',progression:{parasiteSeeds:rank},mode:'art-evolution',art:true,seedArt:true})).concat([{id:'g10-parasiteSeeds-mixed',kind:'player',progression:{parasiteSeeds:5,acidTrail:5,wiring:3,bone:3},mode:'art-evolution',art:true,seedArt:true,secretionArt:true}]);
+}
 // Art-only descriptors are deliberately separate from the canonical rank map.
 export function appendageGalleryFixtures(){
  const rows=[];

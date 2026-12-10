@@ -10,6 +10,7 @@ const PROFILES=Object.freeze({
  'crowned-resonator':[.29,6,.19],'crowned-tip':[.28,5,.18],
  'neural-pod':[.15,2,.20],'neural-lobed':[.24,4,.18],'neural-crown':[.31,6,.22],
  'secretion-pod':[.18,3,.12], 'secretion-lobed':[.27,5,.14], 'secretion-crown':[.32,7,.18],
+ 'seed-husk':[.19,3,.25], 'seed-cluster':[.29,4,.27], 'seed-crown':[.34,6,.30],
  'fortress-pod':[.12,5,.07],'fortress-lobed':[.21,6,.09],'fortress-crown':[.29,7,.12]
 });
 export const ORGAN_SHAPES=Object.freeze(Object.keys(PROFILES));
@@ -33,6 +34,7 @@ const proximalRelief=Object.freeze({
  resonator:.10,'crowned-resonator':.12,
  'neural-pod':.11,'neural-lobed':.13,'neural-crown':.14,
  'secretion-pod':.12,'secretion-lobed':.14,'secretion-crown':.15,
+ 'seed-husk':.10,'seed-cluster':.12,'seed-crown':.14,
  'fortress-pod':.08,'fortress-lobed':.10,'fortress-crown':.12,
  tip:.06,'branched-tip':.08,'crowned-tip':.09
 });

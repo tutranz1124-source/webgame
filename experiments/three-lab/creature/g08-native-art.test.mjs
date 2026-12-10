@@ -242,3 +242,15 @@ test('native textured Acid Trail skin study preserves geometry, organ color and 
  }}finally{a.dispose();b.dispose();bank.dispose();}
  assert.equal(aScene.children.length,0);assert.equal(bScene.children.length,0);
 });
+
+test('native Parasite Seeds gallery retains shared texture and finite rank geometry',()=>{
+ const bank=createSkinTextureBank(THREE,256),scene=new THREE.Scene(),maps=bank.materialParams();
+ try{for(const id of ['g10-parasiteSeeds-1','g10-parasiteSeeds-3','g10-parasiteSeeds-5','g10-parasiteSeeds-mixed']){
+  const f=previewFixtures().find(f=>f.id===id),track=trackResources();assert.ok(f,id);
+  const rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{...options(f),skinTextures:bank,regionalTextures:true,limbTextures:true});
+  try{for(const [time,reduced] of [[0,false],[.3,false],[1,false],[.1,true]]){
+   rig.update(seekFixture(f,time,reduced),{reduced});track.inspect(rig.root,id);let pods=0;
+   rig.root.traverse(o=>{if(!o.isMesh||o.material.color.getHex()!==0x9bbd67||!o.visible)return;if(o.material.map===maps.map){assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);pods++;}});assert.ok(pods>0,id);
+  }}finally{rig.dispose();}track.assertDisposed(id);assert.equal(scene.children.length,0);
+ }}finally{bank.dispose();}
+});
