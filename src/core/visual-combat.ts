@@ -308,6 +308,8 @@ export class VisualCombat extends Foundation {
     if ((this.progression.spit>0||this.progression.neural>0) && this.fireTimer === 0 && this.shots.length < 24) {
       let target: Enemy | undefined, distance = 240;
       for (const e of this.enemies) {
+        // Neural launch/impact must honor spawn immunity. Keep the shipped legacy projectile behavior unchanged.
+        if(this.progression.neural>0&&!this.activeEnemy(e))continue;
         const d = Math.hypot(e.x - this.position.x, e.y - this.position.y);
         if (d < distance) { target = e; distance = d; }
       }
@@ -342,7 +344,7 @@ export class VisualCombat extends Foundation {
       s.x += s.vx*dt; s.y += s.vy*dt; s.life -= dt;
       if (s.life <= 0) continue;
       for (const e of this.enemies) {
-        if (e.hp > 0 && Math.hypot(e.x-s.x,e.y-s.y) <= 15) {
+        if (e.hp > 0 && (!s.neural||this.activeEnemy(e)) && Math.hypot(e.x-s.x,e.y-s.y) <= 15) {
           this.hit(e,s.damage,{x:s.x-s.vx*dt,y:s.y-s.vy*dt},'spit'); s.life = 0;
           if(s.neural){const points=this.chainFrom(e,s.neural.targets,s.neural.damage,NEURAL_RULES.hop,new Set([e.id]));if(points.length>1)this.arc={points,born:this.elapsed};this.cue({x:e.x,y:e.y,weapon:'neural',phase:'impact',projectileId:s.id,points:Object.freeze(points.map(p=>Object.freeze({...p})))});}
           break;

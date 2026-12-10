@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+const probe=fileURLToPath(new URL('../scripts/balance-probe.mjs',import.meta.url));
+function run(seconds,group){
+ const args=['--experimental-strip-types',probe,String(seconds),...(group?[group]:[])];
+ return execFileSync(process.execPath,args,{encoding:'utf8',timeout:120000,maxBuffer:2*1024*1024});
+}
+function validate(seconds,group,expected){
+ const a=run(seconds,group),b=run(seconds,group);assert.equal(a,b,'identical seeded scenario output');
+ const result=JSON.parse(a);assert.equal(result.scenarios.length,expected);
+ assert.equal(new Set(result.scenarios.map(x=>x.id)).size,expected);
+ for(const x of result.scenarios){
+  assert.ok(['sample-limit','defeat','victory'].includes(x.reason),x.id+' terminal status');
+  if(x.reason==='sample-limit')assert.ok(x.final.elapsed>=seconds-1e-6,x.id+' simulation stalled before sample limit');
+  assert.ok(Number.isFinite(x.final.hp)&&x.final.hp>=0&&x.final.hp<=x.final.maxHp);
+  assert.ok(x.maxEnemies<=36);
+  console.log('G08_PROBE '+JSON.stringify({id:x.id,outcome:x.reason,elapsed:x.final.elapsed,hp:x.final.hp,maxHp:x.final.maxHp,kills:x.final.kills,level:x.final.level,damageTaken:x.damageTaken,maxEnemies:x.maxEnemies,goldSpent:x.final.goldSpent,build:x.final.build}));
+ }
+}
+test('G07 seven baseline scenarios repeat deterministically for 180 simulated seconds', {timeout:250000},()=>validate(180,undefined,7));
+test('G08 seven synthetic builds repeat deterministically to 720 simulated seconds or terminal state', {timeout:250000},()=>validate(720,'g08',7));
