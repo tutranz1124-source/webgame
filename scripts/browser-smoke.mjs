@@ -203,6 +203,11 @@ try{
    const pool=JSON.parse(held.pools)[0];assert.deepEqual(JSON.parse(held.pools),JSON.parse(held.corePools),'renderer must preserve actual core pool footprint after balance changes');assert.ok(pool.radius>0&&Number.isFinite(pool.radius));assert.ok(pool.damage>0&&Number.isFinite(pool.damage));assert.ok(Number.isFinite(pool.x)&&Number.isFinite(pool.y));
    await g08Page.waitForFunction(f=>Number(document.querySelector('#stage').dataset.profileFrame)>f+2,held.frame);assert.equal(await g08Page.locator('#stage').getAttribute('data-acid-pools'),held.pools);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);
    await g08Page.screenshot({path:output+'/g10-acid-trail.png'});await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.acidPools==='[]');pass('G10 Acid Trail actual pool snapshot, pause and new run cleanup');
+   if(await g08Page.locator('#stage').getAttribute('data-acid-pool-art-supported')==='true'){
+    await g08Page.goto(host+'/?practice=1&g08=1&acidTrail=1&acidPoolArt=1&preset=acid-trail&profile=1');await gameReady(g08Page);
+    await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.acidPools??'[]').length>0&&JSON.parse(document.querySelector('#stage').dataset.acidPoolArt??'{}').mapped===true);
+    const evidence=await g08Page.locator('#stage').evaluate(el=>({pools:JSON.parse(el.dataset.acidPools),core:JSON.parse(el.dataset.coreAcidPools),art:JSON.parse(el.dataset.acidPoolArt)}));assert.deepEqual(evidence.pools,evidence.core);assert.deepEqual(evidence.art,{mapped:true,textureCount:1,baseLevelBytes:65536});await g08Page.screenshot({path:output+'/g10-acid-trail-textured.png'});pass('G10 shared Acid Trail surface map preserves real pool geometry');
+   }
    // Exercise the real XP transaction and rotation, never assign the rank directly.
    await g08Page.goto(host+'/?practice=1&g08=1&acidTrail=1&acidTrailXpTest=1&profile=1');await gameReady(g08Page);
    assert.equal(await g08Page.locator('#stage').getAttribute('data-live-mutation'),'true','Acid Trail integration must preserve shipped live mutation');
