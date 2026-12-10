@@ -265,7 +265,7 @@ try{
     pass('G10 original Chitin crescent with borrowed PBR maps and fallback comparison');
    }
   }
-  await g08Page.goto(host+'/?practice=1&g08=1&toxicGlands=1&toxicTest=1&preset=toxic-glands&profile=1');await gameReady(g08Page);
+  await g08Page.goto(host+'/?practice=1&g08=1&toxicGlands=1&toxicCloud=1&toxicTest=1&preset=toxic-glands&profile=1');await gameReady(g08Page);
   if(await g08Page.locator('#stage').getAttribute('data-toxic-glands')==='true'){
    assert.match(await g08Page.locator('#build').innerText(),/Toxic Glands 1/);
    await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.toxicPresentation??'{}').exposures?.length>0);
@@ -279,6 +279,14 @@ try{
    await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);
    await g08Page.waitForFunction(()=>{const s=JSON.parse(document.querySelector('#stage').dataset.toxicPresentation??'{}');return s.exposures?.length===0&&s.pulses?.length===0;});
    pass('G10 Toxic Glands target exposure parity, pause, actual tick and restart cleanup');
+   assert.equal(await g08Page.locator('#stage').getAttribute('data-toxic-cloud-enabled'),'true');
+   await g08Page.locator('#combat-effects').selectOption('enhanced');await g08Page.locator('#preset').selectOption('toxic-glands');await gameReady(g08Page);
+   await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,c=JSON.parse(d.toxicCloud??'{}'),p=JSON.parse(d.toxicPresentation??'{}');return c.points>0&&c.points<=64&&c.points===16*p.pulses.length;});
+   await g08Page.screenshot({path:output+'/g11-toxic-cloud.png'});
+   await g08Page.locator('#reduced').check();await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.toxicCloud??'{}').points===0);
+   await g08Page.locator('#reduced').uncheck();await g08Page.locator('#combat-effects').selectOption('minimal');await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.toxicCloud??'{}').points===0);
+   await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);
+   pass('G11 accepted Toxic Glands cloud budget, reduced motion and minimal quality');
   }
   await g08Page.goto(host+'/?practice=1&g08=1&director=1&bioelectricHorn=1&hornTest=1&preset=bioelectric-horn&profile=1');await gameReady(g08Page);
   if(await g08Page.locator('#stage').getAttribute('data-bioelectric-horn')==='true'){
