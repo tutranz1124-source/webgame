@@ -1,3 +1,4 @@
+import {ACID_TRAIL_RULES,acidTrailStats,activeAcidPools,depositAcidPool,acidPoolAt,type AcidPool} from './acid-trail.ts';
 import {waveSnapshot,waveRole} from './encounter-waves.ts';
 import {AttackPresentation,worldHeading,type PlayerAttackWeapon,type EnemyAttackSnapshot} from './attack-presentation.ts';
 import {selectIntercept,type InterceptReceipt,type CounterplayWeapon} from './projectile-counterplay.ts';
@@ -33,7 +34,7 @@ export type Arc = {points:Vec[];born:number};
 export type Sweep = Vec & {angle:number;born:number;radius?:number};
 export type ImpactKind = 'contact'|'spit'|'slap'|'bubble'|'electric'|'charge'|'blast'|'hostile';
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
-export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean}>;
+export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean;acidTrail?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
 export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';capstone?:'execution-relay'|'momentum-shockwave'|'bastion-pulse';innerRadius?:number;phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
 export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;capstone?:EvolutionCapstone;innerRadius?:number;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number;synergy?:'fracture-burst'}>[]}>;
@@ -54,6 +55,7 @@ export class VisualCombat extends Foundation {
         case 'fortress':return this.fortressTimer;
         case 'tendril':return this.tendrilTimer;
         case 'bone':return this.boneTimer;
+        case 'acidTrail':return Math.max(0,this.acidTrailNextDeposit-this.elapsed);
       }
     });
   }
@@ -110,6 +112,33 @@ export class VisualCombat extends Foundation {
   get homeostasisRecovery(){return Object.freeze({lastStep:this.homeostasisLastStep,total:this.homeostasisRestored});}
   get membraneShield():number{return this.progression.evolutionEnabled?this.membraneState.value:0;}
   get maxMembraneShield():number{return this.progression.evolutionEnabled?membraneCapacity(this.progression.membrane,this.progression.specializationFor('membrane')):0;}
+  private acidPools:readonly AcidPool[]=[];
+  private acidPoolSequence=0;
+  private acidTrailNextDeposit=0;
+  private acidTrailNextTick=0;
+  private acidTrailHitCount=0;
+  /** Immutable presentation snapshot, distinct from Acid Pop projectiles. */
+  get acidTrailPools():readonly AcidPool[]{return this.defeated||this.runResult||this.lifecycle.settlementReady?Object.freeze([]):Object.freeze([...this.acidPools]);}
+  get acidTrailStats(){return Object.freeze({deposits:this.acidPoolSequence,hits:this.acidTrailHitCount});}
+  private updateAcidTrail():void {
+    if(!this.progression.acidTrailEnabled||!acidTrailStats(this.progression.acidTrail).damage||this.defeated){if(this.acidPools.length)this.acidPools=[];return;}
+    const r=ACID_TRAIL_RULES,at=this.elapsed;
+    this.acidPools=activeAcidPools(this.acidPools,at);
+    if(at+1e-9>=this.acidTrailNextDeposit){
+      this.acidPools=depositAcidPool(this.acidPools,++this.acidPoolSequence,this.position,at,this.progression.acidTrail);
+      const interval=r.depositInterval/this.progression.attackFactor;
+      this.acidTrailNextDeposit=at+interval;this.playerRelease('acidTrail',interval,.3);
+    }
+    if(at+1e-9<this.acidTrailNextTick)return;
+    this.acidTrailNextTick=at+r.tickInterval;
+    const seen=new Set<number>();
+    for(const e of this.enemies){
+      if(!this.activeEnemy(e)||seen.has(e.id))continue;
+      const pool=acidPoolAt(this.acidPools,e,at);if(!pool)continue;
+      seen.add(e.id);const before=e.hp;this.hit(e,pool.damage,pool,'bubble');
+      if(e.hp<before)this.acidTrailHitCount++;
+    }
+  }
   private updateEvolutionAttacks():void {
     const fracture=fractureReady(this.ecosystem.mutationSynergies===true,this.progression.tendril,this.progression.bone);
     for(const id of ['tendril','bone'] as const){
@@ -167,7 +196,7 @@ export class VisualCombat extends Foundation {
   private zones:ControlZone[]=[];
   get controlZones():readonly ControlZone[]{return Object.freeze([...this.zones]);}
   private activeEnemy(e:Enemy):boolean{return e.hp>0&&(e.emergesAt??0)<=this.elapsed;}
-  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.extendedXpAttraction=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.projectileCounterplayEnabled=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.ecosystem=Object.freeze({...ecosystem});this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled,ecosystem.evolutionCapstones===true,ecosystem.fusionCapstones===true);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.extendedXpAttraction=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.projectileCounterplayEnabled=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.ecosystem=Object.freeze({...ecosystem});this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled,ecosystem.evolutionCapstones===true,ecosystem.fusionCapstones===true,ecosystem.acidTrail===true);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   private readonly lifecycle=new RunLifecycle();
@@ -479,6 +508,7 @@ export class VisualCombat extends Foundation {
     this.updateWiring();
     if(this.progression.fortress>0)this.updateFortressPulse();
     if(this.progression.evolutionEnabled)this.updateEvolutionAttacks();
+    if(this.progression.acidTrailEnabled)this.updateAcidTrail();
     this.enemies = this.enemies.filter(e => e.hp > 0);
     this.attackPresentation.retainEnemies(new Set(this.enemies.map(e=>e.id)));
     for(const p of this.pendingSplits){if(this.enemies.length>=36)break;this.enemies.push({id:this.nextId++,...p,hp:SPLITTER.childHp,splitter:'child',emergesAt:this.elapsed+SPAWN_WARNING});}

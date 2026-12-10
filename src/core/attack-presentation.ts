@@ -1,7 +1,7 @@
 // Read-only animation contract. This module never advances combat or creates hits.
 import type {BossPatternKind} from './boss-director.ts';
 import {STEP,type Vec} from './feasibility.ts';
-export type PlayerAttackWeapon='spit'|'slappy'|'bubble'|'wiring'|'shock'|'slobber'|'acid'|'handshake'|'neural'|'kinetic'|'fortress'|'tendril'|'bone';
+export type PlayerAttackWeapon='spit'|'slappy'|'bubble'|'wiring'|'shock'|'slobber'|'acid'|'handshake'|'neural'|'kinetic'|'fortress'|'tendril'|'bone'|'acidTrail';
 export type AttackPhase='anticipation'|'active'|'follow-through'|'recovery'|'interrupted';
 export type PlayerAttackSnapshot=Readonly<{id:number;weapon:PlayerAttackWeapon;phase:AttackPhase;progress:number;heading?:number;releasedAt:number}>;
 export type EnemyAttackKind='charger'|'shooter'|'elite'|'boss'|'toxic'|'exploder'|'controller';
