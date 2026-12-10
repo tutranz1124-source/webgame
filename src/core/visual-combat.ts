@@ -188,8 +188,27 @@ export class VisualCombat extends Foundation {
   private bleedSequence=0;
   private bleedTickCount=0;
   private bleedHitCount=0;
+  private bleedDamage=0;
+  private bleedKills=0;
+  private bleedCompleted=0;
+  private bleedKilledBeforeTick=0;
+  private bleedKilledAfterTick=0;
+  private bleedRemoved=0;
+  private bleedInterrupted=0;
   private bleedCues:Readonly<Vec&{id:number;exposureId:number;targetId:number;born:number;hpDamage:number}>[]=[];
   get serratedTissueStats(){return Object.freeze({exposures:this.bleedSequence,ticks:this.bleedTickCount,hits:this.bleedHitCount});}
+  /** Diagnostic accounting independent of render receipt drains. */
+  get serratedTissueDiagnostics(){
+    const terminal=this.defeated||!!this.runResult||this.lifecycle.settlementReady;
+    return Object.freeze({damage:this.bleedDamage,kills:this.bleedKills,completed:this.bleedCompleted,killedBeforeTick:this.bleedKilledBeforeTick,killedAfterTick:this.bleedKilledAfterTick,removed:this.bleedRemoved,interrupted:this.bleedInterrupted+(terminal?this.bleedExposures.length:0),active:terminal?0:this.bleedExposures.length});
+  }
+  private retainBleed(s:BleedExposure):boolean{
+    const e=this.enemies.find(a=>a.id===s.targetId);
+    if(e&&this.activeEnemy(e))return true;
+    if(e&&e.hp<=0){if(s.remaining===SERRATED_RULES.ticks)this.bleedKilledBeforeTick++;else this.bleedKilledAfterTick++;}
+    else this.bleedRemoved++;
+    return false;
+  }
   get bleedExposureSnapshots(){
     if(this.defeated||this.runResult||this.lifecycle.settlementReady)return Object.freeze([]);
     return Object.freeze(this.bleedExposures.flatMap(s=>{const e=this.enemies.find(e=>e.id===s.targetId&&this.activeEnemy(e));return e?[Object.freeze({...s,x:e.x,y:e.y})]:[];}));
@@ -197,21 +216,22 @@ export class VisualCombat extends Foundation {
   drainBleedCues(){const cues=this.bleedCues;this.bleedCues=[];return cues;}
   private applyBleed(e:Enemy):void{
     if(!this.progression.serratedTissueEnabled||!serratedDamage(this.progression.serratedTissue)||!this.activeEnemy(e)||this.defeated)return;
-    this.bleedExposures=this.bleedExposures.filter(s=>this.enemies.some(a=>a.id===s.targetId&&this.activeEnemy(a)));
+    this.bleedExposures=this.bleedExposures.filter(s=>this.retainBleed(s));
     if(this.bleedExposures.length>=SERRATED_RULES.cap||this.bleedExposures.some(s=>s.targetId===e.id))return;
     this.bleedExposures.push(newBleedExposure(++this.bleedSequence,e.id,this.elapsed,this.progression.serratedTissue));
   }
   private updateBleeds():void{
-    if(!this.progression.serratedTissueEnabled||!serratedDamage(this.progression.serratedTissue)||this.defeated){this.bleedExposures=[];return;}
+    if(!this.progression.serratedTissueEnabled||!serratedDamage(this.progression.serratedTissue)||this.defeated){this.bleedInterrupted+=this.bleedExposures.length;this.bleedExposures=[];return;}
     const next:BleedExposure[]=[];
     for(const s of this.bleedExposures){
-      const e=this.enemies.find(e=>e.id===s.targetId&&this.activeEnemy(e));if(!e)continue;
+      if(!this.retainBleed(s))continue;
+      const e=this.enemies.find(e=>e.id===s.targetId)!;
       if(this.elapsed+1e-9<s.nextTick){next.push(s);continue;}
       const before=e.hp;this.hit(e,s.damage,e,'contact');const hpDamage=before-Math.max(0,e.hp);
-      const id=++this.bleedTickCount;if(hpDamage>0)this.bleedHitCount++;
+      const id=++this.bleedTickCount;if(hpDamage>0){this.bleedHitCount++;this.bleedDamage+=hpDamage;if(e.hp<=0)this.bleedKills++;}
       if(this.bleedCues.length>=128)this.bleedCues.shift();
       this.bleedCues.push(Object.freeze({id,exposureId:s.id,targetId:e.id,born:this.elapsed,x:e.x,y:e.y,hpDamage}));
-      const remaining=advanceBleedExposure(s);if(remaining&&this.activeEnemy(e))next.push(remaining);
+      const remaining=advanceBleedExposure(s);if(!remaining||e.hp<=0)this.bleedCompleted++;else next.push(remaining);
     }
     this.bleedExposures=next;
   }
