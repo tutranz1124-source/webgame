@@ -116,6 +116,24 @@ try{
   await g08Page.goto(host+'/?practice=1&g08=1&biome=containment&preset=boss&profile=1');await gameReady(g08Page);
   await g08Page.waitForFunction(()=>Number(document.querySelector('#stage').dataset.bossArtTier)>=1&&Number(document.querySelector('#stage').dataset.bossArtSlots)>=2,{},{timeout:30000});
   const slots=Number(await g08Page.locator('#stage').getAttribute('data-boss-art-slots'));assert.ok(slots>=2&&slots<=5);await g08Page.screenshot({path:output+'/g08-boss.png'});pass('G08 live boss metamorph rig uses accepted tier');
+  for(const [kind,radius,damage] of [['slam',84,24],['reactor',62,20],['inspection',24,22]]){
+   await g08Page.goto(host+'/?practice=1&g08=1&enemyDirector=1&advancedBoss=1&bossFixture='+kind+'&preset=boss&profile=1');await gameReady(g08Page);
+   assert.equal(await g08Page.locator('#stage').getAttribute('data-advanced-boss'),'true');
+   await g08Page.waitForFunction(kind=>{const d=document.querySelector('#stage').dataset,w=JSON.parse(d.bossTelegraph??'null');return w?.kind===kind&&JSON.parse(d.enemyAttacks??'[]').some(a=>a.actorId===w.id&&a.pattern===kind&&a.phase==='anticipation');},kind,{timeout:20000});
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
+   const held=await g08Page.locator('#stage').evaluate(e=>({time:e.dataset.simElapsed,telegraph:JSON.parse(e.dataset.bossTelegraph),core:JSON.parse(e.dataset.bossCoreWarning),hits:Number(e.dataset.bossHits)}));
+   assert.equal(held.hits,0);assert.equal(held.telegraph.kind,kind);assert.equal(held.telegraph.radius,radius);
+   for(const k of ['id','kind','x','y','radius','progress'])assert.equal(held.telegraph[k],held.core[k]);
+   if(kind==='inspection'){assert.equal(held.telegraph.endX,held.core.endX);assert.equal(held.telegraph.endY,held.core.endY);assert.equal(held.telegraph.vertices,66);}else assert.equal(held.telegraph.vertices,64);
+   await g08Page.locator('#advanced-settings summary').click();await g08Page.locator('#reduced').check();
+   await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.bossTelegraph??'null')?.opacity===.32);
+   assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);
+   const still=JSON.parse(await g08Page.locator('#stage').getAttribute('data-boss-telegraph'));for(const k of ['x','y','radius','progress','endX','endY'])assert.equal(still[k],held.telegraph[k]);
+   await g08Page.screenshot({path:output+'/g08-boss-'+kind+'.png'});
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset;return Number(d.bossHits)===1&&JSON.parse(d.bossTelegraph??'null')===null;},{},{timeout:20000});
+   assert.equal(Number(await g08Page.locator('#stage').getAttribute('data-sim-hp')),100-damage);
+   pass('G08 boss '+kind+' actual locked telegraph, reduced motion and single release');
+  }
   await g08Page.goto(host+'/?practice=1&g08=1&director=1&interceptionTest=1&preset=g08-specialist&profile=1');await gameReady(g08Page);
   assert.equal(await g08Page.locator('#stage').getAttribute('data-director'),'true');
   await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset;return JSON.parse(d.interception??'{}').peak>0&&JSON.parse(d.directorAttacks??'[]').some(a=>['tendril','bone'].includes(a.weapon));},{},{timeout:20000});
