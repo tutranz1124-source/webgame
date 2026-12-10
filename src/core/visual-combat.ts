@@ -13,7 +13,7 @@ import {kineticStep,kineticAttack,shieldCapacity,shieldStep,shieldHit,fortressPu
 import type { FusionPreview,FusionResult } from './fusion.ts';
 import type { ShopQuote } from './evolution-shop.ts';
 import { RunLifecycle, canSettleVictory, type RunPhase, type RunResult, type RunOutcome, type RunStats, type SettlementGate } from './run-lifecycle.ts';
-import { BOSS_RULES, bossTier, newBoss, beginBossAttack, bossStatus, bossSpawnAllowed, canSpawnBossAdd, type BossState } from './boss-director.ts';
+import { BOSS_RULES, BOSS_PATTERNS,nextBossPattern,beginAdvancedBossAttack,bossPatternHits,bossPatternWarning,bossTier, newBoss, beginBossAttack, bossStatus, bossSpawnAllowed, canSpawnBossAdd, type BossState } from './boss-director.ts';
 import { steerEnemy, CROWD_RULES, type CrowdEnemy } from './enemy-steering.ts';
 import { AUTO_GOLD_INTERVAL, chooseAutoXp, chooseAutoGold, validPolicy, type AutoUpgradePolicy, type AutoUpgradeResult, type UpgradeContext } from './auto-upgrade.ts';
 
@@ -32,7 +32,7 @@ export type Arc = {points:Vec[];born:number};
 export type Sweep = Vec & {angle:number;born:number;radius?:number};
 export type ImpactKind = 'contact'|'spit'|'slap'|'bubble'|'electric'|'charge'|'blast'|'hostile';
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
-export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean}>;
+export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
 export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
 export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number}>[]}>;
@@ -326,6 +326,13 @@ export class VisualCombat extends Foundation {
   private eliteSpawned = false;
   private bossSpawned=false;
   private bossCleared=false;
+  get advancedBossEnabled():boolean{return this.ecosystem.advancedBoss===true;}
+  get bossWarning(){
+    if(this.defeated||this.runResult||this.lifecycle.settlementReady)return null;
+    const e=this.enemies.find(e=>this.activeEnemy(e)&&e.boss?.pattern&&e.elite?.phase==='windup');
+    return e?.boss?.pattern&&e.elite?bossPatternWarning(e.id,e.boss.pattern,e.elite.remaining):null;
+  }
+  private eliteRange(e:Enemy):number{return e.boss&&this.advancedBossEnabled?BOSS_PATTERNS[nextBossPattern(e.boss,e.hp)].range:ELITE.range;}
   get bossEncounter(){
     const boss=this.enemies.find(e=>e.hp>0&&e.boss);
     return Object.freeze({status:bossStatus(this.elapsed,this.bossSpawned,this.bossCleared,!!boss&&(boss.emergesAt??0)>this.elapsed),hp:boss?Math.max(0,boss.hp):null,maxHp:BOSS_RULES.hp,tier:boss?bossTier(boss.hp):null,attackTier:boss?.boss?.tier??null,attacks:boss?.boss?.attacks??0});
@@ -567,22 +574,25 @@ export class VisualCombat extends Foundation {
   private activeSpecialTells():number {
     return this.enemies.filter(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup'||(a.variant==='toxic'&&a.variantState?.phase==='windup'))).length;
   }
-  private elitePriority():boolean {return this.enemies.some(e=>e.hp>0&&(e.emergesAt??0)<=this.elapsed&&(e.elite?.phase==='windup'||(e.elite?.phase==='approach'&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=ELITE.range)));}
+  private elitePriority():boolean {return this.enemies.some(e=>e.hp>0&&(e.emergesAt??0)<=this.elapsed&&(e.elite?.phase==='windup'||(e.elite?.phase==='approach'&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=this.eliteRange(e))));}
   private updateElite(e:Enemy,s:EliteState,dt:number,crowd:readonly CrowdEnemy[]):void {
     if(s.phase==='recovery'){s.remaining-=dt;if(s.remaining<=0)s.phase='approach';return;}
     if(s.phase==='windup'){
       s.remaining-=dt;if(s.remaining>1e-8)return;
-      if(Math.hypot(this.position.x-e.x,this.position.y-e.y)<=ELITE.radius)this.hurtPlayer(ELITE.damage,e,'blast',e.boss?'boss':'elite');
+      const pattern=e.boss?.pattern;
+      if(pattern?bossPatternHits(pattern,this.position):Math.hypot(this.position.x-e.x,this.position.y-e.y)<=ELITE.radius)this.hurtPlayer(pattern?.damage??ELITE.damage,pattern??e,'blast',e.boss?'boss':'elite');
       this.attackPresentation.releaseEnemy(e.id,this.elapsed);
       s.phase='recovery';s.remaining=e.boss?.recoveryDuration??ELITE.recovery;return;
     }
     const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
-    if(d>ELITE.range){this.moveEnemy(e,crowd,ELITE.speed,dt,ELITE.range,ELITE.range);return;}
+    const range=this.eliteRange(e);
+    if(d>range){this.moveEnemy(e,crowd,ELITE.speed,dt,range,range);return;}
     if(this.enemies.some(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup'||a.elite?.phase==='windup'||(a.variant==='toxic'&&a.variantState?.phase==='windup'))))return;
     if(this.hostileShots.length||this.exploderActive()||this.controllerActive())return;
-    if(e.boss)e.boss=beginBossAttack(e.boss,e.hp);
-    s.phase='windup';s.remaining=ELITE.windup;
-    this.attackPresentation.begin(e.id,e.boss?'boss':'elite',this.elapsed,ELITE.windup,{x:e.x,y:e.y,radius:ELITE.radius,...(e.boss?{attackTier:e.boss.tier}:{})});
+    if(e.boss)e.boss=this.advancedBossEnabled?beginAdvancedBossAttack(e.boss,e.hp,e,this.position):beginBossAttack(e.boss,e.hp);
+    const pattern=e.boss?.pattern;
+    s.phase='windup';s.remaining=pattern?.windup??ELITE.windup;
+    this.attackPresentation.begin(e.id,e.boss?'boss':'elite',this.elapsed,s.remaining,{x:pattern?.x??e.x,y:pattern?.y??e.y,radius:pattern?.radius??ELITE.radius,...(e.boss?{attackTier:e.boss.tier}:{}),...(pattern?{pattern:pattern.kind}:{}),...(pattern?.kind==='inspection'?{endX:pattern.endX!,endY:pattern.endY!,heading:worldHeading(pattern.endX!-pattern.x,pattern.endY!-pattern.y),length:Math.hypot(pattern.endX!-pattern.x,pattern.endY!-pattern.y)}:{})});
   }
   private updateShooter(e:Enemy,s:ShooterState,dt:number,crowd:readonly CrowdEnemy[]):void {
     if(s.phase==='recovery'){s.remaining-=dt;if(s.remaining<=0)s.phase='position';return;}
