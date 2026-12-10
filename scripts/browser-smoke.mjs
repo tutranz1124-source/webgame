@@ -218,6 +218,17 @@ try{
    await trail.click();await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset;return d.acidTrailRank==='1'&&JSON.parse(d.acidPools??'[]').length>0&&JSON.parse(d.acidTrailStats??'null')?.deposits>0;});
    const poolPair=await g08Page.locator('#stage').evaluate(el=>[JSON.parse(el.dataset.acidPools),JSON.parse(el.dataset.coreAcidPools)]);assert.deepEqual(...poolPair);assert.match(await g08Page.locator('#economy').innerText(),/Gold 0 · Level 4 · Auto spent 0/);assert.match(await g08Page.locator('#build').innerText(),/Acid Trail 1/);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-paused'),'false');await g08Page.screenshot({path:output+'/g10-acid-trail-xp.png'});pass('G10 real sequential XP offers acquire Acid Trail in live combat without Gold');
   }
+  await g08Page.goto(host+'/?practice=1&g08=1&parasiteSeeds=1&parasiteTest=1&preset=parasite-seeds&profile=1');await gameReady(g08Page);
+  if(await g08Page.locator('#stage').getAttribute('data-parasite-seeds')==='true'){
+   assert.match(await g08Page.locator('#build').innerText(),/Parasite Seeds 1/);
+   await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.parasitePresentation??'{}').infections?.length>0);
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
+   const held=await g08Page.locator('#stage').evaluate(el=>({visual:JSON.parse(el.dataset.parasitePresentation),core:JSON.parse(el.dataset.coreParasiteSeeds),time:el.dataset.simElapsed,frame:Number(el.dataset.profileFrame)}));
+   assert.deepEqual(held.visual.infections,held.core.map(({id,targetId,x,y,born,detonatesAt,damage,generation})=>({id,targetId,x,y,born,detonatesAt,damage,generation})));
+   await g08Page.waitForFunction(f=>Number(document.querySelector('#stage').dataset.profileFrame)>f+2,held.frame);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);assert.deepEqual(JSON.parse(await g08Page.locator('#stage').getAttribute('data-parasite-presentation')),held.visual);
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset;return JSON.parse(d.parasiteStats??'null')?.detonations>0&&JSON.parse(d.parasitePresentation??'{}').releases?.length>0;});
+   await g08Page.screenshot({path:output+'/g10-parasite-seeds.png'});await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>{const d=JSON.parse(document.querySelector('#stage').dataset.parasitePresentation??'{}');return d.infections?.length===0&&d.releases?.length===0;});pass('G10 Parasite Seeds actual host tracking, pause, detonation receipt and restart cleanup');
+  }
   // Runtime torso PBR maps, fixed quality per unsaved renderer lifetime.
   if(textureAvailable){
    const evidenceRows=[];
