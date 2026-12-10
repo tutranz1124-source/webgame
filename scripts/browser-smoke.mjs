@@ -74,6 +74,38 @@ try{
  const reopened=await context.newPage();observe(reopened);await reopened.goto(host);await gameReady(reopened);assert.ok((await balance(reopened)).revision>=after.revision);assert.equal(await reopened.evaluate(()=>localStorage.getItem('mutation-mayhem:run-journal:v1')),journalBefore);pass('ownership released and wallet survives page close');
  const lab=await context.newPage();observe(lab);await lab.goto(host+'/experiments/three-lab/creature/preview.html');await lab.locator('#fixture option').first().waitFor({state:'attached'});await lab.waitForFunction(()=>document.querySelector('#metrics')?.textContent.trim().length>0);assert.equal(await lab.locator('#error').innerText(),'');assert.equal(await lab.locator('canvas').count(),1);await lab.screenshot({path:output+'/creature-lab.png'});await lab.close();pass('built isolated creature inspection lab');
  await context.close();
+ const trayContext=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true}),trayPage=await trayContext.newPage();observe(trayPage);
+ await trayPage.goto(host+'/?practice=1&mutationTray=1&mutationTrayTest=1&profile=1');await gameReady(trayPage);
+ await trayPage.locator('#stage #upgrade .mutation-choices button').first().waitFor();
+ const beforeTray=await trayPage.locator('#stage').boundingBox();
+ assert.ok(await trayPage.locator('#auto').isChecked());
+ await trayPage.locator('#mutation-tray-toggle').tap();assert.equal(await trayPage.locator('#upgrade').getAttribute('data-collapsed'),'true');assert.ok(await trayPage.locator('#auto').isChecked());
+ await trayPage.locator('#mutation-tray-toggle').tap();assert.equal(await trayPage.locator('#upgrade').getAttribute('data-collapsed'),'false');
+ const afterTray=await trayPage.locator('#stage').boundingBox();assert.deepEqual(afterTray,beforeTray);
+ const panelBounds=await trayPage.locator('#upgrade').boundingBox();assert.ok(panelBounds.y>=beforeTray.y&&panelBounds.y+panelBounds.height<=beforeTray.y+beforeTray.height+1);
+ await trayPage.screenshot({path:output+'/g09-mutation-tray-mobile.png'});
+ await trayPage.locator('#upgrade .mutation-choices button').first().tap();await trayPage.locator('#upgrade').waitFor({state:'hidden'});assert.ok(await trayPage.locator('#auto').isChecked());
+ pass('G09 bottom XP tray portrait touch, collapse/reopen, unchanged arena and real choice');
+ await trayPage.goto(host+'/?practice=1&mutationTray=1&mutationTrayTest=fusion&profile=1');await gameReady(trayPage);
+ const fusionCard=trayPage.locator('#upgrade .mutation-choices button').filter({hasText:'Shock Bubbles'});
+ await fusionCard.waitFor();let dialogCount=0;trayPage.on('dialog',async d=>{dialogCount++;await d.accept();});
+ await fusionCard.tap();await trayPage.locator('#mutation-confirm-accept').waitFor();
+ await trayPage.evaluate(()=>{window.__oldMutationConfirm=document.querySelector('#mutation-confirm-accept').onclick;});
+ assert.match(await trayPage.locator('#build').innerText(),/Bubble Gut 3.*Bad Wiring 3/);
+ await trayPage.locator('.mutation-confirm button').filter({hasText:'Back'}).tap();await fusionCard.tap();
+ await trayPage.evaluate(()=>window.__oldMutationConfirm());
+ assert.ok(await trayPage.locator('#mutation-confirm-accept').isVisible());assert.match(await trayPage.locator('#economy').innerText(),/Level 1/);
+ assert.equal(dialogCount,0);
+ await trayPage.locator('#mutation-confirm-accept').tap();
+ await trayPage.waitForFunction(()=>document.querySelector('#build').textContent.includes('Shock Bubbles 1')&&document.querySelector('#economy').textContent.includes('Level 2')&&document.querySelector('#upgrade .upgrade-heading')?.textContent.includes('level 3'));
+ assert.doesNotMatch(await trayPage.locator('#build').innerText(),/Bubble Gut|Bad Wiring/);
+ await trayPage.evaluate(()=>window.__oldMutationConfirm());assert.match(await trayPage.locator('#economy').innerText(),/Level 2/);
+ await trayPage.locator('#upgrade .mutation-choices button').first().tap();await trayPage.locator('#upgrade').waitFor({state:'hidden'});
+ assert.match(await trayPage.locator('#economy').innerText(),/Gold 0.*Level 3/);assert.equal(dialogCount,0);
+ await trayPage.locator('#restart').click();await fusionCard.waitFor();await fusionCard.tap();await trayPage.evaluate(()=>{window.__oldMutationConfirm=document.querySelector('#mutation-confirm-accept').onclick;});
+ await trayPage.locator('#restart').click();await fusionCard.waitFor();await fusionCard.tap();await trayPage.evaluate(()=>window.__oldMutationConfirm());
+ assert.ok(await trayPage.locator('#mutation-confirm-accept').isVisible());assert.match(await trayPage.locator('#economy').innerText(),/Level 1/);
+ await trayContext.close();pass('G09 inline fusion confirmation, stale callbacks, surplus XP and restart isolation');
  const g08Context=await browser.newContext({viewport:{width:1280,height:800}}),g08Page=await g08Context.newPage();observe(g08Page);
  g08Page.on('dialog',d=>d.accept());
  await g08Page.goto(host+'/?practice=1&g08=1&biome=containment&preset=g08-specialist&profile=1');await gameReady(g08Page);
@@ -94,7 +126,7 @@ try{
   assert.equal(await g08Page.evaluate(k=>localStorage.getItem(k),key),null);
   await g08Page.screenshot({path:output+'/g08-specialization.png'});
   pass('G08 real specialization purchase and isolated practice wallet');
-  await g08Page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-arsenal&profile=1&enemyDirector=1');await gameReady(g08Page);
+  await g08Page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-arsenal&profile=1&enemyDirector=1&creatureArt=1');await gameReady(g08Page);
   assert.match(await g08Page.locator('#build').innerText(),/Weapons 4\/4.*Neural Venom 2.*Kinetic Slam 2.*Tendril Lash 2.*Bone Spikes 2/);
   await g08Page.waitForFunction(()=>Number(document.querySelector('#stage').dataset.evolutionReleases)>0,{},{timeout:30000});
   assert.ok(Number(await g08Page.locator('#stage').getAttribute('data-evolution-releases'))<=24);
@@ -106,6 +138,12 @@ try{
    assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);assert.equal(await g08Page.locator('#stage').getAttribute('data-enemy-attacks'),held.attacks);
    await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='false');pass('G08 authoritative enemy snapshots reach renderer and freeze on pause');
   }
+  if(await g08Page.locator('#stage').getAttribute('data-face-art')==='true'){
+   await g08Page.waitForFunction(()=>{const x=JSON.parse(document.querySelector('#stage').dataset.creatureArt??'{}');return x.faceGeometries>=4&&x.faceGeometries<=16;});
+   assert.equal(await g08Page.locator('#stage').getAttribute('data-spine-art'),'true');
+   await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.creatureArt??'{}').spineSamples>0,{},{timeout:30000});
+   pass('G09 live shared facial geometry and accepted spine sampling');
+  }
   await g08Page.screenshot({path:output+'/g08-arsenal.png'});
   await g08Page.locator('#advanced-settings summary').click();await g08Page.locator('#reduced').check();
   await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.evolutionReleases==='0');
@@ -116,8 +154,15 @@ try{
   await g08Page.goto(host+'/?practice=1&g08=1&biome=containment&preset=boss&profile=1');await gameReady(g08Page);
   await g08Page.waitForFunction(()=>Number(document.querySelector('#stage').dataset.bossArtTier)>=1&&Number(document.querySelector('#stage').dataset.bossArtSlots)>=2,{},{timeout:30000});
   const slots=Number(await g08Page.locator('#stage').getAttribute('data-boss-art-slots'));assert.ok(slots>=2&&slots<=5);await g08Page.screenshot({path:output+'/g08-boss.png'});pass('G08 live boss metamorph rig uses accepted tier');
+  await g08Page.goto(host+'/?practice=1&g08=1&ecosystem=1&creatureArt=1&roleArtTest=1&biome=containment&biomeDepth=layered&profile=1');await gameReady(g08Page);
+  if(await g08Page.locator('#stage').getAttribute('data-ornament-art')==='true'){
+   await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.artDetails??'{}').ornamentGeometries===4);
+   const art=JSON.parse(await g08Page.locator('#stage').getAttribute('data-art-details'));assert.deepEqual(art.environment,{depth:'layered',batches:4,instances:160});
+   await g08Page.screenshot({path:output+'/g09-role-art-layered.png'});await g08Page.locator('#restart').click();await gameReady(g08Page);await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.artDetails??'{}').ornamentGeometries===4);
+   pass('G09 four shared live role geometries and layered environment batches');
+  }
   for(const [kind,radius,damage] of [['slam',84,24],['reactor',62,20],['inspection',24,22]]){
-   await g08Page.goto(host+'/?practice=1&g08=1&enemyDirector=1&advancedBoss=1&bossFixture='+kind+'&preset=boss&profile=1');await gameReady(g08Page);
+   await g08Page.goto(host+'/?practice=1&g08=1&enemyDirector=1&advancedBoss=1&bossFixture='+kind+'&preset=boss&profile=1&creatureArt=1');await gameReady(g08Page);
    assert.equal(await g08Page.locator('#stage').getAttribute('data-advanced-boss'),'true');
    await g08Page.waitForFunction(kind=>{const d=document.querySelector('#stage').dataset,w=JSON.parse(d.bossTelegraph??'null');return w?.kind===kind&&JSON.parse(d.enemyAttacks??'[]').some(a=>a.actorId===w.id&&a.pattern===kind&&a.phase==='anticipation');},kind,{timeout:20000});
    await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
@@ -129,6 +174,10 @@ try{
    await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.bossTelegraph??'null')?.opacity===.32);
    assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);
    const still=JSON.parse(await g08Page.locator('#stage').getAttribute('data-boss-telegraph'));for(const k of ['x','y','radius','progress','endX','endY'])assert.equal(still[k],held.telegraph[k]);
+   if(await g08Page.locator('#stage').getAttribute('data-boss-part-art')==='true'){
+    const art=JSON.parse(await g08Page.locator('#stage').getAttribute('data-art-details'));assert.equal(art.bossGeometries,3);assert.equal(Number(await g08Page.locator('#stage').getAttribute('data-boss-art-tier')),kind==='slam'?1:kind==='reactor'?2:3);assert.equal(Number(await g08Page.locator('#stage').getAttribute('data-boss-art-slots')),kind==='slam'?2:5);
+    pass('G09 shared sculpted boss geometry '+kind);
+   }
    await g08Page.screenshot({path:output+'/g08-boss-'+kind+'.png'});
    await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset;return Number(d.bossHits)===1&&JSON.parse(d.bossTelegraph??'null')===null;},{},{timeout:20000});
    assert.equal(Number(await g08Page.locator('#stage').getAttribute('data-sim-hp')),100-damage);
