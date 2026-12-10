@@ -6,7 +6,7 @@ class Vec2{constructor(x,y){this.x=x;this.y=y;}}
 class Material{constructor(p){this.params=p;this.disposals=0;}dispose(){this.disposals++;}}
 const maps=Object.freeze({map:{},normalMap:{},roughnessMap:{}}),bank={materialParams:()=>maps};
 test('regional treatment borrows one map set with bounded distinct strengths',()=>{
- const get=createOrganSurfaceParams({Vector2:Vec2},bank),values={gland:.18,bubble:.08,acid:.22,toxic:.24,charged:.28,electric:.32,ivory:.55,plate:.72};
+ const get=createOrganSurfaceParams({Vector2:Vec2},bank),values={gland:.18,bubble:.08,acid:.22,toxic:.24,adaptive:.12,charged:.28,electric:.32,ivory:.55,plate:.72};
  for(const [tag,strength] of Object.entries(values)){const p=get(tag);for(const k of Object.keys(maps))assert.equal(p[k],maps[k]);assert.equal(p.normalScale.x,strength);assert.equal(p.normalScale.y,strength);}
  for(const tag of ['skin','mouth','pupil','constructor','unknown'])assert.deepEqual(get(tag),{});
  assert.equal(createOrganSurfaceParams({Vector2:Vec2},null),null);

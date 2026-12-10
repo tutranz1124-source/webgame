@@ -418,3 +418,20 @@ test('native preview applies accepted direct spring to real organ mesh and resto
   rig.update(sample);assert.deepEqual(core.scale.toArray(),neutral);track.inspect(rig.root,'neutral');
  }finally{rig.dispose();}track.assertDisposed('spring');assert.equal(scene.children.length,0);
 });
+
+test('native Adaptive Membrane rank panels retain mesh identity and shared PBR maps',()=>{
+ const scene=new THREE.Scene(),bank=createSkinTextureBank(THREE,256),maps=bank.materialParams(),track=trackResources(),rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{morphology:true,skinTextures:bank,regionalTextures:true,limbTextures:true});
+ const fixtures=previewFixtures();
+ const panels=()=>{const found=[];rig.root.traverse(o=>{if(o.isMesh&&o.material.color.getHex()===0xc4a477)found.push(o);});return found;};
+ try{
+  let earlier=[];
+  for(let rank=1;rank<=3;rank++){
+   const f=fixtures.find(f=>f.id==='g11-adaptiveMembrane-'+rank);assert.ok(f);rig.update(seekFixture(f,rank*.7,true),{reduced:true});track.inspect(rig.root,f.id);
+   const nodes=panels();assert.equal(nodes.length,2*rank);for(let i=0;i<earlier.length;i++)assert.equal(nodes[i],earlier[i]);
+   for(const o of nodes){assert.equal(o.geometry,nodes[0].geometry);assert.equal(o.material,nodes[0].material);assert.equal(o.material.map,maps.map);assert.equal(o.material.normalScale.x,.12);assert.equal(o.material.emissiveIntensity,0);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);}
+   earlier=nodes;
+  }
+  const base=fixtures.find(f=>f.id==='g08-base');rig.update(seekFixture(base,3,true),{reduced:true});assert.equal(panels().length,0);track.inspect(rig.root,'adaptive removed');
+ }finally{rig.dispose();bank.dispose();}
+ track.assertDisposed('adaptive');assert.equal(scene.children.length,0);
+});
