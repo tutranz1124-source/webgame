@@ -68,22 +68,40 @@ export function sampleOrganicLimb(topology,points,options={},positions=new Float
  return {positions,normals};
 }
 
+// Private CPU topology templates: 7 supported point counts x 11 side counts.
+// Keep public limbTopology() independent, and keep GPU index attributes per mesh
+// so disposing one geometry cannot invalidate another actor's GPU resources.
+const topologyTemplates=new Map();
+function sharedTopology(pointCount,sides){
+ if(!Number.isInteger(pointCount)||pointCount<2||pointCount>8||!Number.isInteger(sides)||sides<6||sides>16)throw new RangeError('Invalid limb resolution');
+ const key=pointCount+':'+sides;
+ if(!topologyTemplates.has(key))topologyTemplates.set(key,limbTopology(pointCount,sides));
+ return topologyTemplates.get(key);
+}
 export function createOrganicLimb(THREE,parent,material,pointCount,sides=8){
- const topology=limbTopology(pointCount,sides),geometry=new THREE.BufferGeometry();
+ const topology=sharedTopology(pointCount,sides),geometry=new THREE.BufferGeometry();
  const positions=new Float32Array(topology.rings*sides*3),normals=new Float32Array(positions.length);
  const position=new THREE.BufferAttribute(positions,3).setUsage(THREE.DynamicDrawUsage);
  const normal=new THREE.BufferAttribute(normals,3).setUsage(THREE.DynamicDrawUsage);
  geometry.setAttribute('position',position);geometry.setAttribute('normal',normal);
- geometry.setIndex(new THREE.BufferAttribute(topology.indices,1));
+ geometry.setIndex(new THREE.BufferAttribute(topology.indices.slice(),1));
  const mesh=new THREE.Mesh(geometry,material);mesh.visible=false;parent.add(mesh);
- let disposed=false,previous=null;
- const signature=(points,options={})=>[points.length,...points.flatMap(p=>[p.length,...p]),options.type,options.kind,options.reduced,options.radiusScale,options.stretch,options.tension,options.floor,options.profile];
- return {mesh,update(points,options){
+ let disposed=false,valid=false;
+ const previous=new Float64Array(pointCount*3),keys=['type','kind','reduced','radiusScale','stretch','tension','floor','profile'],previousOptions=new Array(keys.length);
+ return {mesh,update(points,options={}){
   if(disposed)throw new Error('Organic limb disposed');
-  const next=signature(points,options);
-  if(previous&&previous.length===next.length&&previous.every((v,i)=>Object.is(v,next[i]))){mesh.visible=true;return;}
+  if(!Array.isArray(points)||points.length!==pointCount||points.some(p=>!p||p.length!==3||!p.every(Number.isFinite)))throw new TypeError('Expected finite 3D limb anchors');
+  let same=valid;
+  for(let i=0;same&&i<pointCount;i++)for(let j=0;j<3;j++)if(!Object.is(previous[i*3+j],points[i][j])){same=false;break;}
+  for(let i=0;same&&i<keys.length;i++)if(!Object.is(previousOptions[i],options[keys[i]]))same=false;
+  if(same){mesh.visible=true;return;}
+  // Invalidate first, so a failed deformation/bounds update cannot be cached.
+  valid=false;
   sampleOrganicLimb(topology,points,options,positions,normals);
-  previous=next;position.needsUpdate=normal.needsUpdate=true;
-  geometry.computeBoundingSphere();mesh.visible=true;
+  position.needsUpdate=normal.needsUpdate=true;
+  geometry.computeBoundingSphere();
+  for(let i=0;i<pointCount;i++)for(let j=0;j<3;j++)previous[i*3+j]=points[i][j];
+  for(let i=0;i<keys.length;i++)previousOptions[i]=options[keys[i]];
+  valid=true;mesh.visible=true;
  },dispose(){if(disposed)return;disposed=true;parent.remove(mesh);geometry.dispose();}};
 }

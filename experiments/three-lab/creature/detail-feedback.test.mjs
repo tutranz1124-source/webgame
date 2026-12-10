@@ -9,3 +9,5 @@ test('feedback only follows current real events and keeps maximum envelope',()=>
 test('feedback suppressed by reduced motion, not triggered by player death as enemy kill',()=>{const e={id:1,born:1,amount:50,target:-1,dead:true};assert.equal(combatFeedback([e],1).defeatPulse,0);assert.equal(combatFeedback([e],1,true).intensity,0);});
 
 test('unknown future kinds fail high',()=>{assert.equal(selectCreatureDetail('low',{enabled:true,kind:'future-boss',projectedPixels:1}),'high');});
+
+test('opt-in ecosystem LOD uses existing hysteresis while critical roles stay high',()=>{for(const kind of ['swarm','armored','toxic','support']){const input={enabled:true,kind,projectedPixels:48};assert.equal(selectCreatureDetail('high',input),'low');assert.equal(selectCreatureDetail('low',{...input,projectedPixels:55}),'low');assert.equal(selectCreatureDetail('low',{...input,projectedPixels:64}),'high');assert.equal(selectCreatureDetail('low',{...input,critical:true}),'high');assert.equal(selectCreatureDetail('low',{...input,enabled:false}),'high');}});
