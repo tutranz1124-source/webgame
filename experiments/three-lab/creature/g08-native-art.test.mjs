@@ -279,3 +279,15 @@ test('native chitin gallery uses exact synthetic blade centers, shared resources
   }}finally{rig.dispose();}track.assertDisposed(id);assert.equal(scene.children.length,0);
  }}finally{bank.dispose();}
 });
+
+test('native Toxic Glands rank and four-weapon gallery keeps texture, materials and disposal bounded',()=>{
+ const bank=createSkinTextureBank(THREE,256),scene=new THREE.Scene(),maps=bank.materialParams();
+ try{for(const id of ['g10-toxicGlands-1','g10-toxicGlands-3','g10-toxicGlands-5','g10-toxicGlands-mixed']){
+  const f=previewFixtures().find(f=>f.id===id),track=trackResources();assert.ok(f,id);
+  const rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{...options(f),skinTextures:bank,regionalTextures:true,limbTextures:true});
+  try{for(const [time,reduced] of [[0,false],[.3,false],[1,false],[.1,true]]){
+   rig.update(seekFixture(f,time,reduced),{reduced});track.inspect(rig.root,id);let pods=0;
+   rig.root.traverse(o=>{if(!o.isMesh||o.material.color.getHex()!==0xa67cba||!o.visible)return;assert.equal(o.material.map,maps.map);assert.equal(o.material.normalScale.x,.24);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);pods++;});assert.ok(pods>0,id);
+  }}finally{rig.dispose();}track.assertDisposed(id);assert.equal(scene.children.length,0);
+ }}finally{bank.dispose();}
+});

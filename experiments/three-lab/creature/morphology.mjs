@@ -1,5 +1,5 @@
 // Render-only anatomy recipes. Ranks are read from authoritative progression.
-const WEAPONS = ['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','acidTrail','parasiteSeeds'];
+const WEAPONS = ['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','acidTrail','parasiteSeeds','toxicGlands'];
 const PASSIVES = ['speed','health','attack','membrane','regeneration'];
 export const VISUAL_RANK_CAPS=Object.freeze(Object.fromEntries([...WEAPONS.map(id=>[id,5]),...PASSIVES.map(id=>[id,3])]));
 export const MORPH_KEYS = Object.freeze([...WEAPONS,...PASSIVES]);
@@ -80,6 +80,16 @@ function seedPod(r){
  if(r>=5)d.push(detail('husk-crown','ridge',[0,7.7,0],[2.6,1.5,2.6],'plate'));
  return organ('parasiteSeeds','seedShoulder','gland',r,r>=5?'seed-crown':r>=3?'seed-cluster':'seed-husk',[2.8+.25*r,4.8+.55*r,2.8+.25*r],'gland',d);
 }
+// A7.4: dorsal exhaust cluster. Decorative pores never emit independent
+// attacks; all exposures originate from the actual core pulse.
+function toxicCluster(r){
+ const d=[detail('exhaust-center','band',[0,4.2,0],[2.4,1.1,2.4],'plate')];
+ if(r>=2)d.push(detail('exhaust-left','node',[-3.1,2,0],[1.3,1.7,1.3],'toxic'));
+ if(r>=3)d.push(detail('exhaust-right','node',[3.1,2,0],[1.3,1.7,1.3],'toxic'));
+ if(r>=4)d.push(detail('exhaust-rear','ridge',[0,1,-3.4],[2.6,2.4,1.4],'toxic'));
+ if(r>=5)d.push(detail('exhaust-collar','band',[0,5.1,0],[2.6,.7,2.6],'ivory'));
+ return organ('toxicGlands','toxicDorsal','gland',r,r>=5?'toxic-crown':r>=3?'toxic-cluster':'toxic-vent',[3.2+.24*r,3.1+.25*r,3.2+.24*r],'toxic',d);
+}
 // Body multipliers are relative to the unmodified anatomy profile. Apply once;
 // replace the previous health expansion if adopted, don't stack both.
 export function creatureMorphology(progression) {
@@ -94,6 +104,7 @@ export function creatureMorphology(progression) {
   if(ranks.bubble) organs.push(gut(ranks.bubble,false));
   if(ranks.acidTrail) organs.push(secretion(ranks.acidTrail));
   if(ranks.parasiteSeeds) organs.push(seedPod(ranks.parasiteSeeds));
+  if(ranks.toxicGlands) organs.push(toxicCluster(ranks.toxicGlands));
   if(ranks.acid){const a=gut(ranks.acid,false);organs.push({...a,id:'acid-gut',shape:'acid-sac',material:'acid',details:a.details.map(d=>({...d,material:d.material==='bubble'?'acid':d.material}))});}
   if(ranks.shock) organs.push(gut(ranks.shock,true));
   const electric=ranks.shock||ranks.wiring;
