@@ -1,4 +1,4 @@
-import {evolutionGalleryFixtures,galleryArtCues} from './gallery-catalog.mjs';
+import {evolutionGalleryFixtures,appendageGalleryFixtures,galleryArtCues} from './gallery-catalog.mjs';
 import {samplePlayerPresentation} from './creature-presentation.mjs';
 import {sampleEnemyTransition} from './combat-transition.mjs';
 import {sampleBossDetails} from './run-combat-details.mjs';
@@ -24,7 +24,7 @@ export function previewFixtures(){
  {id:'panic-button-windup',kind:'enemy',mode:'exploder',progression:{}},
  {id:'acid-wiring-slappy',kind:'player',mode:'attack',progression:{acid:5,wiring:3,slappy:3}},
  {id:'acid-morph',kind:'player',mode:'acid-fusion',progression:{acid:3,wiring:3}});
- return [...out,...evolutionGalleryFixtures()];
+ return [...out,...evolutionGalleryFixtures(),...appendageGalleryFixtures()];
 }
 export function sampleFixture(previous,fixture,time,reduced=false){
  const t=Number.isFinite(time)?Math.max(0,time):0;

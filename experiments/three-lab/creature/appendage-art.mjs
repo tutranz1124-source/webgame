@@ -38,17 +38,16 @@ export function tendrilArtAnchors({rank=1,sculpt,scale,center=[0,24,0],side=1}){
 // Inject existing organic-limb factory; never owns or disposes caller materials.
 export function createAppendageArtRig({THREE,parent,skinMaterial,boneMaterial,createLimb,form}){
  if(form!=='tendril'&&form!=='spines')throw new RangeError('Unknown appendage art');
- let disposed=false,limb=null,geo=null,mesh=null,transform=null;
+ let disposed=false,limb=null,geo=null,mesh=null,transform=null,up=null,axis=null;
  try{
   if(form==='tendril')limb=createLimb(parent,skinMaterial,5);
-  else{geo=new THREE.ConeGeometry(1,1,8);mesh=new THREE.InstancedMesh(geo,boneMaterial,9);mesh.count=0;mesh.visible=false;parent.add(mesh);transform=new THREE.Object3D();}
+  else{geo=new THREE.ConeGeometry(1,1,8);mesh=new THREE.InstancedMesh(geo,boneMaterial,9);mesh.count=0;mesh.visible=false;parent.add(mesh);transform=new THREE.Object3D();up=new THREE.Vector3(0,1,0);axis=new THREE.Vector3();}
  }catch(e){limb?.dispose();if(mesh){parent.remove(mesh);mesh.dispose();}geo?.dispose();throw e;}
- const up=form==='spines'?new THREE.Vector3(0,1,0):null,axis=form==='spines'?new THREE.Vector3():null;
  return {update({anchors,spines,rank=1,reduced=false}={}){
   if(disposed)throw new Error('Appendage art disposed');
   if(limb){if(!Array.isArray(anchors)||anchors.length!==5||!anchors.every(vec))throw new RangeError('Expected five body-local anchors');limb.update(anchors,{type:'arm',kind:'player',profile:'tendril',radiusScale:.75+.13*rankOf(rank),reduced});return;}
   if(!Array.isArray(spines)||spines.length>9||spines.some(p=>!p||!vec(p.root)||!vec(p.axis)||Math.abs(Math.hypot(...p.axis)-1)>1e-5||!Number.isFinite(p.length)||p.length<=0||!Number.isFinite(p.radius)||p.radius<=0))throw new RangeError('Invalid spine art');
   for(let i=0;i<spines.length;i++){const p=spines[i];transform.position.set(...p.root.map((v,j)=>v+p.axis[j]*p.length/2));transform.quaternion.setFromUnitVectors(up,axis.set(...p.axis));transform.scale.set(p.radius,p.length,p.radius);transform.updateMatrix();mesh.setMatrixAt(i,transform.matrix);}
   mesh.count=spines.length;mesh.visible=spines.length>0;mesh.instanceMatrix.needsUpdate=true;if(mesh.visible)mesh.computeBoundingSphere();
- },clear(){if(limb)limb.mesh.visible=false;else{mesh.count=0;mesh.visible=false;}},dispose(){if(disposed)return;disposed=true;if(limb)limb.dispose();else{parent.remove(mesh);mesh.dispose();geo.dispose();}}};
+ },clear(){if(disposed)return;if(limb)limb.mesh.visible=false;else{mesh.count=0;mesh.visible=false;}},dispose(){if(disposed)return;disposed=true;if(limb)limb.dispose();else{parent.remove(mesh);mesh.dispose();geo.dispose();}}};
 }

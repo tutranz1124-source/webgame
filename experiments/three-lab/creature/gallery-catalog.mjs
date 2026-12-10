@@ -7,6 +7,13 @@ export function evolutionGalleryFixtures(){
  rows.push({id:'g08-retained-passives',kind:'player',progression:{kinetic:3,fortress:3},mode:'art-evolution',art:true});
  return rows;
 }
+// Art-only descriptors are deliberately separate from the canonical rank map.
+export function appendageGalleryFixtures(){
+ const rows=[];
+ for(const form of ['tendril','spines'])for(const rank of GALLERY_RANKS)
+  rows.push({id:'art-'+form+'-'+rank,kind:'player',progression:{},mode:'idle',art:true,appendage:{form,rank}});
+ return rows;
+}
 export function galleryArtCues(time,reduced=false){
  const q=reduced?0:(1+Math.sin((Number.isFinite(time)?time:0)*5))/2,r=reduced?0:1-q;
  return {spitCharge:q,spitRelease:r,slapCharge:q,slapReach:r,bubbleCharge:q,bubbleRelease:r,electricCharge:q,electricRelease:r,fortressCharge:q,fortressRelease:r};
