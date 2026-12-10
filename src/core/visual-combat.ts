@@ -8,7 +8,7 @@ import {EVOLUTION_CATALOG,evolutionDamage,evolutionFootprint,evolutionTargetDama
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
 import {VARIANT_RULES,selectVariant,toxicStep,supportTarget,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
-import {EXPLODER,newExploder,SPLITTER,reservedActorCount,splitPositions,SYNERGY_RULES,wiringHitDamage,type ExploderState,type SplitterKind} from './ecosystem.ts';
+import {EXPLODER,newExploder,SPLITTER,reservedActorCount,splitPositions,SYNERGY_RULES,wiringHitDamage,FRACTURE_RULES,fractureReady,fractureActive,type ExploderState,type SplitterKind} from './ecosystem.ts';
 import {CONTROLLER_RULES,TACTICAL_SPAWN,newTactical,chooseTactical,tacticalHp,tankDamage,supportGrant,absorbShield,lockControlZone,controlSpeedFactor,type TacticalState,type AllyShield,type ControlZone} from './tactical-enemies.ts';
 import {kineticStep,kineticAttack,kineticTargetDamage,shieldCapacity,shieldStep,shieldHit,fortressPulse,bastionPulseReady} from './passive-fusions.mjs';
 import type { FusionPreview,FusionResult } from './fusion.ts';
@@ -25,7 +25,7 @@ import { MACHINE_RULES, isUnstableId, preserveHealthFraction, type UnstableId } 
 import { CHARGER, SHOOTER, ELITE, newElite, type EliteState, SPAWN_WARNING, encounterBand, newCharger, newShooter, chargeDistance, rayDistance, segmentDistance, type ChargerState, type ShooterState } from './encounters.ts';
 
 export type Pickup = Vec & {id:number;value:number};
-export type Enemy = Vec & { id: number; hp: number; charger?:ChargerState; shooter?:ShooterState; elite?:EliteState; boss?:BossState; emergesAt?:number; variant?:EncounterVariant; variantState?:VariantState; exploder?:ExploderState; splitter?:SplitterKind; tactical?:TacticalState; shield?:AllyShield; conductiveUntil?:number };
+export type Enemy = Vec & { id: number; hp: number; charger?:ChargerState; shooter?:ShooterState; elite?:EliteState; boss?:BossState; emergesAt?:number; variant?:EncounterVariant; variantState?:VariantState; exploder?:ExploderState; splitter?:SplitterKind; tactical?:TacticalState; shield?:AllyShield; conductiveUntil?:number;fractureUntil?:number };
 export type Shot = Vec & { id: number; vx: number; vy: number; life: number; damage:number; neural?:Readonly<{damage:number;targets:number;relay?:true}> };
 export type Bubble = Shot & {radius:number;acid?:boolean;charge?:Readonly<{damage:number;targets:number}>};
 export type Burst = Vec & {id:number;radius:number;born:number;chain?:Vec[]};
@@ -33,10 +33,10 @@ export type Arc = {points:Vec[];born:number};
 export type Sweep = Vec & {angle:number;born:number;radius?:number};
 export type ImpactKind = 'contact'|'spit'|'slap'|'bubble'|'electric'|'charge'|'blast'|'hostile';
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
-export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean}>;
+export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
 export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';capstone?:'execution-relay'|'momentum-shockwave'|'bastion-pulse';innerRadius?:number;phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
-export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;capstone?:EvolutionCapstone;innerRadius?:number;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number}>[]}>;
+export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;capstone?:EvolutionCapstone;innerRadius?:number;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number;synergy?:'fracture-burst'}>[]}>;
 export class VisualCombat extends Foundation {
   private readonly attackPresentation=new AttackPresentation();
   private playerRelease(weapon:PlayerAttackWeapon,cooldown:number,window:number,angle?:number):void{
@@ -108,6 +108,7 @@ export class VisualCombat extends Foundation {
   get membraneShield():number{return this.progression.evolutionEnabled?this.membraneState.value:0;}
   get maxMembraneShield():number{return this.progression.evolutionEnabled?membraneCapacity(this.progression.membrane,this.progression.specializationFor('membrane')):0;}
   private updateEvolutionAttacks():void {
+    const fracture=fractureReady(this.ecosystem.mutationSynergies===true,this.progression.tendril,this.progression.bone);
     for(const id of ['tendril','bone'] as const){
       const rank=this.progression[id],branch=this.progression.specializationFor(id),damage=evolutionDamage(id,rank,branch);
       if(!damage||(id==='tendril'?this.tendrilTimer:this.boneTimer)>0)continue;
@@ -116,7 +117,15 @@ export class VisualCombat extends Foundation {
       if(!attack&&this.projectileCounterplayEnabled){const {radius,halfAngle}=footprint,shot=selectIntercept(this.position,this.hostileShots,radius,halfAngle);if(shot)attack={radius,halfAngle,angle:id==='bone'?0:Math.atan2(shot.y-this.position.y,shot.x-this.position.x),targets:[]};}
       if(!attack)continue;
       if(id==='tendril')this.tendrilTimer=EVOLUTION_CATALOG.tendril.interval;else this.boneTimer=EVOLUTION_CATALOG.bone.interval;
-      const targets=attack.targets.map(e=>{const before=e.hp;this.hit(e,evolutionTargetDamage(damage,footprint,Math.hypot(e.x-this.position.x,e.y-this.position.y)),this.position,id==='tendril'?'slap':'bubble');return Object.freeze({id:e.id,x:e.x,y:e.y,hpDamage:before-Math.max(0,e.hp)});});
+      const targets=attack.targets.map(e=>{
+        const before=e.hp,base=evolutionTargetDamage(damage,footprint,Math.hypot(e.x-this.position.x,e.y-this.position.y));
+        const burst=fracture&&id==='bone'&&base>0&&fractureActive(e.fractureUntil,this.elapsed);
+        if(burst)delete e.fractureUntil;
+        this.hit(e,base*(burst?FRACTURE_RULES.damageFactor:1),this.position,id==='tendril'?'slap':'bubble');
+        const hpDamage=before-Math.max(0,e.hp);
+        if(fracture&&id==='tendril'&&e.hp>0&&hpDamage>0)e.fractureUntil=this.elapsed+FRACTURE_RULES.duration;
+        return Object.freeze({id:e.id,x:e.x,y:e.y,hpDamage,...(burst?{synergy:'fracture-burst' as const}:{})});
+      });
       this.playerRelease(id,EVOLUTION_CATALOG[id].interval,id==='tendril'?.28:.38,attack.angle);
       const intercepted=this.interceptProjectile(id,attack.radius,attack.halfAngle,attack.angle);
       this.evolutionCue({...this.position,weapon:id,phase:'release',angle:attack.angle,radius:attack.radius,halfAngle:attack.halfAngle,...(footprint.capstone?{capstone:footprint.capstone,...(footprint.capstone==='spike-ring'?{innerRadius:footprint.innerRadius}:{})}:{}),...(intercepted?{intercepted}:{}),...(branch?{specialization:branch}:{}),targets:Object.freeze(targets)});
