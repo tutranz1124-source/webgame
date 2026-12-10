@@ -11,7 +11,7 @@ import {createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendag
 import {readArtSpecializations,forkTipAnchors,acceptedTendrilPose,acceptedSpinePose} from './specialization-art.mjs';
 import {createOrganicLimb} from './organic-limb.mjs';
 
-export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank,torsoMaterial=null,bodyDuration=0,playerSkinPattern}){
+export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank,torsoMaterial=null,bodyDuration=0,playerSkinPattern,limbMaterial=null,appendageLimbFactory=null}){
  const controller=createCreatureController({bodyDuration}),nodes=new Map(),appendages=new Map(),anchors=new Map(),baseAnchors=new Map();
  const pattern=createPlayerSkinPattern(playerSkinPattern);
  const geometryBank=createOrganGeometryBank(unitGeometry),passives=createPassiveRig({THREE,actor,geometryBank,bank});
@@ -72,7 +72,7 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
   const skinMat=bank.get('player','skin',{hit,reduced});
   actor.core.material=torsoMaterial?torsoMaterial(skinMat):skinMat;actor.lip.material=skinMat;
   for(const m of actor.eyeSockets||[])m.material=skinMat;
-  for(const limb of [...actor.legs,...actor.arms])for(const m of limb)m.material=skinMat;
+  for(const limb of [...actor.legs,...actor.arms])for(const m of limb)m.material=limbMaterial&&m.geometry.attributes.uv?limbMaterial(skinMat):skinMat;
   actor.gland.visible=actor.gut.visible=false;
   for(const pair of actor.antennae)for(const m of pair)m.visible=false;
   const layouts=new Map(p.clearance.layouts.map(l=>[l.id,l]));
@@ -108,7 +108,7 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
   // A3 specialization comes from accepted progression; B4.1 pose optional.
   for(const a of plan.appendages){
    let rig=appendages.get(a.id);
-   if(!rig){rig=createAppendageArtRig({THREE,parent:actor.body,skinMaterial:skin(),boneMaterial:bank.get('player','ivory'),form:a.form,createLimb:(parent,material,count)=>createOrganicLimb(THREE,parent,material,count)});appendages.set(a.id,rig);}
+   if(!rig){rig=createAppendageArtRig({THREE,parent:actor.body,skinMaterial:skin(),boneMaterial:bank.get('player','ivory'),form:a.form,createLimb:appendageLimbFactory??((parent,material,count)=>createOrganicLimb(THREE,parent,material,count))});appendages.set(a.id,rig);}
    const specialization=plan.specializations[a.id],input={rank:a.rank,sculpt:surface.sculpt,scale:actor.core.scale.toArray(),center:actor.core.position.toArray(),specialization};
    if(a.form==='tendril'){const anchors=acceptedTendrilPose(tendrilArtAnchors(input),{samplePose:sampleTendrilPose,response:evolutionResponse,heading:actorHeading,reduced});rig.update({anchors,forkAnchors:specialization==='forked-tendril'?forkTipAnchors(anchors):null,rank:a.rank,reduced});}
    else rig.update({spines:acceptedSpinePose(spineArtLayout(input),{samplePose:sampleSpinePose,response:evolutionResponse,reduced}),rank:a.rank,reduced});

@@ -156,3 +156,22 @@ test('native floor maps use plane UVs and stay independent of floor material lif
  finally{material.dispose();geometry.dispose();for(const count of counts.values())assert.equal(count,0);floor.dispose();floor.dispose();}
  for(const count of counts.values())assert.equal(count,1);
 });
+
+test('textured limb preview shares maps on UV meshes across legacy, adaptive and mutation fixtures',()=>{
+ const bank=createSkinTextureBank(THREE,256),p=bank.materialParams(),scene=new THREE.Scene(),counts=new Map([p.map,p.normalMap,p.roughnessMap].map(t=>[t,0]));
+ for(const tex of counts.keys())tex.addEventListener('dispose',()=>counts.set(tex,counts.get(tex)+1));
+ try{for(const id of ['enemy-idle','g08-tendril-5','g08-specialization-forked-tendril']){
+  const f=previewFixtures().find(f=>f.id===id);assert.ok(f,id);
+  const rig=createPreviewRig(THREE,mergeGeometries,scene,f.kind,{...options(f),skinTextures:bank,regionalTextures:true,limbTextures:true});
+  try{for(const [time,projectedPixels] of [[0,100],[.4,30],[1,100]]){
+   rig.update(seekFixture(f,time),{allowLow:true,projectedPixels});
+   let limbCount=0;rig.root.traverse(o=>{if(!o.isMesh||!o.material.map)return;
+    assert.equal(o.material.map,p.map);assert.equal(o.material.normalMap,p.normalMap);assert.equal(o.material.roughnessMap,p.roughnessMap);
+    assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);
+    if(o.material.normalScale.x===.20)limbCount++;
+   });assert.ok(limbCount>=6,id);
+  }}finally{rig.dispose();}
+ }for(const count of counts.values())assert.equal(count,0);}
+ finally{bank.dispose();bank.dispose();}
+ assert.equal(scene.children.length,0);for(const count of counts.values())assert.equal(count,1);
+});

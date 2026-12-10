@@ -77,6 +77,28 @@ export function sampleOrganicLimb(topology,points,options={},positions=new Float
  return {positions,normals};
 }
 
+// UV topology duplicates only the longitudinal seam, not the triangle count.
+// V is fixed to ring index (not current stretch) to keep pigment stationary
+// through pose updates. End rings retain their existing collapsed cap geometry.
+export function limbUVTopology(topology){
+ const {rings,sides}=topology,stride=sides+1,uv=new Float32Array(rings*stride*2),indices=new Uint16Array((rings-1)*sides*6);
+ let k=0;
+ for(let i=0;i<rings;i++)for(let j=0;j<=sides;j++){
+  const v=(i*stride+j)*2;uv[v]=j/sides;uv[v+1]=i/(rings-1);
+  if(i<rings-1&&j<sides){const a=i*stride+j,b=a+1,c=a+stride,d=c+1;indices.set([a,b,c,b,d,c],k);k+=6;}
+ }
+ return {rings,sides,stride,uv,indices};
+}
+export function expandLimbUV(topology,source,target){
+ const {rings,sides,stride}=topology;
+ if(source.length!==rings*sides*3||target.length!==rings*stride*3)throw new RangeError('Invalid seam buffer size');
+ for(let i=0;i<rings;i++)for(let j=0;j<=sides;j++){
+  const a=(i*sides+j%sides)*3,b=(i*stride+j)*3;
+  target[b]=source[a];target[b+1]=source[a+1];target[b+2]=source[a+2];
+ }
+ return target;
+}
+
 // Private CPU topology templates: 7 supported point counts x 11 side counts.
 // Keep public limbTopology() independent, and keep GPU index attributes per mesh
 // so disposing one geometry cannot invalidate another actor's GPU resources.
@@ -87,13 +109,16 @@ function sharedTopology(pointCount,sides){
  if(!topologyTemplates.has(key))topologyTemplates.set(key,limbTopology(pointCount,sides));
  return topologyTemplates.get(key);
 }
-export function createOrganicLimb(THREE,parent,material,pointCount,sides=8){
+export function createOrganicLimb(THREE,parent,material,pointCount,sides=8,{uv=false}={}){
  const topology=sharedTopology(pointCount,sides),geometry=new THREE.BufferGeometry();
  const positions=new Float32Array(topology.rings*sides*3),normals=new Float32Array(positions.length);
- const position=new THREE.BufferAttribute(positions,3).setUsage(THREE.DynamicDrawUsage);
- const normal=new THREE.BufferAttribute(normals,3).setUsage(THREE.DynamicDrawUsage);
+ const mapped=uv?limbUVTopology(topology):null;
+ const gpuPositions=mapped?new Float32Array(mapped.rings*mapped.stride*3):positions,gpuNormals=mapped?new Float32Array(gpuPositions.length):normals;
+ const position=new THREE.BufferAttribute(gpuPositions,3).setUsage(THREE.DynamicDrawUsage);
+ const normal=new THREE.BufferAttribute(gpuNormals,3).setUsage(THREE.DynamicDrawUsage);
  geometry.setAttribute('position',position);geometry.setAttribute('normal',normal);
- geometry.setIndex(new THREE.BufferAttribute(topology.indices.slice(),1));
+ if(mapped)geometry.setAttribute('uv',new THREE.BufferAttribute(mapped.uv,2));
+ geometry.setIndex(new THREE.BufferAttribute(mapped?mapped.indices:topology.indices.slice(),1));
  const mesh=new THREE.Mesh(geometry,material);mesh.visible=false;parent.add(mesh);
  let disposed=false,valid=false;
  const previous=new Float64Array(pointCount*3),keys=['type','kind','reduced','radiusScale','stretch','tension','floor','profile'],previousOptions=new Array(keys.length);
@@ -107,6 +132,7 @@ export function createOrganicLimb(THREE,parent,material,pointCount,sides=8){
   // Invalidate first, so a failed deformation/bounds update cannot be cached.
   valid=false;
   sampleOrganicLimb(topology,points,options,positions,normals);
+  if(mapped){expandLimbUV(mapped,positions,gpuPositions);expandLimbUV(mapped,normals,gpuNormals);}
   position.needsUpdate=normal.needsUpdate=true;
   geometry.computeBoundingSphere();
   for(let i=0;i<pointCount;i++)for(let j=0;j<3;j++)previous[i*3+j]=points[i][j];
