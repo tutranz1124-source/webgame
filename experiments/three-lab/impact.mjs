@@ -20,7 +20,8 @@ export function sampleImpactAngles(event,t,heading){
 export function impactPose(event,t,heading,reduced=false){
  const u=Math.max(0,Math.min(1,(t-event.born)/IMPACT_LIFE));
  const strength=impactStrength(event.amount);
- const pulse=Math.exp(-7*u)*strength*(1-u),kick=reduced?0:pulse*5;
+ // Longer, monotonic recovery with the same initial impulse and lifetime.
+ const pulse=(1+4*u)*Math.exp(-6*u)*strength*(1-u)**2,kick=reduced?0:pulse*5;
  const localX=Math.cos(heading)*event.dx-Math.sin(heading)*event.dy;
  const localZ=Math.sin(heading)*event.dx+Math.cos(heading)*event.dy;
  return {u,flash:pulse,offsetX:localX*kick,offsetZ:localZ*kick,compress:reduced?1:1-.22*pulse,spread:reduced?1:1+.14*pulse,tilt:reduced?0:localX*pulse*.22};
