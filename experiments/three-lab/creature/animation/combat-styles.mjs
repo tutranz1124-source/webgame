@@ -97,7 +97,11 @@ export function sampleCombatStyle(attacks=[],heading=0,neutral=false,evolution=n
    sum[1]+=v[2]*.35*Math.cos(angle);
    if(a.phase==='follow-through')reachAngle-=BEATS[a.weapon].sweep*Math.sin(Math.PI*a.progress)**2;
   }
-  if(melee){arm[0]+=Math.sin(reachAngle)*v[3];arm[1]+=v[4];arm[2]+=Math.cos(reachAngle)*v[3];counter[0]-=Math.sin(reachAngle)*v[3]*.25;counter[1]+=v[5]*.65;counter[2]-=Math.cos(reachAngle)*v[3]*.25;}
+  if(melee){arm[0]+=Math.sin(reachAngle)*v[3];arm[1]+=v[4];arm[2]+=Math.cos(reachAngle)*v[3];// Supporting arm counters the actual sweep, with a smooth inward tuck during recovery.
+   // Keep the dominant hand, sockets and contact direction unchanged.
+   const tuck=postRelease&&a.phase==='follow-through'?Math.sin(Math.PI*a.progress)**2:0;
+   const counterWeight=.25+.12*tuck;
+   counter[0]-=Math.sin(reachAngle)*v[3]*counterWeight;counter[1]+=v[5]*(.65+.25*tuck);counter[2]-=Math.cos(reachAngle)*v[3]*counterWeight;}
   else{arm[1]+=v[4]*.5;counter[1]+=v[4]*.5;}
   if(a.weapon==='spit'||a.weapon==='slobber')organGland+=v[8];
   if(['bubble','shock','acid'].includes(a.weapon))organGut+=v[8];
