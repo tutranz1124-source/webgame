@@ -41,6 +41,7 @@ import {createRigidCreatureBatch,rigidBatchEnabled} from './engine/rigid-creatur
 import {createInterceptionEffects,directorEnabled} from './engine/interception-effects.mjs';
 import {createEnemyAttackReader} from './engine/enemy-attack-host.mjs';
 import {createCreatureArtHost,corpsePresentation} from './engine/creature-art-host.mjs';
+import {artDetailConfig,createArtDetailHost,biomeEvidence} from './engine/art-detail-host.mjs';
 import {bossPracticeConfig,seedBossFixture,createBossTelegraph} from './engine/boss-telegraph.mjs';
 import {createCreaturePool} from './engine/creature-pool.mjs';
 import {createCreatureVisibility} from './engine/spatial-visibility.mjs';
@@ -71,7 +72,7 @@ let renderer;
 try{renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}catch(error){status.textContent='WebGL 2 unavailable: '+error.message;throw error;}
 const params=new URLSearchParams(window.location.search),profiling=params.get('profile')==='1';
 // Vite resolves optional modules only when the reviewed B/C trees are present.
-const optionalArt=import.meta.glob(['./world/biome-dressing.mjs','./creature/boss-metamorph.mjs','./creature/appendage-art.mjs','./creature/animation/appendage-pose.mjs','./creature/animation/boss-accent.mjs','./creature/animation/director.mjs','./creature/animation/enemy-attack-snapshot.mjs','./creature/species-face.mjs'],{eager:true});
+const optionalArt=import.meta.glob(['./world/biome-dressing.mjs','./creature/boss-metamorph.mjs','./creature/appendage-art.mjs','./creature/animation/appendage-pose.mjs','./creature/animation/boss-accent.mjs','./creature/animation/director.mjs','./creature/animation/enemy-attack-snapshot.mjs','./creature/species-face.mjs','./creature/species-ornaments.mjs'],{eager:true});
 const biomeModule=optionalArt['./world/biome-dressing.mjs'],bossModule=optionalArt['./creature/boss-metamorph.mjs'],surfaceModule=optionalArt['./creature/appendage-art.mjs'],tendrilModule=optionalArt['./creature/animation/appendage-pose.mjs'],bossAccentModule=optionalArt['./creature/animation/boss-accent.mjs'];
 const g08=g08PracticeConfig(params,VisualCombat,{biome:biomeModule?.createBiomeDressing,boss:bossModule?.createBossMetamorphRig,surface:surfaceModule?.surfaceFrame,tendril:tendrilModule?.sampleTendrilAnchors,bossAccent:bossAccentModule?.sampleBossAccent});
 const useDirector=directorEnabled(params,g08.enabled,VisualCombat,optionalArt['./creature/animation/director.mjs']?.PLAYER_ATTACK_IDS);
@@ -92,6 +93,8 @@ const sun=new THREE.DirectionalLight(0xffe5bc,2.8);sun.position.set(-200,500,250
 const rim=new THREE.DirectionalLight(0x83c9c2,1.4);rim.position.set(250,120,-300);scene.add(rim);
 const mat=(color,roughness=.55)=>new THREE.MeshStandardMaterial({color,roughness});
 const ball=new THREE.SphereGeometry(1,16,12),flat=new THREE.CircleGeometry(1,20);
+const detailConfig=artDetailConfig(params,g08.enabled),artDetails=createArtDetailHost({enabled:detailConfig.sculpted,unit:ball,bossFactory:bossModule?.createBossPartGeometryBank,sculptOrnament:optionalArt['./creature/species-ornaments.mjs']?.sculptOrnamentGeometry});
+stage.dataset.bossPartArt=String(!!artDetails.partGeometry);stage.dataset.ornamentArt=String(artDetails.roleEnabled);
 const limbPoints=[new THREE.Vector2(0,-.58),...Array.from({length:9},(_,i)=>new THREE.Vector2(limbProfile(i/8),-.5+i/8)),new THREE.Vector2(0,.58)];
 const rod=new THREE.LatheGeometry(limbPoints,8);
 function sculptGeometry(kind){
@@ -110,7 +113,8 @@ const rigidBatch=rigidBatchEnabled(params)?createRigidCreatureBatch({THREE,scene
 const shadowMat=new THREE.MeshBasicMaterial({color:0x101b19,transparent:true,opacity:.35,depthWrite:false});
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(WORLD,WORLD),mat(0x40534e,.95));floor.rotation.x=-Math.PI/2;floor.position.set(WORLD/2,0,WORLD/2);scene.add(floor);
 const grid=new THREE.GridHelper(WORLD,36,0x6b7c71,0x52675e);grid.position.set(WORLD/2,.12,WORLD/2);scene.add(grid);
-const arenaDetails=g08.enabled?biomeModule.createBiomeDressing(THREE,scene,g08.theme,WORLD,{seed:8,quality:params.get('biomeQuality')==='low'?'low':'high'}):createArenaDetails(THREE,scene,WORLD);
+const arenaDetails=g08.enabled?biomeModule.createBiomeDressing(THREE,scene,g08.theme,WORLD,{seed:8,quality:params.get('biomeQuality')==='low'?'low':'high',depth:detailConfig.depth}):createArenaDetails(THREE,scene,WORLD);
+const environmentEvidence=biomeEvidence(arenaDetails);stage.dataset.biomeDepth=environmentEvidence.depth;
 if(g08.enabled){const theme=arenaDetails.theme;floor.material.color.setHex(theme.floor);scene.background.setHex(theme.fog);scene.fog.color.setHex(theme.fog);ambient.color.setHex(theme.ambient);sun.color.setHex(theme.key);rim.color.setHex(theme.rim);grid.material.color.setHex(theme.rail);}
 const mesh=(g,m,parent)=>{const o=new THREE.Mesh(g,m);parent.add(o);return o;};
 const orb=(parent,m,x,y,z,sx,sy,sz,geometry=ball)=>{const o=mesh(geometry,m,parent);o.position.set(x,y,z);o.scale.set(sx,sy,sz);return o;};
@@ -134,7 +138,7 @@ function makeCreature(visualKind){
  const gland=orb(body,organMat,10,21,5,5,5,5),gut=orb(body,bubbleMat,-10,20,-1,7,8,7);
  const antennae=[-1,1].map(side=>[mesh(rod,skin,body),orb(body,electricMat,side*7,43,0,3,3,3)]);
  const shadow=mesh(flat,shadowMat,root);shadow.rotation.x=-Math.PI/2;shadow.position.y=.25;shadow.scale.set(22,15,1);
- const accents=[];const accent=(material,d,scale)=>{const node=orb(body,material,0,0,0,...scale);accents.push({node,d,scale});return node;};
+ const accents=[];const accent=(material,d,scale)=>{const node=orb(body,material,0,0,0,...scale,artDetails.ornament(visualKind));accents.push({node,d,scale});return node;};
  if(visualKind==='swarm')for(const side of [-1,1])accent(skin,[side*.64,0,-.76],[4,5,9]);
  if(visualKind==='armored')for(const side of [-1,1])for(let i=0;i<3;i++)accent(ivory,[side*(.65-i*.12),.12+i*.3,-.68],[6,4,9]).rotation.z=side*.25;
  if(visualKind==='toxic')for(const [x,y,z,r] of [[-.7,.35,-.4,6],[.5,.7,-.4,7],[.3,0,-.8,5],[-.5,-.35,-.5,4]])accent(bubbleMat,[x,y,z],[r,r*1.1,r]);
@@ -145,7 +149,7 @@ function makeCreature(visualKind){
  if(rigidBatch&&kind!=='player'&&visualKind!=='professor')actor.rigidParts=[lip,...eyeSockets,...eyeRigs.flatMap(e=>e.children),...arms.map(a=>a[3]),...accents.map(a=>a.node),...antennae.map(a=>a[1])];
  actor.limbRig=createCreatureLimbRig(actor,(parent,count)=>createAdaptiveOrganicLimb(THREE,parent,skin,count,detailLOD&&kind!=='player'&&visualKind!=='professor'));
  try{if(kind!=='player'&&(damageMarks||visualKind==='professor'&&!g08.enabled))actor.detailRig=createCreatureDetailRig(visualKind,body,(parent,key)=>mesh(ball,key.startsWith('scar')?mouthMat:skin,parent));
-  if(g08.enabled&&visualKind==='professor')actor.bossArt=bossArtLifecycle(bossModule.createBossMetamorphRig({THREE,parent:body,geometry:ball,materials:{armor:ivory,organ:organMat,core:electricMat}}));}
+  if(g08.enabled&&visualKind==='professor')actor.bossArt=bossArtLifecycle(bossModule.createBossMetamorphRig({THREE,parent:body,geometry:ball,partGeometry:artDetails.partGeometry,materials:{armor:ivory,organ:organMat,core:electricMat}}));}
  catch(error){runCreatureCleanup([()=>actor.detailRig?.dispose(),()=>actor.bossArt?.dispose(),()=>actor.limbRig.dispose()],'Creature art construction cleanup failed');throw error;}
  applyFacePose(actor,facePose(visualKind,core.scale.toArray(),anatomyProfile(visualKind).jaw));
  return actor;
@@ -300,7 +304,7 @@ let gameBenchmark=null;
 function publishBenchmark(){if(gameBenchmark&&gameBenchmark.status!=='recording'){stage.dataset.benchmark=JSON.stringify(gameBenchmark.report());stage.dataset.benchmarkStatus=gameBenchmark.status;}}
 function cancelBenchmark(reason){gameBenchmark?.cancel(reason);publishBenchmark();}
 const activeCrowd=()=>crowdCount(params,g08.enabled,tacticalPractice,$('preset').value);
-function benchmarkConfig(){return {faceArt:creatureArt.faceEnabled,spineArt:creatureArt.spineEnabled,director:useDirector,rigidBatch:!!rigidBatch,crowd:activeCrowd(),preset:$('preset').value,width:viewportWidth,height:viewportHeight,windowWidth:window.innerWidth,windowHeight:window.innerHeight,dpr:adaptive.ratio,quality:resolution.mode,spatial:spatialEnabled,lod:detailLOD,effects:$('combat-effects').value,reduced:$('reduced').checked,camera:$('camera-mode').value,recoil:$('impact-camera').checked,damage:$('damage-feedback').checked,threat:$('threat-feedback').checked,sound:$('sound').checked,auto:$('auto').checked,policy:ui.policy(),three:THREE.REVISION,ecosystem,tacticalPractice,experimentalFusion,g08:g08.enabled,biome:g08.theme,damageMarks,directionalMarks};}
+function benchmarkConfig(){return {biomeDepth:environmentEvidence.depth,bossPartArt:!!artDetails.partGeometry,ornamentArt:artDetails.roleEnabled,faceArt:creatureArt.faceEnabled,spineArt:creatureArt.spineEnabled,director:useDirector,rigidBatch:!!rigidBatch,crowd:activeCrowd(),preset:$('preset').value,width:viewportWidth,height:viewportHeight,windowWidth:window.innerWidth,windowHeight:window.innerHeight,dpr:adaptive.ratio,quality:resolution.mode,spatial:spatialEnabled,lod:detailLOD,effects:$('combat-effects').value,reduced:$('reduced').checked,camera:$('camera-mode').value,recoil:$('impact-camera').checked,damage:$('damage-feedback').checked,threat:$('threat-feedback').checked,sound:$('sound').checked,auto:$('auto').checked,policy:ui.policy(),three:THREE.REVISION,ecosystem,tacticalPractice,experimentalFusion,g08:g08.enabled,biome:g08.theme,damageMarks,directionalMarks};}
 const audio=createCombatAudio({enabled:()=>$('sound').checked,AudioContext:window.AudioContext||window.webkitAudioContext});
 const mutationTray=mutationTrayEnabled(params);stage.dataset.mutationTray=String(mutationTray);
 const ui=createRunUI({document,mutationTray,getRun:()=>runHost,getProfile:()=>profile,restart,resetClock:()=>frameLoop.resetClock(),confirm:message=>{try{return window.confirm(message);}finally{frameLoop.resetClock();}},retry:retrySave,playSound:kind=>audio.cue(kind)});
@@ -336,6 +340,7 @@ function newSimulation(wallet){
   add(10001,120,0,tacticalHp('tank'),{tactical:newTactical('tank')});add(10002,165,55,tacticalHp('support'),{tactical:newTactical('support')});add(10003,-130,0,tacticalHp('controller'),{tactical:newTactical('controller')});add(10004,0,135,EXPLODER.hp,{exploder:newExploder()});add(10005,0,-150,SPLITTER.hp,{splitter:'parent'});
  }
  if(useDirector&&params.get('interceptionTest')==='1'&&!benchmarkMode&&$('preset').value==='g08-specialist'){s.spawnTimer=1000;s.hostileShots.push({id:90001,x:s.position.x+60,y:s.position.y,vx:-190,vy:0,life:1,damage:12});}
+ if(artDetails.roleEnabled&&params.get('roleArtTest')==='1'&&$('preset').value==='base'){s.progression.spit=0;s.spawnTimer=1000;for(const [i,variant] of ['swarm','armored','toxic','support'].entries()){const a=i*Math.PI/2;s.enemies.push({id:92001+i,x:s.position.x+Math.cos(a)*110,y:s.position.y+Math.sin(a)*110,hp:VARIANT_RULES[variant].hp,variant});}}
  if(mutationTray&&['1','fusion'].includes(params.get('mutationTrayTest'))&&$('preset').value==='base'){const fusionFixture=params.get('mutationTrayTest')==='fusion';if(fusionFixture)Object.assign(s.progression,{bubble:3,wiring:3});s.spawnTimer=1000;s.pickups.push({id:91001,x:s.position.x,y:s.position.y,value:fusionFixture?s.progression.threshold+6:s.progression.threshold});}
  s.setPause('start',false);return s;
 }
@@ -407,7 +412,7 @@ function teardown(){
  const geometries=new Set([ball,flat,rod,xpGeo,goldGeo,...Object.values(roleVisuals).map(v=>v.geometry),deathRingGeo,warnPlane,...Object.values(cores),...Object.values(teethByKind)]),materials=new Set([shotMat,hostileMat,coinMat,goldMat,...Object.values(roleVisuals).map(v=>v.material),ivory,pupil,mouthMat,organMat,bubbleMat,electricMat,shadowMat,warnMat,spawnMat,controlMat,deathRingMat,...Object.values(mats),...Object.values(coreMats),...Object.values(flashMats),playerFlashSkin]);
  scene.traverse(node=>{if(node.geometry)geometries.add(node.geometry);if(node.material)for(const m of Array.isArray(node.material)?node.material:[node.material])materials.add(m);});
  for(const batch of itemBatches)safely(()=>batch.dispose());safely(()=>particles.dispose());
- for(const g of geometries)if(!creatureArt.owns(g))safely(()=>g.dispose());safely(()=>creatureArt.dispose());for(const m of materials)if(!torsoBank.owns(m))safely(()=>m.dispose());
+ for(const g of geometries)if(!creatureArt.owns(g)&&!artDetails.owns(g))safely(()=>g.dispose());safely(()=>creatureArt.dispose());safely(()=>artDetails.dispose());for(const m of materials)if(!torsoBank.owns(m))safely(()=>m.dispose());
  safely(()=>organicBank.dispose());safely(()=>torsoBank.dispose());safely(()=>renderer.dispose());
 }
 window.addEventListener('pagehide',teardown);
@@ -456,6 +461,6 @@ function frame(_now,dt,frameMs){
  const batchEnd=mark();try{renderer.render(scene,camera);}finally{rigidBatch?.finish();}const submitEnd=mark();if(sim.runResult&&journal?.record(sim.runResult,sim.progression.fusionHistory))refreshCosmetics();ui.refresh();polish.refresh(sim,dt,reduced);
  const uiEnd=mark();
  if(measuring&&frameMs>0){const info=renderer.info;gameBenchmark.record({frameMs,elapsed:sim.elapsed,simulationMs:simulationEnd-begin,poseMs:poseEnd-simulationEnd,batchMs:batchEnd-poseEnd,submitMs:submitEnd-batchEnd,uiMs:uiEnd-submitEnd,cpuMs:uiEnd-begin,drawCalls:info.render.calls,triangles:info.render.triangles,geometries:info.memory.geometries,textures:info.memory.textures,actors:actors.size,posed:posedCount,skipped:skippedCount,items:visibleItems,streaks:streakCount,particles:particles.count,rigidParts:rigidCounts.parts,rigidDraws:rigidCounts.draws},benchmarkConfig(),benchmarkState(sim));publishBenchmark();}
- if(profiling){stage.dataset.simElapsed=String(sim.elapsed);stage.dataset.simPaused=String(sim.paused);stage.dataset.profileFrame=String(frames);stage.dataset.interceptionActive=String(intercepted);stage.dataset.interception=JSON.stringify(interceptionEffects.snapshot());stage.dataset.directorAttacks=JSON.stringify(directorPose?.attacks??[]);stage.dataset.enemyAttacks=JSON.stringify(acceptedEnemyAttacks);stage.dataset.bossTelegraph=JSON.stringify(bossTell);stage.dataset.bossCoreWarning=JSON.stringify(coreBossWarning??null);stage.dataset.bossHits=String(sim.damageReport?.sources?.boss?.hits??0);stage.dataset.simHp=String(sim.hp);stage.dataset.creatureArt=JSON.stringify(creatureArt.snapshot());stage.dataset.rigidParts=String(rigidCounts.parts);stage.dataset.rigidDraws=String(rigidCounts.draws);stage.dataset.effects=String(streakCount);stage.dataset.impactParticles=String(particles.count);stage.dataset.evolutionReleases=String(releaseCount);stage.dataset.fortressPulses=String(burstCounts.pulse);let bossArt=null;for(const o of actors.values())if(o.bossArt&&o.root.visible){bossArt=o.bossArt.snapshot();break;}stage.dataset.bossArtTier=String(bossArt?.tier??0);stage.dataset.bossArtSlots=String(bossArt?.visibleSlots??0);}
+ if(profiling){stage.dataset.simElapsed=String(sim.elapsed);stage.dataset.simPaused=String(sim.paused);stage.dataset.profileFrame=String(frames);stage.dataset.interceptionActive=String(intercepted);stage.dataset.interception=JSON.stringify(interceptionEffects.snapshot());stage.dataset.directorAttacks=JSON.stringify(directorPose?.attacks??[]);stage.dataset.enemyAttacks=JSON.stringify(acceptedEnemyAttacks);stage.dataset.bossTelegraph=JSON.stringify(bossTell);stage.dataset.bossCoreWarning=JSON.stringify(coreBossWarning??null);stage.dataset.bossHits=String(sim.damageReport?.sources?.boss?.hits??0);stage.dataset.simHp=String(sim.hp);stage.dataset.creatureArt=JSON.stringify(creatureArt.snapshot());stage.dataset.artDetails=JSON.stringify({...artDetails.snapshot(),environment:environmentEvidence});stage.dataset.rigidParts=String(rigidCounts.parts);stage.dataset.rigidDraws=String(rigidCounts.draws);stage.dataset.effects=String(streakCount);stage.dataset.impactParticles=String(particles.count);stage.dataset.evolutionReleases=String(releaseCount);stage.dataset.fortressPulses=String(burstCounts.pulse);let bossArt=null;for(const o of actors.values())if(o.bossArt&&o.root.visible){bossArt=o.bossArt.snapshot();break;}stage.dataset.bossArtTier=String(bossArt?.tier??0);stage.dataset.bossArtSlots=String(bossArt?.visibleSlots??0);}
  if(++frames%10===0||sim.defeated){const stats=profiling?frameMetrics.snapshot():null,poolStats=profiling?creaturePool.snapshot():null;status.textContent=(sim.runResult?sim.runResult.outcome+' · ':runHost.saveBlocked?'Save blocked · ':'')+'HP '+Math.ceil(sim.hp)+'/'+sim.progression.maxHp+' · Kills '+sim.kills+' · '+sim.elapsed.toFixed(1)+'s · '+renderer.info.render.calls+' draw calls'+(stats?' · '+stats.fps.toFixed(1)+' FPS · p95 '+stats.p95Ms.toFixed(1)+' ms · '+renderer.info.render.triangles+' triangles':'')+(poolStats?' · Rigs '+poolStats.created+' new / '+poolStats.reused+' reused / '+poolStats.idle+' idle':'')+(profiling&&spatialEnabled?' · Posed '+posedCount+' / skipped '+skippedCount+' · Items '+visibleItems+'/'+totalItems:'')+(profiling?' · DPR '+adaptive.ratio.toFixed(2)+' ('+resolution.mode+(resolution.mode==='adaptive'?' / '+resolution.targetFps+' FPS target':'')+')':'');}
 }
