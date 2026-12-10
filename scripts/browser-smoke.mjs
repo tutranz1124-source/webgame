@@ -94,7 +94,7 @@ try{
   assert.equal(await g08Page.evaluate(k=>localStorage.getItem(k),key),null);
   await g08Page.screenshot({path:output+'/g08-specialization.png'});
   pass('G08 real specialization purchase and isolated practice wallet');
-  await g08Page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-arsenal&profile=1&enemyDirector=1');await gameReady(g08Page);
+  await g08Page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-arsenal&profile=1&enemyDirector=1&creatureArt=1');await gameReady(g08Page);
   assert.match(await g08Page.locator('#build').innerText(),/Weapons 4\/4.*Neural Venom 2.*Kinetic Slam 2.*Tendril Lash 2.*Bone Spikes 2/);
   await g08Page.waitForFunction(()=>Number(document.querySelector('#stage').dataset.evolutionReleases)>0,{},{timeout:30000});
   assert.ok(Number(await g08Page.locator('#stage').getAttribute('data-evolution-releases'))<=24);
@@ -105,6 +105,12 @@ try{
    await g08Page.waitForFunction(f=>Number(document.querySelector('#stage').dataset.profileFrame)>=f+3,held.frame);
    assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);assert.equal(await g08Page.locator('#stage').getAttribute('data-enemy-attacks'),held.attacks);
    await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='false');pass('G08 authoritative enemy snapshots reach renderer and freeze on pause');
+  }
+  if(await g08Page.locator('#stage').getAttribute('data-face-art')==='true'){
+   await g08Page.waitForFunction(()=>{const x=JSON.parse(document.querySelector('#stage').dataset.creatureArt??'{}');return x.faceGeometries>=4&&x.faceGeometries<=16;});
+   assert.equal(await g08Page.locator('#stage').getAttribute('data-spine-art'),'true');
+   await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.creatureArt??'{}').spineSamples>0,{},{timeout:30000});
+   pass('G09 live shared facial geometry and accepted spine sampling');
   }
   await g08Page.screenshot({path:output+'/g08-arsenal.png'});
   await g08Page.locator('#advanced-settings summary').click();await g08Page.locator('#reduced').check();
