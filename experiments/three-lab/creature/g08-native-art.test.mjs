@@ -58,3 +58,26 @@ test('actual Three.js biome dressing retains four bounded instance batches and c
   assert.equal(scene.children.length,0);track.assertDisposed(theme);
  }
 });
+
+// Compare actual geometry/pose and all non-skin materials across explicit art palettes.
+test('player preview palette preserves mutation geometry and non-skin material cues',()=>{
+ const f=fixtures.find(f=>f.kind==='player'&&f.art&&!f.appendage&&Object.keys(f.progression).length>0);
+ assert.ok(f);
+ const aScene=new THREE.Scene(),bScene=new THREE.Scene(),aTrack=trackResources(),bTrack=trackResources(),color=0x9859b8;
+ const a=createPreviewRig(THREE,mergeGeometries,aScene,'player',options(f)),b=createPreviewRig(THREE,mergeGeometries,bScene,'player',{...options(f),playerSkinColor:color});
+ const collect=root=>{const out=[];root.updateMatrixWorld(true);root.traverse(n=>{if(n.isMesh)out.push(n);});return out;};
+ let changed=0;
+ try{for(const time of [0,.7,1.3,3]){
+  const p=seekFixture(f,time);a.update(p);b.update(p);aTrack.inspect(a.root,'default');bTrack.inspect(b.root,'palette');
+  const x=collect(a.root),y=collect(b.root);assert.equal(x.length,y.length);
+  for(let i=0;i<x.length;i++){
+   assert.deepEqual(x[i].matrixWorld.elements,y[i].matrixWorld.elements);
+   assert.equal(x[i].visible,y[i].visible);
+   for(const key of Object.keys(x[i].geometry.attributes))assert.deepEqual(x[i].geometry.attributes[key].array,y[i].geometry.attributes[key].array);
+   const old=x[i].material.color.getHex(),next=y[i].material.color.getHex();
+   if(old===0x687d5d){assert.equal(next,color);changed++;}else assert.equal(next,old);
+   assert.equal(x[i].material.vertexColors,y[i].material.vertexColors);assert.equal(x[i].material.emissive.getHex(),y[i].material.emissive.getHex());
+  }
+ }}finally{a.dispose();b.dispose();}
+ assert.ok(changed>0);aTrack.assertDisposed('default');bTrack.assertDisposed('palette');
+});
