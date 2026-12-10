@@ -39,3 +39,17 @@ export function createSkinTextureBank(THREE,size=256){
   return Object.freeze({size,textureCount:3,baseLevelBytes:3*size*size*4,materialParams(){if(disposed)throw Error('Skin texture bank disposed');return params;},dispose});
  }catch(e){dispose();throw e;}
 }
+
+// Region-specific detail strength over the same shared map set. These are
+// surface treatments, not new texture atlases or cosmetic entitlements.
+// Only sphere-derived organs and UV-bearing bone/plate geometry may use them.
+const ORGAN_NORMAL_STRENGTH=Object.freeze({gland:.18,bubble:.08,acid:.22,charged:.28,electric:.32,ivory:.55,plate:.72});
+export function createOrganSurfaceParams(THREE,bank){
+ if(!bank)return null;
+ const maps=bank.materialParams();
+ return tag=>{
+  if(!Object.hasOwn(ORGAN_NORMAL_STRENGTH,tag))return {};
+  const strength=ORGAN_NORMAL_STRENGTH[tag];
+  return {...maps,normalScale:new THREE.Vector2(strength,strength)};
+ };
+}
