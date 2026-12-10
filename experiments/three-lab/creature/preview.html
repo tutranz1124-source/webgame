@@ -6,12 +6,12 @@
 </style></head>
 <body><header><h1>Creature Preview Laboratory</h1><p>Isolated art fixtures · no gameplay or save data</p></header>
 <main><div id="stage"></div><aside>
-<label>Fixture<select id="fixture"></select></label><p id="fixture-mode"></p><label>Biome<select id="biome"></select></label><label>Quick view<select id="view"><option value="30">Three-quarter</option><option value="0">Front</option><option value="90">Side</option><option value="180">Back</option></select></label>
+<label>Fixture<select id="fixture"></select></label><p id="fixture-mode"></p><label>Biome<select id="biome"></select></label><label>Environment depth<select id="biome-depth"><option value="layered">Layered G09</option><option value="baseline">Baseline G08</option></select></label><label>Quick view<select id="view"><option value="30">Three-quarter</option><option value="0">Front</option><option value="90">Side</option><option value="180">Back</option><option value="custom" disabled>Custom angle</option></select></label>
 <label>Diagnostic actors<select id="count"><option>1</option><option>12</option><option>24</option><option>36</option></select></label>
 <label>Time <output id="time-label">0.00 s</output><input id="time" type="range" min="0" max="3" step="0.0166666667" value="0"></label>
 <button id="play" type="button">Play</button><button id="restart" type="button">Reset time</button>
 <label>Camera angle<input id="angle" type="range" min="-180" max="180" value="30"></label>
 <label>Camera distance<input id="distance" type="range" min="95" max="850" value="160"></label>
 <fieldset><legend>Preview options</legend><label><input id="reduced" type="checkbox">Reduced motion</label><label><input id="accents" type="checkbox" checked>Rank accents / synergy</label><label><input id="lod" type="checkbox">Experimental enemy LOD</label></fieldset>
-<button id="capture" type="button">Capture PNG</button><div id="metrics" aria-live="off"></div><div id="error" role="alert"></div>
+<button id="capture" type="button">Capture PNG</button><a id="review-link" href="?" style="color:#b7d8c1">Open exact paused review view</a><p>Copy link to recreate paused fixture, time, camera and quality. Capture resets preview history before rendering.</p><div id="metrics" aria-live="off"></div><div id="error" role="alert"></div>
 </aside></main><script type="module" src="./preview-main.mjs"></script></body></html>

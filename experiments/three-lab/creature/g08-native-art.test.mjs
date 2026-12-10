@@ -51,8 +51,8 @@ test('actual Three.js gallery covers G08 anatomy, specializations and boss fixtu
  }
 });
 test('actual Three.js biome dressing retains four bounded instance batches and cleans up',()=>{
- for(const theme of ART_THEME_IDS){
-  const scene=new THREE.Scene(),track=trackResources(),art=createBiomeDressing(THREE,scene,theme,400,{quality:'low'});
+ for(const theme of ART_THEME_IDS)for(const depth of ['baseline','layered'])for(const quality of ['low','high']){
+  const scene=new THREE.Scene(),track=trackResources(),art=createBiomeDressing(THREE,scene,theme,400,{quality,depth});
   try{assert.equal(art.group.children.length,4);assert.equal(art.drawBudget,4);track.inspect(art.group,theme);}
   finally{art.dispose();art.dispose();}
   assert.equal(scene.children.length,0);track.assertDisposed(theme);

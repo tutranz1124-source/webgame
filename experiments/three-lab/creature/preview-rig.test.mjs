@@ -25,7 +25,7 @@ function mockThree(){
  }
  class Resource{constructor(){this.disposals=0;allocated.push(this);}dispose(){this.disposals++;}}
  class Attr{constructor(a,size){this.array=a;this.count=a.length/size;}setUsage(){return this;}getX(i){return this.array[i*3];}getY(i){return this.array[i*3+1];}getZ(i){return this.array[i*3+2];}setXYZ(i,x,y,z){this.array.set([x,y,z],i*3);}}
- class Geometry extends Resource{constructor(){super();this.attributes={position:new Attr(new Float32Array(vertices),3)};}setAttribute(k,v){this.attributes[k]=v;}setIndex(v){this.index=v;}computeVertexNormals(){}computeBoundingSphere(){}rotateZ(){}translate(){}}
+ class Geometry extends Resource{constructor(){super();this.attributes={position:new Attr(new Float32Array(vertices),3)};}clone(){const g=new Geometry();for(const [k,a] of Object.entries(this.attributes))g.setAttribute(k,new Attr(a.array.slice(),a.array.length/a.count));if(this.index)g.setIndex(new Attr(this.index.array.slice(),1));return g;}setAttribute(k,v){this.attributes[k]=v;}setIndex(v){this.index=v;}computeVertexNormals(){}computeBoundingSphere(){}rotateZ(){}translate(){}}
  class Mesh extends Node{constructor(g,m){super();this.geometry=g;this.material=m;}}
  const THREE={Group:Node,Vector3:Vec,Mesh,MeshStandardMaterial:Resource,SphereGeometry:Geometry,CylinderGeometry:Geometry,ConeGeometry:Geometry,BufferGeometry:Geometry,BufferAttribute:Attr,DynamicDrawUsage:1};
  return {THREE,allocated,scene:new Node(),merge:()=>new Geometry()};
