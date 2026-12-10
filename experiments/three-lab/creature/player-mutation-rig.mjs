@@ -7,6 +7,7 @@ import {passiveLayout,createPassiveRig} from './passive-visuals.mjs';
 import {applyLivingSkin} from './living-skin.mjs';
 import {createShapeMorph} from './shape-morph.mjs';
 import {createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
+import {readArtSpecializations,forkTipAnchors,acceptedTendrilPose} from './specialization-art.mjs';
 import {createOrganicLimb} from './organic-limb.mjs';
 
 export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank,torsoMaterial=null,bodyDuration=0}){
@@ -38,7 +39,8 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
   for(const id of result.delta?.removed||[])remove(id);
   const wanted=new Set(result.plan.appendages.map(a=>a.id));
   for(const [id,rig] of appendages)if(!wanted.has(id)){rig.dispose();appendages.delete(id);}
-  plan={...result.plan,body:result.bodyVisual};return plan;
+  const art=readArtSpecializations(progression);
+  plan={...result.plan,body:result.bodyVisual,specializations:art.choices,ignoredSpecializations:art.ignored};return plan;
  }
  // Preserve existing rig art offsets while tracking actual torso deformation.
  function anchorDelta(name,scale,center){
@@ -62,7 +64,7 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
   const details=new THREE.Group();group.add(details);
   const n={group,geometry,neck,core,details,parts:new Map(),arm,morph:createShapeMorph(unitGeometry,geometryBank)};nodes.set(o.id,n);return n;
  }
- function pose({elapsed,weapon,fusionResponse,hit,reduced,protectedBounds,legAnchors=[],shockProgress,attachment,fusion,acidMorph}){
+ function pose({elapsed,weapon,fusionResponse,evolutionResponse,sampleTendrilPose,actorHeading=0,hit,reduced,protectedBounds,legAnchors=[],shockProgress,attachment,fusion,acidMorph}){
   if(disposed)throw new Error('Mutation rig disposed');
   const p=controller.pose({elapsed,coreScale:actor.core.scale.toArray(),center:actor.core.position.toArray(),weapon,fusionResponse,hit,reduced,protectedBounds,shockProgress,attachment,fusion,acidMorph});
   const skinMat=bank.get('player','skin',{hit,reduced});
@@ -101,14 +103,15 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
     m.material=bank.get('player',d.material,o.materialCues);
    }
   }
-  // Installed A2 ranks only; neutral resting anatomy until B publishes pose.
+  // A3 specialization comes from accepted progression; B4.1 pose optional.
   for(const a of plan.appendages){
    let rig=appendages.get(a.id);
    if(!rig){rig=createAppendageArtRig({THREE,parent:actor.body,skinMaterial:skin(),boneMaterial:bank.get('player','ivory'),form:a.form,createLimb:(parent,material,count)=>createOrganicLimb(THREE,parent,material,count)});appendages.set(a.id,rig);}
-   const input={rank:a.rank,sculpt:surface.sculpt,scale:actor.core.scale.toArray(),center:actor.core.position.toArray()};
-   rig.update(a.form==='tendril'?{anchors:tendrilArtAnchors(input),rank:a.rank,reduced}:{spines:spineArtLayout(input),rank:a.rank,reduced});
+   const specialization=plan.specializations[a.id],input={rank:a.rank,sculpt:surface.sculpt,scale:actor.core.scale.toArray(),center:actor.core.position.toArray(),specialization};
+   if(a.form==='tendril'){const anchors=acceptedTendrilPose(tendrilArtAnchors(input),{samplePose:sampleTendrilPose,response:evolutionResponse,heading:actorHeading,reduced});rig.update({anchors,forkAnchors:specialization==='forked-tendril'?forkTipAnchors(anchors):null,rank:a.rank,reduced});}
+   else rig.update({spines:spineArtLayout(input),rank:a.rank,reduced});
   }
-  passives.update(passiveLayout(plan.body,surface,actor.core.scale.toArray(),actor.core.position.toArray(),legAnchors),{hit,reduced});
+  passives.update(passiveLayout(plan.body,surface,actor.core.scale.toArray(),actor.core.position.toArray(),legAnchors,plan.specializations),{hit,reduced});
   return p.clearance;
  }
  return {sync,anchorDelta,surfacePoint(direction,scale,center){if(!surface)throw new Error('Sync before sampling surface');return surface.sculpt(...direction,'player').map((v,i)=>v*scale[i]+center[i]);},pose,reset,dispose(){if(disposed)return;reset();geometryBank.dispose();disposed=true;}};
