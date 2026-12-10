@@ -324,7 +324,7 @@ function refreshCosmetics(){
 }
 skin.onchange=applySkin;
 function newSimulation(wallet){
- const s=new VisualCombat(true,wallet,experimentalFusion,ecosystem,{exploders:tacticalPractice,splitters:tacticalPractice,tactics:tacticalPractice,synergies:tacticalPractice,advancedBoss:bossPractice.enabled},g08.enabled,g08.enabled,g08.enabled);
+ const s=new VisualCombat(true,wallet,experimentalFusion,ecosystem,{exploders:tacticalPractice,splitters:tacticalPractice,tactics:tacticalPractice,synergies:tacticalPractice,advancedBoss:bossPractice.enabled,pauseOnLevelUp:!mutationTray||$('pause-on-level-up').checked},g08.enabled,g08.enabled,g08.enabled);
  if(bossPractice.fixture&&$('preset').value==='boss'&&seedBossFixture(s,bossPractice.fixture,newBoss,newElite)){s.setPause('start',false);return s;}
  if(practice){const preset=$('preset').value;if(preset==='all')Object.assign(s.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(s.progression,{slappy:1,shock:1,speed:2});if(preset==='melee')Object.assign(s.progression,{spit:0,slappy:3,speed:1});if(preset==='tank'){Object.assign(s.progression,{health:3,speed:1});s.hp=s.progression.maxHp;}if(preset==='boss'){Object.assign(s.progression,{spit:3,slappy:2,shock:2,health:2,speed:2});s.hp=s.progression.maxHp;s.elapsed=BOSS_RULES.appearAt;}if(preset==='slobber'&&experimentalFusion)Object.assign(s.progression,{spit:0,slappy:0,slobber:3,speed:2});if(preset==='acid'&&experimentalFusion)Object.assign(s.progression,{spit:0,acid:3,speed:2});if(preset==='handshake'&&experimentalFusion)Object.assign(s.progression,{spit:0,handshake:3,speed:2});if(preset==='dual-fusion'&&experimentalFusion)Object.assign(s.progression,{spit:0,acid:3,handshake:3,speed:2});}
  if(g08.enabled){const preset=$('preset').value;
@@ -341,7 +341,7 @@ function newSimulation(wallet){
  }
  if(useDirector&&params.get('interceptionTest')==='1'&&!benchmarkMode&&$('preset').value==='g08-specialist'){s.spawnTimer=1000;s.hostileShots.push({id:90001,x:s.position.x+60,y:s.position.y,vx:-190,vy:0,life:1,damage:12});}
  if(artDetails.roleEnabled&&params.get('roleArtTest')==='1'&&$('preset').value==='base'){s.progression.spit=0;s.spawnTimer=1000;for(const [i,variant] of ['swarm','armored','toxic','support'].entries()){const a=i*Math.PI/2;s.enemies.push({id:92001+i,x:s.position.x+Math.cos(a)*110,y:s.position.y+Math.sin(a)*110,hp:VARIANT_RULES[variant].hp,variant});}}
- if(mutationTray&&['1','fusion'].includes(params.get('mutationTrayTest'))&&$('preset').value==='base'){const fusionFixture=params.get('mutationTrayTest')==='fusion';if(fusionFixture)Object.assign(s.progression,{bubble:3,wiring:3});s.spawnTimer=1000;s.pickups.push({id:91001,x:s.position.x,y:s.position.y,value:fusionFixture?s.progression.threshold+6:s.progression.threshold});}
+ if(practice&&mutationTray&&['1','fusion'].includes(params.get('mutationTrayTest'))&&$('preset').value==='base'){const fusionFixture=params.get('mutationTrayTest')==='fusion';if(fusionFixture)Object.assign(s.progression,{bubble:3,wiring:3});s.spawnTimer=1000;s.pickups.push({id:91001,x:s.position.x,y:s.position.y,value:fusionFixture?s.progression.threshold+6:s.progression.threshold});}
  s.setPause('start',false);return s;
 }
 function resetScene(){
@@ -378,6 +378,7 @@ stage.addEventListener('pointermove',e=>{if(e.pointerId!==pointer)return;const x
 for(const name of ['pointerup','pointercancel','lostpointercapture'])stage.addEventListener(name,e=>{if(e.pointerId===pointer){pointer=null;touch.x=touch.y=0;}});
 function input(){if(!sim||sim.runResult||runHost.saveBlocked)return {x:0,y:0};if($('auto').checked)return autoPilot(sim);return {x:(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+touch.x,y:(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0)+touch.y};}
 $('preset').onchange=()=>{if(practice&&!restart())$('preset').value=activePreset;};
+$('pause-on-level-up').onchange=()=>{if(sim&&ui.allowed()){sim.setPauseOnLevelUp($('pause-on-level-up').checked);frameLoop.resetClock();ui.refresh(true);}};
 $('pause').onclick=()=>{if(!ui.allowed())return;paused=!paused;sim.setPause('manual',paused);$('pause').textContent=paused?'Resume':'Pause';frameLoop.resetClock();};
 $('sound').onchange=()=>{if($('sound').checked)void audio.unlock();else audio.suspend();};
  const quality=$('quality'),initialQuality=resolution.mode==='manual'?'custom':resolution.mode==='adaptive'?'adaptive'+resolution.targetFps:'default';

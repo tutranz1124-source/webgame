@@ -1,6 +1,6 @@
 // UI-only state: never owns progression, timing or currency.
 export function mutationTrayEnabled(params){
- return params.get('practice')==='1'&&params.get('mutationTray')==='1'&&params.get('benchmark')!=='1';
+ return params.get('benchmark')!=='1';
 }
 export function createMutationTrayState(){
  let run=null,offer=null,collapsed=false,pending=null;

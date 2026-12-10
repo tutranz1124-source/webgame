@@ -33,7 +33,7 @@ export type Arc = {points:Vec[];born:number};
 export type Sweep = Vec & {angle:number;born:number;radius?:number};
 export type ImpactKind = 'contact'|'spit'|'slap'|'bubble'|'electric'|'charge'|'blast'|'hostile';
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
-export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean}>;
+export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;pauseOnLevelUp?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
 export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';capstone?:'execution-relay'|'momentum-shockwave';innerRadius?:number;phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
 export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;capstone?:EvolutionCapstone;innerRadius?:number;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number}>[]}>;
@@ -142,11 +142,18 @@ export class VisualCombat extends Foundation {
   private readonly goldLoot=new GoldLoot();
   private readonly experimentalEncounters:boolean;
   private readonly ecosystem:EcosystemOptions;
+  private pauseForMutation=true;
+  get pauseOnLevelUp():boolean{return this.pauseForMutation;}
+  /** Changes only the upgrade pause reason, never a manual/host/terminal pause. */
+  setPauseOnLevelUp(enabled:boolean):void {
+    if(this.runResult||this.lifecycle.settlementReady||typeof enabled!=='boolean'||enabled===this.pauseForMutation)return;
+    this.pauseForMutation=enabled;this.setPause('upgrade',enabled&&!!this.progression.offer);
+  }
   private pendingSplits:Vec[]=[];
   private zones:ControlZone[]=[];
   get controlZones():readonly ControlZone[]{return Object.freeze([...this.zones]);}
   private activeEnemy(e:Enemy):boolean{return e.hp>0&&(e.emergesAt??0)<=this.elapsed;}
-  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.extendedXpAttraction=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.projectileCounterplayEnabled=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.ecosystem=Object.freeze({...ecosystem});this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled,ecosystem.evolutionCapstones===true,ecosystem.fusionCapstones===true);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.extendedXpAttraction=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.projectileCounterplayEnabled=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.ecosystem=Object.freeze({...ecosystem});this.pauseForMutation=ecosystem.pauseOnLevelUp!==false;this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled,ecosystem.evolutionCapstones===true,ecosystem.fusionCapstones===true);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   private readonly lifecycle=new RunLifecycle();
@@ -228,7 +235,7 @@ export class VisualCombat extends Foundation {
     if(!validPolicy(policy)||(!policy.xp&&!policy.gold))return {kind:'idle'};
     if(this.runResult||this.lifecycle.settlementReady||this.defeated||this.shopOpen||this.machineOpen)return {kind:'blocked'};
     const offer=this.progression.offer;
-    if(offer&&(!policy.xp||!this.pausedOnlyFor('upgrade')))return {kind:'blocked'};
+    if(offer&&(!policy.xp||!(this.pauseForMutation?this.pausedOnlyFor('upgrade'):!this.paused)))return {kind:'blocked'};
     if(offer?.choices.some(q=>q.id==='fusion'))return {kind:'manual-fusion'};
     if(offer?.choices.every(q=>!!q.specializationOptions))return {kind:'manual-specialization'};
     if(!offer&&(!policy.gold||!this.canOpenShop||this.elapsed<this.nextAutomaticGoldAt))return {kind:'idle'};
@@ -254,7 +261,7 @@ export class VisualCombat extends Foundation {
   get machinePosition():Readonly<Vec>|null {return this.machinePhase==='consumed'?null:this.machineSite;}
   get machineOpen():boolean {return this.machinePhase==='open';}
   get machineDistance():number {return this.machineSite?Math.hypot(this.machineSite.x-this.position.x,this.machineSite.y-this.position.y):Infinity;}
-  get canOpenMachine():boolean {return !this.runResult&&!this.lifecycle.settlementReady&&this.machinePhase==='available'&&!this.paused&&!this.defeated&&this.machineDistance<=MACHINE_RULES.interactRange&&this.progression.activeSlots>0;}
+  get canOpenMachine():boolean {return !this.runResult&&!this.lifecycle.settlementReady&&this.machinePhase==='available'&&!this.progression.offer&&!this.paused&&!this.defeated&&this.machineDistance<=MACHINE_RULES.interactRange&&this.progression.activeSlots>0;}
   openMachine():boolean {
     if(!this.canOpenMachine)return false;
     this.machinePhase='open';this.setPause('machine',true);return true;
@@ -279,13 +286,13 @@ export class VisualCombat extends Foundation {
   }
   protected override get movementSpeed():number {return SPEED*this.progression.moveFactor*controlSpeedFactor(this.zones,this.position,this.elapsed);}
   choose(offerId:number,choice:UpgradeId,confirmed=false,recipe?:FusionPreview['recipe'],specialization?:SpecializationId):boolean {
-    if(this.runResult||this.lifecycle.settlementReady||this.defeated||this.shopOpen)return false;
+    if(this.runResult||this.lifecycle.settlementReady||this.defeated||this.shopOpen||this.machineOpen)return false;
     const oldMax=this.progression.maxHp;
     if(!this.progression.accept(offerId,choice,confirmed,recipe,specialization))return false;
     if(choice==='fusion')this.resetFusionTimers(this.progression.fusionHistory.at(-1)?.result.id);
     if(this.progression.maxHp!==oldMax)this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
     if(choice==='recover')this.hp=Math.min(this.progression.maxHp,this.hp+15);
-    this.setPause('upgrade',!!this.progression.offer);this.prepareSettlement();return true;
+    if(this.pauseForMutation)this.setPause('upgrade',!!this.progression.offer);this.prepareSettlement();return true;
   }
   private resetFusionTimers(result:FusionResult|undefined):void {
     if(result==='kinetic'){this.slapTimer=0;this.kineticChargeValue=0;}
@@ -712,7 +719,7 @@ export class VisualCombat extends Foundation {
       if(Math.hypot(this.position.x-p.x,this.position.y-p.y)<=XP_RULES.collectRadius){gained+=p.value;return false;}
       return true;
     });
-    if(gained){this.runXpCollected+=gained;this.progression.addXp(gained);if(this.progression.offer)this.setPause('upgrade',true);}
+    if(gained){this.runXpCollected+=gained;this.progression.addXp(gained);if(this.pauseForMutation&&this.progression.offer)this.setPause('upgrade',true);}
   }
   private spawn(): void {
     if(this.bossCleared)return;
