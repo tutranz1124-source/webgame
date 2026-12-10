@@ -1,5 +1,5 @@
 // Presentation of existing offers/quotes. Core remains the sole eligibility/transaction authority.
-const labels=Object.freeze({spit:'Spit Gland',slappy:'Slappy Arm',bubble:'Bubble Gut',wiring:'Bad Wiring',speed:'Spring Legs',health:'Thick Skin',attack:'Hyper Nerves',shock:'Shock Bubbles',slobber:'Slobber Slapper',acid:'Acid Pop',acidTrail:'Acid Trail',parasiteSeeds:'Parasite Seeds',chitinBlades:'Chitin Blades',toxicGlands:'Toxic Glands',bioelectricHorn:'Bioelectric Horn',handshake:'Shocking Handshake',neural:'Neural Venom',kinetic:'Kinetic Slam',fortress:'Living Fortress',tendril:'Tendril Lash',bone:'Bone Spikes',membrane:'Reinforced Membrane',regeneration:'Regeneration'});
+const labels=Object.freeze({spit:'Spit Gland',slappy:'Slappy Arm',bubble:'Bubble Gut',wiring:'Bad Wiring',speed:'Spring Legs',health:'Thick Skin',attack:'Hyper Nerves',shock:'Shock Bubbles',slobber:'Slobber Slapper',acid:'Acid Pop',acidTrail:'Acid Trail',parasiteSeeds:'Parasite Seeds',chitinBlades:'Chitin Blades',toxicGlands:'Toxic Glands',bioelectricHorn:'Bioelectric Horn',serratedTissue:'Serrated Tissue',handshake:'Shocking Handshake',neural:'Neural Venom',kinetic:'Kinetic Slam',fortress:'Living Fortress',tendril:'Tendril Lash',bone:'Bone Spikes',membrane:'Reinforced Membrane',regeneration:'Regeneration'});
 export function mutationName(id){return typeof id==='string'&&Object.hasOwn(labels,id)?labels[id]:String(id);}
 export function recipeEnabled(recipe,experimental=false,g08=false){
  return (!recipe.experimental||experimental)&&(!recipe.g08||experimental&&g08);
@@ -18,5 +18,5 @@ export function upgradeCard(choice,progression={},catalog=[],fusion=choice.fusio
  }
  const from=paid?choice.fromRank:rank,to=paid?choice.toRank:Number.isSafeInteger(rank)?rank+1:undefined;
  const rankText=Number.isSafeInteger(from)&&Number.isSafeInteger(to)&&from>=0&&to>from?'Rank '+from+' → '+to:'';
- return {title,tag:paid?'Gold upgrade':choice.id==='recover'?'Recovery':['acidTrail','parasiteSeeds','chitinBlades','toxicGlands','bioelectricHorn'].includes(choice.id)?'Weapon · XP only':'XP upgrade',rank:rankText,description:choice.description,extra:'',confirmation:choice.description};
+ return {title,tag:paid?'Gold upgrade':choice.id==='recover'?'Recovery':choice.id==='serratedTissue'?'Passive · XP only':['acidTrail','parasiteSeeds','chitinBlades','toxicGlands','bioelectricHorn'].includes(choice.id)?'Weapon · XP only':'XP upgrade',rank:rankText,description:choice.description,extra:'',confirmation:choice.description};
 }

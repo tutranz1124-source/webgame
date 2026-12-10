@@ -1,6 +1,6 @@
 // Presentation snapshots only: no mutation, currency or damage calculations.
 const weapons=[['spit','Spit Gland'],['slappy','Slappy Arm'],['bubble','Bubble Gut'],['wiring','Bad Wiring'],['shock','Shock Bubbles'],['slobber','Slobber Slapper'],['acid','Acid Pop'],['acidTrail','Acid Trail'],['parasiteSeeds','Parasite Seeds'],['chitinBlades','Chitin Blades'],['toxicGlands','Toxic Glands'],['bioelectricHorn','Bioelectric Horn'],['handshake','Shocking Handshake'],['neural','Neural Venom'],['kinetic','Kinetic Slam'],['fortress','Living Fortress'],['tendril','Tendril Lash'],['bone','Bone Spikes']];
-const passives=[['attack','Hyper Nerves'],['speed','Spring Legs'],['health','Thick Skin'],['membrane','Reinforced Membrane'],['regeneration','Regeneration']];
+const passives=[['attack','Hyper Nerves'],['speed','Spring Legs'],['health','Thick Skin'],['membrane','Reinforced Membrane'],['regeneration','Regeneration'],['serratedTissue','Serrated Tissue']];
 const finite=n=>Number.isFinite(n)?Math.max(0,n):0;
 function meter(value,max){const ceiling=Math.max(1,finite(max)),current=finite(value);return {value:Math.min(current,ceiling),max:ceiling,text:Math.ceil(current)+' / '+Math.ceil(ceiling)};}
 function timeLeft(seconds){const n=Math.ceil(finite(seconds));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');}
