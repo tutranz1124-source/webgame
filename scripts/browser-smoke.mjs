@@ -78,7 +78,8 @@ try{
   await page.goto(host+'/?practice=1&tactics=1&preset=tactical-test&benchmark=1&dpr='+dpr);
   await page.waitForFunction(()=>['complete','cancelled'].includes(document.querySelector('#stage').dataset.benchmarkStatus),{},{timeout:120000});
   const report=JSON.parse(await page.locator('#stage').getAttribute('data-benchmark'));
-  assert.equal(report.status,'complete',report.reason);assert.equal(report.validFrames,90);assert.equal(report.warmupCompleted,30);assert.equal(report.invalidFrames,0);assert.equal(report.config.dpr,dpr);assert.ok(report.metrics.maxActors>0);assert.ok(report.metrics.maxDrawCalls>0);
+  await writeFile(output+'/benchmark-dpr-'+dpr+'.json',JSON.stringify(report,null,2));
+  assert.equal(report.status,'complete',JSON.stringify({reason:report.reason,changedKeys:report.changedKeys,config:report.config}));assert.equal(report.validFrames,90);assert.equal(report.warmupCompleted,30);assert.equal(report.invalidFrames,0);assert.equal(report.config.dpr,dpr);assert.ok(report.metrics.maxActors>0);assert.ok(report.metrics.maxDrawCalls>0);
   reports.push(report);await page.screenshot({path:output+'/benchmark-dpr-'+dpr+'.png'});await c.close();
  }
  assert.deepEqual(reports[0].final,reports[1].final,'render DPR must not change fixed-step gameplay');

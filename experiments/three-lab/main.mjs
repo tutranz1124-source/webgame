@@ -269,7 +269,7 @@ const frameMetrics=createFrameMetrics(),benchmarkMode=benchmarkEnabled(params);
 let gameBenchmark=null;
 function publishBenchmark(){if(gameBenchmark&&gameBenchmark.status!=='recording'){stage.dataset.benchmark=JSON.stringify(gameBenchmark.report());stage.dataset.benchmarkStatus=gameBenchmark.status;}}
 function cancelBenchmark(reason){gameBenchmark?.cancel(reason);publishBenchmark();}
-function benchmarkConfig(){return {preset:$('preset').value,width:viewportWidth,height:viewportHeight,dpr:adaptive.ratio,quality:resolution.mode,spatial:spatialEnabled,lod:detailLOD,effects:$('combat-effects').value,reduced:$('reduced').checked,camera:$('camera-mode').value,recoil:$('impact-camera').checked,damage:$('damage-feedback').checked,threat:$('threat-feedback').checked,sound:$('sound').checked,auto:$('auto').checked,policy:ui.policy(),three:THREE.REVISION,ecosystem,tacticalPractice,experimentalFusion,damageMarks,directionalMarks};}
+function benchmarkConfig(){return {preset:$('preset').value,width:viewportWidth,height:viewportHeight,windowWidth:window.innerWidth,windowHeight:window.innerHeight,dpr:adaptive.ratio,quality:resolution.mode,spatial:spatialEnabled,lod:detailLOD,effects:$('combat-effects').value,reduced:$('reduced').checked,camera:$('camera-mode').value,recoil:$('impact-camera').checked,damage:$('damage-feedback').checked,threat:$('threat-feedback').checked,sound:$('sound').checked,auto:$('auto').checked,policy:ui.policy(),three:THREE.REVISION,ecosystem,tacticalPractice,experimentalFusion,damageMarks,directionalMarks};}
 const audio=createCombatAudio({enabled:()=>$('sound').checked,AudioContext:window.AudioContext||window.webkitAudioContext});
 const ui=createRunUI({document,getRun:()=>runHost,getProfile:()=>profile,restart,resetClock:()=>frameLoop.resetClock(),confirm:message=>{try{return window.confirm(message);}finally{frameLoop.resetClock();}},retry:retrySave,playSound:kind=>audio.cue(kind)});
 const projected=new THREE.Vector3();
@@ -350,6 +350,8 @@ function onVisibility(){if(document.hidden)cancelBenchmark('hidden document');fr
 document.addEventListener('visibilitychange',onVisibility);onVisibility();
 renderer.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();cancelBenchmark('context lost');frameLoop.setBlocked('context',true);combatFeedback.clearCamera();resetInput();frameMetrics.reset();adaptive.resetEvidence();status.textContent='WebGL context lost · Waiting for recovery';});
 renderer.domElement.addEventListener('webglcontextrestored',()=>{frames=9;frameLoop.setBlocked('context',false);});
+// Keep the diagnostic canvas invariant when HUD text, offers or scrollbars alter flex layout.
+if(benchmarkMode){const width=Math.max(1,stage.clientWidth),height=Math.max(1,stage.clientHeight);Object.assign(stage.style,{flex:'0 0 auto',width:width+'px',height:height+'px',minHeight:'0',maxHeight:'none'});}
 const observer=new ResizeObserver(resize);observer.observe(stage);resize();
 // Release the profile first; a cleanup exception must never retain write ownership.
 function teardown(){
