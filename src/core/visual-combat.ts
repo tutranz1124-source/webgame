@@ -1,3 +1,4 @@
+import {IncomingDamageLedger,type DamageSource} from './incoming-damage.ts';
 import {XP_RULES,xpMagnetRadius,xpAttractionSpeed} from './xp-loot.ts';
 import {specializedRegeneration,type SpecializationId} from './specialization.ts';
 import {EVOLUTION_CATALOG,evolutionDamage,selectEvolutionAttack,membraneCapacity,membraneStep,membraneHit,regenerationStep,type EvolutionWeapon} from './evolution.ts';
@@ -90,6 +91,8 @@ export class VisualCombat extends Foundation {
   private readonly lifecycle=new RunLifecycle();
   private runGoldCollected=0;
   private runGoldSpent=0;
+  private readonly incomingDamage=new IncomingDamageLedger();
+  get damageReport(){return this.incomingDamage.snapshot();}
   private runXpCollected=0;
   private runXpEarned=0;
   private xpMergedValue=0;
@@ -319,7 +322,7 @@ export class VisualCombat extends Foundation {
       if(e.shooter){this.updateShooter(e,e.shooter,dt,crowd);continue;}
       const dx = this.position.x - e.x, dy = this.position.y - e.y, d = Math.hypot(dx, dy);
       this.moveEnemy(e,crowd,55,dt,20,20,true);
-      if(d<=23){this.hurtPlayer(8,e);if(this.defeated)return;}
+      if(d<=23){this.hurtPlayer(8,e,'contact','contact');if(this.defeated)return;}
     }
     this.updateHostileShots(dt);
     if(this.defeated)return;
@@ -392,16 +395,18 @@ export class VisualCombat extends Foundation {
       this.shots.push({id:this.nextId++,x,y,vx:Math.cos(a)*r.speed,vy:Math.sin(a)*r.speed,life:r.life,damage:this.progression.slobberGooDamage});
     }
   }
-  private hurtPlayer(damage:number,source:Vec=this.position,kind:ImpactKind='contact'):void {
-    if(this.hurtTimer>0||this.defeated)return;
+  private hurtPlayer(damage:number,source:Vec=this.position,kind:ImpactKind='contact',damageSource:DamageSource='unknown'):void {
+    if(this.hurtTimer>0||this.defeated||!Number.isFinite(damage)||damage<=0)return;
+    const incoming=damage;let membraneAbsorbed=0;
     if(this.progression.evolutionEnabled){
       if(damage>0)this.lastAcceptedHitAt=this.elapsed;
-      const m=membraneHit(this.membraneState,this.progression.membrane,damage,this.progression.specializationFor('membrane'));this.membraneState=m.state;damage=m.damage;
+      const m=membraneHit(this.membraneState,this.progression.membrane,damage,this.progression.specializationFor('membrane'));this.membraneState=m.state;damage=m.damage;membraneAbsorbed=m.absorbed;
       if(m.absorbed>0)this.evolutionCue({...this.position,weapon:'membrane',phase:'absorb',absorbed:m.absorbed});
     }
     const result=this.progression.fortress>0?shieldHit(this.shieldState,this.progression.fortress,damage):null;
     if(result){this.shieldState=this.progression.evolutionEnabled&&this.lastAcceptedHitAt===this.elapsed?{...result.state,delay:5}:result.state;damage=result.damage;if(result.absorbed>0)this.cue({...this.position,weapon:'fortress',phase:'absorb',absorbed:result.absorbed});}
     const before=this.hp;this.hp=Math.max(0,this.hp-damage);this.hurtTimer=.75;
+    this.incomingDamage.record(damageSource,this.elapsed,incoming,membraneAbsorbed,result?.absorbed??0,before-this.hp,this.defeated);
     this.recordImpact(-1,this.position,source,before-this.hp,this.hp<=0,kind,'player');
     if(this.defeated){this.setPause('defeat',true);this.finishRun('defeat');return;}
     if(result?.burst){this.fortressTimer=fortressPulse(this.progression.fortress).interval;const {radius,damage}=result.burst;this.cue({...this.position,weapon:'fortress',phase:'break',radius});for(const e of this.enemies)if(this.activeEnemy(e)&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=radius)this.hit(e,damage,this.position,'bubble');}
@@ -424,7 +429,7 @@ export class VisualCombat extends Foundation {
       if(state.phase==='approach'&&distance<=VARIANT_RULES.toxic.range&&(this.elitePriority()||this.exploderActive()||this.controllerActive()||this.activeSpecialTells()>=CHARGER.concurrent))return;
       const next=toxicStep(state,dt,distance);
       e.variantState={phase:next.phase,remaining:next.remaining};
-      if(next.pulse&&distance<=VARIANT_RULES.toxic.radius)this.hurtPlayer(rule.damage,e,'blast');
+      if(next.pulse&&distance<=VARIANT_RULES.toxic.radius)this.hurtPlayer(rule.damage,e,'blast','toxic');
       return;
     }
     if(role==='support'){
@@ -439,7 +444,7 @@ export class VisualCombat extends Foundation {
       e.variantState=state;return;
     }
     this.moveEnemy(e,crowd,rule.speed,dt,20,20,true);
-    if(distance<=23)this.hurtPlayer(rule.damage,e);
+    if(distance<=23)this.hurtPlayer(rule.damage,e,'contact','variant-contact');
   }
   get exploderWarnings(){
     return Object.freeze(this.enemies.filter(e=>this.activeEnemy(e)&&e.exploder?.phase==='windup').map(e=>Object.freeze({id:e.id,x:e.x,y:e.y,radius:EXPLODER.radius,progress:Math.max(0,Math.min(1,1-e.exploder!.remaining/EXPLODER.windup))})));
@@ -450,7 +455,7 @@ export class VisualCombat extends Foundation {
     if(s.kind==='tank'){
       if(this.elapsed>=s.turnAt){s.facing=d>1e-8?{x:dx/d,y:dy/d}:s.facing;s.turnAt=this.elapsed+TACTICAL_SPAWN.tankTurnInterval;}
       this.moveEnemy(e,crowd,TACTICAL_SPAWN.tankSpeed,dt,20,20,true);
-      if(d<=23)this.hurtPlayer(8,e);return;
+      if(d<=23)this.hurtPlayer(8,e,'contact','tank-contact');return;
     }
     if(s.kind==='support'){
       this.moveEnemy(e,crowd,TACTICAL_SPAWN.supportSpeed,dt,95,140);
@@ -467,7 +472,7 @@ export class VisualCombat extends Foundation {
       s.remaining-=dt;if(s.remaining>1e-8)return;
       const hits=Math.hypot(this.position.x-e.x,this.position.y-e.y)<=EXPLODER.radius;
       // Remove and award once before possible terminal player damage.
-      this.hit(e,e.hp,e,'blast');if(hits)this.hurtPlayer(EXPLODER.damage,e,'blast');return;
+      this.hit(e,e.hp,e,'blast');if(hits)this.hurtPlayer(EXPLODER.damage,e,'blast','exploder');return;
     }
     if(Math.hypot(e.x-this.position.x,e.y-this.position.y)>EXPLODER.triggerRange){this.moveEnemy(e,crowd,EXPLODER.speed,dt,EXPLODER.triggerRange,EXPLODER.triggerRange);return;}
     if(this.elitePriority()||this.controllerActive()||this.hostileShots.length||this.enemies.some(a=>this.activeEnemy(a)&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup'||a.elite?.phase==='windup'||a.exploder?.phase==='windup'||(a.variant==='toxic'&&a.variantState?.phase==='windup'))))return;
@@ -479,7 +484,7 @@ export class VisualCombat extends Foundation {
     if(c.phase==='windup'){c.remaining-=dt;if(c.remaining<=0)c.phase='charge';return;}
     if(c.phase==='charge'){
       const step=Math.min(c.distance,CHARGER.speed*dt),nx=e.x+c.dx*step,ny=e.y+c.dy*step;
-      if(!c.hit&&segmentDistance(this.position.x,this.position.y,e.x,e.y,nx,ny)<=CHARGER.hitRadius){c.hit=true;this.hurtPlayer(CHARGER.damage,e,'charge');}
+      if(!c.hit&&segmentDistance(this.position.x,this.position.y,e.x,e.y,nx,ny)<=CHARGER.hitRadius){c.hit=true;this.hurtPlayer(CHARGER.damage,e,'charge','charger');}
       e.x=Math.max(RADIUS,Math.min(WORLD-RADIUS,nx));e.y=Math.max(RADIUS,Math.min(WORLD-RADIUS,ny));c.distance-=step;
       if(c.distance<=1e-8){c.phase='recovery';c.remaining=CHARGER.recovery;}return;
     }
@@ -499,7 +504,7 @@ export class VisualCombat extends Foundation {
     if(s.phase==='recovery'){s.remaining-=dt;if(s.remaining<=0)s.phase='approach';return;}
     if(s.phase==='windup'){
       s.remaining-=dt;if(s.remaining>1e-8)return;
-      if(Math.hypot(this.position.x-e.x,this.position.y-e.y)<=ELITE.radius)this.hurtPlayer(ELITE.damage,e,'blast');
+      if(Math.hypot(this.position.x-e.x,this.position.y-e.y)<=ELITE.radius)this.hurtPlayer(ELITE.damage,e,'blast',e.boss?'boss':'elite');
       s.phase='recovery';s.remaining=e.boss?.recoveryDuration??ELITE.recovery;return;
     }
     const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
@@ -532,7 +537,7 @@ export class VisualCombat extends Foundation {
       if(time<=0||speed===0)return false;
       const dx=s.vx/speed,dy=s.vy/speed,step=rayDistance(s.x,s.y,dx,dy,WORLD,speed*time);
       const nx=s.x+dx*step,ny=s.y+dy*step;
-      if(segmentDistance(this.position.x,this.position.y,s.x,s.y,nx,ny)<=SHOOTER.hitRadius){this.hurtPlayer(s.damage,s,'hostile');return false;}
+      if(segmentDistance(this.position.x,this.position.y,s.x,s.y,nx,ny)<=SHOOTER.hitRadius){this.hurtPlayer(s.damage,s,'hostile','shooter');return false;}
       s.x=nx;s.y=ny;s.life-=time;return s.life>1e-8&&step>=speed*time-1e-8;
     });
   }
