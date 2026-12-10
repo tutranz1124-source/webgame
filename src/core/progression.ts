@@ -56,6 +56,7 @@ export class Progression {
   bioelectricHorn=0;
   readonly bioelectricHornEnabled:boolean;
   readonly evolutionEnabled:boolean;
+  readonly cosmeticOnlyGold:boolean;
   readonly specializationEnabled:boolean;
   readonly capstonesEnabled:boolean;
   readonly fusionCapstonesEnabled:boolean;
@@ -75,7 +76,7 @@ export class Progression {
   }
   private history:FusionPreview[] = [];
   // Until the attack and confirmation UI ship, the normal game never opts in.
-  constructor(fusionEnabled=false,experimentalFusion=false,g08Fusion=false,evolutionEnabled=false,specializationEnabled=false,capstonesEnabled=false,fusionCapstonesEnabled=false,acidTrailEnabled=false,parasiteSeedsEnabled=false,chitinBladesEnabled=false,toxicGlandsEnabled=false,bioelectricHornEnabled=false,serratedTissueEnabled=false,adaptiveMembraneEnabled=false){this.adaptiveMembraneEnabled=evolutionEnabled&&adaptiveMembraneEnabled===true;this.serratedTissueEnabled=evolutionEnabled&&serratedTissueEnabled===true;this.bioelectricHornEnabled=evolutionEnabled&&bioelectricHornEnabled===true;this.toxicGlandsEnabled=evolutionEnabled&&toxicGlandsEnabled===true;this.chitinBladesEnabled=evolutionEnabled&&chitinBladesEnabled===true;this.parasiteSeedsEnabled=evolutionEnabled&&parasiteSeedsEnabled===true;this.acidTrailEnabled=evolutionEnabled&&acidTrailEnabled===true;this.fusionCapstonesEnabled=fusionEnabled&&experimentalFusion&&g08Fusion&&fusionCapstonesEnabled===true;this.evolutionEnabled=evolutionEnabled;this.capstonesEnabled=evolutionEnabled&&capstonesEnabled===true;this.specializationEnabled=evolutionEnabled&&specializationEnabled;this.g08Fusion=g08Fusion;this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;}
+  constructor(fusionEnabled=false,experimentalFusion=false,g08Fusion=false,evolutionEnabled=false,specializationEnabled=false,capstonesEnabled=false,fusionCapstonesEnabled=false,acidTrailEnabled=false,parasiteSeedsEnabled=false,chitinBladesEnabled=false,toxicGlandsEnabled=false,bioelectricHornEnabled=false,serratedTissueEnabled=false,adaptiveMembraneEnabled=false,cosmeticOnlyGold=false){this.cosmeticOnlyGold=cosmeticOnlyGold===true;this.adaptiveMembraneEnabled=evolutionEnabled&&adaptiveMembraneEnabled===true;this.serratedTissueEnabled=evolutionEnabled&&serratedTissueEnabled===true;this.bioelectricHornEnabled=evolutionEnabled&&bioelectricHornEnabled===true;this.toxicGlandsEnabled=evolutionEnabled&&toxicGlandsEnabled===true;this.chitinBladesEnabled=evolutionEnabled&&chitinBladesEnabled===true;this.parasiteSeedsEnabled=evolutionEnabled&&parasiteSeedsEnabled===true;this.acidTrailEnabled=evolutionEnabled&&acidTrailEnabled===true;this.fusionCapstonesEnabled=fusionEnabled&&experimentalFusion&&g08Fusion&&fusionCapstonesEnabled===true;this.evolutionEnabled=evolutionEnabled;this.capstonesEnabled=evolutionEnabled&&capstonesEnabled===true;this.specializationEnabled=evolutionEnabled&&specializationEnabled;this.g08Fusion=g08Fusion;this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;}
   get fusionHistory():ReadonlyArray<FusionPreview>{return Object.freeze([...this.history]);}
   attack = 0;
   speed = 0;
@@ -198,7 +199,7 @@ export class Progression {
   }
   /** Same eligibility as XP upgrades, without rotating the available catalog. */
   shopQuotes():readonly ShopQuote[] {
-    if(this.current||this.xp>=this.threshold)return Object.freeze([]);
+    if(this.cosmeticOnlyGold||this.current||this.xp>=this.threshold)return Object.freeze([]);
     if(!this.validBuild()||![this.attack,this.speed,this.health].every(n=>Number.isInteger(n)&&n>=0&&n<=3))return Object.freeze([]);
     const quotes:ShopQuote[]=this.eligibleChoices().filter(choice=>choice.id!=='adaptiveMembrane'&&choice.id!=='serratedTissue'&&!isXpWeaponId(choice.id)).map(choice=>{
       const id=choice.id as Exclude<ShopUpgradeId,'fusion'>,fromRank=this[id],toRank=fromRank+1;
@@ -209,7 +210,7 @@ export class Progression {
   }
   /** Synchronous transaction: revalidate the quote before debit; no callbacks between debit and mutation. */
   purchaseGold(wallet:GoldWallet,quote:ShopQuote,confirmed=false,specialization?:SpecializationId):boolean {
-    if(!quote)return false;
+    if(this.cosmeticOnlyGold||!quote)return false;
     const current=this.shopQuotes().find(q=>q.id===quote.id&&(q.id!=='fusion'||sameFusion(q.fusion!,quote.fusion)));
     if(!current||current.cost!==quote.cost||current.fromRank!==quote.fromRank||current.toRank!==quote.toRank)return false;
     if(current.fusion&&(confirmed!==true||!quote.fusion||!sameFusion(current.fusion,quote.fusion)))return false;
