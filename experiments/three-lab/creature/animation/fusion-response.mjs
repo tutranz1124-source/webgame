@@ -1,5 +1,5 @@
 // G08B3: cosmetic response to A1 receipts, not a synthesized attack timeline.
-const WINDOWS=Object.freeze({neuralRelease:.22,neuralImpact:.16,kineticRelease:.32,fortressAbsorb:.18,fortressBreak:.30});
+const WINDOWS=Object.freeze({neuralRelease:.22,neuralImpact:.16,kineticRelease:.32,fortressAbsorb:.18,fortressBreak:.30,fortressPulse:.24});
 const clamp=v=>Math.max(0,Math.min(1,Number.isFinite(v)?v:0));
 const finite=Number.isFinite;
 const id=v=>Number.isSafeInteger(v)&&v>=0;
@@ -8,6 +8,7 @@ function keyFor(e){
  if(e.weapon==='neural'&&e.phase==='impact'&&id(e.projectileId))return 'neuralImpact';
  if(e.weapon==='kinetic'&&e.phase==='release'&&finite(e.angle)&&finite(e.radius)&&e.radius>0&&finite(e.charge)&&e.charge>=0&&e.charge<=1)return 'kineticRelease';
  if(e.weapon==='fortress'&&e.phase==='absorb'&&finite(e.absorbed)&&e.absorbed>0)return 'fortressAbsorb';
+ if(e.weapon==='fortress'&&e.phase==='pulse'&&finite(e.radius)&&e.radius>0)return 'fortressPulse';
  if(e.weapon==='fortress'&&e.phase==='break'&&finite(e.radius)&&e.radius>0)return 'fortressBreak';
  return null;
 }
@@ -35,10 +36,10 @@ export function sampleFusionResponse(previous,input={}){
  const pulse=k=>neutral||!recent[k]?0:clamp(1-(time-recent[k].born)/WINDOWS[k]);
  const kineticCharge=terminal||!owns('kinetic')?0:clamp(input.kineticCharge);
  const shieldRatio=terminal||!owns('fortress')||!finite(input.shield)||!finite(input.maxShield)||input.maxShield<=0?0:clamp(input.shield/input.maxShield);
- const n=pulse('neuralRelease'),k=pulse('kineticRelease'),absorb=pulse('fortressAbsorb'),br=pulse('fortressBreak');
+ const n=pulse('neuralRelease'),k=pulse('kineticRelease'),absorb=pulse('fortressAbsorb'),br=pulse('fortressBreak'),fp=pulse('fortressPulse');
  // Core angle is atan2(arenaY,arenaX); rig heading is atan2(worldX,worldZ).
  const heading=recent.kineticRelease?Math.PI/2-recent.kineticRelease.angle:finite(input.heading)?input.heading:0;
- const cues=Object.freeze({spitCharge:0,spitRelease:n,slapCharge:neutral?0:kineticCharge*.45,slapReach:k,slapWorldHeading:heading,fortressCharge:neutral?0:shieldRatio,fortressRelease:br});
- const pose=Object.freeze({cues,kineticCharge,shieldRatio,neuralImpact:pulse('neuralImpact'),fortressAbsorb:absorb,kineticReleaseCharge:k>0?recent.kineticRelease.charge:0,kineticRadius:recent.kineticRelease?.radius??null,fortressRadius:recent.fortressBreak?.radius??null,neuralProjectileId:recent.neuralRelease?.projectileId??null});
+ const cues=Object.freeze({spitCharge:0,spitRelease:n,slapCharge:neutral?0:kineticCharge*.45,slapReach:k,slapWorldHeading:heading,fortressCharge:neutral?0:shieldRatio,fortressRelease:br,fortressPulse:fp});
+ const pose=Object.freeze({cues,kineticCharge,shieldRatio,neuralImpact:pulse('neuralImpact'),fortressAbsorb:absorb,kineticReleaseCharge:k>0?recent.kineticRelease.charge:0,kineticRadius:recent.kineticRelease?.radius??null,fortressRadius:recent.fortressBreak?.radius??null,fortressPulseRadius:recent.fortressPulse?.radius??null,neuralProjectileId:recent.neuralRelease?.projectileId??null});
  return {state:Object.freeze({time,high,recent:Object.freeze(recent)}),pose};
 }

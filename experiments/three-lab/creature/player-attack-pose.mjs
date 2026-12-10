@@ -15,7 +15,7 @@ export function playerAttackPose(progression={},cues={},heading=0,reduced=false,
  const f=(enabled,k)=>active&&enabled?clamp(fc[k]):0;
  const sc=envelope(spit,'spitCharge'),sr=neural?f(true,'spitRelease'):envelope(spit,'spitRelease');
  const mc=kinetic?f(true,'slapCharge'):envelope(slap,'slapCharge'),mr=kinetic?f(true,'slapReach'):envelope(slap,'slapReach');
- const guard=f(fortress,'fortressCharge'),burst=f(fortress,'fortressRelease'),absorb=active&&fortress?clamp(fusion.fortressAbsorb):0;
+ const guard=f(fortress,'fortressCharge'),burst=f(fortress,'fortressRelease'),absorb=active&&fortress?clamp(fusion.fortressAbsorb):0,pulse=f(fortress,'fortressPulse');
  const bc=envelope(bubble||shock||acid,'bubbleCharge'),br=envelope(bubble||shock||acid,'bubbleRelease');
  const ec=envelope(wiring||handshake,'electricCharge'),er=envelope(wiring||handshake,'electricRelease');
  // Shock is a charged gut discharge, not a second independent wiring attack.
@@ -25,11 +25,11 @@ export function playerAttackPose(progression={},cues={},heading=0,reduced=false,
  const dx=Math.sin(angle),dz=Math.cos(angle);
  // Additive cosmetic cues, bounded even when multiple weapons trigger together.
  const body={
-  y:clamp(-1.5*sc-.8*mc-1.3*bc+.8*br-.4*ec-.65*guard-.65*absorb+.9*burst,-3,1.5),
-  pitch:clamp(-.14*sc+.19*sr-.10*bc+.13*br-.08*ec+.08*er-.06*guard-.08*absorb+.14*burst,-.32,.32),
+  y:clamp(-1.5*sc-.8*mc-1.3*bc+.8*br-.4*ec-.65*guard-.65*absorb+.9*burst+.35*pulse,-3,1.5),
+  pitch:clamp(-.14*sc+.19*sr-.10*bc+.13*br-.08*ec+.08*er-.06*guard-.08*absorb+.14*burst+.045*pulse,-.32,.32),
   roll:clamp(-.12*mc+.16*mr*dx+.04*er,-.20,.20)
  };
- const core=[1+.08*sc+.09*bc+.04*er+.055*guard,1+.06*sc-.09*sr+.08*bc-.07*br-.05*guard-.05*absorb,1+.09*sc+.12*sr+.05*bc+.045*burst];
+ const core=[1+.08*sc+.09*bc+.04*er+.055*guard+.035*pulse,1+.06*sc-.09*sr+.08*bc-.07*br-.05*guard-.05*absorb,1+.09*sc+.12*sr+.05*bc+.045*burst+.035*pulse];
  const jaw=[1+.10*sc+.28*sr,1+.13*sc+.65*sr,1+.15*sr];
  const gland=slobber?{visible:true,attachment:'dominant-hand',scale:[3.6+.35*rank('slobber')+1.8*mc,3.2+.30*rank('slobber')+1.6*mc,3.8+.30*rank('slobber')+2.2*mr]}:
  {visible:spit,attachment:'body',scale:[5+3.5*sc,5+4*sc-1.2*sr,5+2*sc+5*sr]};
