@@ -16,10 +16,10 @@ function validate(seconds,group,expected){
   if(x.reason==='sample-limit')assert.ok(x.final.elapsed>=seconds-1e-6,x.id+' simulation stalled before sample limit');
   assert.ok(Number.isFinite(x.final.hp)&&x.final.hp>=0&&x.final.hp<=x.final.maxHp);
   assert.ok(x.maxEnemies<=36);
-  console.log('G08_PROBE '+JSON.stringify({id:x.id,outcome:x.reason,elapsed:x.final.elapsed,hp:x.final.hp,maxHp:x.final.maxHp,kills:x.final.kills,level:x.final.level,damageTaken:x.damageTaken,maxEnemies:x.maxEnemies,goldSpent:x.final.goldSpent,build:x.final.build,defense:x.defense,xpEconomy:x.final.xpEconomy,damage:x.damage&&{total:x.damage.total,sources:Object.fromEntries(Object.entries(x.damage.sources).filter(([,v])=>v.hits>0)),firstHitAt:x.damage.firstHitAt,lastHit:x.damage.lastHit},upgrades:x.upgrades,upgradeTimeline:x.upgradeTimeline,initial:x.initial,fusionHistory:x.fusionHistory,capstoneReleases:x.capstoneReleases,relayImpacts:x.relayImpacts,momentumReleases:x.momentumReleases,bastionPulses:x.bastionPulses,bastionInterceptions:x.bastionInterceptions,fractureBursts:x.fractureBursts,interceptions:x.interceptions,bossPatterns:x.bossPatterns,wavePhases:x.wavePhases,waveExposure:x.waveExposure,terminalActors:x.terminalActors,terminalPhase:x.terminalPhase,terminalBoss:x.terminalBoss,firstKillAt:x.firstKillAt,firstLevelAt:x.firstLevelAt}));
+  console.log('G08_PROBE '+JSON.stringify({id:x.id,outcome:x.reason,elapsed:x.final.elapsed,hp:x.final.hp,maxHp:x.final.maxHp,kills:x.final.kills,level:x.final.level,damageTaken:x.damageTaken,maxEnemies:x.maxEnemies,goldSpent:x.final.goldSpent,build:x.final.build,defense:x.defense,xpEconomy:x.final.xpEconomy,damage:x.damage&&{total:x.damage.total,sources:Object.fromEntries(Object.entries(x.damage.sources).filter(([,v])=>v.hits>0)),firstHitAt:x.damage.firstHitAt,lastHit:x.damage.lastHit},upgrades:x.upgrades,upgradeTimeline:x.upgradeTimeline,initial:x.initial,fusionHistory:x.fusionHistory,capstoneReleases:x.capstoneReleases,relayImpacts:x.relayImpacts,momentumReleases:x.momentumReleases,bastionPulses:x.bastionPulses,bastionInterceptions:x.bastionInterceptions,fractureBursts:x.fractureBursts,homeostasisRestored:x.homeostasisRestored,interceptions:x.interceptions,bossPatterns:x.bossPatterns,wavePhases:x.wavePhases,waveExposure:x.waveExposure,terminalActors:x.terminalActors,terminalPhase:x.terminalPhase,terminalBoss:x.terminalBoss,firstKillAt:x.firstKillAt,firstLevelAt:x.firstLevelAt}));
  }
- if(group==='g08-wave'||group==='g08-build-aware'||group==='g08-fresh'||group==='g08-focus'||group==='g08-capstone'||group==='g08-branches'||group==='g08-defense-first'){for(const x of result.scenarios){const e=x.waveExposure;assert.ok(e&&Object.values(e).every(v=>Number.isSafeInteger(v)&&v>=0));assert.ok(e.normal>0);assert.ok(e.peakShooters<=1);assert.ok(e.peakChargers<=2);const phaseSteps=Object.values(x.wavePhases).reduce((a,b)=>a+b,0);assert.ok(e.shooterActorSteps<=phaseSteps);assert.ok(e.chargerActorSteps<=2*phaseSteps);}}
- if(group==='g08-fresh'||group==='g08-focus'||group==='g08-capstone'||group==='g08-branches'||group==='g08-defense-first'){
+ if(group==='g08-wave'||group==='g08-build-aware'||group==='g08-fresh'||group==='g08-focus'||group==='g08-capstone'||group==='g08-branches'||group==='g08-defense-first'||group==='g08-homeostasis'){for(const x of result.scenarios){const e=x.waveExposure;assert.ok(e&&Object.values(e).every(v=>Number.isSafeInteger(v)&&v>=0));assert.ok(e.normal>0);assert.ok(e.peakShooters<=1);assert.ok(e.peakChargers<=2);const phaseSteps=Object.values(x.wavePhases).reduce((a,b)=>a+b,0);assert.ok(e.shooterActorSteps<=phaseSteps);assert.ok(e.chargerActorSteps<=2*phaseSteps);}}
+ if(group==='g08-fresh'||group==='g08-focus'||group==='g08-capstone'||group==='g08-branches'||group==='g08-defense-first'||group==='g08-homeostasis'){
   for(const x of result.scenarios){
    assert.equal(x.initial.level,1);assert.equal(x.initial.wallet,0);assert.equal(x.initial.xpCollected,0);assert.equal(x.initial.build.spit,1);
    for(const [id,rank] of Object.entries(x.initial.build))if(typeof rank==='number'&&id!=='spit')assert.equal(rank,0);
@@ -29,7 +29,7 @@ function validate(seconds,group,expected){
    if(!x.fixture.autoGold)assert.equal(x.final.goldSpent,0);
   }
  }
- if(group==='g08-focus'||group==='g08-capstone'||group==='g08-branches'||group==='g08-defense-first'){
+ if(group==='g08-focus'||group==='g08-capstone'||group==='g08-branches'||group==='g08-defense-first'||group==='g08-homeostasis'){
   for(const x of result.scenarios){
    const focus=x.fixture.mutationFocus;assert.ok(['tendril','bone'].includes(focus));
    if(x.final.level>=4)assert.ok(x.upgradeTimeline.some(q=>q.id===focus),'earned focus acquisition: '+x.id);
@@ -42,6 +42,7 @@ function validate(seconds,group,expected){
  if(group==='g08-momentum'){for(const x of result.scenarios){assert.ok(Number.isSafeInteger(x.momentumReleases)&&x.momentumReleases>=0);if(x.fixture.idle)assert.equal(x.momentumReleases,0,'stationary build must not invent charge');}}
  if(group==='g08-bastion'){for(const x of result.scenarios){assert.ok(Number.isSafeInteger(x.bastionPulses)&&x.bastionPulses>=0);assert.equal(x.bastionPulses,x.bastionInterceptions);assert.ok(x.bastionPulses<=x.defense.fortressPulses);}}
  if(group==='g08-fracture'){for(const x of result.scenarios){assert.ok(Number.isSafeInteger(x.fractureBursts)&&x.fractureBursts>=0);assert.ok(x.fractureBursts>0,'actual consumed marks: '+x.id);}}
+ if(group==='g08-homeostasis'){for(const x of result.scenarios){assert.ok(Number.isFinite(x.homeostasisRestored)&&x.homeostasisRestored>=0);assert.equal(x.final.goldSpent,0);}}
  if(group==='g08-boss'){const dual=result.scenarios.find(x=>x.id==='g08-dual-defense-boss-idle');assert.notEqual(dual.reason,'sample-limit','advanced boss must not indefinitely stall stationary dual defense');}
  if(group==='g08-matched'){
   for(const name of ['kinetic','tendril','bone']){const x=result.scenarios.find(q=>q.id==='g08-'+name+'-matched-idle');assert.ok(x.interceptions[name]>0,name+' stationary counterplay must occur');}
@@ -77,3 +78,5 @@ test('G08 Bastion Pulse repeats two matched Fortress wave fixtures', {timeout:25
 test('G08 defense-first XP progression repeats four focused fresh starts without gold spending', {timeout:250000},()=>validate(720,'g08-defense-first',4));
 
 test('G08 fracture synergy repeats matched dual-mutation wave fixtures', {timeout:250000},()=>validate(720,'g08-fracture',2));
+
+test('G08 Homeostasis repeats four XP-only focused defense-first scenarios', {timeout:250000},()=>validate(720,'g08-homeostasis',4));

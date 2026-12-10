@@ -59,3 +59,15 @@ export function regenerationStep(hp:number,maxHp:number,level:number,quietSecond
  const delta=bounded(dt,.1),modifier=specializedRegeneration(choice),active=bounded(quietSeconds-modifier.delay,delta);
  return Math.min(maxHp,hp+active*r*rule.rate*modifier.rateFactor);
 }
+
+/** G08A6.2: unused regeneration at full HP can reinforce a recharging membrane. */
+export const HOMEOSTASIS_RULES=Object.freeze({minimumRank:2,conversion:.5});
+export function homeostasisStep(state:MembraneState,membraneRank:number,regenRank:number,hp:number,maxHp:number,quietSeconds:number,dt:number,membraneChoice?:SpecializationId,regenChoice?:SpecializationId,enabled=false){
+ const none=()=>({state,restored:0});
+ const mr=rank(membraneRank,3),rr=rank(regenRank,3);
+ if(enabled!==true||mr<HOMEOSTASIS_RULES.minimumRank||rr<HOMEOSTASIS_RULES.minimumRank||!Number.isFinite(hp)||!Number.isFinite(maxHp)||maxHp<=0||hp!==maxHp||!Number.isFinite(quietSeconds)||state.delay!==0||!Number.isFinite(state.value)||state.value<0)return none();
+ const cap=membraneCapacity(mr,membraneChoice),modifier=specializedRegeneration(regenChoice),delta=bounded(dt,.1),active=bounded(quietSeconds-modifier.delay,delta);
+ if(state.value>=cap)return none();
+ const value=Math.min(cap,state.value+active*rr*EVOLUTION_CATALOG.regeneration.rate*modifier.rateFactor*HOMEOSTASIS_RULES.conversion),restored=value-state.value;
+ return restored>0?{state:{value,delay:state.delay},restored}:none();
+}

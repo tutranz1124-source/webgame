@@ -4,7 +4,7 @@ import {selectIntercept,type InterceptReceipt,type CounterplayWeapon} from './pr
 import {IncomingDamageLedger,type DamageSource} from './incoming-damage.ts';
 import {XP_RULES,xpMagnetRadius,xpAttractionSpeed} from './xp-loot.ts';
 import {specializedRegeneration,type SpecializationId} from './specialization.ts';
-import {EVOLUTION_CATALOG,evolutionDamage,evolutionFootprint,evolutionTargetDamage,selectEvolutionAttack,membraneCapacity,membraneStep,membraneHit,regenerationStep,type EvolutionWeapon,type EvolutionCapstone} from './evolution.ts';
+import {EVOLUTION_CATALOG,evolutionDamage,evolutionFootprint,evolutionTargetDamage,selectEvolutionAttack,membraneCapacity,membraneStep,membraneHit,regenerationStep,homeostasisStep,type EvolutionWeapon,type EvolutionCapstone} from './evolution.ts';
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
 import {VARIANT_RULES,selectVariant,toxicStep,supportTarget,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
@@ -33,7 +33,7 @@ export type Arc = {points:Vec[];born:number};
 export type Sweep = Vec & {angle:number;born:number;radius?:number};
 export type ImpactKind = 'contact'|'spit'|'slap'|'bubble'|'electric'|'charge'|'blast'|'hostile';
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
-export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean}>;
+export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
 export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';capstone?:'execution-relay'|'momentum-shockwave'|'bastion-pulse';innerRadius?:number;phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
 export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;capstone?:EvolutionCapstone;innerRadius?:number;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number;synergy?:'fracture-burst'}>[]}>;
@@ -105,6 +105,9 @@ export class VisualCombat extends Foundation {
   private boneTimer=0;
   private membraneState={value:0,delay:0};
   private lastAcceptedHitAt=-Infinity;
+  private homeostasisRestored=0;
+  private homeostasisLastStep=0;
+  get homeostasisRecovery(){return Object.freeze({lastStep:this.homeostasisLastStep,total:this.homeostasisRestored});}
   get membraneShield():number{return this.progression.evolutionEnabled?this.membraneState.value:0;}
   get maxMembraneShield():number{return this.progression.evolutionEnabled?membraneCapacity(this.progression.membrane,this.progression.specializationFor('membrane')):0;}
   private updateEvolutionAttacks():void {
@@ -379,10 +382,17 @@ export class VisualCombat extends Foundation {
     if(this.progression.evolutionEnabled){
       this.tendrilTimer=Math.max(0,this.tendrilTimer-dt*this.progression.attackFactor);
       this.boneTimer=Math.max(0,this.boneTimer-dt*this.progression.attackFactor);
-      this.membraneState=membraneStep(this.membraneState,this.progression.membrane,dt,this.progression.specializationFor('membrane'));
+      const membraneBranch=this.progression.specializationFor('membrane'),regenBranch=this.progression.specializationFor('regeneration'),rechargeWasReady=this.membraneState.delay===0;
+      this.membraneState=membraneStep(this.membraneState,this.progression.membrane,dt,membraneBranch);
       // No previous hit means the full step is eligible; avoid Infinity in helper.
-      const quiet=Number.isFinite(this.lastAcceptedHitAt)?this.elapsed-this.lastAcceptedHitAt:specializedRegeneration(this.progression.specializationFor('regeneration')).delay+dt;
-      this.hp=regenerationStep(this.hp,this.progression.maxHp,this.progression.regeneration,quiet,dt,this.progression.specializationFor('regeneration'));
+      const quiet=Number.isFinite(this.lastAcceptedHitAt)?this.elapsed-this.lastAcceptedHitAt:specializedRegeneration(regenBranch).delay+dt;
+      // Only unused regeneration from a step beginning at full HP may reinforce the membrane.
+      this.homeostasisLastStep=0;
+      if(this.ecosystem.defensiveSynergies===true&&rechargeWasReady){
+        const recovery=homeostasisStep(this.membraneState,this.progression.membrane,this.progression.regeneration,this.hp,this.progression.maxHp,quiet,dt,membraneBranch,regenBranch,true);
+        this.membraneState=recovery.state;this.homeostasisLastStep=recovery.restored;this.homeostasisRestored+=recovery.restored;
+      }
+      this.hp=regenerationStep(this.hp,this.progression.maxHp,this.progression.regeneration,quiet,dt,regenBranch);
     }
     this.spawnTimer -= dt;
     this.fireTimer = Math.max(0, this.fireTimer - dt*this.progression.attackFactor);
