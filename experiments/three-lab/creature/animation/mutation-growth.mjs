@@ -1,0 +1,32 @@
+// G09B1: cosmetic acknowledgment of observed committed level/rank state.
+ // No offer observation, event fabrication, gameplay writes, or wall-clock timer.
+const KEYS=Object.freeze(['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane','regeneration','attack','speed','health']);
+const LIFE=.32,RISE=.08;
+const smooth=u=>{const v=Math.max(0,Math.min(1,u));return v*v*(3-2*v);};
+const rank=v=>Number.isSafeInteger(v)&&v>=0&&v<=5?v:0;
+export function sampleMutationGrowth(previous,{time,progression,reduced=false,quiet=false,reset=false}={}){
+ const level=progression?.level;
+ if(!Number.isFinite(time)||time<0||!Number.isSafeInteger(level)||level<0)return {state:null,weight:0,changed:Object.freeze([])};
+ const ranks=Object.freeze(KEYS.map(k=>rank(progression[k])));
+ const old=reset||!previous||time<previous.time||time-previous.time>.25||level<previous.level?null:previous;
+ let born=old?.born??null,changed=old?.changed??Object.freeze([]);
+ // A committed level increase plus an actual installed rank increase is
+ // necessary. Pending offers, recover-only choices and shop-only changes do not trigger.
+ if(old&&level>old.level){
+  const gain=KEYS.filter((k,i)=>ranks[i]>old.ranks[i]);
+  if(gain.length){born=time;changed=Object.freeze(gain);}
+ }
+ // Retired ranks must not keep a cosmetic acknowledgment alive.
+ changed=Object.freeze(changed.filter(k=>ranks[KEYS.indexOf(k)]>0));
+ if(reduced||quiet||!changed.length||born===null||time-born>=LIFE){born=null;changed=Object.freeze([]);}
+ const age=born===null?0:time-born;
+ const weight=born===null?0:smooth(age/RISE)*(1-smooth((age-RISE)/(LIFE-RISE)));
+ return {state:Object.freeze({time,level,ranks,born,changed}),weight,changed};
+}
+// Whole-body accent uses the existing body matrix and downstream IK/clearance.
+// It is a small scale pulse, not an anatomy morph or a new attack envelope.
+export function applyMutationGrowth(body,weight){
+ if(!Number.isFinite(weight)||weight<=0)return body;
+ const w=Math.min(1,weight);
+ return {...body,scale:body.scale.map((v,i)=>v*(i===1?1+.035*w:1+.022*w))};
+}
