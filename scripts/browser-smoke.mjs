@@ -282,6 +282,16 @@ try{
    await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);
    await g08Page.waitForFunction(()=>{const s=JSON.parse(document.querySelector('#stage').dataset.chitinPresentation??'{}');return s.blades?.length===0&&s.contacts?.length===0;});
    pass('G10 Chitin Blades authoritative orbit, pause and restart cleanup');
+   if(integrated){
+    await g08Page.goto(host+'/?practice=1&g08=1&director=1&chitinBlades=1&chitinTest=1&preset=chitin-blades&profile=1');await gameReady(g08Page);
+    const active=await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,r=JSON.parse(d.chitinBodyResponse??'null');return r?.weight>0?{response:r,host:JSON.parse(d.chitinPresentation),stats:JSON.parse(d.chitinStats),elapsed:Number(d.simElapsed)}:false;});
+    const {response,host:accepted,stats,elapsed}=await active.jsonValue();await active.dispose();
+    assert.ok(stats.contacts>0&&response.weight<=1&&response.body.y<0&&response.body.pitch>0);
+    assert.ok(response.contacts.length>0&&response.contacts.every(c=>accepted.contacts.some(r=>r.id===c.id&&r.bladeId===c.bladeId&&r.targetId===c.targetId&&r.born===c.born&&r.hpDamage===c.hpDamage)&&elapsed-c.born<.18));
+    await openSettings(g08Page);await g08Page.locator('#reduced').check();await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.chitinBodyResponse??'null')?.weight===0);
+    await g08Page.locator('#reduced').uncheck();await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset;return JSON.parse(d.chitinBodyResponse??'null')?.weight===0&&JSON.parse(d.chitinPresentation??'{}').contacts?.length===0;});
+    pass('G11 Chitin accepted contact body response, reduced motion and restart');
+   }
    if(artAvailable&&textureAvailable){
     await g08Page.goto(host+'/?practice=1&g08=1&chitinBlades=1&preset=chitin-blades&profile=1&skinTexture=256');await gameReady(g08Page);
     await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,a=JSON.parse(d.chitinArt??'{}');return a.mode==='crescent'&&a.mapped&&a.visibleBlades===2;});
