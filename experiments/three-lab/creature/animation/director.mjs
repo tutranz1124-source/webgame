@@ -61,10 +61,12 @@ export function sampleAnimationDirector(previous,input={}){
  const reduced=!!input.reduced,terminal=terminalPhase(input);
  const reset=!!input.reset||!previous||time<previous.time||time-previous.time>.25;
  const old=reset?null:previous;
- if(input.paused&&old&&!terminal&&old.terminal===null&&old.reduced===reduced)return {state:old,pose:old.pose};
+ // A paused shop can consume source weapons. Do not keep their previous pose alive.
+ const held=input.paused&&old&&!terminal&&old.terminal===null?readAttacks({...input,attacks:old.pose.attacks}):null;
+ if(held&&held.length===old.pose.attacks.length&&old.reduced===reduced)return {state:old,pose:old.pose};
  const dt=old?clamp(time-old.time,0,.1):0;
  const moving=!!input.gait?.moving&&!terminal;
- const attacks=terminal?Object.freeze([]):readAttacks(input);
+ const attacks=terminal?Object.freeze([]):held??readAttacks(input);
  let hit=terminal?null:old?.hit??null;
  const incoming=input.hit;
  if(!terminal&&incoming&&validId(incoming.id)&&incoming.target===-1&&Number.isFinite(incoming.born)&&incoming.born<=time&&time-incoming.born<.22&&Number.isFinite(incoming.amount)&&incoming.amount>0&&(!hit||incoming.id>hit.id)){

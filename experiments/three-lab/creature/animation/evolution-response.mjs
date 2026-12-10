@@ -1,0 +1,42 @@
+// G08B4: read-only A2 receipt choreography, independent of fusion receipt IDs.
+const WINDOWS=Object.freeze({tendril:.28,bone:.38,membrane:.18});
+const finite=Number.isFinite;
+const validId=n=>Number.isSafeInteger(n)&&n>=0;
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,finite(v)?v:0));
+function accepted(e){
+ if(e.weapon==='membrane')return e.phase==='absorb'&&finite(e.absorbed)&&e.absorbed>0;
+ if(e.weapon!=='tendril'&&e.weapon!=='bone')return false;
+ if(e.phase!=='release'||!finite(e.angle)||!finite(e.radius)||e.radius<=0||e.halfAngle!==(e.weapon==='tendril'?Math.PI/6:Math.PI)||!Array.isArray(e.targets)||e.targets.length<1||e.targets.length>(e.weapon==='tendril'?3:36))return false;
+ const seen=new Set();
+ for(const t of e.targets){if(!t||!validId(t.id)||seen.has(t.id)||!finite(t.x)||!finite(t.y)||!finite(t.hpDamage)||t.hpDamage<0)return false;seen.add(t.id);}
+ return true;
+}
+export function sampleEvolutionResponse(previous,input={}){
+ const time=finite(input.time)?input.time:0,old=input.reset||!previous||time<previous.time?null:previous;
+ const owns=w=>finite(input.progression?.[w])&&input.progression[w]>0;
+ const terminal=!!input.defeated||['settlement','victory','defeat','abandoned'].includes(input.runPhase),neutral=terminal||!!input.reduced;
+ let high=old?.high??-1;
+ const recent={};
+ for(const [k,e] of Object.entries(old?.recent??{}))if(owns(k)&&time-e.born<WINDOWS[k])recent[k]=e;
+ const batch=Array.isArray(input.receipts)&&input.receipts.length<=128?input.receipts:[],counts=new Map();
+ for(const e of batch)if(e&&validId(e.id))counts.set(e.id,(counts.get(e.id)??0)+1);
+ for(const e of batch.filter(e=>e&&validId(e.id)).slice().sort((a,b)=>a.id-b.id)){
+  if(e.id<=high||!finite(e.born)||e.born<0||e.born>time||!finite(e.x)||!finite(e.y))continue;
+  high=e.id;
+  if(counts.get(e.id)!==1||!owns(e.weapon)||terminal||!accepted(e)||time-e.born>=WINDOWS[e.weapon])continue;
+  recent[e.weapon]=Object.freeze({id:e.id,born:e.born,...(e.weapon==='membrane'?{}:{angle:e.angle,radius:e.radius,halfAngle:e.halfAngle})});
+ }
+ if(terminal)for(const k of Object.keys(recent))delete recent[k];
+ const pulse=k=>neutral||!recent[k]?0:clamp(1-(time-recent[k].born)/WINDOWS[k]);
+ const tendril=pulse('tendril'),bone=pulse('bone'),absorb=pulse('membrane');
+ const membraneRatio=terminal||!owns('membrane')||!finite(input.shield)||!finite(input.maxShield)||input.maxShield<=0?0:clamp(input.shield/input.maxShield);
+ const heading=recent.tendril?Math.PI/2-recent.tendril.angle:finite(input.heading)?input.heading:0;
+ const cues=Object.freeze({tendrilRelease:tendril,tendrilWorldHeading:heading,boneRelease:bone,membraneCharge:neutral?0:membraneRatio,membraneAbsorb:absorb});
+ const body=Object.freeze({y:clamp(-.6*tendril+1.1*bone-.45*absorb,-1.5,1.5),pitch:clamp(.085*tendril-.09*bone-.05*absorb,-.18,.18),roll:clamp(.055*tendril*Math.sin(heading-(finite(input.heading)?input.heading:0)),-.1,.1)});
+ const geometry=k=>recent[k]?Object.freeze({radius:recent[k].radius,halfAngle:recent[k].halfAngle,angle:recent[k].angle}):null;
+ return {state:Object.freeze({time,high,recent:Object.freeze(recent)}),pose:Object.freeze({cues,body,membraneRatio,tendrilGeometry:geometry('tendril'),boneGeometry:geometry('bone')})};
+}
+/** Only torso accent: actual tendril/spike/defense geometry belongs to C. */
+export function applyEvolutionBody(body,pose){
+ return {...body,y:clamp(body.y+pose.body.y,-6,7),pitch:clamp(body.pitch+pose.body.pitch,-.42,.42),roll:clamp(body.roll+pose.body.roll,-.32,.32)};
+}

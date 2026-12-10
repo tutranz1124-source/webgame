@@ -1,6 +1,7 @@
 import {playerAttackPose} from './player-attack-pose.mjs';
 import {sampleAnimationDirector} from './animation/director.mjs';
 import {sampleFusionResponse} from './animation/fusion-response.mjs';
+import {sampleEvolutionResponse,applyEvolutionBody} from './animation/evolution-response.mjs';
 import {sampleCombatStyle,applyCombatStyle} from './animation/combat-styles.mjs';
 import {playerDeathPose,deathArmPose} from './player-death-pose.mjs';
 import {fusionPose} from './fusion-pose.mjs';
@@ -35,6 +36,7 @@ export function samplePlayerPresentation(previous,input={}){
  const cues=director?director.pose.cues:legacyCues;
  // Separate opt-in: receipt-only A1 hosts need not enable continuous B1 snapshots.
  const fusionResponse=input.fusionResponse?sampleFusionResponse(old?.fusionResponse,{time:input.time,heading,progression,runPhase:input.runPhase,reduced,defeated,reset,receipts:input.fusionResponse.receipts,kineticCharge:input.fusionResponse.kineticCharge,shield:input.fusionResponse.shield,maxShield:input.fusionResponse.maxShield}):null;
+ const evolutionResponse=input.evolutionResponse?sampleEvolutionResponse(old?.evolutionResponse,{time:input.time,heading,progression,runPhase:input.runPhase,reduced,defeated,reset,receipts:input.evolutionResponse.receipts,shield:input.evolutionResponse.shield,maxShield:input.evolutionResponse.maxShield}):null;
  let attack=playerAttackPose(progression,cues,heading,reduced,quiet,fusionResponse?.pose);
  const death=playerDeathPose(old?.death?.state,{defeated,dt:input.dt,reduced,heading,fatalImpact:input.fatalImpact,reset});
  // A frozen simulation clock must not strand a fused organ mid-morph after defeat.
@@ -60,6 +62,12 @@ export function samplePlayerPresentation(previous,input={}){
   attack=styled.attack;body=styled.body;arms=styled.arms.map(a=>handFloorClearance(a,body).arm);
   arms=clearAttachedGland(arms,attack,body);
  }
+ // A2 receipt accents affect the torso only; no duplicate attacking limbs.
+ if(evolutionResponse&&!reduced&&!quiet&&!death.active&&Object.values(evolutionResponse.pose.body).some(v=>v!==0)){
+  body=applyEvolutionBody(body,evolutionResponse.pose);
+  arms=arms.map(a=>handFloorClearance(a,body).arm);
+  arms=clearAttachedGland(arms,attack,body);
+ }
  // Capture the last visible living pose once. Do not revive attack cues during the blend.
  const entry=death.active&&!reduced&&!death.done?(old?.death?.active?old.entry:old?.lastVisual):null;
  if(entry){const blended=blendDeathEntry(entry,body,arms,death.state.elapsed);body=blended.body;arms=blended.arms;}
@@ -74,7 +82,7 @@ export function samplePlayerPresentation(previous,input={}){
  attack.gland.scale=attachment.glandScale;
  const acidMorph=sampleAcidMorph(old?.acidMorph,{attack,glandPosition,time:input.time,reduced,quiet,reset});
  attack.gut.scale=acidMorph.gutScale;
- return {state:{...(director?{director:director.state}:{}),...(fusionResponse?{fusionResponse:fusionResponse.state}:{}),death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,terminal:terminal.state,acidMorph:acidMorph.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},...(director?{animation:director.pose,combatStyle}:{}),...(fusionResponse?{fusionResponse:fusionResponse.pose}:{}),heading,attack,death,fusion,body,arms,glandPosition,attachment,secondary,terminal,acidMorph};
+ return {state:{...(director?{director:director.state}:{}),...(fusionResponse?{fusionResponse:fusionResponse.state}:{}),...(evolutionResponse?{evolutionResponse:evolutionResponse.state}:{}),death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,terminal:terminal.state,acidMorph:acidMorph.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},...(director?{animation:director.pose,combatStyle}:{}),...(fusionResponse?{fusionResponse:fusionResponse.pose}:{}),...(evolutionResponse?{evolutionResponse:evolutionResponse.pose}:{}),heading,attack,death,fusion,body,arms,glandPosition,attachment,secondary,terminal,acidMorph};
 }
 
 export function creatureSurfaceTint(x,y,z,kind='enemy'){
