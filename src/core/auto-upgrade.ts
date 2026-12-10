@@ -2,13 +2,13 @@ import type { Offer, Progression, UpgradeId } from './progression.ts';
 import type { ShopQuote } from './evolution-shop.ts';
 
 export type UpgradeStyle='balanced'|'survival'|'fusion-prep'|'slobber-prep';
-export type AutoUpgradePolicy=Readonly<{xp:boolean;gold:boolean;style:UpgradeStyle;reserveGold:number;maxGoldPerRun:number}>;
+export type AutoUpgradePolicy=Readonly<{xp:boolean;gold:boolean;style:UpgradeStyle;reserveGold:number;maxGoldPerRun:number;buildAware?:boolean}>;
 export const DEFAULT_AUTO_UPGRADE:AutoUpgradePolicy=Object.freeze({xp:false,gold:false,style:'balanced',reserveGold:60,maxGoldPerRun:100});
 export const AUTO_GOLD_INTERVAL=5;
 export type UpgradeContext=Readonly<{progression:Readonly<Pick<Progression,'spit'|'slappy'|'bubble'|'wiring'|'shock'|'slobber'|'attack'|'speed'|'health'|'maxHp'|'activeSlots'>&{acid?:number;handshake?:number;neural?:number;kinetic?:number;fortress?:number;tendril?:number;bone?:number;membrane?:number;regeneration?:number}>;hp:number;nearbyEnemies:number}>;
 export type AutoUpgradeResult=Readonly<{kind:'idle'|'manual-fusion'|'manual-specialization'|'blocked'|'xp'|'gold'|'purchase-failed';id?:UpgradeId;cost?:number}>;
 export function validPolicy(p:AutoUpgradePolicy):boolean {
-  return !!p&&typeof p.xp==='boolean'&&typeof p.gold==='boolean'&&['balanced','survival','fusion-prep','slobber-prep'].includes(p.style)&&Number.isSafeInteger(p.reserveGold)&&p.reserveGold>=0&&Number.isSafeInteger(p.maxGoldPerRun)&&p.maxGoldPerRun>=0;
+  return !!p&&typeof p.xp==='boolean'&&typeof p.gold==='boolean'&&(p.buildAware===undefined||typeof p.buildAware==='boolean')&&['balanced','survival','fusion-prep','slobber-prep'].includes(p.style)&&Number.isSafeInteger(p.reserveGold)&&p.reserveGold>=0&&Number.isSafeInteger(p.maxGoldPerRun)&&p.maxGoldPerRun>=0;
 }
 export function upgradeScore(id:UpgradeId,c:UpgradeContext,style:UpgradeStyle):number {
   const p=c.progression,ratio=p.maxHp>0?Math.max(0,Math.min(1,c.hp/p.maxHp)):0,pressure=Math.max(0,Math.min(8,c.nearbyEnemies));
@@ -36,11 +36,27 @@ export function upgradeScore(id:UpgradeId,c:UpgradeContext,style:UpgradeStyle):n
     case 'fusion':return -Infinity;
   }
 }
+/** Optional melee-build policy: bounded bonuses, only for actual installed A2 weapons.
+ * It cannot add an offer, bypass specialization/fusion confirmation, or spend extra gold.
+ * No inferred movement mode; balanced and survival are the only affected strategies.
+ */
+export function buildAwareUpgradeScore(id:UpgradeId,c:UpgradeContext,policy:AutoUpgradePolicy):number {
+  const score=upgradeScore(id,c,policy.style),p=c.progression;
+  if(policy.buildAware!==true||(policy.style!=='balanced'&&policy.style!=='survival')||!((p.tendril??0)>0||(p.bone??0)>0))return score;
+  const ratio=p.maxHp>0?Math.max(0,Math.min(1,c.hp/p.maxHp)):0;
+  const danger=1-ratio;
+  switch(id){
+    case 'membrane':return score+16+12*danger;
+    case 'regeneration':return score+12+12*danger;
+    case 'tendril':case 'bone':return score+((p[id]??0)>0?12:0);
+    default:return score;
+  }
+}
 /** Scores only legal, core-generated choices. Fusion offers always require a human decision. */
 export function chooseAutoXp(offer:Offer,c:UpgradeContext,policy:AutoUpgradePolicy):UpgradeId|null {
   if(!validPolicy(policy)||!policy.xp||offer.choices.some(q=>q.id==='fusion'))return null;
   let id:UpgradeId|null=null,best=-Infinity;
-  for(const q of offer.choices){if(q.specializationOptions)continue;const score=upgradeScore(q.id,c,policy.style);if(score>best){id=q.id;best=score;}}
+  for(const q of offer.choices){if(q.specializationOptions)continue;const score=buildAwareUpgradeScore(q.id,c,policy);if(score>best){id=q.id;best=score;}}
   return id;
 }
 export function chooseAutoGold(quotes:readonly ShopQuote[],c:UpgradeContext,policy:AutoUpgradePolicy,balance:number,spent:number):ShopQuote|null {
@@ -51,7 +67,7 @@ export function chooseAutoGold(quotes:readonly ShopQuote[],c:UpgradeContext,poli
   for(const q of quotes){
     if(q.id==='fusion'||q.specializationOptions||!Number.isSafeInteger(q.cost)||q.cost<=0||q.cost>budget)continue;
     // Mild price penalty retains strategic priority while discouraging expensive marginal upgrades.
-    const score=upgradeScore(q.id,c,policy.style)-q.cost*.35;
+    const score=buildAwareUpgradeScore(q.id,c,policy)-q.cost*.35;
     if(score>=15&&score>high){best=q;high=score;}
   }
   return best;
