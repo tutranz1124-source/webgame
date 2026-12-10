@@ -123,6 +123,16 @@ try{
  await writeFile(output+'/g08-render-benchmark.json',JSON.stringify(benchmarkEvidence,null,2));
  for(const r of reports)console.log('G08_BENCHMARK',JSON.stringify({config:r.config,metrics:r.metrics,final:r.final}));
  pass('fixed-step practice render benchmark and DPR gameplay parity');
+ if(g08Active){const crowdReports=[];
+ for(const n of [12,24,36]){const pair=[];for(const optimized of [false,true]){
+  const c=await browser.newContext({viewport:{width:1280,height:800},deviceScaleFactor:1,reducedMotion:'no-preference'}),page=await c.newPage();observe(page);
+  await page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-arsenal&benchmark=1&dpr=0.75&crowd='+n+(optimized?'&creatureLOD=1&spatial=1':''));
+  await page.waitForFunction(()=>['complete','cancelled'].includes(document.querySelector('#stage').dataset.benchmarkStatus),{},{timeout:180000});
+  const r=JSON.parse(await page.locator('#stage').getAttribute('data-benchmark'));await writeFile(output+'/crowd-'+n+'-'+optimized+'.json',JSON.stringify(r,null,2));
+  assert.equal(r.status,'complete',JSON.stringify({reason:r.reason,changedKeys:r.changedKeys}));assert.equal(r.config.crowd,n);assert.equal(r.validFrames,45);assert.equal(r.warmupCompleted,15);assert.equal(r.invalidFrames,0);assert.equal(r.config.lod,optimized);assert.equal(r.config.spatial,optimized);assert.ok(r.metrics.maxActors>=n,'crowd fixture did not reach requested actor count');
+  pair.push(r);await page.screenshot({path:output+'/crowd-'+n+'-'+optimized+'.png'});await c.close();
+ }assert.deepEqual(pair[0].final,pair[1].final,'crowd visual settings must preserve gameplay');crowdReports.push(...pair);}
+ await writeFile(output+'/g08-crowd-benchmark.json',JSON.stringify({...benchmarkEvidence,reports:crowdReports},null,2));for(const r of crowdReports)console.log('G08_CROWD',JSON.stringify({config:r.config,metrics:r.metrics}));pass('G08 12/24/36 actor crowd benchmark and gameplay parity');}
  assert.deepEqual(evidence.errors,[]);
 }finally{
  if(browser)await browser.close();

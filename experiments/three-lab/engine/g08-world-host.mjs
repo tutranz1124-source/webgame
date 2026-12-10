@@ -8,8 +8,7 @@ export function g08PracticeConfig(params,core,modules){
 }
 export function bossArtLifecycle(rig){
  let state=null,disposed=false,visibleSlots=0;
- return {update(sample,input,options){
-  if(disposed)return;
-  state=sample(state,input);const layout=rig.update(state,{...options,visible:!!state});visibleSlots=Array.isArray(layout)?layout.filter(p=>p.visible).length:0;
- },snapshot(){return {tier:state?.tier??null,visibleSlots};},reset(){if(disposed)return;state=null;visibleSlots=0;rig.clear();},dispose(){if(disposed)return;disposed=true;state=null;visibleSlots=0;rig.dispose();}};
+ const advance=(sample,input)=>{if(disposed)return null;state=sample(state,input);return state;};
+ const render=options=>{if(disposed)return;const layout=rig.update(state,{...options,visible:!!state});visibleSlots=Array.isArray(layout)?layout.filter(p=>p.visible).length:0;};
+ return {advance,render,update(sample,input,options){advance(sample,input);render(options);},snapshot(){return {tier:state?.tier??null,visibleSlots};},reset(){if(disposed)return;state=null;visibleSlots=0;rig.clear();},dispose(){if(disposed)return;disposed=true;state=null;visibleSlots=0;rig.dispose();}};
 }
