@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {openRunArchive,prepareLegacyArchiveRollback,LEGACY_DISCOVERY_IDS,ARCHIVE_KEY} from '../src/core/run-archive.ts';
+import {openRunArchive as openLegacyArchive,DISCOVERY_IDS as OLD_DISCOVERY_IDS} from './fixtures/legacy-run-archive-eecb1bd.ts';
 import {VisualCombat} from '../src/core/visual-combat.ts';
 import {GoldWallet} from '../src/core/gold-economy.ts';
 import {makeRunReport} from '../src/core/run-report.ts';
@@ -19,3 +20,29 @@ test('Legacy projection is read-only and keeps full original bytes, totals and r
 test('Unexpanded history has zero omissions and preserves all run counts',()=>{const st=storage(),a=openRunArchive(st).session;assert.equal(a.recordRun(a.beginRun().id,report(false)),'ok');const r=prepareLegacyArchiveRollback(st);assert.equal(r.ok,true);assert.equal(r.affectedEntries,0);assert.deepEqual(r.omittedDiscoveries,[]);assert.equal(JSON.parse(r.legacyRaw).totalRuns,1);});
 test('Active and staged runs are not eligible; original storage never changes',()=>{const st=storage(),a=openRunArchive(st).session,id=a.beginRun().id;let writes=st.writes;assert.deepEqual(prepareLegacyArchiveRollback(st),{ok:false,reason:'active-run'});assert.equal(st.writes,writes);assert.equal(a.stageRun(id,report()),'ok');writes=st.writes;assert.deepEqual(prepareLegacyArchiveRollback(st),{ok:false,reason:'active-run'});assert.equal(st.writes,writes);assert.equal(a.commitStaged(),'ok');assert.equal(prepareLegacyArchiveRollback(st).ok,true);});
 test('Missing, malformed, unsupported and inaccessible archives fail closed',()=>{const st=storage();assert.deepEqual(prepareLegacyArchiveRollback(st),{ok:false,reason:'missing'});for(const [raw,reason] of [['{','corrupt'],['{"version":2}','unsupported-version'],['{"version":1}','corrupt']]){st.setItem(ARCHIVE_KEY,raw);const writes=st.writes;assert.deepEqual(prepareLegacyArchiveRollback(st),{ok:false,reason});assert.equal(st.writes,writes);}assert.deepEqual(prepareLegacyArchiveRollback({getItem(){throw Error('denied');},setItem(){throw Error('unexpected write');}}),{ok:false,reason:'unavailable'});});
+
+test('Pinned pre-expansion reader rejects original expanded archive and accepts its projection',()=>{
+ assert.deepEqual(LEGACY_DISCOVERY_IDS,OLD_DISCOVERY_IDS);
+ const st=storage(),a=openRunArchive(st).session;
+ assert.equal(a.recordRun(a.beginRun().id,report(false)),'ok');
+ assert.equal(a.recordRun(a.beginRun().id,report(true)),'ok');
+ const original=st.getItem(ARCHIVE_KEY),writes=st.writes;
+ const rejected=openLegacyArchive(st);assert.equal(rejected.ok,false);assert.equal(rejected.reason,'corrupt');assert.equal(rejected.raw,original);assert.equal(st.writes,writes);
+ const exported=prepareLegacyArchiveRollback(st);assert.equal(exported.ok,true);
+ const copy=storage();copy.setItem(ARCHIVE_KEY,exported.legacyRaw);
+ const legacy=openLegacyArchive(copy);assert.equal(legacy.ok,true);
+ assert.equal(legacy.session.snapshot.totalRuns,a.snapshot.totalRuns);assert.deepEqual(legacy.session.snapshot.recordLedger,a.snapshot.recordLedger);
+ assert.deepEqual(legacy.session.snapshot.entries.map(e=>e.id),a.snapshot.entries.map(e=>e.id));
+ assert.equal(st.getItem(ARCHIVE_KEY),original);
+});
+test('Pinned old reader can append a legacy run after downgrade without touching original backup',()=>{
+ const st=storage(),a=openRunArchive(st).session;assert.equal(a.recordRun(a.beginRun().id,report(true)),'ok');
+ const exportResult=prepareLegacyArchiveRollback(st);assert.equal(exportResult.ok,true);
+ const copy=storage();copy.setItem(ARCHIVE_KEY,exportResult.legacyRaw);
+ const old=openLegacyArchive(copy);assert.equal(old.ok,true);const next=old.session.beginRun();assert.equal(next.status,'ok');assert.equal(next.id,2);
+ assert.equal(old.session.recordRun(next.id,report(false)),'ok');
+ const upgraded=openRunArchive(copy);assert.equal(upgraded.ok,true);assert.equal(upgraded.session.snapshot.totalRuns,2);assert.equal(upgraded.session.snapshot.nextId,3);assert.equal(upgraded.session.snapshot.revision,a.snapshot.revision+2);
+ assert.equal(st.getItem(ARCHIVE_KEY),exportResult.originalRaw);assert.equal(openRunArchive(st).session.snapshot.entries[0].build.adaptiveMembrane,3);
+ // The projection is deliberately lossy, and does not merge the new run into the backup.
+ assert.equal(upgraded.session.snapshot.entries[0].build.adaptiveMembrane,undefined);assert.equal(openRunArchive(st).session.snapshot.totalRuns,1);
+});
