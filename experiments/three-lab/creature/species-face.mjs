@@ -4,9 +4,8 @@ export function creatureVisualKind(kind,isBoss=false){
  return kind==='reject'&&isBoss===true?'professor':['player','enemy','biter','intern','reject','professor','swarm','armored','toxic','support'].includes(kind)?kind:'enemy';
 }
 
-export function faceLayout(kind){
- // x/y are unit-sphere parameters, not world coordinates; z is forward.
- const layouts={
+// x/y are unit-sphere parameters, not world coordinates; z is forward.
+const layouts={
   player:{eyes:[[-.39,.46,4.1],[.35,.26,3.5]],mouth:[.04,-.28],teeth:5,fang:0},
   enemy:{eyes:[[-.46,.41,3.4],[.39,.22,2.6]],mouth:[-.08,-.30],teeth:4,fang:.12},
   biter:{eyes:[[-.53,.43,3.8],[.51,.37,3.3]],mouth:[.02,-.26],teeth:6,fang:.32},
@@ -18,7 +17,8 @@ export function faceLayout(kind){
   toxic:{eyes:[[0,.35,5.2]],mouth:[0,-.3],teeth:3,fang:.06},
   support:{eyes:[[-.45,.34,3.1],[.45,.34,3.1],[0,.66,3.4]],mouth:[0,-.28],teeth:3,fang:0}
  };
- const f=layouts[kind]||layouts.enemy;
+export function faceLayout(kind){
+ const f=Object.hasOwn(layouts,kind)?layouts[kind]:layouts.enemy;
  return {eyes:f.eyes.map(e=>e.slice()),mouth:f.mouth.slice(),teeth:f.teeth,fang:f.fang};
 }
 
@@ -75,4 +75,60 @@ export function applyFacePose(rig,pose){
  }
  rig.jaw.position.set(...pose.jaw.center);rig.jaw.scale.set(...pose.jaw.scale);
  rig.lip.position.set(...pose.lip.center);rig.lip.scale.set(...pose.lip.scale);
+}
+
+// Pigment follows the existing face anchors, not animation or world position.
+// Broad brow shadow, lighter cheek tissue, and a shallow mouth crease.
+export function facialPigment(x,y,z,kind){
+ if(![x,y,z].every(Number.isFinite)||z<=.4)return {socket:0,cheek:0,mouth:0};
+ const f=Object.hasOwn(layouts,kind)?layouts[kind]:layouts.enemy;
+ const g=(dx,dy,sx,sy)=>Math.exp(-((dx/sx)**2+(dy/sy)**2));
+ const w=Math.min(1,(z-.4)/.25);let socket=0,cheek=0;
+ for(const [ex,ey,r] of f.eyes){
+  const width=.16+.013*r;
+  socket=Math.max(socket,g(x-ex,y-ey-.045,width,.16));
+  cheek=Math.max(cheek,g(x-ex,y-ey+.24,width*1.35,.13));
+ }
+ const mouth=g(x-f.mouth[0],y-f.mouth[1],.31,.12);
+ return {socket:socket*w,cheek:cheek*w,mouth:mouth*w};
+}
+// Fixed, bounded profile classes. Reuse the same four geometries across actors
+// of the same class. Existing transforms, blink and jaw ownership stay intact.
+export const FACE_PARTS=Object.freeze(['socket','eye','pupil','lip']);
+export function faceArtClass(kind){
+ if(kind==='professor'||kind==='biter'||kind==='armored'||kind==='reject')return 'heavy';
+ if(kind==='intern'||kind==='toxic')return 'single';
+ if(kind==='swarm'||kind==='support')return 'cluster';
+ return 'soft';
+}
+export function facePartPoint(part,x,y,z,kind){
+ if(!FACE_PARTS.includes(part))throw new RangeError('Unknown face part');
+ const group=faceArtClass(kind),heavy=group==='heavy',single=group==='single',cluster=group==='cluster';
+ // All shapes keep original local center/axes, back unchanged. A positive
+ // front mask tapers deformation toward the seam; no added eyelid meshes.
+ const front=Math.max(0,z),w=front*front;
+ if(part==='socket'){
+  const brow=(heavy?.17:single?.08:cluster?.10:.12)*Math.max(0,y);
+  const cheek=.08*Math.max(0,-y);
+  return [x*(1+w*(heavy?.08:.04)),y*(1+w*(brow+cheek)),z*(1+w*(brow-cheek*.5))];
+ }
+ if(part==='eye')return [x*(1+w*(single?.025:.045)),y*(1-w*(heavy?.09:.035)),z*(1-.14*w)];
+ if(part==='pupil')return [x*(1-w*(heavy?.20:cluster?.12:.08)),y*(1+w*(single?.12:.06)),z*(1-.08*w)];
+ // Flatten the lip's front center, retain thicker corners and lower jaw rim.
+ const rim=.10*Math.abs(x)+.08*Math.max(0,-y);
+ return [x*(1+.04*w),y*(1+w*rim),z*(1+w*(rim-.07))];
+}
+export function createFaceGeometryBank(THREE){
+ const cache=new Map();let disposed=false;
+ return {get(kind,part){
+  if(disposed)throw Error('Face geometry bank disposed');
+  if(!FACE_PARTS.includes(part))throw new RangeError('Unknown face part');
+  const key=faceArtClass(kind)+':'+part;
+  if(!cache.has(key)){
+   const geometry=new THREE.SphereGeometry(1,16,12);
+   try{const p=geometry.attributes.position;for(let i=0;i<p.count;i++)p.setXYZ(i,...facePartPoint(part,p.getX(i),p.getY(i),p.getZ(i),kind));p.needsUpdate=true;geometry.computeVertexNormals();geometry.computeBoundingSphere();cache.set(key,geometry);}
+   catch(error){geometry.dispose();throw error;}
+  }
+  return cache.get(key);
+ },get size(){return cache.size;},dispose(){if(disposed)return;disposed=true;for(const g of cache.values())g.dispose();cache.clear();}};
 }
