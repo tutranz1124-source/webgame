@@ -10,7 +10,7 @@ import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
 import {VARIANT_RULES,selectVariant,toxicStep,supportTarget,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
 import {EXPLODER,newExploder,SPLITTER,reservedActorCount,splitPositions,SYNERGY_RULES,wiringHitDamage,type ExploderState,type SplitterKind} from './ecosystem.ts';
 import {CONTROLLER_RULES,TACTICAL_SPAWN,newTactical,chooseTactical,tacticalHp,tankDamage,supportGrant,absorbShield,lockControlZone,controlSpeedFactor,type TacticalState,type AllyShield,type ControlZone} from './tactical-enemies.ts';
-import {kineticStep,kineticAttack,shieldCapacity,shieldStep,shieldHit,fortressPulse} from './passive-fusions.mjs';
+import {kineticStep,kineticAttack,kineticTargetDamage,shieldCapacity,shieldStep,shieldHit,fortressPulse} from './passive-fusions.mjs';
 import type { FusionPreview,FusionResult } from './fusion.ts';
 import type { ShopQuote } from './evolution-shop.ts';
 import { RunLifecycle, canSettleVictory, type RunPhase, type RunResult, type RunOutcome, type RunStats, type SettlementGate } from './run-lifecycle.ts';
@@ -35,7 +35,7 @@ export type ImpactKind = 'contact'|'spit'|'slap'|'bubble'|'electric'|'charge'|'b
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
 export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
-export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';capstone?:'execution-relay';phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
+export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';capstone?:'execution-relay'|'momentum-shockwave';innerRadius?:number;phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
 export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;capstone?:EvolutionCapstone;innerRadius?:number;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number}>[]}>;
 export class VisualCombat extends Foundation {
   private readonly attackPresentation=new AttackPresentation();
@@ -346,7 +346,7 @@ export class VisualCombat extends Foundation {
   // Read-only animation snapshot; these cues never delay or trigger attacks.
   get playerExpression(){
     let aimX=0,aimY=0,nearest=240,melee=false;
-    for(const e of this.enemies){if(e.hp<=0)continue;const dx=e.x-this.position.x,dy=e.y-this.position.y,d=Math.hypot(dx,dy);if(d<=(this.progression.kinetic>0?kineticAttack(this.progression.kinetic,this.kineticCharge).radius:78))melee=true;if(d<nearest){nearest=d;aimX=d?dx/d:0;aimY=d?dy/d:0;}}
+    for(const e of this.enemies){if(e.hp<=0)continue;const dx=e.x-this.position.x,dy=e.y-this.position.y,d=Math.hypot(dx,dy);if(d<=(this.progression.kinetic>0?kineticAttack(this.progression.kinetic,this.kineticCharge,this.progression.fusionCapstonesEnabled).radius:78))melee=true;if(d<nearest){nearest=d;aimX=d?dx/d:0;aimY=d?dy/d:0;}}
     const release=Math.max(0,1-(this.elapsed-this.lastSpitAt)/.24);
     const ready=this.fireTimer/this.progression.attackFactor,slap=this.slapTimer/this.progression.attackFactor;
     const charge=!this.defeated&&(this.progression.spit>0||this.progression.neural>0)&&nearest<240&&this.shots.length<24&&ready>0&&ready<.18?1-ready/.18:0;
@@ -415,7 +415,7 @@ export class VisualCombat extends Foundation {
       }
     }
     if((this.progression.slappy>0||this.progression.slobber>0||this.progression.handshake>0||this.progression.kinetic>0)&&this.slapTimer===0){
-      const kinetic=this.progression.kinetic>0?kineticAttack(this.progression.kinetic,this.kineticCharge):null,range=kinetic?.radius??78;
+      const kinetic=this.progression.kinetic>0?kineticAttack(this.progression.kinetic,this.kineticCharge,this.progression.fusionCapstonesEnabled):null,range=kinetic?.radius??78;
       let target:Enemy|undefined,nearest=range;
       for(const e of this.enemies){const d=Math.hypot(e.x-this.position.x,e.y-this.position.y);if(e.hp>0&&(e.emergesAt??0)<=this.elapsed&&d<=nearest&&(!target||d<nearest)){target=e;nearest=d;}}
       const defensive=!target&&kinetic&&this.projectileCounterplayEnabled?selectIntercept(this.position,this.hostileShots,range,Math.PI/3):null;
@@ -425,12 +425,12 @@ export class VisualCombat extends Foundation {
         const direction={x:Math.cos(angle),y:Math.sin(angle)};
         this.sweep={...this.position,angle,born:this.elapsed,...(kinetic?{radius:range}:{})};this.slapTimer=1.2;
         this.playerRelease(kinetic?'kinetic':this.progression.handshake>0?'handshake':this.progression.slobber>0?'slobber':'slappy',this.slapTimer,.18,angle);
-        if(kinetic){const intercepted=this.interceptProjectile('kinetic',range,Math.PI/3,angle);this.cue({...this.position,weapon:'kinetic',phase:'release',angle,radius:range,charge:this.kineticCharge,...(intercepted?{intercepted}:{})});this.kineticChargeValue=0;}
+        if(kinetic){const intercepted=this.interceptProjectile('kinetic',range,Math.PI/3,angle);this.cue({...this.position,weapon:'kinetic',phase:'release',angle,radius:range,charge:this.kineticCharge,...(kinetic.capstone==='momentum-shockwave'?{capstone:'momentum-shockwave' as const,innerRadius:kinetic.innerRadius}:{}),...(intercepted?{intercepted}:{})});this.kineticChargeValue=0;}
         const handshake=this.progression.handshake>0,visited=new Set<number>(),origin={x:aim.x,y:aim.y};
         for(const e of this.enemies){
           if(e.hp<=0||(e.emergesAt??0)>this.elapsed)continue;
           const dx=e.x-this.position.x,dy=e.y-this.position.y,d=Math.hypot(dx,dy);
-          if(d<=range&&(d===0||dx*direction.x+dy*direction.y>=d*.5-1e-9)){if(handshake)visited.add(e.id);this.hit(e,kinetic?.damage??(handshake?this.progression.handshakeDamage:this.progression.slobber>0?this.progression.slobberDamage:this.progression.slapDamage),this.position,'slap');}
+          if(d<=range&&(d===0||dx*direction.x+dy*direction.y>=d*.5-1e-9)){if(handshake)visited.add(e.id);this.hit(e,kinetic?kineticTargetDamage(kinetic,d):(handshake?this.progression.handshakeDamage:this.progression.slobber>0?this.progression.slobberDamage:this.progression.slapDamage),this.position,'slap');}
         }
         if(handshake){const points=this.chainFrom(origin,HANDSHAKE_RULES.targets,this.progression.handshakeChainDamage,WIRING_RULES.hop,visited);if(points.length>1)this.arc={points,born:this.elapsed};}
         if(this.progression.slobber>0)this.launchSlobber(angle);
