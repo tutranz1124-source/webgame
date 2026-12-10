@@ -32,6 +32,17 @@ try{
  const owner=await context.newPage();observe(owner);await seed(owner);owner.on('dialog',d=>d.accept());
  await owner.goto(host+'/?profile=1&g08=1');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-heavy-impact'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-mutation-tray'),'true');const supportsLiveMutation=await owner.locator('#stage').getAttribute('data-live-mutation')==='true';pass('persistent boot with real WebGL canvas and default arena tray');
  assert.ok(await owner.locator('canvas').count()===1);
+ await owner.locator('#advanced-settings > summary').click();
+ const stationarySupported=await owner.locator('#stage').getAttribute('data-stationary-supported')==='true';
+ if(stationarySupported){
+  const pref=owner.locator('#stationary-aware');assert.equal(await pref.isChecked(),false);assert.equal(await pref.isDisabled(),true);
+  await owner.locator('#auto-xp').check();await pref.check();await owner.waitForFunction(()=>document.querySelector('#stage').dataset.stationaryActive==='true');
+  assert.match(await owner.locator('#strategy-summary').innerText(),/Stationary preference/);
+  await owner.locator('#strategy').selectOption('fusion-prep');await owner.waitForFunction(()=>document.querySelector('#stage').dataset.stationaryActive==='false');assert.equal(await pref.isDisabled(),true);
+  await owner.locator('#strategy').selectOption('balanced');await pref.uncheck();await owner.locator('#auto-xp').uncheck();
+  pass('explicit stationary XP preference, fusion strategy suppression and default off');
+ }else{assert.equal(await owner.locator('#stationary-aware').isVisible(),false);assert.equal(await owner.locator('#stage').getAttribute('data-stationary-active'),'false');}
+ await owner.locator('#advanced-settings > summary').click();
  assert.ok(await owner.locator('#hp-meter').isVisible());assert.ok(await owner.locator('#xp-meter').isVisible());
  assert.match(await owner.locator('#build').innerText(),/Weapons 1\/4.*Spit Gland 1/);
  assert.match(await owner.locator('#objective').innerText(),/Mutation machine in/);

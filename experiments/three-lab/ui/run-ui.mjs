@@ -1,5 +1,6 @@
 // Integration UI: render core offers, never award currency or mutate ranks.
-import {DEFAULT_AUTO_UPGRADE} from '../../../src/core/auto-upgrade.ts';
+import * as autoUpgrade from '../../../src/core/auto-upgrade.ts';
+const {DEFAULT_AUTO_UPGRADE}=autoUpgrade;
 import {UNSTABLE_OPTIONS,MACHINE_RULES} from '../../../src/core/unstable.ts';
 import {BOSS_RULES} from '../../../src/core/boss-director.ts';
 import {MAX_ACTIVE_WEAPONS,FUSION_CATALOG} from '../../../src/core/fusion.ts';
@@ -8,7 +9,7 @@ import {upgradeCard} from './upgrade-card.mjs';
 import {specializationCards,chooseUpgrade,buyUpgrade} from './specialization-ui.mjs';
 import {strategySummary} from './discovery-model.mjs';
 import {createMutationTrayState} from './mutation-tray.mjs';
-import {restrictGoldPolicy} from './economy-policy.mjs';
+import {restrictGoldPolicy,stationaryPolicy} from './economy-policy.mjs';
 const HUD_RULES={bossAt:BOSS_RULES.appearAt,machineAt:MACHINE_RULES.appearAt,maxSlots:MAX_ACTIVE_WEAPONS};
 export function createRunUI({document, getRun, getProfile, restart, resetClock, confirm, retry, playSound,mutationTray=false,cosmeticOnlyGold=true}){
  const nodes=new Map();
@@ -27,20 +28,25 @@ export function createRunUI({document, getRun, getProfile, restart, resetClock, 
  const confirmFusion=(choice,card)=>choice.id!=='fusion'||confirm(card.confirmation+' Confirm irreversible fusion?');
  for(const id of ['shop','auto-gold','reserve','budget']){const node=$(id);node.disabled=cosmeticOnlyGold;if(id==='shop')node.hidden=cosmeticOnlyGold;else node.parentElement.hidden=cosmeticOnlyGold;}
  if(cosmeticOnlyGold)$('auto-gold').checked=false;
- const policy=()=>{const amount=(id,fallback)=>{const raw=$(id).value,n=Number(raw);return raw.trim()!==''&&Number.isSafeInteger(n)&&n>=0?n:fallback;};return restrictGoldPolicy({...DEFAULT_AUTO_UPGRADE,xp:$('auto-xp').checked,gold:$('auto-gold').checked,style:$('strategy').value,reserveGold:amount('reserve',60),maxGoldPerRun:amount('budget',100)},cosmeticOnlyGold);};
+ const stationarySupported=typeof autoUpgrade.stationaryUpgradeBonus==='function',stationary=$('stationary-aware');
+ stationary.parentElement.hidden=!stationarySupported;stationary.disabled=true;stationary.checked=false;
+ $('stage').dataset.stationarySupported=String(stationarySupported);
+ const policy=()=>{const amount=(id,fallback)=>{const raw=$(id).value,n=Number(raw);return raw.trim()!==''&&Number.isSafeInteger(n)&&n>=0?n:fallback;};return stationaryPolicy(restrictGoldPolicy({...DEFAULT_AUTO_UPGRADE,xp:$('auto-xp').checked,gold:$('auto-gold').checked,style:$('strategy').value,reserveGold:amount('reserve',60),maxGoldPerRun:amount('budget',100)},cosmeticOnlyGold),stationarySupported,stationary.checked);};
  function refresh(force=false){
   const s=current(),run=getRun(),p=getProfile();if(!s)return;
   const blocked=run.saveBlocked,ended=!!s.runResult,settling=s.runPhase==='settlement';
   put('restart','disabled',blocked);put('preset','disabled',blocked);
   put('pause','disabled',blocked||ended||settling);
   put('shop','disabled',cosmeticOnlyGold||!allowed()||(!s.shopOpen&&!s.canOpenShop));put('shop','textContent',s.shopOpen?'Close shop':'Shop');
-  put('machine','disabled',!allowed()||!s.canOpenMachine);
+  put('machine','disabled',!allowed()||!!s.progression.offer||!s.canOpenMachine);
   renderHud($,hudModel(s,{...HUD_RULES,cosmeticOnlyGold}));
-  if($('advanced-settings').open)put('strategy-summary','textContent',strategySummary(policy(),s.gold,s.autoGoldSpent,cosmeticOnlyGold));
+  const pNow=policy();put('stationary-aware','disabled',!stationarySupported||!pNow.xp||!['balanced','survival'].includes(pNow.style));
+  if($('stage').dataset.stationaryActive!==String(pNow.stationaryAware===true))$('stage').dataset.stationaryActive=String(pNow.stationaryAware===true);
+  if($('advanced-settings').open)put('strategy-summary','textContent',strategySummary(pNow,s.gold,s.autoGoldSpent,cosmeticOnlyGold));
   const reason=!p.active?'ownership ended':p.session.status;
   put('retry-save','hidden',!(p.active&&(reason==='write-failed'||(settling&&reason==='ready'))));
   if(blocked!==lastBlocked){if(blocked)feedback('Save blocked: '+reason+'. Uncollected rewards retained in this tab; do not reload.');else if(lastBlocked)feedback('Storage ready.');}
-  const offer=allowed()?s.progression.offer:null,quotes=!cosmeticOnlyGold&&allowed()&&s.shopOpen?s.shopOffers:null,machine=allowed()&&s.machineOpen;
+  const offer=allowed()&&!s.machineOpen&&!s.shopOpen?s.progression.offer:null,quotes=!cosmeticOnlyGold&&allowed()&&s.shopOpen?s.shopOffers:null,machine=allowed()&&s.machineOpen;
   if(force||!initialized||s!==lastSim||offer!==lastOffer||quotes!==lastQuotes||machine!==lastMachine||blocked!==lastBlocked||s.gold!==lastBalance&&quotes){
    const panel=$('upgrade'),overlay=mutationTray&&!!offer;tray.sync(s,overlay?offer:null);panel.replaceChildren();panel.hidden=!offer&&!quotes&&!machine;
    if(mutationTray){if(overlay){if(panel.parentNode!==$('stage'))$('stage').append(panel);panel.dataset.overlay='true';panel.dataset.collapsed=String(tray.collapsed);panel.setAttribute('role','region');panel.setAttribute('aria-label','Pending mutation choices');}else{if(panel.parentNode!==panelHome)panelHome.insertBefore(panel,panelNext);delete panel.dataset.overlay;delete panel.dataset.collapsed;panel.removeAttribute('role');panel.removeAttribute('aria-label');}}
@@ -50,10 +56,10 @@ export function createRunUI({document, getRun, getProfile, restart, resetClock, 
     const options=choice.id==='fusion'&&offer.fusionOptions?.length?offer.fusionOptions:[choice.fusion];
     for(const f of options){
      const card=upgradeCard(choice,s.progression,FUSION_CATALOG,f);
-     for(const option of specializationCards(choice,card)){const c=option.card;choices.append(makeButton(c.title,c.description,()=>{if(!allowed()||current()!==s||s.progression.offer!==offer)return;if(overlay&&tray.pending)return;if(overlay&&(choice.id==='fusion'||option.id!==undefined)){if(tray.request(s,offer,choice,f?.recipe,option.id,c.confirmation+' Confirm irreversible mutation for this run?')){refresh(true);panel.querySelector('#mutation-confirm-accept')?.focus({preventScroll:true});}return;}if(!overlay&&(!confirmFusion(choice,c)||option.id!==undefined&&!confirm(c.confirmation)))return;action(x=>chooseUpgrade(x,offer,choice,f?.recipe,option.id));},false,c));}
+     for(const option of specializationCards(choice,card)){const c=option.card;choices.append(makeButton(c.title,c.description,()=>{if(!allowed()||current()!==s||s.machineOpen||s.shopOpen||s.progression.offer!==offer)return;if(overlay&&tray.pending)return;if(overlay&&(choice.id==='fusion'||option.id!==undefined)){if(tray.request(s,offer,choice,f?.recipe,option.id,c.confirmation+' Confirm irreversible mutation for this run?')){refresh(true);panel.querySelector('#mutation-confirm-accept')?.focus({preventScroll:true});}return;}if(!overlay&&(!confirmFusion(choice,c)||option.id!==undefined&&!confirm(c.confirmation)))return;action(x=>chooseUpgrade(x,offer,choice,f?.recipe,option.id));},false,c));}
     }
    }
-   if(overlay&&tray.pending&&!tray.collapsed){const expected=tray.pending,box=document.createElement('div'),message=document.createElement('p'),yes=document.createElement('button'),no=document.createElement('button');box.className='mutation-confirm';message.textContent=expected.message;yes.type=no.type='button';yes.id='mutation-confirm-accept';yes.textContent='Confirm mutation';no.textContent='Back';yes.onclick=()=>{if(!allowed()||current()!==s||s.progression.offer!==offer||tray.pending!==expected)return;const accepted=tray.confirm(s,offer,expected,p=>action(x=>chooseUpgrade(x,p.offer,p.choice,p.recipe,p.specialization)));if(!accepted)refresh(true);};no.onclick=()=>{if(!allowed()||current()!==s||s.progression.offer!==offer||!tray.cancel(expected))return;refresh(true);panel.querySelector('.mutation-choices button')?.focus({preventScroll:true});};box.append(message,yes,no);panel.append(box);}
+   if(overlay&&tray.pending&&!tray.collapsed){const expected=tray.pending,box=document.createElement('div'),message=document.createElement('p'),yes=document.createElement('button'),no=document.createElement('button');box.className='mutation-confirm';message.textContent=expected.message;yes.type=no.type='button';yes.id='mutation-confirm-accept';yes.textContent='Confirm mutation';no.textContent='Back';yes.onclick=()=>{if(!allowed()||current()!==s||s.machineOpen||s.shopOpen||s.progression.offer!==offer||tray.pending!==expected)return;const accepted=tray.confirm(s,offer,expected,p=>action(x=>chooseUpgrade(x,p.offer,p.choice,p.recipe,p.specialization)));if(!accepted)refresh(true);};no.onclick=()=>{if(!allowed()||current()!==s||s.machineOpen||s.shopOpen||s.progression.offer!==offer||!tray.cancel(expected))return;refresh(true);panel.querySelector('.mutation-choices button')?.focus({preventScroll:true});};box.append(message,yes,no);panel.append(box);}
    if(quotes)for(const quote of quotes){const card=upgradeCard(quote,s.progression,FUSION_CATALOG);for(const option of specializationCards(quote,card)){const c=option.card;panel.append(makeButton(c.title,c.description,()=>{if(cosmeticOnlyGold||!allowed()||current()!==s||!s.shopOffers.includes(quote))return;if(!confirm(c.confirmation+' Spend '+quote.cost+' Gold? Upgrade is run-local; no refund on restart.'))return;action(x=>buyUpgrade(x,quote,option.id));},quote.cost>s.gold,c));}}
    if(machine){for(const [id,opt] of Object.entries(UNSTABLE_OPTIONS))panel.append(makeButton(opt.name,opt.gain+' / '+opt.cost,()=>{if(current()===s&&s.machineOpen)action(x=>x.chooseUnstable(id));}));panel.append(makeButton('Decline','Consume machine without mutation',()=>{if(current()===s&&s.machineOpen)action(x=>x.chooseUnstable('decline'));}));}
   }
@@ -62,7 +68,7 @@ export function createRunUI({document, getRun, getProfile, restart, resetClock, 
  }
  $('restart').onclick=()=>restart();
  $('shop').onclick=()=>{if(!cosmeticOnlyGold)return action(s=>s.shopOpen?s.closeShop():s.openShop());};
- $('machine').onclick=()=>action(s=>s.openMachine());
+ $('machine').onclick=()=>action(s=>!s.progression.offer&&s.openMachine());
  $('retry-save').onclick=()=>{feedback(retry()?'Recovery succeeded.':'Recovery failed; save remains protected.');resetClock();refresh(true);};
  return {policy,refresh,feedback,allowed};
 }
