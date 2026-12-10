@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {sampleCombatStyle as style,COMBAT_STYLE_IDS} from './animation/combat-styles.mjs';
+import {sampleAnimationDirector} from './animation/director.mjs';
+import {samplePlayerPresentation,handFloorClearance} from './creature-presentation.mjs';
+const attack=(weapon,phase='active',progress=0,heading=0)=>({id:1,weapon,phase,progress,heading,releasedAt:2});
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
+test('accepted contact transfer follows actual actor-local heading for all three melee styles',()=>{
+ for(const w of ['slappy','slobber','handshake']){
+  const right=style([attack(w,'active',0,Math.PI/2)]),left=style([attack(w,'active',0,-Math.PI/2)]),front=style([attack(w)]),turned=style([attack(w,'active',0,Math.PI)],Math.PI/2);
+  assert.ok(right.body.roll>0&&left.body.roll<0&&right.stance.weightShift>0&&left.stance.weightShift<0);
+  near(right.body.roll,-left.body.roll);near(front.body.roll,0);
+  near(turned.body.roll,right.body.roll);near(right.arms[1][0],-left.arms[1][0]);
+  assert.ok(right.stance.brace>0);assert.ok(front.body.pitch>right.body.pitch);
+ }
+});
+test('cross-body follow-through has lateral motion without moving accepted contact direction',()=>{
+ for(const w of ['slappy','slobber','handshake']){
+  const a=style([attack(w)]),b=style([attack(w,'follow-through',0)]),c=style([attack(w,'follow-through',.5)]),d=style([attack(w,'follow-through',1)]);
+  assert.deepEqual(a,b);near(a.arms[1][0],0);assert.ok(c.arms[1][0]<-.1);assert.ok(c.arms[0][0]>0);
+  assert.ok(c.arms[1][2]>0&&c.arms[1][2]<a.arms[1][2]);assert.deepEqual(d,style());
+ }
+});
+test('Spit, Bubble and Wiring have distinct authored post-contact recovery beats',()=>{
+ const spit=style([attack('spit','follow-through',.36)]),bubble=style([attack('bubble','follow-through',.48)]),wiring=style([attack('wiring','follow-through',.28)]);
+ assert.ok(spit.body.pitch<0&&spit.gland>1);assert.ok(bubble.body.y<0&&bubble.gut>1);
+ assert.ok(wiring.arms[0][1]>0&&wiring.body.pitch<0);
+ assert.equal(new Set([spit,bubble,wiring].map(v=>JSON.stringify(v))).size,3);
+});
+test('all eight accepted styles remain continuous, bounded and neutral at recovery',()=>{
+ for(const w of COMBAT_STYLE_IDS){
+  let prev=style([attack(w)]);
+  for(let i=0;i<=240;i++){
+   const q=style([attack(w,'follow-through',i/240)]);
+   for(const k of ['y','pitch','roll'])assert.ok(Math.abs(q.body[k]-prev.body[k])<.05);
+   for(let a=0;a<2;a++)for(let j=0;j<3;j++)assert.ok(Math.abs(q.arms[a][j]-prev.arms[a][j])<.2);
+   assert.ok(q.stance.brace>=0&&q.stance.brace<=1&&Math.abs(q.stance.weightShift)<=.65);
+   prev=q;
+  }
+  assert.deepEqual(prev,style());assert.deepEqual(style([attack(w,'recovery')]),style());
+  assert.deepEqual(style([attack(w,'follow-through',.5)],0,true),style());
+ }
+});
+test('live composition keeps real release cue, roots and clearance with concurrent attack and mutation',()=>{
+ let state=null;
+ const input={heading:0,progression:{spit:2,slappy:2,level:3},gait:{moving:true},bounce:1,dt:1/60};
+ for(let i=0;i<=30;i++){
+  const u=i/30,time=2+i/60,phase=i===0?'active':i===30?'recovery':'follow-through';
+  const frame={...input,time,progression:i<12?input.progression:{...input.progression,level:4,spit:3},animation:{attacks:[attack('slappy',phase,u),{...attack('spit',phase,u),id:2}]}};
+  const p=samplePlayerPresentation(state,frame),d=sampleAnimationDirector(null,{...frame,attacks:frame.animation.attacks}).pose;
+  assert.deepEqual(p.animation.cues,d.cues);assert.deepEqual(p.arms.map(a=>a.start),[[-9,25,1],[9,25,1]]);
+  for(const a of p.arms)assert.ok(handFloorClearance(a,p.body).bottom>=-1e-8);
+  if(i===0)assert.equal(p.animation.cues.slapReach,1);
+  if(i===30)assert.equal(p.animation.cues.slapReach,0);
+  state=p.state;
+ }
+});
