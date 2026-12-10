@@ -34,15 +34,17 @@ try{
  await owner.locator('#auto').check();pass('authoritative HUD and keyboard manual takeover');
 
  await owner.locator('#laboratory > summary').click();await owner.waitForFunction(()=>document.querySelector('#fusion-guide').textContent.includes('Shock Bubbles'));await owner.locator('#discovery-filter').selectOption('discovered');await owner.waitForFunction(()=>document.querySelector('#fusion-guide').textContent.includes('No recipes match'));await owner.locator('#discovery-filter').selectOption('all');await owner.locator('.recipe-card').first().waitFor();const recipeCount=await owner.locator('.recipe-card').count();assert.ok(recipeCount>=4);assert.equal(await owner.locator('#discovery-count').innerText(),'0 / '+recipeCount+' recipes discovered');await owner.locator('#mutation-atlas-panel > summary').click();await owner.waitForFunction(()=>document.querySelector('#mutation-atlas').textContent.includes('Acid Pop'));assert.match(await owner.locator('#mutation-atlas').innerText(),/Thick Skin/);await owner.locator('#mutation-atlas-panel > summary').click();await owner.locator('#plan-shock').click();assert.equal(await owner.locator('#strategy').inputValue(),'fusion-prep');await owner.locator('#laboratory > summary').click();pass('mutation laboratory opens and closes');pass('discovery filters use journal and core catalog');
- await owner.locator('#shop').click();await owner.locator('#upgrade button').first().waitFor();
- const before=await balance(owner);
- const quote=owner.locator('#upgrade button').filter({hasText:'Spit Gland'}).first();
- assert.match(await quote.locator('.upgrade-meta').innerText(),/Gold upgrade.*Rank 1 → 2/);assert.ok(await owner.locator('.upgrade-heading').isVisible());assert.equal(await owner.locator('#shield-row').isVisible(),false);assert.equal(await owner.locator('#kinetic-charge-row').isVisible(),false);
- const label=await quote.locator('strong').innerText();const cost=Number(label.match(/(\d+) Gold/)[1]);
- await quote.click();
- await owner.waitForFunction(({key,revision})=>JSON.parse(localStorage.getItem(key)).revision>revision,{key,revision:before.revision});
- const after=await balance(owner);assert.equal(after.gold,before.gold-cost);assert.equal(after.revision,before.revision+1);pass('authoritative shop debit and durable revision');pass('structured upgrade cards and dormant G08 meters');
- await owner.locator('#shop').click();await owner.locator('#pause').click();
+ assert.equal(await owner.locator('#stage').getAttribute('data-cosmetic-only-gold'),'true');
+ assert.equal(await owner.locator('#shop').isVisible(),false);assert.equal(await owner.locator('#shop').isDisabled(),true);
+ assert.equal(await owner.locator('#auto-gold').isVisible(),false);assert.equal(await owner.locator('#auto-gold').isDisabled(),true);
+ assert.equal(await owner.locator('#reserve').isDisabled(),true);assert.equal(await owner.locator('#budget').isDisabled(),true);
+ const attempt=await owner.evaluate(k=>{const before=JSON.parse(localStorage.getItem(k));document.querySelector('#auto-gold').checked=true;document.querySelector('#shop').onclick();const after=JSON.parse(localStorage.getItem(k));return {before,after,overlay:document.querySelector('#upgrade').hidden};},key);
+ assert.deepEqual(attempt.after,attempt.before);assert.equal(attempt.overlay,true);
+ const after=await balance(owner);assert.ok(after.gold>=100);assert.match(await owner.locator('#build').innerText(),/Spit Gland 1/);
+ assert.equal(await owner.locator('#shield-row').isVisible(),false);assert.equal(await owner.locator('#kinetic-charge-row').isVisible(),false);
+ if(supportsLiveMutation&&process.env.GITHUB_REF==='refs/heads/integration/g08')assert.equal(await owner.locator('#stage').getAttribute('data-core-cosmetic-only-gold'),'true');
+ pass('ordinary run reserves Gold, blocks shop and auto-spend affordances, preserves wallet');
+ await owner.locator('#pause').click();
  await owner.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true'&&document.querySelector('#pause').textContent==='Resume');
  const paused=await owner.locator('#stage').evaluate(e=>({elapsed:e.dataset.simElapsed,frame:Number(e.dataset.profileFrame)}));assert.ok(Number.isFinite(Number(paused.elapsed))&&Number.isFinite(paused.frame));
  await owner.waitForFunction(frame=>Number(document.querySelector('#stage').dataset.profileFrame)>=frame+3,paused.frame);
@@ -150,7 +152,7 @@ try{
  await trayContext.close();pass('G09 inline fusion confirmation, stale callbacks, surplus XP and restart isolation');
  const g08Context=await browser.newContext({viewport:{width:1280,height:800}}),g08Page=await g08Context.newPage();observe(g08Page);
  g08Page.on('dialog',d=>d.accept());
- await g08Page.goto(host+'/?practice=1&g08=1&biome=containment&preset=g08-specialist&profile=1');await gameReady(g08Page);
+ await g08Page.goto(host+'/?practice=1&g08=1&legacyGold=1&biome=containment&preset=g08-specialist&profile=1');await gameReady(g08Page);
  const g08Active=await g08Page.locator('#stage').getAttribute('data-g08')==='true',textureAvailable=await g08Page.locator('#stage').getAttribute('data-skin-texture-supported')==='true',floorAvailable=await g08Page.locator('#stage').getAttribute('data-floor-surface-supported')==='true';
  if(process.env.GITHUB_REF==='refs/heads/integration/g08')assert.ok(g08Active,'integrated G08 must expose the real practice gate');
  if(g08Active){
@@ -216,7 +218,7 @@ try{
    const trail=xpChoices.filter({hasText:'Acid Trail'});await trail.waitFor();assert.match(await trail.innerText(),/Weapon · XP only/);assert.match(await trail.innerText(),/Rank 0 → 1/);assert.equal(await g08Page.locator('#stage').getAttribute('data-acid-trail-rank'),'0');
    const t=Number(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'));await g08Page.waitForFunction(t=>{const d=document.querySelector('#stage').dataset;return d.simPaused==='false'&&Number(d.simElapsed)>t+.2;},t);
    await trail.click();await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset;return d.acidTrailRank==='1'&&JSON.parse(d.acidPools??'[]').length>0&&JSON.parse(d.acidTrailStats??'null')?.deposits>0;});
-   const poolPair=await g08Page.locator('#stage').evaluate(el=>[JSON.parse(el.dataset.acidPools),JSON.parse(el.dataset.coreAcidPools)]);assert.deepEqual(...poolPair);assert.match(await g08Page.locator('#economy').innerText(),/Gold 0 · Level 4 · Auto spent 0/);assert.match(await g08Page.locator('#build').innerText(),/Acid Trail 1/);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-paused'),'false');await g08Page.screenshot({path:output+'/g10-acid-trail-xp.png'});pass('G10 real sequential XP offers acquire Acid Trail in live combat without Gold');
+   const poolPair=await g08Page.locator('#stage').evaluate(el=>[JSON.parse(el.dataset.acidPools),JSON.parse(el.dataset.coreAcidPools)]);assert.deepEqual(...poolPair);assert.match(await g08Page.locator('#economy').innerText(),/Gold 0 · Level 4/);assert.match(await g08Page.locator('#build').innerText(),/Acid Trail 1/);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-paused'),'false');await g08Page.screenshot({path:output+'/g10-acid-trail-xp.png'});pass('G10 real sequential XP offers acquire Acid Trail in live combat without Gold');
   }
   await g08Page.goto(host+'/?practice=1&g08=1&parasiteSeeds=1&parasiteTest=1&preset=parasite-seeds&profile=1');await gameReady(g08Page);
   if(await g08Page.locator('#stage').getAttribute('data-parasite-seeds')==='true'){

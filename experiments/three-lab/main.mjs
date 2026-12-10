@@ -18,6 +18,7 @@ import {parasiteSeedsEnabled,createParasiteHost} from './engine/parasite-seeds-h
 import {chitinContract,chitinEnabled,createChitinHost} from './engine/chitin-blades-host.mjs';
 import {toxicContract,toxicEnabled,createToxicHost} from './engine/toxic-glands-host.mjs';
 import {hornContract,hornEnabled,createHornHost} from './engine/bioelectric-horn-host.mjs';
+import {cosmeticOnlyGoldPolicy} from './ui/economy-policy.mjs';
 import {createPolishUI} from './ui/polish-ui.mjs';
 import {createRunJournal} from './engine/run-journal.mjs';
 import { createCombatAudio } from './audio/combat-audio.mjs';
@@ -343,11 +344,13 @@ function cancelBenchmark(reason){gameBenchmark?.cancel(reason);publishBenchmark(
 const activeCrowd=()=>crowdCount(params,g08.enabled,tacticalPractice,$('preset').value);
 function benchmarkConfig(){return {bioelectricHorn,toxicGlands,chitinBlades,chitinArt:chitinHost.artSnapshot().mode,parasiteSeeds,acidTrail,acidPoolArt:acidTrailHost.artSnapshot().mapped,skinTexture:skinTextureHost.size,floorSurface:floorSurfaceHost.mode,biomeDepth:environmentEvidence.depth,bossPartArt:!!artDetails.partGeometry,ornamentArt:artDetails.roleEnabled,faceArt:creatureArt.faceEnabled,spineArt:creatureArt.spineEnabled,director:useDirector,rigidBatch:!!rigidBatch,crowd:activeCrowd(),preset:$('preset').value,width:viewportWidth,height:viewportHeight,windowWidth:window.innerWidth,windowHeight:window.innerHeight,dpr:adaptive.ratio,quality:resolution.mode,spatial:spatialEnabled,lod:detailLOD,effects:$('combat-effects').value,reduced:$('reduced').checked,camera:$('camera-mode').value,recoil:$('impact-camera').checked,damage:$('damage-feedback').checked,threat:$('threat-feedback').checked,sound:$('sound').checked,auto:$('auto').checked,policy:ui.policy(),three:THREE.REVISION,ecosystem,tacticalPractice,experimentalFusion,g08:g08.enabled,biome:g08.theme,damageMarks,directionalMarks};}
 const audio=createCombatAudio({enabled:()=>$('sound').checked,AudioContext:window.AudioContext||window.webkitAudioContext});
+const cosmeticOnlyGold=cosmeticOnlyGoldPolicy(params,practice,g08.enabled);
+stage.dataset.cosmeticOnlyGold=String(cosmeticOnlyGold);
 const mutationTray=mutationTrayEnabled(params),liveMutation=mutationTray&&typeof VisualCombat.prototype.setPauseOnLevelUp==='function'&&typeof Object.getOwnPropertyDescriptor(VisualCombat.prototype,'pauseOnLevelUp')?.get==='function';
 stage.dataset.mutationTray=String(mutationTray);stage.dataset.liveMutation=String(liveMutation);
 // Isolated D baseline may not yet carry A's public-hotfix core. Never pretend it supports live selection.
 $('pause-on-level-up').disabled=!liveMutation;$('pause-on-level-up').checked=!liveMutation;
-const ui=createRunUI({document,mutationTray,getRun:()=>runHost,getProfile:()=>profile,restart,resetClock:()=>frameLoop.resetClock(),confirm:message=>{try{return window.confirm(message);}finally{frameLoop.resetClock();}},retry:retrySave,playSound:kind=>audio.cue(kind)});
+const ui=createRunUI({document,mutationTray,cosmeticOnlyGold,getRun:()=>runHost,getProfile:()=>profile,restart,resetClock:()=>frameLoop.resetClock(),confirm:message=>{try{return window.confirm(message);}finally{frameLoop.resetClock();}},retry:retrySave,playSound:kind=>audio.cue(kind)});
 const projected=new THREE.Vector3();
 const polish=createPolishUI({document,stage,project:(x,y,z)=>projected.set(x,y,z).project(camera),getSim:()=>sim,getJournal:()=>journal,experimental:experimentalFusion,g08:g08.enabled,resetClock:()=>frameLoop.resetClock(),releaseInput:()=>resetInput()});
 function retrySave(){if(!profile?.active||!runHost)return false;if(sim.runPhase==='settlement')return runHost.retrySettlement();return profile.session.retryStorage?.()===true;}
@@ -364,7 +367,8 @@ function refreshCosmetics(){
 }
 skin.onchange=applySkin;
 function newSimulation(wallet){
- const s=new VisualCombat(true,wallet,experimentalFusion,ecosystem,{exploders:tacticalPractice,splitters:tacticalPractice,tactics:tacticalPractice,synergies:tacticalPractice,advancedBoss:bossPractice.enabled,acidTrail,parasiteSeeds,chitinBlades,toxicGlands,bioelectricHorn,pauseOnLevelUp:!liveMutation||$('pause-on-level-up').checked},g08.enabled,g08.enabled,g08.enabled);
+ const s=new VisualCombat(true,wallet,experimentalFusion,ecosystem,{exploders:tacticalPractice,splitters:tacticalPractice,tactics:tacticalPractice,synergies:tacticalPractice,advancedBoss:bossPractice.enabled,acidTrail,parasiteSeeds,chitinBlades,toxicGlands,bioelectricHorn,cosmeticOnlyGold,pauseOnLevelUp:!liveMutation||$('pause-on-level-up').checked},g08.enabled,g08.enabled,g08.enabled);
+ stage.dataset.coreCosmeticOnlyGold=String(s.progression.cosmeticOnlyGold===true);
  if(bossPractice.fixture&&$('preset').value==='boss'&&seedBossFixture(s,bossPractice.fixture,newBoss,newElite)){s.setPause('start',false);return s;}
  if(practice){const preset=$('preset').value;if(preset==='all')Object.assign(s.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(s.progression,{slappy:1,shock:1,speed:2});if(preset==='melee')Object.assign(s.progression,{spit:0,slappy:3,speed:1});if(preset==='tank'){Object.assign(s.progression,{health:3,speed:1});s.hp=s.progression.maxHp;}if(preset==='boss'){Object.assign(s.progression,{spit:3,slappy:2,shock:2,health:2,speed:2});s.hp=s.progression.maxHp;s.elapsed=BOSS_RULES.appearAt;}if(preset==='slobber'&&experimentalFusion)Object.assign(s.progression,{spit:0,slappy:0,slobber:3,speed:2});if(preset==='acid'&&experimentalFusion)Object.assign(s.progression,{spit:0,acid:3,speed:2});if(preset==='handshake'&&experimentalFusion)Object.assign(s.progression,{spit:0,handshake:3,speed:2});if(preset==='dual-fusion'&&experimentalFusion)Object.assign(s.progression,{spit:0,acid:3,handshake:3,speed:2});}
  if(acidTrail&&$('preset').value==='acid-trail'){Object.assign(s.progression,{spit:0,acidTrail:1});}
@@ -409,7 +413,7 @@ function restart(){
 async function boot(){
  $('preset').hidden=!practice;
  if(bossPractice.fixture&&$('preset').value==='boss')$('auto').checked=false;
- if(practice){profile={ok:true,active:true,session:{wallet:new GoldWallet(g08.enabled&&$('preset').value==='g08-specialist'?300:0),status:'ready'},close:async()=>{profile.active=false;}};$('notice').textContent='Practice mode · no saved Gold or progression · WASD / arrows or touch drag'+(ecosystem?' · experimental ecosystem: diamond Swarm, square Armored, green Toxic, purple ring Support':'')+(tacticalPractice?' · tactical arena: shield, guard, slow zone, detonation, splitters':'')+(g08.enabled?' · G08 experimental · '+g08.theme+' art theme (not a new gameplay stage)'+($('preset').value==='g08-specialist'?' · 300 test Gold at startup':''):g08.requested?' · G08 modules unavailable':'');}
+ if(practice){profile={ok:true,active:true,session:{wallet:new GoldWallet(!cosmeticOnlyGold&&g08.enabled&&$('preset').value==='g08-specialist'?300:0),status:'ready'},close:async()=>{profile.active=false;}};$('notice').textContent='Practice mode · no saved Gold or progression · WASD / arrows or touch drag'+(ecosystem?' · experimental ecosystem: diamond Swarm, square Armored, green Toxic, purple ring Support':'')+(tacticalPractice?' · tactical arena: shield, guard, slow zone, detonation, splitters':'')+(g08.enabled?' · G08 experimental · '+g08.theme+' art theme (not a new gameplay stage)'+(!cosmeticOnlyGold&&$('preset').value==='g08-specialist'?' · 300 test Gold at startup':''):g08.requested?' · G08 modules unavailable':'');}
  else profile=await openProfileHost({locks:navigator.locks,getStorage:()=>window.localStorage,openProfile});
  if(closed){if(profile.ok)await profile.close();return;}
  if(!profile.ok){status.textContent='Profile unavailable';const el=$('boot-error');el.hidden=false;el.textContent='Cannot start persistent play: '+profile.reason+'. Existing save is unchanged. Close other game tabs or use an HTTPS browser supporting Web Locks.';const retry=document.createElement('button');retry.textContent='Reload';retry.onclick=()=>location.reload();el.append(' ',retry);const link=document.createElement('a');const url=new URL(location.href);url.searchParams.set('practice','1');link.href=url.href;link.textContent='Open unsaved practice mode';el.append(' ',link);if(profile.raw!==null){const raw=document.createElement('textarea');raw.readOnly=true;raw.value=profile.raw;raw.setAttribute('aria-label','Original save for manual recovery');el.append(raw);}return;}
@@ -471,7 +475,7 @@ void boot().catch(error=>{status.textContent='Startup failed';console.error(erro
 function frame(_now,dt,frameMs){
  if(benchmarkMode&&!gameBenchmark){gameBenchmark=createGameBenchmark(benchmarkConfig(),activeCrowd()?CROWD_WINDOW:undefined);stage.dataset.benchmarkStatus='recording';if(resolution.mode==='adaptive'||!tacticalPractice||$('preset').value!=='tactical-test'&&!activeCrowd())cancelBenchmark('requires fixed quality tactical practice preset');}
  let measuring=gameBenchmark?.status==='recording';
- if(measuring&&(sim.paused||sim.runResult||runHost.saveBlocked||!$('auto').checked||$('auto-xp').checked||$('auto-gold').checked||$('sound').checked)){cancelBenchmark('workload interrupted');measuring=false;}
+ if(measuring&&(sim.paused||sim.runResult||runHost.saveBlocked||!$('auto').checked||$('auto-xp').checked||ui.policy().gold||$('sound').checked)){cancelBenchmark('workload interrupted');measuring=false;}
  // Fixed diagnostic tick only during explicitly requested unsaved benchmark.
  if(measuring)dt=frameMs>0?BENCHMARK_STEP:0;
  const mark=measuring?()=>performance.now():()=>0,begin=mark();

@@ -1,11 +1,12 @@
 // Read-only discovery and strategy UX; no new purchase rules.
 import {mutationName} from './upgrade-card.mjs';
 const descriptions=Object.freeze({balanced:'Balances damage, survivability and available weapon slots.',survival:'Prioritizes health and movement under pressure.','fusion-prep':'Prioritizes Bubble Gut and Bad Wiring for Shock Bubbles.','slobber-prep':'Prioritizes Spit Gland and Slappy Arm for Slobber Slapper.'});
-export function strategySummary(policy,balance,spent){
+export function strategySummary(policy,balance,spent,cosmeticOnlyGold=false){
  const safe=n=>Number.isSafeInteger(n)&&n>=0?n:0;
  const reserve=safe(policy.reserveGold),cap=safe(policy.maxGoldPerRun);
  const remaining=Math.max(0,Math.min(safe(balance)-reserve,cap-safe(spent)));
  const description=typeof policy.style==='string'&&Object.hasOwn(descriptions,policy.style)?descriptions[policy.style]:descriptions.balanced;
+ if(cosmeticOnlyGold)return description+' Auto XP '+(policy.xp?'on':'off')+'. Gold is reserved for cosmetics. Fusion always requires confirmation.';
  return description+' Auto XP '+(policy.xp?'on':'off')+' · Auto Gold '+(policy.gold?'on':'off')+'. '+(policy.gold?'Auto spend headroom: '+remaining+' Gold (reserve and run cap).':'No automatic Gold spending.')+' Fusion always requires confirmation.';
 }
 export function discoveryModel(guide,discoveries=[],filter='all'){

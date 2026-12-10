@@ -16,3 +16,5 @@ test('A2 shield is separate from fortress and labels actual equipped mutations',
 test('Acid Trail uses actual installed weapon rank and remains distinct from Acid Pop',()=>{const s=fixture();Object.assign(s.progression,{acidTrail:2,acid:1,activeSlots:4});assert.match(hudModel(s,rules).build,/Acid Pop 1 · Acid Trail 2/);});
 
 test('Parasite Seeds appears only when actually equipped, independently of Acid Trail',()=>{const s=fixture();assert.equal(hudModel(s,rules).build.includes('Parasite Seeds'),false);Object.assign(s.progression,{parasiteSeeds:1,acidTrail:2,activeSlots:4});assert.match(hudModel(s,rules).build,/Acid Trail 2 · Parasite Seeds 1/);});
+
+test('cosmetic-only HUD retains wallet and level but removes run spending affordance',()=>{assert.equal(hudModel(fixture(),{...rules,cosmeticOnlyGold:true}).economy,'Gold 15 · Level 2');});
