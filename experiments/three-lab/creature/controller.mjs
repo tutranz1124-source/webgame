@@ -18,6 +18,7 @@ function freezeTree(o) {
   return o;
 }
 function cuesFor(organ,w,fused) {
+  if(organ.id==='acidTrail')return [0,clamp(w.acidTrailRelease)];
   if(organ.id==='neural-gland')return [clamp(fused.spitCharge),clamp(fused.spitRelease)];
   if(organ.id==='kinetic-arm')return [clamp(fused.slapCharge),clamp(fused.slapReach)];
   if(organ.id==='fortress-gut')return [clamp(fused.fortressCharge),clamp(fused.fortressRelease)];

@@ -20,7 +20,7 @@ const regions=[
   ['handshake',unit(1,.1,.1),.19,6],['neural',unit(1,.45,.1),.20,5],
   ['kinetic',unit(1,.1,.1),.23,5],['fortress',unit(-1,.15,-.65),.28,4],
   ['tendril',unit(1,.18,-.22),.19,5],['bone',unit(0,.48,-1),.16,4],
-  ['membrane',unit(0,-.15,-1),.08,3],['regeneration',unit(-.72,-.25,-.5),.07,5]
+  ['acidTrail',unit(.72,-.12,-1),.13,6],['membrane',unit(0,-.15,-1),.08,3],['regeneration',unit(-.72,-.25,-.5),.07,5]
 ];
 
 // Pass the authoritative ranks (or morphology.ranks). Capture once per change.

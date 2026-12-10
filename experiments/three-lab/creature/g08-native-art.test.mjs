@@ -202,3 +202,15 @@ test('textured mutation necks borrow limb maps and retain valid UVs',()=>{
  }}finally{rig.dispose();bank.dispose();}
  assert.equal(scene.children.length,0);
 });
+
+test('native Acid Trail secretion gallery supports ranks and mixed Acid Pop without texture allocation',()=>{
+ const bank=createSkinTextureBank(THREE,256),scene=new THREE.Scene(),maps=bank.materialParams();
+ try{for(const id of ['g10-acidTrail-1','g10-acidTrail-3','g10-acidTrail-5','g10-acidTrail-mixed']){
+  const f=previewFixtures().find(f=>f.id===id),track=trackResources();assert.ok(f,id);
+  const rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{...options(f),skinTextures:bank,limbTextures:true,regionalTextures:true});
+  try{for(const [time,reduced] of [[0,false],[.3,false],[1,false],[.1,true]]){
+   rig.update(seekFixture(f,time,reduced),{reduced});track.inspect(rig.root,id);let acid=0;
+   rig.root.traverse(o=>{if(!o.isMesh||o.material.color.getHex()!==0xa2c54c)return;assert.equal(o.material.map,maps.map);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);acid++;});assert.ok(acid>0,id);
+  }}finally{rig.dispose();}track.assertDisposed(id);assert.equal(scene.children.length,0);
+ }}finally{bank.dispose();}
+});

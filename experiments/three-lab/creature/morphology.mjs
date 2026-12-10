@@ -1,5 +1,5 @@
 // Render-only anatomy recipes. Ranks are read from authoritative progression.
-const WEAPONS = ['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone'];
+const WEAPONS = ['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','acidTrail'];
 const PASSIVES = ['speed','health','attack','membrane','regeneration'];
 export const VISUAL_RANK_CAPS=Object.freeze(Object.fromEntries([...WEAPONS.map(id=>[id,5]),...PASSIVES.map(id=>[id,3])]));
 export const MORPH_KEYS = Object.freeze([...WEAPONS,...PASSIVES]);
@@ -60,6 +60,16 @@ function antenna(r, side, shock) {
   return organ((shock?'shock-':'wiring-')+side.toLowerCase(),'antenna'+side,'antenna',r,r>=5?'crowned-tip':r>=3?'branched-tip':'tip',[3+.25*r,3+.5*r,3+.25*r],'electric',d);
 }
 
+// Acid Trail is a rear-facing secretion organ, not Acid Pop's side gut.
+// No projectile, new hit area, or extra weapon event is created by anatomy.
+function secretion(r){
+ const d=[detail('vent','band',[0,4.6,0],[2.3,1.1,2.3],'plate')];
+ if(r>=2)d.push(detail('vent-rim','ridge',[0,5.4,0],[1.8,.8,1.8],'acid'));
+ if(r>=3)d.push(detail('reservoir-left','lobe',[-4.2,0,0],[2.8,3.1,2.5],'acid'));
+ if(r>=4)d.push(detail('reservoir-right','lobe',[4.2,0,0],[2.8,3.1,2.5],'acid'));
+ if(r>=5)d.push(detail('vent-collar','plate',[0,6.4,0],[3,.9,3],'plate'));
+ return organ('acidTrail','secretionRear','gland',r,r>=5?'secretion-crown':r>=3?'secretion-lobed':'secretion-pod',[3.5+.35*r,3.5+.45*r,4+.3*r],'acid',d);
+}
 // Body multipliers are relative to the unmodified anatomy profile. Apply once;
 // replace the previous health expansion if adopted, don't stack both.
 export function creatureMorphology(progression) {
@@ -72,6 +82,7 @@ export function creatureMorphology(progression) {
     organs.push({...g,id:'slobber-gland',neckSize:.55+.06*(ranks.slobber-1)});
   }
   if(ranks.bubble) organs.push(gut(ranks.bubble,false));
+  if(ranks.acidTrail) organs.push(secretion(ranks.acidTrail));
   if(ranks.acid){const a=gut(ranks.acid,false);organs.push({...a,id:'acid-gut',shape:'acid-sac',material:'acid',details:a.details.map(d=>({...d,material:d.material==='bubble'?'acid':d.material}))});}
   if(ranks.shock) organs.push(gut(ranks.shock,true));
   const electric=ranks.shock||ranks.wiring;
