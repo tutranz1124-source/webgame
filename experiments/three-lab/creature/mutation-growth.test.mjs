@@ -116,3 +116,10 @@ test('Toxic Glands committed acquisition uses shared growth pulse without inferr
  assert.deepEqual(c.changed,['toxicGlands']);assert.ok(c.weight>.99);
  assert.equal(call(c.state,1.11,{...p,toxicGlands:0}).weight,0);
 });
+
+test('Bioelectric Horn committed acquisition participates in shared direct mutation growth',()=>{
+ const a=call(null,1),p={...base,level:2,bioelectricHorn:1};
+ assert.equal(call(a.state,1.02,{...base,bioelectricHorn:1}).weight,0);
+ const b=call(a.state,1.02,p),c=call(b.state,1.10,p);
+ assert.deepEqual(c.changed,['bioelectricHorn']);assert.ok(c.weight>.99);
+});

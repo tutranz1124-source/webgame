@@ -1,6 +1,7 @@
 import {handFloorClearance} from './animation/hand-floor-clearance.mjs';
 import {playerAttackPose} from './player-attack-pose.mjs';
 import {sampleAnimationDirector} from './animation/director.mjs';
+import {DIRECT_MUTATION_IDS} from './animation/direct-mutations.mjs';
 import {sampleMutationGrowth,applyMutationGrowth} from './animation/mutation-growth.mjs';
 import {sampleFusionResponse} from './animation/fusion-response.mjs';
 import {sampleEvolutionResponse,applyEvolutionBody} from './animation/evolution-response.mjs';
@@ -51,7 +52,7 @@ export function samplePlayerPresentation(previous,input={}){
   electricRelease:attack.antenna.visible&&!fusion.fused?cues.electricRelease:0
  }});
  // Only opted-in G08 presentation gets elastic secondary recovery.
- const signature=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane','acidTrail','parasiteSeeds','chitinBlades','toxicGlands'].map(k=>progression[k]??0).join(':');
+ const signature=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane',...DIRECT_MUTATION_IDS].map(k=>progression[k]??0).join(':');
  const elastic=director||fusionResponse||evolutionResponse?sampleElasticSecondary(old?.elastic,{time:input.time,target:rawSecondary,signature,neutral:reduced||quiet,reset}):null;
  const secondary=elastic?.motion??rawSecondary;
  if(!death.active){const result=applyPlayerSecondary(attack,arms,secondary);attack=result.attack;arms=result.arms;}

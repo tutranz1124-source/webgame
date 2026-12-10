@@ -1,6 +1,7 @@
 // G08B2: body-local cosmetic offsets driven only by accepted attack snapshots.
 // Columns: lift, pitch, roll, reach, elbowLift, brace, jaw, core, organ.
 import {PLAYER_ATTACK_IDS} from './director.mjs';
+import {directCast,validDirectRelease} from './direct-mutations.mjs';
 const profile=(wind,contact,settle)=>Object.freeze([wind,contact,settle].map(v=>Object.freeze(v)));
 const PROFILES=Object.freeze({
  spit:profile([-0.6,-.08,0,0,0,.4,.08,.04,.08],[.5,.13,0,0,-.6,.7,.25,-.06,-.10],[0,.025,0,0,0,.1,.04,0,0]),
@@ -17,7 +18,9 @@ const PROFILES=Object.freeze({
  // No jaw/gut/gland reuse, melee reach, delayed detonation or extra cast.
  parasiteSeeds:profile([0,0,0,0,0,0,0,0,0],[.28,.075,.065,0,.35,.48,0,-.045,0],[-.22,-.045,-.03,0,.12,.15,0,.025,0]),
  // Radial exhalation: symmetric torso compression and expansion, not a projectile or a directional strike.
- toxicGlands:profile([0,0,0,0,0,0,0,0,0],[-.7,.025,0,0,.45,.68,0,-.065,0],[.38,-.02,0,0,-.15,.18,0,.045,0])
+ toxicGlands:profile([0,0,0,0,0,0,0,0,0],[-.7,.025,0,0,.45,.68,0,-.065,0],[.38,-.02,0,0,-.15,.18,0,.045,0]),
+ // Horn discharge: sharp head/body recoil along accepted aim, no speculative charge.
+ bioelectricHorn:profile([0,0,0,0,0,0,0,0,0],[.42,-.115,.085,0,.3,.82,0,-.045,0],[-.28,.055,-.035,0,-.12,.32,0,.025,0])
 });
 export const COMBAT_STYLE_IDS=Object.freeze(Object.keys(PROFILES));
 // G10: authored recovery beats on the actual post-release phase.
@@ -34,15 +37,15 @@ const BEATS=Object.freeze({
  handshake:Object.freeze({at:.35,sweep:.45}),
  acidTrail:Object.freeze({at:.46}),
  parasiteSeeds:Object.freeze({at:.38}),
- toxicGlands:Object.freeze({at:.48})
+ toxicGlands:Object.freeze({at:.48}),
+ bioelectricHorn:Object.freeze({at:.30})
 });
 const ZERO=Object.freeze(Array(9).fill(0));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:0));
 const mix=(a,b,t)=>{const u=clamp(t,0,1),s=u*u*(3-2*u);return a.map((v,i)=>v+(b[i]-v)*s);};
 function sampleClip(a){
  if(!a||!Object.hasOwn(PROFILES,a.weapon)||!Number.isFinite(a.progress)||a.progress<0||a.progress>1)return ZERO;
- if(['acidTrail','parasiteSeeds','toxicGlands'].includes(a.weapon)&&a.releasedAt===undefined)return ZERO;
- if(a.weapon==='parasiteSeeds'&&!Number.isFinite(a.heading))return ZERO;
+ if(directCast(a.weapon)&&!validDirectRelease(a))return ZERO;
  const [wind,contact,settle]=PROFILES[a.weapon],u=a.progress;
  if(a.releasedAt!==undefined){
   if(!Number.isFinite(a.releasedAt)||a.releasedAt<0)return ZERO;
@@ -84,7 +87,7 @@ export function sampleCombatStyle(attacks=[],heading=0,neutral=false,evolution=n
   // Body weight follows the accepted cast direction, not a fixed right lean.
   // The additive hand accent follows a small cross-body arc after contact.
   // Base arm reach and all hit geometry still belong to the existing layers.
-  if(a.weapon==='parasiteSeeds'){
+  if(directCast(a.weapon)?.directional){
    sum[1]+=v[1]*(Math.cos(angle)-1);
    sum[2]+=v[2]*(Math.sin(angle)-1);
   }

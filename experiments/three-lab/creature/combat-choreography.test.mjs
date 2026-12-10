@@ -128,3 +128,18 @@ test('actual player composition routes Toxic Glands release without triggering o
  assert.deepEqual(p.arms.map(a=>a.start),q.arms.map(a=>a.start));assert.ok(p.body.y<q.body.y);
  assert.equal(samplePlayerPresentation(null,{...input,reduced:true}).animation.cues.toxicGlandsRelease,0);
 });
+
+test('Bioelectric Horn sharp recoil mirrors accepted aim and leaves other organ channels untouched',()=>{
+ const r=style([attack('bioelectricHorn','active',0,Math.PI/2)]),l=style([attack('bioelectricHorn','active',0,-Math.PI/2)]),front=style([attack('bioelectricHorn')]);
+ assert.ok(r.body.roll>0&&l.body.roll<0&&front.body.pitch<0);near(r.body.roll,-l.body.roll);near(front.body.roll,0);
+ assert.ok(style([attack('bioelectricHorn','follow-through',.30)]).body.pitch>0);
+ assert.equal(r.gland,1);assert.equal(r.gut,1);assert.equal(r.jaw,1);assert.equal(r.arms[1][2],0);
+ assert.deepEqual(style([{...attack('bioelectricHorn'),releasedAt:undefined}]),style());
+});
+test('actual player composition routes Horn independent of Wiring, and preserves contact-only Chitin',()=>{
+ const input={time:2,heading:0,progression:{bioelectricHorn:1,wiring:1,chitinBlades:1,level:2},animation:{attacks:[attack('bioelectricHorn')]},dt:1/60};
+ const p=samplePlayerPresentation(null,input),q=samplePlayerPresentation(null,{...input,animation:{attacks:[]}});
+ assert.equal(p.animation.cues.bioelectricHornRelease,1);assert.equal(p.animation.cues.electricRelease,0);
+ assert.deepEqual(p.attack.antenna,q.attack.antenna);assert.deepEqual(p.arms.map(a=>a.start),q.arms.map(a=>a.start));
+ assert.ok(p.body.pitch<q.body.pitch);assert.equal(p.chitinResponse,undefined);
+});

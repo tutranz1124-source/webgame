@@ -1,6 +1,7 @@
 // G09B1: cosmetic acknowledgment of observed committed level/rank state.
  // No offer observation, event fabrication, gameplay writes, or wall-clock timer.
-const KEYS=Object.freeze(['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane','regeneration','attack','speed','health','acidTrail','parasiteSeeds','chitinBlades','toxicGlands']);
+import {DIRECT_MUTATION_IDS} from './direct-mutations.mjs';
+const KEYS=Object.freeze(['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane','regeneration','attack','speed','health',...DIRECT_MUTATION_IDS]);
 const LIFE=.32,RISE=.08;
 const smooth=u=>{const v=Math.max(0,Math.min(1,u));return v*v*(3-2*v);};
 const rank=v=>Number.isSafeInteger(v)&&v>=0&&v<=5?v:0;

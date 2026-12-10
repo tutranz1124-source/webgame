@@ -89,3 +89,16 @@ test('Toxic Glands follows core release envelope and remains independent in mixe
  assert.equal(sample(q.state,input({time:1.17,progression:{acidTrail:2},paused:true,attacks:[]})).pose.cues.toxicGlandsRelease,undefined);
  assert.equal(sample(q.state,input({time:1.36,progression,attacks:[{...a,phase:'recovery'}]})).pose.cues.toxicGlandsRelease,0);
 });
+
+test('Bioelectric Horn requires real aimed discharge and does not activate legacy electric or other direct channels',()=>{
+ const progression={bioelectricHorn:1,wiring:1,toxicGlands:1},a={id:51,weapon:'bioelectricHorn',phase:'active',progress:0,releasedAt:1,heading:Math.PI/2};
+ const p=sample(null,input({progression,attacks:[a]})).pose;
+ assert.equal(p.cues.bioelectricHornRelease,1);assert.equal(p.cues.electricRelease,0);assert.equal(p.cues.toxicGlandsRelease,0);
+ for(const bad of [{...a,heading:undefined},{...a,heading:NaN},{...a,releasedAt:undefined},{...a,releasedAt:2},{...a,phase:'anticipation'}]){
+  const q=sample(null,input({progression,attacks:[bad]})).pose;assert.equal(q.cues.bioelectricHornRelease,0);assert.equal(q.attacks.length,0);
+ }
+ assert.equal(sample(null,input({progression,attacks:[{...a,phase:'follow-through',progress:.5}]})).pose.cues.bioelectricHornRelease,.5);
+ assert.equal(sample(null,input({progression,attacks:[{...a,phase:'recovery'}]})).pose.cues.bioelectricHornRelease,0);
+ assert.equal(sample(null,input({progression,reduced:true,attacks:[a]})).pose.cues.bioelectricHornRelease,0);
+ assert.equal(sample(null,input({progression,runPhase:'victory',attacks:[a]})).pose.cues.bioelectricHornRelease,0);
+});
