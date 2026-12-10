@@ -67,3 +67,22 @@ export function indexImpactsByTarget(events){
  for(const e of events||[]){if(!e||!Number.isSafeInteger(e.target))continue;let list=grouped.get(e.target);if(!list){list=[];grouped.set(e.target,list);}list.push(e);}
  return grouped;
 }
+
+// G11B5: optional presentation-only visual mass. Apply once AFTER the existing
+// multi-hit composition. The host supplies known actor identity and phase;
+// never derive mass from HP, damage, or a warning's geometry.
+const MASS_PROFILES=Object.freeze({
+ armored:Object.freeze([.55,.68,.55]),
+ reject:Object.freeze([.48,.64,.48]),
+ boss:Object.freeze([.34,.55,.35])
+});
+export function weightImpactPose(pose,{kind,phase,reduced=false}={}){
+ if(!pose||reduced||!Object.hasOwn(MASS_PROFILES,kind))return pose;
+ if(![pose.offsetX,pose.offsetZ,pose.compress,pose.spread,pose.tilt].every(Number.isFinite))return pose;
+ const [travel,deform,angle]=MASS_PROFILES[kind];
+ // During an accepted tell or charge preserve its readable posture.
+ const brace=phase==='windup'||phase==='charge'?.65:1;
+ return {...pose,offsetX:pose.offsetX*travel*brace,offsetZ:pose.offsetZ*travel*brace,
+  compress:1+(pose.compress-1)*deform*brace,spread:1+(pose.spread-1)*deform*brace,
+  tilt:pose.tilt*angle*brace};
+}
