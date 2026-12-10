@@ -5,6 +5,7 @@ import {sampleMutationGrowth,applyMutationGrowth} from './animation/mutation-gro
 import {sampleFusionResponse} from './animation/fusion-response.mjs';
 import {sampleEvolutionResponse,applyEvolutionBody} from './animation/evolution-response.mjs';
 import {sampleCombatStyle,applyCombatStyle} from './animation/combat-styles.mjs';
+import {sampleChitinResponse,applyChitinBody} from './animation/chitin-response.mjs';
 import {playerDeathPose,deathArmPose} from './player-death-pose.mjs';
 import {fusionPose} from './fusion-pose.mjs';
 import {blendDeathEntry} from './combat-transition.mjs';
@@ -30,6 +31,7 @@ export function samplePlayerPresentation(previous,input={}){
  // Separate opt-in: receipt-only A1 hosts need not enable continuous B1 snapshots.
  const fusionResponse=input.fusionResponse?sampleFusionResponse(old?.fusionResponse,{time:input.time,heading,progression,runPhase:input.runPhase,reduced,defeated,reset,receipts:input.fusionResponse.receipts,kineticCharge:input.fusionResponse.kineticCharge,shield:input.fusionResponse.shield,maxShield:input.fusionResponse.maxShield}):null;
  const evolutionResponse=input.evolutionResponse?sampleEvolutionResponse(old?.evolutionResponse,{time:input.time,heading,progression,runPhase:input.runPhase,reduced,defeated,reset,receipts:input.evolutionResponse.receipts,shield:input.evolutionResponse.shield,maxShield:input.evolutionResponse.maxShield,homeostasisRecovery:input.evolutionResponse.homeostasisRecovery,paused:!!(input.animation?.paused||input.evolutionResponse.paused)}):null;
+ const chitinResponse=input.chitinResponse?sampleChitinResponse(old?.chitinResponse,{time:input.time,progression,reduced,defeated,reset,runPhase:input.runPhase,paused:!!(input.animation?.paused||input.chitinResponse.paused),receipts:input.chitinResponse.receipts}):null;
  let attack=playerAttackPose(progression,cues,heading,reduced,quiet,fusionResponse?.pose);
  const finalGlandClearance=!!director&&attack.gland.visible&&attack.gland.attachment==='dominant-hand';
  const death=playerDeathPose(old?.death?.state,{defeated,dt:input.dt,reduced,heading,fatalImpact:input.fatalImpact,reset});
@@ -49,7 +51,7 @@ export function samplePlayerPresentation(previous,input={}){
   electricRelease:attack.antenna.visible&&!fusion.fused?cues.electricRelease:0
  }});
  // Only opted-in G08 presentation gets elastic secondary recovery.
- const signature=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane','acidTrail','parasiteSeeds'].map(k=>progression[k]??0).join(':');
+ const signature=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane','acidTrail','parasiteSeeds','chitinBlades'].map(k=>progression[k]??0).join(':');
  const elastic=director||fusionResponse||evolutionResponse?sampleElasticSecondary(old?.elastic,{time:input.time,target:rawSecondary,signature,neutral:reduced||quiet,reset}):null;
  const secondary=elastic?.motion??rawSecondary;
  if(!death.active){const result=applyPlayerSecondary(attack,arms,secondary);attack=result.attack;arms=result.arms;}
@@ -65,6 +67,10 @@ export function samplePlayerPresentation(previous,input={}){
   body=applyEvolutionBody(body,evolutionResponse.pose);
   if(!finalGlandClearance)arms=arms.map(a=>handFloorClearance(a,body).arm);
   if(!finalGlandClearance)arms=clearAttachedGland(arms,attack,body);
+ }
+ if(chitinResponse?.pose.weight>0&&!reduced&&!quiet&&!death.active){
+  body=applyChitinBody(body,chitinResponse.pose);
+  if(!finalGlandClearance)arms=clearAttachedGland(arms.map(a=>handFloorClearance(a,body).arm),attack,body);
  }
  if(growth?.weight>0&&!death.active){
   body=applyMutationGrowth(body,growth.weight);
@@ -86,7 +92,7 @@ export function samplePlayerPresentation(previous,input={}){
  attack.gland.scale=attachment.glandScale;
  const acidMorph=sampleAcidMorph(old?.acidMorph,{attack,glandPosition,time:input.time,reduced,quiet,reset});
  attack.gut.scale=acidMorph.gutScale;
- return {state:{...(growth?.state?{growth:growth.state}:{}),...(elastic?{elastic:elastic.state}:{}),...(director?{director:director.state}:{}),...(fusionResponse?{fusionResponse:fusionResponse.state}:{}),...(evolutionResponse?{evolutionResponse:evolutionResponse.state}:{}),death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,terminal:terminal.state,acidMorph:acidMorph.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},...(director?{animation:director.pose,combatStyle,...(growth?.state?{mutationGrowth:{weight:growth.weight,changed:growth.changed}}:{})}:{}),...(fusionResponse?{fusionResponse:fusionResponse.pose}:{}),...(evolutionResponse?{evolutionResponse:evolutionResponse.pose}:{}),heading,attack,death,fusion,body,arms,glandPosition,attachment,secondary,terminal,acidMorph};
+ return {state:{...(growth?.state?{growth:growth.state}:{}),...(elastic?{elastic:elastic.state}:{}),...(director?{director:director.state}:{}),...(fusionResponse?{fusionResponse:fusionResponse.state}:{}),...(evolutionResponse?{evolutionResponse:evolutionResponse.state}:{}),...(chitinResponse?{chitinResponse:chitinResponse.state}:{}),death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,terminal:terminal.state,acidMorph:acidMorph.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},...(director?{animation:director.pose,combatStyle,...(growth?.state?{mutationGrowth:{weight:growth.weight,changed:growth.changed}}:{})}:{}),...(fusionResponse?{fusionResponse:fusionResponse.pose}:{}),...(evolutionResponse?{evolutionResponse:evolutionResponse.pose}:{}),...(chitinResponse?{chitinResponse:chitinResponse.pose}:{}),heading,attack,death,fusion,body,arms,glandPosition,attachment,secondary,terminal,acidMorph};
 }
 
 export function creatureSurfaceTint(x,y,z,kind='enemy'){

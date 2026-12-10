@@ -100,3 +100,11 @@ test('Parasite Seeds committed acquisition uses shared growth pulse and clears c
  assert.deepEqual(c.changed,['parasiteSeeds']);assert.ok(c.weight>.99);
  assert.equal(call(c.state,1.11,{...p,parasiteSeeds:0}).weight,0);
 });
+
+test('Chitin Blades acquisition uses committed growth but does not add an attack snapshot',()=>{
+ const a=call(null,1),p={...base,level:2,chitinBlades:1};
+ assert.equal(call(a.state,1.02,{...base,chitinBlades:1}).weight,0);
+ const b=call(a.state,1.02,p),c=call(b.state,1.10,p);
+ assert.deepEqual(c.changed,['chitinBlades']);assert.ok(c.weight>.99);
+ assert.equal(call(c.state,1.11,{...p,chitinBlades:0}).weight,0);
+});
