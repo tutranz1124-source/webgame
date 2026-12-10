@@ -11,7 +11,7 @@ import {playerDeathPose,deathArmPose} from './player-death-pose.mjs';
 import {fusionPose} from './fusion-pose.mjs';
 import {blendDeathEntry} from './combat-transition.mjs';
 import {sampleMutationAttachments} from './mutation-attachment.mjs';
-import {secondaryMotion,applyPlayerSecondary,sampleElasticSecondary} from './secondary-motion.mjs';
+import {secondaryMotion,applyPlayerSecondary,sampleElasticSecondary,directTissueTarget} from './secondary-motion.mjs';
 import {clearAttachedGland} from './organ-clearance.mjs';
 import {sampleTerminalPose} from './run-combat-details.mjs';
 import {sampleAcidMorph} from './ecosystem-appearance.mjs';
@@ -53,7 +53,8 @@ export function samplePlayerPresentation(previous,input={}){
  }});
  // Only opted-in G08 presentation gets elastic secondary recovery.
  const signature=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane',...DIRECT_MUTATION_IDS].map(k=>progression[k]??0).join(':');
- const elastic=director||fusionResponse||evolutionResponse?sampleElasticSecondary(old?.elastic,{time:input.time,target:rawSecondary,signature,neutral:reduced||quiet,reset}):null;
+ const tissue=director||chitinResponse?directTissueTarget(rawSecondary,{progression,cues:director?.pose.cues??{},chitinWeight:chitinResponse?.pose.weight,neutral:reduced||quiet}):rawSecondary;
+ const elastic=director||fusionResponse||evolutionResponse||chitinResponse?sampleElasticSecondary(old?.elastic,{time:input.time,target:tissue,signature,neutral:reduced||quiet,reset}):null;
  const secondary=elastic?.motion??rawSecondary;
  if(!death.active){const result=applyPlayerSecondary(attack,arms,secondary);attack=result.attack;arms=result.arms;}
  // Authored additive style layer only for the authoritative director path.
