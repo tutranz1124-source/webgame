@@ -98,6 +98,12 @@ try{
   await g08Page.locator('#advanced-settings summary').click();await g08Page.locator('#reduced').check();
   await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.evolutionReleases==='0');
   pass('G08 real mutation geometry and reduced-motion gate');
+  await g08Page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-fortress&profile=1');await gameReady(g08Page);
+  assert.match(await g08Page.locator('#build').innerText(),/Living Fortress 3/);assert.ok(await g08Page.locator('#shield-row').isVisible());
+  await g08Page.waitForFunction(()=>Number(document.querySelector('#stage').dataset.fortressPulses)>0,{},{timeout:30000});await g08Page.screenshot({path:output+'/g08-fortress.png'});pass('G08 autonomous Fortress pulse rendered from actual receipt');
+  await g08Page.goto(host+'/?practice=1&g08=1&biome=containment&preset=boss&profile=1');await gameReady(g08Page);
+  await g08Page.waitForFunction(()=>Number(document.querySelector('#stage').dataset.bossArtTier)>=1&&Number(document.querySelector('#stage').dataset.bossArtSlots)>=2,{},{timeout:30000});
+  const slots=Number(await g08Page.locator('#stage').getAttribute('data-boss-art-slots'));assert.ok(slots>=2&&slots<=5);await g08Page.screenshot({path:output+'/g08-boss.png'});pass('G08 live boss metamorph rig uses accepted tier');
  }else assert.match(await g08Page.locator('#notice').innerText(),/G08 modules unavailable/);
  await g08Context.close();
  // Same deterministic practice workload, fixed 1/60 simulation tick, sequential contexts.

@@ -7,9 +7,9 @@ export function g08PracticeConfig(params,core,modules){
  return {requested,supported,enabled,theme:enabled&&params.get('biome')==='containment'?'containment':'laboratory'};
 }
 export function bossArtLifecycle(rig){
- let state=null,disposed=false;
+ let state=null,disposed=false,visibleSlots=0;
  return {update(sample,input,options){
   if(disposed)return;
-  state=sample(state,input);rig.update(state,{...options,visible:!!state});
- },reset(){if(disposed)return;state=null;rig.clear();},dispose(){if(disposed)return;disposed=true;state=null;rig.dispose();}};
+  state=sample(state,input);const layout=rig.update(state,{...options,visible:!!state});visibleSlots=Array.isArray(layout)?layout.filter(p=>p.visible).length:0;
+ },snapshot(){return {tier:state?.tier??null,visibleSlots};},reset(){if(disposed)return;state=null;visibleSlots=0;rig.clear();},dispose(){if(disposed)return;disposed=true;state=null;visibleSlots=0;rig.dispose();}};
 }
