@@ -5,6 +5,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {previewFixtures,seekFixture} from './preview-fixtures.mjs';
 import {createPreviewRig} from './preview-rig.mjs';
 import {createSkinTextureBank,createOrganSurfaceParams} from './skin-textures.mjs';
+import {createFloorSurface} from '../world/floor-surface.mjs';
 import {ART_THEME_IDS,createBiomeDressing} from '../world/biome-dressing.mjs';
 
 // Actual Three.js CPU scene graph and geometry; no WebGL context or FPS claim.
@@ -146,4 +147,12 @@ test('regional PBR uses only UV-bearing meshes and one borrowed map set through 
   for(const count of counts.values())assert.equal(count,0);
  }finally{bank.dispose();bank.dispose();}
  assert.equal(scene.children.length,0);for(const count of counts.values())assert.equal(count,1);
+});
+
+test('native floor maps use plane UVs and stay independent of floor material lifetime',()=>{
+ const floor=createFloorSurface(THREE,2000),p=floor.materialParams(),geometry=new THREE.PlaneGeometry(2000,2000),material=new THREE.MeshStandardMaterial({...p,color:0x40534e,roughness:.95}),counts=new Map([p.map,p.normalMap,p.roughnessMap].map(t=>[t,0]));
+ for(const tex of counts.keys())tex.addEventListener('dispose',()=>counts.set(tex,counts.get(tex)+1));
+ try{assert.equal(geometry.attributes.uv.count,geometry.attributes.position.count);assert.equal(material.map,p.map);assert.equal(p.map.repeat.x,12.5);assert.equal(p.normalMap.colorSpace,THREE.NoColorSpace);assert.equal(p.map.colorSpace,THREE.SRGBColorSpace);assert.equal(geometry.index.count,6);}
+ finally{material.dispose();geometry.dispose();for(const count of counts.values())assert.equal(count,0);floor.dispose();floor.dispose();}
+ for(const count of counts.values())assert.equal(count,1);
 });
