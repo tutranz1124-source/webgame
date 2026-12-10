@@ -1,10 +1,10 @@
 import {EVOLUTION_WEAPONS,validEvolutionRanks,type EvolutionRanks} from './evolution.ts';
 // Single fusion registry. All mutations are run-local; passive sources do not occupy weapon slots.
-export const WEAPON_IDS=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress',...EVOLUTION_WEAPONS,'acidTrail','parasiteSeeds','chitinBlades'] as const;
+export const WEAPON_IDS=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress',...EVOLUTION_WEAPONS,'acidTrail','parasiteSeeds','chitinBlades','toxicGlands'] as const;
 export type FusionWeapon=typeof WEAPON_IDS[number];
 export type FusionInput='spit'|'slappy'|'bubble'|'wiring'|'speed'|'health';
 export type FusionResult='shock'|'slobber'|'acid'|'handshake'|'neural'|'kinetic'|'fortress';
-export type FusionRanks=Readonly<{spit:number;slappy:number;bubble:number;wiring:number;shock:number;slobber?:number;acid?:number;handshake?:number;neural?:number;kinetic?:number;fortress?:number;acidTrail?:number;parasiteSeeds?:number;chitinBlades?:number;speed?:number;health?:number}>&EvolutionRanks;
+export type FusionRanks=Readonly<{spit:number;slappy:number;bubble:number;wiring:number;shock:number;slobber?:number;acid?:number;handshake?:number;neural?:number;kinetic?:number;fortress?:number;acidTrail?:number;parasiteSeeds?:number;chitinBlades?:number;toxicGlands?:number;speed?:number;health?:number}>&EvolutionRanks;
 export const FUSION_CATALOG=Object.freeze([
  Object.freeze({recipe:'shock-bubbles' as const,inputs:Object.freeze(['bubble','wiring'] as const),result:'shock' as const,name:'Shock Bubbles',experimental:false,g08:false,description:'Charged bubbles burst then chain.'}),
  Object.freeze({recipe:'slobber-slapper' as const,inputs:Object.freeze(['spit','slappy'] as const),result:'slobber' as const,name:'Slobber Slapper',experimental:true,g08:false,description:'Sweeping limb ejects a three-shot goo fan.'}),
