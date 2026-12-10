@@ -1,10 +1,11 @@
 // Read-only animation contract. This module never advances combat or creates hits.
+import type {BossPatternKind} from './boss-director.ts';
 import {STEP,type Vec} from './feasibility.ts';
 export type PlayerAttackWeapon='spit'|'slappy'|'bubble'|'wiring'|'shock'|'slobber'|'acid'|'handshake'|'neural'|'kinetic'|'fortress'|'tendril'|'bone';
 export type AttackPhase='anticipation'|'active'|'follow-through'|'recovery'|'interrupted';
 export type PlayerAttackSnapshot=Readonly<{id:number;weapon:PlayerAttackWeapon;phase:AttackPhase;progress:number;heading?:number;releasedAt:number}>;
 export type EnemyAttackKind='charger'|'shooter'|'elite'|'boss'|'toxic'|'exploder'|'controller';
-export type EnemyAttackStart=Readonly<Vec & {id:number;actorId:number;kind:EnemyAttackKind;startedAt:number;windup:number;heading?:number;radius?:number;length?:number;attackTier?:number;releasedAt?:number;projectileId?:number}>;
+export type EnemyAttackStart=Readonly<Vec & {id:number;actorId:number;kind:EnemyAttackKind;startedAt:number;windup:number;heading?:number;radius?:number;length?:number;attackTier?:number;pattern?:BossPatternKind;endX?:number;endY?:number;releasedAt?:number;projectileId?:number}>;
 export type EnemyAttackSnapshot=EnemyAttackStart&Readonly<{phase:AttackPhase;progress:number}>;
 const unit=(v:number)=>Math.max(0,Math.min(1,Number.isFinite(v)?v:0));
 // World +Z forward (renderer x,z = simulation x,y), not atan2(y,x) combat cue convention.
@@ -30,7 +31,7 @@ export class AttackPresentation {
   }
   return Object.freeze(out.sort((a,b)=>a.id-b.id));
  }
- begin(actorId:number,kind:EnemyAttackKind,at:number,windup:number,geometry:Vec&{heading?:number;radius?:number;length?:number;attackTier?:number}):void{
+ begin(actorId:number,kind:EnemyAttackKind,at:number,windup:number,geometry:Vec&{heading?:number;radius?:number;length?:number;attackTier?:number;pattern?:BossPatternKind;endX?:number;endY?:number}):void{
   this.enemy.set(actorId,Object.freeze({id:++this.sequence,actorId,kind,startedAt:at,windup,...geometry}));
  }
  releaseEnemy(actorId:number,at:number,projectileId?:number):void{

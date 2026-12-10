@@ -1,3 +1,4 @@
+import type {BossState} from './boss-director.ts';
 import { WORLD, RADIUS, type Vec } from './feasibility.ts';
 import { CHARGER, SHOOTER, ELITE, segmentDistance, type ChargerState, type ShooterState, type EliteState } from './encounters.ts';
 
@@ -5,7 +6,7 @@ import {EXPLODER,type ExploderState} from './ecosystem.ts';
 import type {ControlZone} from './tactical-enemies.ts';
 import {VARIANT_RULES,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
 
-export type AutoEnemy = Readonly<Vec & {id:number; hp:number; emergesAt?:number; charger?:Readonly<ChargerState>; shooter?:Readonly<ShooterState>; elite?:Readonly<EliteState>;variant?:EncounterVariant;variantState?:Readonly<VariantState>;exploder?:Readonly<ExploderState>}>;
+export type AutoEnemy = Readonly<Vec & {id:number; hp:number; emergesAt?:number; charger?:Readonly<ChargerState>; shooter?:Readonly<ShooterState>; elite?:Readonly<EliteState>;boss?:Readonly<BossState>;variant?:EncounterVariant;variantState?:Readonly<VariantState>;exploder?:Readonly<ExploderState>}>;
 export type AutoState = Readonly<{position:Readonly<Vec>; elapsed:number; enemies:readonly AutoEnemy[]; pickups:readonly Readonly<Vec & {id:number}>[]; goldDrops?:readonly Readonly<Vec & {id:number}>[]; hostileShots:readonly Readonly<Vec & {vx:number;vy:number;life:number}>[]; paused:boolean; defeated:boolean;controlZones?:readonly ControlZone[]; progression?:Readonly<{spit:number;slappy:number;bubble:number;wiring:number;shock:number;slobber?:number;acid?:number;handshake?:number;neural?:number;kinetic?:number;fortress?:number;tendril?:number;bone?:number}>}>;
 const LOOK = 48;
 const SAFE = 95;
@@ -32,6 +33,8 @@ export function autoPilot(s:AutoState):Vec {
   const hazards:{start:Readonly<Vec>;end:Readonly<Vec>;radius:number}[]=[];
   for(const e of enemies){
     const c=e.charger,h=e.shooter;
+    const pattern=e.elite?.phase==='windup'?e.boss?.pattern:undefined;
+    if(pattern)hazards.push({start:pattern,end:pattern.kind==='inspection'?{x:pattern.endX!,y:pattern.endY!}:pattern,radius:pattern.radius+18});
     if(e.exploder?.phase==='windup')hazards.push({start:e,end:e,radius:EXPLODER.radius+18});
     if(e.variant==='toxic'&&e.variantState?.phase==='windup')hazards.push({start:e,end:e,radius:VARIANT_RULES.toxic.radius+18});
     if(c&&(c.phase==='windup'||c.phase==='charge'))hazards.push({start:e,end:{x:e.x+c.dx*c.distance,y:e.y+c.dy*c.distance},radius:CHARGER.hitRadius+18});
@@ -47,7 +50,7 @@ export function autoPilot(s:AutoState):Vec {
     if(target)score+=(distance(p,target)-distance(q,target))*.8;
     else if(nearest)score+=(Math.abs(distance(p,nearest)-preferred)-Math.abs(distance(q,nearest)-preferred))*.45;
     else score+=(distance(p,{x:WORLD/2,y:WORLD/2})-distance(q,{x:WORLD/2,y:WORLD/2}))*.2;
-    for(const e of enemies){const radius=e.elite?.phase==='windup'?ELITE.radius+30:meleeOnly?(e.elite?MELEE_DISTANCE:MELEE_CLEARANCE):SAFE;const d=distance(q,e);score-=Math.max(0,radius-d)*3;}
+    for(const e of enemies){const radius=e.elite?.phase==='windup'&&!e.boss?.pattern?ELITE.radius+30:meleeOnly?(e.elite?MELEE_DISTANCE:MELEE_CLEARANCE):SAFE;const d=distance(q,e);score-=Math.max(0,radius-d)*3;}
     for(const h of hazards){const d=segmentDistance(q.x,q.y,h.start.x,h.start.y,h.end.x,h.end.y);score-=Math.max(0,h.radius-d)*8;}
     if(score>best){best=score;result={x:dir.x*scale,y:dir.y*scale};}
   }
