@@ -33,3 +33,6 @@ Read latest coord/g08 branch SHA, its tree and this file at that exact SHA. Appe
 ## Ledger
 ### G08-INIT | 2026-12-10 | coordinator | START
 G07 tested release baseline pinned above. Four lanes proposed with exclusive code boundaries, shared contract protocol and common ledger. No G08 gameplay/animation/model/engine implementation yet. First batch A1/B1/C1/D1; D to enable scoped CI and prepare integration freeze. Unmerged legacy recipe concepts remain proposals pending full migration. Main and Pages unchanged. No release promotion.
+
+### G08A1-da1543e-start | 2026-12-10 UTC | A | START
+A owns core/tests only. Additive IDs neural/kinetic/fortress; recipes neural-venom/kinetic-slam/living-fortress. Separate G08 opt-in, prior call signatures unchanged. Weapon+passive retains rank-3 passive bonus and weapon slot count; input cannot be repurchased. B/C/D to consume actual combat cue and radius/shield snapshots. No release activation until integrated acceptance. Source base da1543e914c61e6d28daff5abe3fd8ff66aaf8406233ac60ac7af8890350bdf8.
