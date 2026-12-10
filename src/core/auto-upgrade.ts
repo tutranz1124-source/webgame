@@ -6,7 +6,7 @@ export type AutoUpgradePolicy=Readonly<{xp:boolean;gold:boolean;style:UpgradeSty
 export const DEFAULT_AUTO_UPGRADE:AutoUpgradePolicy=Object.freeze({xp:false,gold:false,style:'balanced',reserveGold:60,maxGoldPerRun:100});
 export const AUTO_GOLD_INTERVAL=5;
 export type UpgradeContext=Readonly<{progression:Readonly<Pick<Progression,'spit'|'slappy'|'bubble'|'wiring'|'shock'|'slobber'|'attack'|'speed'|'health'|'maxHp'|'activeSlots'>&{acid?:number;handshake?:number;neural?:number;kinetic?:number;fortress?:number;tendril?:number;bone?:number;membrane?:number;regeneration?:number}>;hp:number;nearbyEnemies:number}>;
-export type AutoUpgradeResult=Readonly<{kind:'idle'|'manual-fusion'|'blocked'|'xp'|'gold'|'purchase-failed';id?:UpgradeId;cost?:number}>;
+export type AutoUpgradeResult=Readonly<{kind:'idle'|'manual-fusion'|'manual-specialization'|'blocked'|'xp'|'gold'|'purchase-failed';id?:UpgradeId;cost?:number}>;
 export function validPolicy(p:AutoUpgradePolicy):boolean {
   return !!p&&typeof p.xp==='boolean'&&typeof p.gold==='boolean'&&['balanced','survival','fusion-prep','slobber-prep'].includes(p.style)&&Number.isSafeInteger(p.reserveGold)&&p.reserveGold>=0&&Number.isSafeInteger(p.maxGoldPerRun)&&p.maxGoldPerRun>=0;
 }
@@ -40,7 +40,7 @@ export function upgradeScore(id:UpgradeId,c:UpgradeContext,style:UpgradeStyle):n
 export function chooseAutoXp(offer:Offer,c:UpgradeContext,policy:AutoUpgradePolicy):UpgradeId|null {
   if(!validPolicy(policy)||!policy.xp||offer.choices.some(q=>q.id==='fusion'))return null;
   let id:UpgradeId|null=null,best=-Infinity;
-  for(const q of offer.choices){const score=upgradeScore(q.id,c,policy.style);if(score>best){id=q.id;best=score;}}
+  for(const q of offer.choices){if(q.specializationOptions)continue;const score=upgradeScore(q.id,c,policy.style);if(score>best){id=q.id;best=score;}}
   return id;
 }
 export function chooseAutoGold(quotes:readonly ShopQuote[],c:UpgradeContext,policy:AutoUpgradePolicy,balance:number,spent:number):ShopQuote|null {
@@ -49,7 +49,7 @@ export function chooseAutoGold(quotes:readonly ShopQuote[],c:UpgradeContext,poli
   if(budget<=0)return null;
   let best:ShopQuote|null=null,high=-Infinity;
   for(const q of quotes){
-    if(q.id==='fusion'||!Number.isSafeInteger(q.cost)||q.cost<=0||q.cost>budget)continue;
+    if(q.id==='fusion'||q.specializationOptions||!Number.isSafeInteger(q.cost)||q.cost<=0||q.cost>budget)continue;
     // Mild price penalty retains strategic priority while discouraging expensive marginal upgrades.
     const score=upgradeScore(q.id,c,policy.style)-q.cost*.35;
     if(score>=15&&score>high){best=q;high=score;}

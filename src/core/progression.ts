@@ -1,3 +1,4 @@
+import {specializationOptions,validSpecialization,validSpecializations,specializedWeapon,specializedMembrane,specializedRegeneration,type SpecializationId,type SpecializableId,type SpecializationSnapshot} from './specialization.ts';
 import {EVOLUTION_CATALOG,EVOLUTION_IDS,evolutionDamage,type EvolutionId} from './evolution.ts';
 import { activeWeaponSlots, MAX_ACTIVE_WEAPONS, sourceConsumed, validFusionRanks, resolveFusion, sameFusion, type FusionPreview, FUSION_CATALOG } from './fusion.ts';
 
@@ -6,7 +7,7 @@ import { shopPrice, type ShopQuote, type ShopUpgradeId } from './evolution-shop.
 import type { GoldWallet } from './gold-economy.ts';
 
 export type UpgradeId = EvolutionId | 'spit' | 'slappy' | 'bubble' | 'wiring' | 'fusion' | 'shock' | 'slobber' | 'acid' | 'handshake' | 'neural' | 'kinetic' | 'fortress' | 'attack' | 'speed' | 'health' | 'recover';
-export type Upgrade = Readonly<{id:UpgradeId;name:string;description:string;fusion?:FusionPreview}>;
+export type Upgrade = Readonly<{id:UpgradeId;name:string;description:string;fusion?:FusionPreview;specializationOptions?:readonly Readonly<{id:SpecializationId;name:string;description:string}>[]}>;
 export type Offer = Readonly<{id:number;level:number;choices:ReadonlyArray<Upgrade>;fusionOptions?:readonly FusionPreview[]}>;
 export const BUBBLE_RULES = Object.freeze({damage:18,rankDamage:5,interval:1.7,speed:70,life:2.4,contact:18,radius:62,range:300,cap:12});
 export const WIRING_RULES = Object.freeze({damage:11,rankDamage:4,interval:1.35,range:200,hop:90,visualLife:.18});
@@ -34,6 +35,11 @@ export class Progression {
   membrane=0;
   regeneration=0;
   readonly evolutionEnabled:boolean;
+  readonly specializationEnabled:boolean;
+  private branches:Partial<Record<SpecializableId,SpecializationId>>={};
+  get specializations():SpecializationSnapshot{return Object.freeze({...this.branches});}
+  specializationFor(id:SpecializableId):SpecializationId|undefined{return this.specializationEnabled&&this[id]>=3?this.branches[id]:undefined;}
+  private validBuild():boolean{return validFusionRanks(this)&&validSpecializations(this.branches,this)&&(!this.specializationEnabled||this.evolutionEnabled);}
   private readonly g08Fusion:boolean;
   private readonly experimentalFusion:boolean;
   private readonly fusionEnabled:boolean;
@@ -45,7 +51,7 @@ export class Progression {
   }
   private history:FusionPreview[] = [];
   // Until the attack and confirmation UI ship, the normal game never opts in.
-  constructor(fusionEnabled=false,experimentalFusion=false,g08Fusion=false,evolutionEnabled=false){this.evolutionEnabled=evolutionEnabled;this.g08Fusion=g08Fusion;this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;}
+  constructor(fusionEnabled=false,experimentalFusion=false,g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){this.evolutionEnabled=evolutionEnabled;this.specializationEnabled=evolutionEnabled&&specializationEnabled;this.g08Fusion=g08Fusion;this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;}
   get fusionHistory():ReadonlyArray<FusionPreview>{return Object.freeze([...this.history]);}
   attack = 0;
   speed = 0;
@@ -102,8 +108,9 @@ export class Progression {
     if(this.fusionEnabled&&this.experimentalFusion&&this.handshake>0&&this.handshake<5)choices.push({id:'handshake',name:'Shocking Handshake',description:`Rank ${this.handshake} → ${this.handshake+1}: sweep ${this.handshakeDamage} → ${this.handshakeDamage+6}; chain ${this.handshakeChainDamage} → ${this.handshakeChainDamage+3}`});
     if(this.fusionEnabled&&this.experimentalFusion&&this.g08Fusion)for(const id of ['neural','kinetic','fortress'] as const)if(this[id]>0&&this[id]<5){const recipe=FUSION_CATALOG.find(q=>q.result===id)!;choices.push({id,name:recipe.name,description:`Rank ${this[id]} → ${this[id]+1}: strengthen ${id==='neural'?'projectile and chain':id==='kinetic'?'charged sweep':'shield and break burst'}.`});}
     if(this.evolutionEnabled)for(const id of EVOLUTION_IDS){const rule=EVOLUTION_CATALOG[id],rank=this[id];if(rank>=rule.maxRank||(rule.kind==='weapon'&&rank===0&&this.activeSlots>=MAX_ACTIVE_WEAPONS))continue;
-      const next=rank+1,description=id==='tendril'?`${evolutionDamage(id,next)} damage · 60° sector · radius 128 · up to 3 enemies`:id==='bone'?`${evolutionDamage(id,next)} damage · 360° burst · radius 96`:id==='membrane'?`${8+(next-1)*4} separate shield · recharge 3/s after 5s without hit`:`${next*.5} HP/s after 4s without hit`;
-      choices.push({id,name:rule.name,description:`Rank ${rank} → ${next}: ${description}.`});}
+      const next=rank+1,branch=this.specializationFor(id),weapon=id==='tendril'||id==='bone'?specializedWeapon(id,branch):null,shield=specializedMembrane(branch),regen=specializedRegeneration(branch),description=id==='tendril'?`${evolutionDamage(id,next,branch)} damage · 60° sector · radius ${weapon!.radius} · up to ${weapon!.targets} enemies`:id==='bone'?`${evolutionDamage(id,next,branch)} damage · 360° burst · radius ${weapon!.radius}`:id==='membrane'?`${8+(next-1)*4+shield.capacityBonus} separate shield · recharge ${shield.rechargeRate}/s after 5s without hit`:`${next*.5*regen.rateFactor} HP/s after ${regen.delay}s without hit`;
+      const options=this.specializationEnabled&&next===3&&!branch?specializationOptions(id):undefined;
+      choices.push({id,name:rule.name,description:`Rank ${rank} → ${next}: ${description}.${options?' Choose one specialization; modifiers are scoped to this mutation.':''}`,...(options?{specializationOptions:options}:{})});}
     return choices;
   }
   private prepare():void {
@@ -127,11 +134,14 @@ export class Progression {
     if(!ordered.length)ordered.push({id:'recover',name:'Take a Breather',description:'Recover up to 15 HP (no additional effect at full health).'});
     this.current=Object.freeze({id:this.nextId++,level:this.level+1,choices:Object.freeze(ordered.map(c=>Object.freeze(c))),...(fusion?{fusionOptions}:{})});
   }
-  accept(offerId:number,choice:UpgradeId,confirmed=false,recipe?:FusionPreview['recipe']):boolean {
+  accept(offerId:number,choice:UpgradeId,confirmed=false,recipe?:FusionPreview['recipe'],specialization?:SpecializationId):boolean {
     if(!this.current||this.current.id!==offerId||!this.current.choices.some(c=>c.id===choice))return false;
     // Validate the exact offered recipe again before touching XP or ranks.
     const selected=this.current.choices.find(c=>c.id===choice)!;
     if(choice!=='fusion'&&recipe!==undefined)return false;
+    const currentChoice=this.eligibleChoices().find(q=>q.id===choice);
+    if(selected.specializationOptions){if(!confirmed||!selected.specializationOptions.some(q=>q.id===specialization)||!currentChoice?.specializationOptions?.some(q=>q.id===specialization))return false;}
+    else if(specialization!==undefined||currentChoice?.specializationOptions)return false;
     if(choice!=='fusion'&&choice!=='recover'&&!this.eligibleChoices().some(q=>q.id===choice))return false;
     let fusion:FusionPreview|null=null;
     if(choice==='fusion'){
@@ -141,20 +151,20 @@ export class Progression {
       fusion=resolveFusion(this,offered.inputs[0].id,offered.inputs[1].id,this.experimentalFusion,this.g08Fusion);
       if(!fusion||!sameFusion(offered,fusion))return false;
     }
-    if(this.xp<this.threshold||!validFusionRanks(this))return false;
+    if(this.xp<this.threshold||!this.validBuild())return false;
     this.xp-=this.threshold;this.level++;
-    this.applyMutation(choice,fusion);
+    this.applyMutation(choice,fusion,specialization);
     this.current=null;this.prepare();return true;
   }
-  private applyMutation(choice:UpgradeId,fusion:FusionPreview|null):void {
+  private applyMutation(choice:UpgradeId,fusion:FusionPreview|null,specialization?:SpecializationId):void {
     if(fusion){for(const input of fusion.inputs)this[input.id]=0;this[fusion.result.id]=fusion.result.rank;this.history.push(fusion);}
-    if(choice==='tendril'||choice==='bone'||choice==='membrane'||choice==='regeneration'){this[choice]++;return;}
+    if(choice==='tendril'||choice==='bone'||choice==='membrane'||choice==='regeneration'){this[choice]++;if(specialization)this.branches[choice]=specialization;return;}
     if(choice==='spit')this.spit++;else if(choice==='slappy')this.slappy++;else if(choice==='bubble')this.bubble++;else if(choice==='wiring')this.wiring++;else if(choice==='shock')this.shock++;else if(choice==='slobber')this.slobber++;else if(choice==='acid')this.acid++;else if(choice==='handshake')this.handshake++;else if(choice==='neural')this.neural++;else if(choice==='kinetic')this.kinetic++;else if(choice==='fortress')this.fortress++;else if(choice==='attack')this.attack++;else if(choice==='speed')this.speed++;else if(choice==='health')this.health++;
   }
   /** Same eligibility as XP upgrades, without rotating the available catalog. */
   shopQuotes():readonly ShopQuote[] {
     if(this.current||this.xp>=this.threshold)return Object.freeze([]);
-    if(!validFusionRanks(this)||![this.attack,this.speed,this.health].every(n=>Number.isInteger(n)&&n>=0&&n<=3))return Object.freeze([]);
+    if(!this.validBuild()||![this.attack,this.speed,this.health].every(n=>Number.isInteger(n)&&n>=0&&n<=3))return Object.freeze([]);
     const quotes:ShopQuote[]=this.eligibleChoices().map(choice=>{
       const id=choice.id as Exclude<ShopUpgradeId,'fusion'>,fromRank=this[id],toRank=fromRank+1;
       return Object.freeze({...choice,id,fromRank,toRank,cost:shopPrice(id,toRank)});
@@ -163,13 +173,15 @@ export class Progression {
     return Object.freeze(quotes);
   }
   /** Synchronous transaction: revalidate the quote before debit; no callbacks between debit and mutation. */
-  purchaseGold(wallet:GoldWallet,quote:ShopQuote,confirmed=false):boolean {
+  purchaseGold(wallet:GoldWallet,quote:ShopQuote,confirmed=false,specialization?:SpecializationId):boolean {
     if(!quote)return false;
     const current=this.shopQuotes().find(q=>q.id===quote.id&&(q.id!=='fusion'||sameFusion(q.fusion!,quote.fusion)));
     if(!current||current.cost!==quote.cost||current.fromRank!==quote.fromRank||current.toRank!==quote.toRank)return false;
     if(current.fusion&&(confirmed!==true||!quote.fusion||!sameFusion(current.fusion,quote.fusion)))return false;
+    if(current.specializationOptions){if(!confirmed||!validSpecialization(current.id,specialization)||!quote.specializationOptions?.some(q=>q.id===specialization)||!current.specializationOptions.some(q=>q.id===specialization))return false;}
+    else if(specialization!==undefined||quote.specializationOptions)return false;
     if(!wallet.spend(current.cost))return false;
-    this.applyMutation(current.id,current.fusion??null);
+    this.applyMutation(current.id,current.fusion??null,specialization);
     return true;
   }
 }

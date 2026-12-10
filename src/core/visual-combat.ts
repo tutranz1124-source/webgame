@@ -1,3 +1,4 @@
+import {specializedRegeneration,type SpecializationId} from './specialization.ts';
 import {EVOLUTION_CATALOG,evolutionDamage,selectEvolutionAttack,membraneCapacity,membraneStep,membraneHit,regenerationStep,type EvolutionWeapon} from './evolution.ts';
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
@@ -30,7 +31,7 @@ export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;am
 export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
 export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';phase:'release'|'impact'|'absorb'|'break';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;points?:readonly Readonly<Vec>[] }>;
-export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;targets?:readonly Readonly<Vec & {id:number;hpDamage:number}>[]}>;
+export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;targets?:readonly Readonly<Vec & {id:number;hpDamage:number}>[]}>;
 export class VisualCombat extends Foundation {
   private evolutionCues:EvolutionCue[]=[];
   private evolutionCueSequence=0;
@@ -41,15 +42,15 @@ export class VisualCombat extends Foundation {
   private membraneState={value:0,delay:0};
   private lastAcceptedHitAt=-Infinity;
   get membraneShield():number{return this.progression.evolutionEnabled?this.membraneState.value:0;}
-  get maxMembraneShield():number{return this.progression.evolutionEnabled?membraneCapacity(this.progression.membrane):0;}
+  get maxMembraneShield():number{return this.progression.evolutionEnabled?membraneCapacity(this.progression.membrane,this.progression.specializationFor('membrane')):0;}
   private updateEvolutionAttacks():void {
     for(const id of ['tendril','bone'] as const){
-      const rank=this.progression[id],damage=evolutionDamage(id,rank);
+      const rank=this.progression[id],branch=this.progression.specializationFor(id),damage=evolutionDamage(id,rank,branch);
       if(!damage||(id==='tendril'?this.tendrilTimer:this.boneTimer)>0)continue;
-      const attack=selectEvolutionAttack(id,this.position,this.enemies,this.elapsed);if(!attack)continue;
+      const attack=selectEvolutionAttack(id,this.position,this.enemies,this.elapsed,branch);if(!attack)continue;
       if(id==='tendril')this.tendrilTimer=EVOLUTION_CATALOG.tendril.interval;else this.boneTimer=EVOLUTION_CATALOG.bone.interval;
       const targets=attack.targets.map(e=>{const before=e.hp;this.hit(e,damage,this.position,id==='tendril'?'slap':'bubble');return Object.freeze({id:e.id,x:e.x,y:e.y,hpDamage:before-Math.max(0,e.hp)});});
-      this.evolutionCue({...this.position,weapon:id,phase:'release',angle:attack.angle,radius:attack.radius,halfAngle:attack.halfAngle,targets:Object.freeze(targets)});
+      this.evolutionCue({...this.position,weapon:id,phase:'release',angle:attack.angle,radius:attack.radius,halfAngle:attack.halfAngle,...(branch?{specialization:branch}:{}),targets:Object.freeze(targets)});
     }
   }
   private fusionCues:FusionCombatCue[]=[];
@@ -71,7 +72,7 @@ export class VisualCombat extends Foundation {
   private zones:ControlZone[]=[];
   get controlZones():readonly ControlZone[]{return Object.freeze([...this.zones]);}
   private activeEnemy(e:Enemy):boolean{return e.hp>0&&(e.emergesAt??0)<=this.elapsed;}
-  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false){super();this.ecosystem=Object.freeze({...ecosystem});this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.ecosystem=Object.freeze({...ecosystem});this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   private readonly lifecycle=new RunLifecycle();
@@ -127,11 +128,11 @@ export class VisualCombat extends Foundation {
     if(!this.shopOpen)return false;
     this.shopSession=null;this.setPause('shop',false);return true;
   }
-  buyShopUpgrade(quote:ShopQuote,confirmed=false):boolean {
+  buyShopUpgrade(quote:ShopQuote,confirmed=false,specialization?:SpecializationId):boolean {
     // Session-owned quote identity rejects stale/repeated requests and quotes from other runs.
     if(this.runResult||this.lifecycle.settlementReady||!this.shopSession||this.defeated||this.machineOpen||this.progression.offer||!this.shopSession.includes(quote))return false;
     const oldMax=this.progression.maxHp;
-    if(!this.progression.purchaseGold(this.wallet,quote,confirmed))return false;
+    if(!this.progression.purchaseGold(this.wallet,quote,confirmed,specialization))return false;
     this.runGoldSpent+=quote.cost;
     if(quote.id==='fusion')this.resetFusionTimers(quote.fusion?.result.id);
     if(this.progression.maxHp!==oldMax)this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
@@ -147,6 +148,7 @@ export class VisualCombat extends Foundation {
     const offer=this.progression.offer;
     if(offer&&(!policy.xp||!this.pausedOnlyFor('upgrade')))return {kind:'blocked'};
     if(offer?.choices.some(q=>q.id==='fusion'))return {kind:'manual-fusion'};
+    if(offer?.choices.every(q=>!!q.specializationOptions))return {kind:'manual-specialization'};
     if(!offer&&(!policy.gold||!this.canOpenShop||this.elapsed<this.nextAutomaticGoldAt))return {kind:'idle'};
     const context:UpgradeContext={progression:this.progression,hp:this.hp,nearbyEnemies:this.enemies.filter(e=>e.hp>0&&(e.emergesAt??0)<=this.elapsed&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=120).length};
     if(offer){
@@ -194,10 +196,10 @@ export class VisualCombat extends Foundation {
     }
   }
   protected override get movementSpeed():number {return SPEED*this.progression.moveFactor*controlSpeedFactor(this.zones,this.position,this.elapsed);}
-  choose(offerId:number,choice:UpgradeId,confirmed=false,recipe?:FusionPreview['recipe']):boolean {
+  choose(offerId:number,choice:UpgradeId,confirmed=false,recipe?:FusionPreview['recipe'],specialization?:SpecializationId):boolean {
     if(this.runResult||this.lifecycle.settlementReady||this.defeated||this.shopOpen)return false;
     const oldMax=this.progression.maxHp;
-    if(!this.progression.accept(offerId,choice,confirmed,recipe))return false;
+    if(!this.progression.accept(offerId,choice,confirmed,recipe,specialization))return false;
     if(choice==='fusion')this.resetFusionTimers(this.progression.fusionHistory.at(-1)?.result.id);
     if(this.progression.maxHp!==oldMax)this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
     if(choice==='recover')this.hp=Math.min(this.progression.maxHp,this.hp+15);
@@ -267,10 +269,10 @@ export class VisualCombat extends Foundation {
     if(this.progression.evolutionEnabled){
       this.tendrilTimer=Math.max(0,this.tendrilTimer-dt*this.progression.attackFactor);
       this.boneTimer=Math.max(0,this.boneTimer-dt*this.progression.attackFactor);
-      this.membraneState=membraneStep(this.membraneState,this.progression.membrane,dt);
+      this.membraneState=membraneStep(this.membraneState,this.progression.membrane,dt,this.progression.specializationFor('membrane'));
       // No previous hit means the full step is eligible; avoid Infinity in helper.
-      const quiet=Number.isFinite(this.lastAcceptedHitAt)?this.elapsed-this.lastAcceptedHitAt:EVOLUTION_CATALOG.regeneration.rechargeDelay+dt;
-      this.hp=regenerationStep(this.hp,this.progression.maxHp,this.progression.regeneration,quiet,dt);
+      const quiet=Number.isFinite(this.lastAcceptedHitAt)?this.elapsed-this.lastAcceptedHitAt:specializedRegeneration(this.progression.specializationFor('regeneration')).delay+dt;
+      this.hp=regenerationStep(this.hp,this.progression.maxHp,this.progression.regeneration,quiet,dt,this.progression.specializationFor('regeneration'));
     }
     this.spawnTimer -= dt;
     this.fireTimer = Math.max(0, this.fireTimer - dt*this.progression.attackFactor);
@@ -373,7 +375,7 @@ export class VisualCombat extends Foundation {
     if(this.hurtTimer>0||this.defeated)return;
     if(this.progression.evolutionEnabled){
       if(damage>0)this.lastAcceptedHitAt=this.elapsed;
-      const m=membraneHit(this.membraneState,this.progression.membrane,damage);this.membraneState=m.state;damage=m.damage;
+      const m=membraneHit(this.membraneState,this.progression.membrane,damage,this.progression.specializationFor('membrane'));this.membraneState=m.state;damage=m.damage;
       if(m.absorbed>0)this.evolutionCue({...this.position,weapon:'membrane',phase:'absorb',absorbed:m.absorbed});
     }
     const result=this.progression.fortress>0?shieldHit(this.shieldState,this.progression.fortress,damage):null;

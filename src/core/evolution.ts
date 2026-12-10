@@ -1,3 +1,4 @@
+import {specializedWeapon,specializedMembrane,specializedRegeneration,type SpecializationId} from './specialization.ts';
 // G08A2: run-local mutation rules, geometry and defensive resource math.
 export const EVOLUTION_CATALOG=Object.freeze({
  tendril:Object.freeze({name:'Tendril Lash',kind:'weapon',maxRank:5,price:24,tags:Object.freeze(['direct','sector']),damage:14,rankDamage:4,radius:128,halfAngle:Math.PI/6,interval:1.45,targets:3}),
@@ -17,10 +18,10 @@ export type MembraneState=Readonly<{value:number;delay:number}>;
 const bounded=(n:number,max:number)=>Number.isFinite(n)?Math.min(max,Math.max(0,n)):0;
 const rank=(n:number,max:number)=>Number.isInteger(n)&&n>=1&&n<=max?n:0;
 export function validEvolutionRanks(r:EvolutionRanks):boolean{return EVOLUTION_IDS.every(id=>{const n=r[id]===undefined?0:r[id]!;return Number.isInteger(n)&&n>=0&&n<=EVOLUTION_CATALOG[id].maxRank;});}
-export function evolutionDamage(id:EvolutionWeapon,level:number):number{const r=rank(level,5),rule=EVOLUTION_CATALOG[id];return r?rule.damage+(r-1)*rule.rankDamage:0;}
+export function evolutionDamage(id:EvolutionWeapon,level:number,choice?:SpecializationId):number{const r=rank(level,5),rule=EVOLUTION_CATALOG[id];return r?(rule.damage+(r-1)*rule.rankDamage)*specializedWeapon(id,choice).damageFactor:0;}
 /** Targeting is deterministic; one hit attempt per target, no pull, no recursive proc. */
-export function selectEvolutionAttack<T extends Target>(id:EvolutionWeapon,origin:Point,enemies:readonly T[],elapsed:number){
- const rule=EVOLUTION_CATALOG[id];
+export function selectEvolutionAttack<T extends Target>(id:EvolutionWeapon,origin:Point,enemies:readonly T[],elapsed:number,choice?:SpecializationId){
+ const rule=specializedWeapon(id,choice);
  if(![origin.x,origin.y,elapsed].every(Number.isFinite))return null;
  const eligible=enemies.filter(e=>e.hp>0&&(e.emergesAt??0)<=elapsed&&Number.isFinite(e.x)&&Number.isFinite(e.y)&&Math.hypot(e.x-origin.x,e.y-origin.y)<=rule.radius)
   .map(e=>({enemy:e,distance:Math.hypot(e.x-origin.x,e.y-origin.y)})).sort((a,b)=>a.distance-b.distance||a.enemy.id-b.enemy.id);
@@ -28,21 +29,21 @@ export function selectEvolutionAttack<T extends Target>(id:EvolutionWeapon,origi
  const angle=Math.atan2(eligible[0].enemy.y-origin.y,eligible[0].enemy.x-origin.x);
  const candidates=id==='bone'?eligible:eligible.filter(({enemy,distance})=>distance===0||((enemy.x-origin.x)*Math.cos(angle)+(enemy.y-origin.y)*Math.sin(angle))>=distance*Math.cos(EVOLUTION_CATALOG.tendril.halfAngle)-1e-9);
  const seen=new Set<number>(),targets:T[]=[];
- for(const {enemy} of candidates){if(seen.has(enemy.id))continue;seen.add(enemy.id);targets.push(enemy);if(id==='tendril'&&targets.length>=EVOLUTION_CATALOG.tendril.targets)break;}
+ for(const {enemy} of candidates){if(seen.has(enemy.id))continue;seen.add(enemy.id);targets.push(enemy);if(id==='tendril'&&targets.length>=rule.targets)break;}
  return {angle:id==='bone'?0:angle,radius:rule.radius,halfAngle:id==='bone'?Math.PI:EVOLUTION_CATALOG.tendril.halfAngle,targets};
 }
-export function membraneCapacity(level:number):number{const r=rank(level,3),m=EVOLUTION_CATALOG.membrane;return r?m.capacity+(r-1)*m.rankCapacity:0;}
-export function membraneStep(state:MembraneState,level:number,dt:number):MembraneState{
- const m=EVOLUTION_CATALOG.membrane,cap=membraneCapacity(level),delta=bounded(dt,.1),delay=bounded(state.delay,m.rechargeDelay);
- return {value:bounded(bounded(state.value,cap)+Math.max(0,delta-delay)*m.rechargeRate,cap),delay:Math.max(0,delay-delta)};
+export function membraneCapacity(level:number,choice?:SpecializationId):number{const r=rank(level,3),m=EVOLUTION_CATALOG.membrane;return r?m.capacity+(r-1)*m.rankCapacity+specializedMembrane(choice).capacityBonus:0;}
+export function membraneStep(state:MembraneState,level:number,dt:number,choice?:SpecializationId):MembraneState{
+ const m=EVOLUTION_CATALOG.membrane,cap=membraneCapacity(level,choice),delta=bounded(dt,.1),delay=bounded(state.delay,m.rechargeDelay);
+ return {value:bounded(bounded(state.value,cap)+Math.max(0,delta-delay)*specializedMembrane(choice).rechargeRate,cap),delay:Math.max(0,delay-delta)};
 }
-export function membraneHit(state:MembraneState,level:number,damage:number){
- const cap=membraneCapacity(level),incoming=Number.isFinite(damage)?Math.max(0,damage):0,value=bounded(state.value,cap),absorbed=Math.min(value,incoming);
+export function membraneHit(state:MembraneState,level:number,damage:number,choice?:SpecializationId){
+ const cap=membraneCapacity(level,choice),incoming=Number.isFinite(damage)?Math.max(0,damage):0,value=bounded(state.value,cap),absorbed=Math.min(value,incoming);
  return {state:{value:value-absorbed,delay:incoming>0&&cap>0?EVOLUTION_CATALOG.membrane.rechargeDelay:state.delay},damage:incoming-absorbed,absorbed};
 }
-export function regenerationStep(hp:number,maxHp:number,level:number,quietSeconds:number,dt:number):number{
+export function regenerationStep(hp:number,maxHp:number,level:number,quietSeconds:number,dt:number,choice?:SpecializationId):number{
  const r=rank(level,3),rule=EVOLUTION_CATALOG.regeneration;
  if(!r||!Number.isFinite(hp)||!Number.isFinite(maxHp)||hp<=0||hp>=maxHp||!Number.isFinite(quietSeconds))return hp;
- const delta=bounded(dt,.1),active=bounded(quietSeconds-rule.rechargeDelay,delta);
- return Math.min(maxHp,hp+active*r*rule.rate);
+ const delta=bounded(dt,.1),modifier=specializedRegeneration(choice),active=bounded(quietSeconds-modifier.delay,delta);
+ return Math.min(maxHp,hp+active*r*rule.rate*modifier.rateFactor);
 }
