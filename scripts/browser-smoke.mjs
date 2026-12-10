@@ -74,12 +74,13 @@ try{
  const reopened=await context.newPage();observe(reopened);await reopened.goto(host);await gameReady(reopened);assert.ok((await balance(reopened)).revision>=after.revision);assert.equal(await reopened.evaluate(()=>localStorage.getItem('mutation-mayhem:run-journal:v1')),journalBefore);pass('ownership released and wallet survives page close');
  const lab=await context.newPage();observe(lab);await lab.goto(host+'/experiments/three-lab/creature/preview.html');await lab.locator('#fixture option').first().waitFor({state:'attached'});await lab.waitForFunction(()=>document.querySelector('#metrics')?.textContent.trim().length>0);assert.equal(await lab.locator('#error').innerText(),'');assert.equal(await lab.locator('canvas').count(),1);await lab.screenshot({path:output+'/creature-lab.png'});// C8+ review contract, optional on isolated D baseline. Test the actual built page.
  if(await lab.locator('#review-link').count()){
-  const reviewPath=host+'/experiments/three-lab/creature/preview.html',reviewCases=[];
+  const reviewPath=host+'/experiments/three-lab/creature/preview.html',reviewCases=[],hasQuality=!!await lab.locator('#biome-quality').count();
   for(const tier of [1,2,3])for(const angle of [0,90,180])reviewCases.push({fixture:'g08-professor-form-'+tier,angle,depth:'layered'});
   reviewCases.push({fixture:'g08-professor-form-3',angle:90,depth:'baseline'});
   const samples=[];
   for(const c of reviewCases){
    const expected={fixture:c.fixture,biome:'containment',depth:c.depth,time:'1',angle:String(c.angle),distance:'160',count:'1',reduced:'0',accents:'1',lod:'0'};
+   if(hasQuality)expected.quality='high';
    const query=new URLSearchParams(expected).toString();
    await lab.goto(reviewPath+'?'+query);await lab.locator('#stage[data-review-ready="true"]').waitFor({timeout:30000});
    const rendered=await lab.locator('#stage').getAttribute('data-review'),actual=new URLSearchParams(rendered);
@@ -89,6 +90,7 @@ try{
    await lab.screenshot({path:output+'/g09-review-'+filename+'.png'});
    const state=await lab.locator('#stage').evaluate(el=>({review:el.dataset.review,width:el.clientWidth,height:el.clientHeight,dpr:devicePixelRatio,batches:el.dataset.environmentBatches??null,instances:el.dataset.environmentInstances??null}));
    assert.ok(state.width>0&&state.height>0);if(samples.length){assert.equal(state.width,samples[0].width);assert.equal(state.height,samples[0].height);assert.equal(state.dpr,samples[0].dpr);}
+   if(hasQuality){assert.equal(state.batches,'4');assert.equal(state.instances,c.depth==='layered'?'160':'148');}
    samples.push({filename,...state});
   }
   // Reopen the actual canonical link, verify reconstructed paused state, then
@@ -97,7 +99,7 @@ try{
   const link=await lab.locator('#review-link').getAttribute('href');assert.equal(link,canonical);
   await lab.goto(reviewPath+link);await lab.locator('#stage[data-review-ready="true"]').waitFor();assert.equal(await lab.locator('#stage').getAttribute('data-review'),canonical);
   const pendingDownload=lab.waitForEvent('download');await lab.locator('#capture').click();const download=await pendingDownload;
-  const name=download.suggestedFilename();assert.match(name,/^g08-professor-form-3-containment-baseline-/);assert.match(name,/-a90-d160-n1-r0-acc1-lod0\.png$/);
+  const name=download.suggestedFilename();assert.match(name,/^g08-professor-form-3-containment-baseline-/);assert.match(name,/-a90-d160-n1-r0-acc1-lod0\.png$/);if(hasQuality)assert.match(name,/-baseline-high-/);
   const {readFile}=await import('node:fs/promises');const png=await readFile(await download.path());
   assert.deepEqual([...png.subarray(0,8)],[137,80,78,71,13,10,26,10]);assert.ok(png.readUInt32BE(16)>0&&png.readUInt32BE(20)>0);
   await download.saveAs(output+'/g09-review-canvas.png');await writeFile(output+'/g09-review-state.json',JSON.stringify({samples,capture:{name,width:png.readUInt32BE(16),height:png.readUInt32BE(20),bytes:png.length}},null,2));
