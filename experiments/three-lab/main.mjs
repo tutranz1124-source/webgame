@@ -36,6 +36,7 @@ import {createFusionHost,sweepScale} from './engine/fusion-host.mjs';
 import {createEvolutionHost,createEvolutionEffects} from './engine/evolution-host.mjs';
 import {g08PracticeConfig,bossArtLifecycle} from './engine/g08-world-host.mjs';
 import {crowdCount,crowdLayout,CROWD_WINDOW} from './engine/crowd-benchmark.mjs';
+import {createRigidCreatureBatch,rigidBatchEnabled} from './engine/rigid-creature-batch.mjs';
 import {createCreaturePool} from './engine/creature-pool.mjs';
 import {createCreatureVisibility} from './engine/spatial-visibility.mjs';
 import {resolutionConfig,createAdaptiveResolution} from './engine/adaptive-resolution.mjs';
@@ -92,6 +93,7 @@ const flashMats=Object.fromEntries(Object.entries(coreMats).map(([k,v])=>{const 
 const cores=Object.fromEntries(Object.keys(palettes).map(k=>[k,sculptGeometry(k)]));
 const teethByKind=Object.fromEntries(Object.keys(palettes).map(k=>[k,createSpeciesTeeth(THREE,mergeGeometries,k)]));
 const ivory=mat(0xe4e2bd,.35),pupil=mat(0x191d20,.3),mouthMat=mat(0x34212c),organMat=mat(0x9bbd67,.3),bubbleMat=mat(0x71c4ac,.28),electricMat=mat(0x93d8e9,.25);
+const rigidBatch=rigidBatchEnabled(params)?createRigidCreatureBatch({THREE,scene,geometry:ball,materials:[...Object.values(mats),ivory,pupil,mouthMat,bubbleMat,electricMat]}):null;
 const shadowMat=new THREE.MeshBasicMaterial({color:0x101b19,transparent:true,opacity:.35,depthWrite:false});
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(WORLD,WORLD),mat(0x40534e,.95));floor.rotation.x=-Math.PI/2;floor.position.set(WORLD/2,0,WORLD/2);scene.add(floor);
 const grid=new THREE.GridHelper(WORLD,36,0x6b7c71,0x52675e);grid.position.set(WORLD/2,.12,WORLD/2);scene.add(grid);
@@ -126,6 +128,7 @@ function makeCreature(visualKind){
  const mark=directionalMarks?orb(body,mouthMat,0,0,0,1,1,1):null;if(mark)mark.visible=false;
  const actor={root,body,core,lip,jaw,eyeRigs,eyeSockets,eyePupils,accents,mark,legs,arms,gland,gut,antennae,kind,visualKind,shadow,gait:null,feet:null,presentationState:null,enemyTransition:null,warning:kind==='player'?null:makeWarning()};
  actor.detail='high';
+ if(rigidBatch&&kind!=='player'&&visualKind!=='professor')actor.rigidParts=[lip,...eyeSockets,...eyeRigs.flatMap(e=>e.children),...arms.map(a=>a[3]),...accents.map(a=>a.node),...antennae.map(a=>a[1])];
  actor.limbRig=createCreatureLimbRig(actor,(parent,count)=>createAdaptiveOrganicLimb(THREE,parent,skin,count,detailLOD&&kind!=='player'&&visualKind!=='professor'));
  try{if(kind!=='player'&&(damageMarks||visualKind==='professor'&&!g08.enabled))actor.detailRig=createCreatureDetailRig(visualKind,body,(parent,key)=>mesh(ball,key.startsWith('scar')?mouthMat:skin,parent));
   if(g08.enabled&&visualKind==='professor')actor.bossArt=bossArtLifecycle(bossModule.createBossMetamorphRig({THREE,parent:body,geometry:ball,materials:{armor:ivory,organ:organMat,core:electricMat}}));}
@@ -283,7 +286,7 @@ let gameBenchmark=null;
 function publishBenchmark(){if(gameBenchmark&&gameBenchmark.status!=='recording'){stage.dataset.benchmark=JSON.stringify(gameBenchmark.report());stage.dataset.benchmarkStatus=gameBenchmark.status;}}
 function cancelBenchmark(reason){gameBenchmark?.cancel(reason);publishBenchmark();}
 const activeCrowd=()=>crowdCount(params,g08.enabled,tacticalPractice,$('preset').value);
-function benchmarkConfig(){return {crowd:activeCrowd(),preset:$('preset').value,width:viewportWidth,height:viewportHeight,windowWidth:window.innerWidth,windowHeight:window.innerHeight,dpr:adaptive.ratio,quality:resolution.mode,spatial:spatialEnabled,lod:detailLOD,effects:$('combat-effects').value,reduced:$('reduced').checked,camera:$('camera-mode').value,recoil:$('impact-camera').checked,damage:$('damage-feedback').checked,threat:$('threat-feedback').checked,sound:$('sound').checked,auto:$('auto').checked,policy:ui.policy(),three:THREE.REVISION,ecosystem,tacticalPractice,experimentalFusion,g08:g08.enabled,biome:g08.theme,damageMarks,directionalMarks};}
+function benchmarkConfig(){return {rigidBatch:!!rigidBatch,crowd:activeCrowd(),preset:$('preset').value,width:viewportWidth,height:viewportHeight,windowWidth:window.innerWidth,windowHeight:window.innerHeight,dpr:adaptive.ratio,quality:resolution.mode,spatial:spatialEnabled,lod:detailLOD,effects:$('combat-effects').value,reduced:$('reduced').checked,camera:$('camera-mode').value,recoil:$('impact-camera').checked,damage:$('damage-feedback').checked,threat:$('threat-feedback').checked,sound:$('sound').checked,auto:$('auto').checked,policy:ui.policy(),three:THREE.REVISION,ecosystem,tacticalPractice,experimentalFusion,g08:g08.enabled,biome:g08.theme,damageMarks,directionalMarks};}
 const audio=createCombatAudio({enabled:()=>$('sound').checked,AudioContext:window.AudioContext||window.webkitAudioContext});
 const ui=createRunUI({document,getRun:()=>runHost,getProfile:()=>profile,restart,resetClock:()=>frameLoop.resetClock(),confirm:message=>{try{return window.confirm(message);}finally{frameLoop.resetClock();}},retry:retrySave,playSound:kind=>audio.cue(kind)});
 const projected=new THREE.Vector3();
@@ -320,7 +323,7 @@ function newSimulation(wallet){
 }
 function resetScene(){
  cancelBenchmark('restart');gameBenchmark=null;delete stage.dataset.benchmark;delete stage.dataset.benchmarkStatus;
- polish.reset();burstEffects.clear();combatStreaks.clear();evolutionEffects.clear();clearMap(actors);for(const id of corpses.keys())removeCorpse(id);for(const itemBatch of itemBatches)itemBatch.clear();
+ rigidBatch?.clear();polish.reset();burstEffects.clear();combatStreaks.clear();evolutionEffects.clear();clearMap(actors);for(const id of corpses.keys())removeCorpse(id);for(const itemBatch of itemBatches)itemBatch.clear();
  combatFeedback.reset();fusionHost.reset();evolutionHost.reset();impacts=[];impactGroups.clear();latestHits.clear();particles.count=0;heading=0;cameraState=null;player.gait=null;player.feet=null;player.presentationState=null;player.limbRig.reset();playerMutation.reset();paused=false;resetInput();
  $('pause').textContent='Pause';frameMetrics.reset();adaptive.resetEvidence();frames=9;frameLoop.resetClock();ui.refresh(true);frameLoop.start();
 }
@@ -381,7 +384,7 @@ function teardown(){
  const safely=fn=>{try{fn();}catch(error){console.error(error);}};
  safely(()=>audio.dispose());safely(()=>clearMap(actors));safely(()=>{for(const id of corpses.keys())removeCorpse(id);});
  safely(()=>creaturePool.drainIdle());safely(()=>playerMutation.dispose());safely(()=>player.limbRig.dispose());
- safely(()=>arenaDetails.dispose());safely(()=>burstEffects.dispose());safely(()=>combatStreaks.dispose());safely(()=>evolutionEffects.dispose());
+ safely(()=>rigidBatch?.dispose());safely(()=>arenaDetails.dispose());safely(()=>burstEffects.dispose());safely(()=>combatStreaks.dispose());safely(()=>evolutionEffects.dispose());
  const geometries=new Set([ball,flat,rod,xpGeo,goldGeo,...Object.values(roleVisuals).map(v=>v.geometry),deathRingGeo,warnPlane,...Object.values(cores),...Object.values(teethByKind)]),materials=new Set([shotMat,hostileMat,coinMat,goldMat,...Object.values(roleVisuals).map(v=>v.material),ivory,pupil,mouthMat,organMat,bubbleMat,electricMat,shadowMat,warnMat,spawnMat,controlMat,deathRingMat,...Object.values(mats),...Object.values(coreMats),...Object.values(flashMats),playerFlashSkin]);
  scene.traverse(node=>{if(node.geometry)geometries.add(node.geometry);if(node.material)for(const m of Array.isArray(node.material)?node.material:[node.material])materials.add(m);});
  for(const batch of itemBatches)safely(()=>batch.dispose());safely(()=>particles.dispose());
@@ -427,9 +430,10 @@ function frame(_now,dt,frameMs){
  sweep.visible=!!sim.sweep&&!sim.runResult;if(sweep.visible){sweep.position.set(sim.sweep.x,.4,sim.sweep.y);const scale=sweepScale(sim.sweep);sweep.scale.set(scale,scale,1);sweep.rotation.set(-Math.PI/2,0,-sim.sweep.angle);sweep.material.opacity=reduced||!budget.streaks?.55:.55+.23*Math.max(0,1-(sim.elapsed-sim.sweep.born)/.18);}
  const points=sim.arc?.points||sim.bursts.find(b=>b.chain?.length>1)?.chain||[];const count=Math.min(32,points.length);for(let i=0;i<count;i++){arcPositions[i*3]=points[i].x;arcPositions[i*3+1]=16;arcPositions[i*3+2]=points[i].y;}arcGeo.attributes.position.needsUpdate=true;arcGeo.setDrawRange(0,count);electricArc.visible=count>1&&!sim.runResult;
  const nextRatio=adaptive.sample(frameMs,!sim.paused&&!sim.runResult&&!runHost.saveBlocked);if(nextRatio!==null){renderer.setPixelRatio(nextRatio);frameMetrics.reset();frames=9;}
- const batchEnd=mark();renderer.render(scene,camera);const submitEnd=mark();if(sim.runResult&&journal?.record(sim.runResult,sim.progression.fusionHistory))refreshCosmetics();ui.refresh();polish.refresh(sim,dt,reduced);
+ const rigidCounts=rigidBatch?.prepare(actors.values(),camera)??{parts:0,draws:0};
+ const batchEnd=mark();try{renderer.render(scene,camera);}finally{rigidBatch?.finish();}const submitEnd=mark();if(sim.runResult&&journal?.record(sim.runResult,sim.progression.fusionHistory))refreshCosmetics();ui.refresh();polish.refresh(sim,dt,reduced);
  const uiEnd=mark();
- if(measuring&&frameMs>0){const info=renderer.info;gameBenchmark.record({frameMs,elapsed:sim.elapsed,simulationMs:simulationEnd-begin,poseMs:poseEnd-simulationEnd,batchMs:batchEnd-poseEnd,submitMs:submitEnd-batchEnd,uiMs:uiEnd-submitEnd,cpuMs:uiEnd-begin,drawCalls:info.render.calls,triangles:info.render.triangles,geometries:info.memory.geometries,textures:info.memory.textures,actors:actors.size,posed:posedCount,skipped:skippedCount,items:visibleItems,streaks:streakCount,particles:particles.count},benchmarkConfig(),benchmarkState(sim));publishBenchmark();}
- if(profiling){stage.dataset.simElapsed=String(sim.elapsed);stage.dataset.simPaused=String(sim.paused);stage.dataset.profileFrame=String(frames);stage.dataset.effects=String(streakCount);stage.dataset.impactParticles=String(particles.count);stage.dataset.evolutionReleases=String(releaseCount);stage.dataset.fortressPulses=String(burstCounts.pulse);let bossArt=null;for(const o of actors.values())if(o.bossArt&&o.root.visible){bossArt=o.bossArt.snapshot();break;}stage.dataset.bossArtTier=String(bossArt?.tier??0);stage.dataset.bossArtSlots=String(bossArt?.visibleSlots??0);}
+ if(measuring&&frameMs>0){const info=renderer.info;gameBenchmark.record({frameMs,elapsed:sim.elapsed,simulationMs:simulationEnd-begin,poseMs:poseEnd-simulationEnd,batchMs:batchEnd-poseEnd,submitMs:submitEnd-batchEnd,uiMs:uiEnd-submitEnd,cpuMs:uiEnd-begin,drawCalls:info.render.calls,triangles:info.render.triangles,geometries:info.memory.geometries,textures:info.memory.textures,actors:actors.size,posed:posedCount,skipped:skippedCount,items:visibleItems,streaks:streakCount,particles:particles.count,rigidParts:rigidCounts.parts,rigidDraws:rigidCounts.draws},benchmarkConfig(),benchmarkState(sim));publishBenchmark();}
+ if(profiling){stage.dataset.simElapsed=String(sim.elapsed);stage.dataset.simPaused=String(sim.paused);stage.dataset.profileFrame=String(frames);stage.dataset.rigidParts=String(rigidCounts.parts);stage.dataset.rigidDraws=String(rigidCounts.draws);stage.dataset.effects=String(streakCount);stage.dataset.impactParticles=String(particles.count);stage.dataset.evolutionReleases=String(releaseCount);stage.dataset.fortressPulses=String(burstCounts.pulse);let bossArt=null;for(const o of actors.values())if(o.bossArt&&o.root.visible){bossArt=o.bossArt.snapshot();break;}stage.dataset.bossArtTier=String(bossArt?.tier??0);stage.dataset.bossArtSlots=String(bossArt?.visibleSlots??0);}
  if(++frames%10===0||sim.defeated){const stats=profiling?frameMetrics.snapshot():null,poolStats=profiling?creaturePool.snapshot():null;status.textContent=(sim.runResult?sim.runResult.outcome+' · ':runHost.saveBlocked?'Save blocked · ':'')+'HP '+Math.ceil(sim.hp)+'/'+sim.progression.maxHp+' · Kills '+sim.kills+' · '+sim.elapsed.toFixed(1)+'s · '+renderer.info.render.calls+' draw calls'+(stats?' · '+stats.fps.toFixed(1)+' FPS · p95 '+stats.p95Ms.toFixed(1)+' ms · '+renderer.info.render.triangles+' triangles':'')+(poolStats?' · Rigs '+poolStats.created+' new / '+poolStats.reused+' reused / '+poolStats.idle+' idle':'')+(profiling&&spatialEnabled?' · Posed '+posedCount+' / skipped '+skippedCount+' · Items '+visibleItems+'/'+totalItems:'')+(profiling?' · DPR '+adaptive.ratio.toFixed(2)+' ('+resolution.mode+(resolution.mode==='adaptive'?' / '+resolution.targetFps+' FPS target':'')+')':'');}
 }
