@@ -108,6 +108,12 @@ try{
   await g08Page.goto(host+'/?practice=1&g08=1&biome=containment&preset=boss&profile=1');await gameReady(g08Page);
   await g08Page.waitForFunction(()=>Number(document.querySelector('#stage').dataset.bossArtTier)>=1&&Number(document.querySelector('#stage').dataset.bossArtSlots)>=2,{},{timeout:30000});
   const slots=Number(await g08Page.locator('#stage').getAttribute('data-boss-art-slots'));assert.ok(slots>=2&&slots<=5);await g08Page.screenshot({path:output+'/g08-boss.png'});pass('G08 live boss metamorph rig uses accepted tier');
+  await g08Page.goto(host+'/?practice=1&g08=1&director=1&interceptionTest=1&preset=g08-specialist&profile=1');await gameReady(g08Page);
+  assert.equal(await g08Page.locator('#stage').getAttribute('data-director'),'true');
+  await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset;return JSON.parse(d.interception??'{}').peak>0&&JSON.parse(d.directorAttacks??'[]').some(a=>['tendril','bone'].includes(a.weapon));},{},{timeout:20000});
+  const receipt=JSON.parse(await g08Page.locator('#stage').getAttribute('data-interception'));assert.equal(receipt.total,1);assert.equal(receipt.last.projectileId,90001);assert.ok(Number.isFinite(receipt.last.x)&&Number.isFinite(receipt.last.y));assert.match(await g08Page.locator('#status').innerText(),/Kills 0/);
+  await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');const held=await g08Page.locator('#stage').evaluate(e=>({time:e.dataset.simElapsed,attacks:e.dataset.directorAttacks,frame:Number(e.dataset.profileFrame)}));await g08Page.waitForFunction(f=>Number(document.querySelector('#stage').dataset.profileFrame)>=f+3,held.frame);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);assert.equal(await g08Page.locator('#stage').getAttribute('data-director-attacks'),held.attacks);
+  await g08Page.locator('#advanced-settings summary').click();await g08Page.locator('#reduced').check();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.interceptionActive==='0');assert.equal(JSON.parse(await g08Page.locator('#stage').getAttribute('data-interception')).total,1);await g08Page.screenshot({path:output+'/g08-interception.png'});pass('G08 actual defensive interception and director pause/reduced motion');
  }else assert.match(await g08Page.locator('#notice').innerText(),/G08 modules unavailable/);
  await g08Context.close();
  // Same deterministic practice workload, fixed 1/60 simulation tick, sequential contexts.
