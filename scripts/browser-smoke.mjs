@@ -24,7 +24,7 @@ try{
  browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  const context=await browser.newContext({viewport:{width:1280,height:800}});
  const owner=await context.newPage();observe(owner);await seed(owner);owner.on('dialog',d=>d.accept());
- await owner.goto(host+'/?profile=1&g08=1');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');pass('persistent boot with real WebGL canvas');
+ await owner.goto(host+'/?profile=1&g08=1');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-mutation-tray'),'true');const supportsLiveMutation=await owner.locator('#stage').getAttribute('data-live-mutation')==='true';pass('persistent boot with real WebGL canvas and default arena tray');
  assert.ok(await owner.locator('canvas').count()===1);
  assert.ok(await owner.locator('#hp-meter').isVisible());assert.ok(await owner.locator('#xp-meter').isVisible());
  assert.match(await owner.locator('#build').innerText(),/Weapons 1\/4.*Spit Gland 1/);
@@ -108,9 +108,13 @@ try{
  await lab.close();pass('built isolated creature inspection lab');
  await context.close();
  const trayContext=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true}),trayPage=await trayContext.newPage();observe(trayPage);
- await trayPage.goto(host+'/?practice=1&mutationTray=1&mutationTrayTest=1&profile=1');await gameReady(trayPage);
+ await trayPage.goto(host+'/?practice=1&mutationTrayTest=1&profile=1');await gameReady(trayPage);
  await trayPage.locator('#stage #upgrade .mutation-choices button').first().waitFor();
  const beforeTray=await trayPage.locator('#stage').boundingBox();
+ const openTime=Number(await trayPage.locator('#stage').getAttribute('data-sim-elapsed'));
+ if(supportsLiveMutation)await trayPage.waitForFunction(t=>document.querySelector('#stage').dataset.simPaused==='false'&&Number(document.querySelector('#stage').dataset.simElapsed)>t+.2,openTime);
+ else assert.equal(await trayPage.locator('#stage').getAttribute('data-sim-paused'),'true');
+ assert.ok(await trayPage.locator('#stage #upgrade').isVisible(),'offer remains while simulation advances');
  assert.ok(await trayPage.locator('#auto').isChecked());
  await trayPage.locator('#mutation-tray-toggle').tap();assert.equal(await trayPage.locator('#upgrade').getAttribute('data-collapsed'),'true');assert.ok(await trayPage.locator('#auto').isChecked());
  await trayPage.locator('#mutation-tray-toggle').tap();assert.equal(await trayPage.locator('#upgrade').getAttribute('data-collapsed'),'false');
@@ -118,7 +122,12 @@ try{
  const panelBounds=await trayPage.locator('#upgrade').boundingBox();assert.ok(panelBounds.y>=beforeTray.y&&panelBounds.y+panelBounds.height<=beforeTray.y+beforeTray.height+1);
  await trayPage.screenshot({path:output+'/g09-mutation-tray-mobile.png'});
  await trayPage.locator('#upgrade .mutation-choices button').first().tap();await trayPage.locator('#upgrade').waitFor({state:'hidden'});assert.ok(await trayPage.locator('#auto').isChecked());
- pass('G09 bottom XP tray portrait touch, collapse/reopen, unchanged arena and real choice');
+ pass('G09 default bottom XP tray portrait touch, '+(supportsLiveMutation?'live clock':'legacy core pause fallback')+', collapse/reopen, unchanged arena and real choice');
+ const desktopTray=await trayContext.newPage();await desktopTray.setViewportSize({width:1280,height:800});observe(desktopTray);await desktopTray.goto(host+'/?practice=1&g08=1&mutationTrayTest=1&profile=1');await gameReady(desktopTray);await desktopTray.locator('#stage #upgrade .mutation-choices button').first().waitFor();
+ assert.equal(await desktopTray.locator('#stage').getAttribute('data-mutation-tray'),'true');
+ if(await desktopTray.locator('#stage').getAttribute('data-g08')==='true')assert.equal(supportsLiveMutation,true,'integrated core must retain published live-mutation contract');
+ if(supportsLiveMutation){const desktopTime=Number(await desktopTray.locator('#stage').getAttribute('data-sim-elapsed'));await desktopTray.waitForFunction(t=>Number(document.querySelector('#stage').dataset.simElapsed)>t+.2,desktopTime);
+ await desktopTray.locator('#advanced-settings > summary').click();await desktopTray.locator('#pause-on-level-up').check();await desktopTray.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');await desktopTray.locator('#pause').click();await desktopTray.locator('#pause-on-level-up').uncheck();await desktopTray.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');await desktopTray.locator('#pause').click();await desktopTray.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='false');await desktopTray.locator('#advanced-settings > summary').click();await desktopTray.screenshot({path:output+'/g09-live-mutation-desktop.png'});pass('G09 default desktop arena overlay, live selection and independent manual pause');}else{assert.equal(await desktopTray.locator('#pause-on-level-up').isDisabled(),true);assert.equal(await desktopTray.locator('#stage').getAttribute('data-sim-paused'),'true');pass('G09 isolated legacy core retains honest pause fallback');}await desktopTray.close();
  await trayPage.goto(host+'/?practice=1&mutationTray=1&mutationTrayTest=fusion&profile=1');await gameReady(trayPage);
  const fusionCard=trayPage.locator('#upgrade .mutation-choices button').filter({hasText:'Shock Bubbles'});
  await fusionCard.waitFor();let dialogCount=0;trayPage.on('dialog',async d=>{dialogCount++;await d.accept();});
