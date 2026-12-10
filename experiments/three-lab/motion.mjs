@@ -1,4 +1,5 @@
 // Pure rendering math; no simulation mutation or Three.js dependency.
+import {sampleBossAccent} from './creature/animation/boss-accent.mjs';
 const clamp=v=>Math.max(0,Math.min(1,Number.isFinite(v)?v:0));
 const profiles={
  player:{step:20,lift:5,sway:1},enemy:{step:14,lift:4,sway:2},
@@ -14,7 +15,7 @@ export function gaitSample(previous,x,y,t,kind,reduced=false){
  const swing=reduced||!moving?0:Math.sin(phase);
  return {x,y,t,phase,moving,swing,lift:Math.abs(swing)*p.lift,sway:swing*p.sway};
 }
-export function enemyAct(e,t,rules,world,bossWarning=null,exploderWarning=null){
+export function enemyAct(e,t,rules,world,bossWarning=null,exploderWarning=null,presentation=null){
  if(e.variant==='toxic'&&rules.variants){
   const r=rules.variants.toxic,state=e.variantState,phase=state?.phase||'approach',emerging=(e.emergesAt??0)>t;
   const wind=phase==='windup'?clamp(1-state.remaining/r.windup):0,recovery=phase==='recovery'?clamp(state.remaining/r.recovery):0;
@@ -54,5 +55,6 @@ export function enemyAct(e,t,rules,world,bossWarning=null,exploderWarning=null){
    warning={kind:'lane',length,radius:rule.hitRadius,heading:heading??0,progress:wind};
   }
  }
- return {kind,phase,wind:e.exploder&&warning?.attackKind==='exploder'?warning.progress:wind,recovery,heading,emerging,warning,...(e.exploder?{visualKind:'exploder'}:{})};
+ const act={kind,phase,wind:e.exploder&&warning?.attackKind==='exploder'?warning.progress:wind,recovery,heading,emerging,warning,...(e.exploder?{visualKind:'exploder'}:{})};
+ return presentation?.bossAccent===true&&e.boss?{...act,bossPose:sampleBossAccent({act,tier:presentation.tier??e.boss.tier,stage:presentation.stage,reduced:presentation.reduced,defeated:e.hp<=0})}:act;
 }

@@ -1,0 +1,91 @@
+// G08B1: read-only animation layers. All clocks and attack phases come from the host.
+// No Three.js, collision, damage, cooldown, projectile or gameplay state ownership.
+const WEAPONS=Object.freeze(['spit','slappy','bubble','wiring','shock','slobber','acid','handshake']);
+const PHASES=Object.freeze(['anticipation','active','follow-through','recovery','interrupted']);
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:a));
+const smooth=t=>t*t*(3-2*t);
+const angleDelta=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
+const zeroCues=()=>({spitCharge:0,spitRelease:0,slapCharge:0,slapReach:0,bubbleCharge:0,bubbleRelease:0,electricCharge:0,electricRelease:0,slapWorldHeading:0});
+const validId=id=>Number.isSafeInteger(id)&&id>=0;
+const terminalPhase=input=>input.defeated||input.runPhase==='defeat'?'defeat':input.runPhase==='victory'&&input.runOutcome==='victory'?'victory':['settlement','abandoned','victory'].includes(input.runPhase)?'quiet':null;
+
+// Explicit snapshots only. No synthetic phase, hit or event ID from timers or poses.
+function readAttacks(input){
+ const ranks=input.progression??{},seen=new Set(),weapons=new Set(),out=[];
+ if(!Array.isArray(input.attacks)||input.attacks.length>WEAPONS.length)return Object.freeze(out);
+ for(const a of input.attacks){
+  if(!a||!validId(a.id)||!WEAPONS.includes(a.weapon)||!PHASES.includes(a.phase)||!Number.isFinite(a.progress)||a.progress<0||a.progress>1||!Number.isFinite(ranks[a.weapon])||ranks[a.weapon]<=0)continue;
+  // Reject the entire ambiguous snapshot rather than choose one conflicting attack.
+  if(seen.has(a.id)||weapons.has(a.weapon))return Object.freeze([]);
+  seen.add(a.id);weapons.add(a.weapon);
+  out.push(Object.freeze({id:a.id,weapon:a.weapon,phase:a.phase,progress:a.progress,heading:Number.isFinite(a.heading)?a.heading:null}));
+ }
+ return Object.freeze(out.sort((a,b)=>a.id-b.id));
+}
+function envelopes(a){
+ const u=smooth(a.progress);
+ if(a.phase==='anticipation')return [u,0];
+ if(a.phase==='active')return [0,1-.25*u];
+ if(a.phase==='follow-through')return [0,.75*(1-u)];
+ return [0,0];
+}
+function weaponCues(attacks,heading){
+ const out=zeroCues();
+ const merge=(charge,release,c,r)=>{out[charge]=Math.max(out[charge],c);out[release]=Math.max(out[release],r);};
+ for(const a of attacks){
+  const [c,r]=envelopes(a);
+  switch(a.weapon){
+   case 'spit':merge('spitCharge','spitRelease',c,r);break;
+   case 'slappy':case 'slobber':case 'handshake':
+    if(r>out.slapReach||c>out.slapCharge)out.slapWorldHeading=a.heading??heading;
+    merge('slapCharge','slapReach',c,r);
+    if(a.weapon==='handshake')merge('electricCharge','electricRelease',c,r);
+    break;
+   case 'bubble':case 'acid':case 'shock':merge('bubbleCharge','bubbleRelease',c,r);break;
+   case 'wiring':merge('electricCharge','electricRelease',c,r);break;
+  }
+ }
+ return out;
+}
+
+/**
+ * input.time: simulation seconds; input.heading: world heading (+Z forward, radians).
+ * input.attacks: accepted current snapshots {id,weapon,phase,progress,heading?}.
+ * input.hit: optional actual player ImpactEvent {id,target:-1,born,amount,dx,dy}.
+ * Terminal posture remains owned by existing death/victory samplers.
+ * state is per actor/run, reset on restart; do not share between actors.
+ */
+export function sampleAnimationDirector(previous,input={}){
+ const time=Number.isFinite(input.time)?input.time:0;
+ const heading=Number.isFinite(input.heading)?input.heading:0;
+ const reduced=!!input.reduced,terminal=terminalPhase(input);
+ const reset=!!input.reset||!previous||time<previous.time||time-previous.time>.25;
+ const old=reset?null:previous;
+ // A paused shop can consume source weapons. Do not keep their previous pose alive.
+ const held=input.paused&&old&&!terminal&&old.terminal===null?readAttacks({...input,attacks:old.pose.attacks}):null;
+ if(held&&held.length===old.pose.attacks.length&&old.reduced===reduced)return {state:old,pose:old.pose};
+ const dt=old?clamp(time-old.time,0,.1):0;
+ const moving=!!input.gait?.moving&&!terminal;
+ const attacks=terminal?Object.freeze([]):held??readAttacks(input);
+ let hit=terminal?null:old?.hit??null;
+ const incoming=input.hit;
+ if(!terminal&&incoming&&validId(incoming.id)&&incoming.target===-1&&Number.isFinite(incoming.born)&&incoming.born<=time&&time-incoming.born<.22&&Number.isFinite(incoming.amount)&&incoming.amount>0&&(!hit||incoming.id>hit.id)){
+  hit=Object.freeze({id:incoming.id,born:incoming.born,amount:incoming.amount,dx:Number.isFinite(incoming.dx)?incoming.dx:0,dy:Number.isFinite(incoming.dy)?incoming.dy:0});
+ }
+ const hitWeight=hit?clamp(1-(time-hit.born)/.22):0;
+ // Only cosmetic base motion blends. Attack phase/release is never delayed or synthesized.
+ const turnTarget=old&&dt>0?clamp(angleDelta(heading,old.heading)/Math.max(dt,.016),-8,8)/8:0;
+ const turn=old&&dt===0?old.turn:old?old.turn+(turnTarget-old.turn)*Math.min(1,dt*12):0;
+ const neutral=reduced||!!terminal;
+ const gait=input.gait??{};
+ const body=neutral?{y:0,pitch:0,roll:0}:{
+  y:moving?clamp(input.bounce,-4,6):.45*Math.sin(time*2.4),
+  pitch:moving?.035:0,
+  roll:clamp((moving?clamp(input.gaitRoll,-.12,.12):0)+turn*.055+hitWeight*.10*(hit?clamp(hit.dx,-1,1):0),-.22,.22)
+ };
+ const active=attacks.filter(a=>a.phase!=='interrupted');
+ const primary=terminal??(hitWeight>0?'hit-react':(['active','anticipation','follow-through','recovery'].find(p=>active.some(a=>a.phase===p))??(moving?'locomotion':'idle')));
+ const pose=Object.freeze({primary,attacks,body:Object.freeze(body),cues:Object.freeze(neutral?zeroCues():weaponCues(attacks,heading)),hitId:hitWeight>0?hit.id:null,hitWeight:neutral?0:hitWeight,moving,heading});
+ const state=Object.freeze({time,heading,turn:neutral?0:turn,hit,terminal,reduced,pose});
+ return {state,pose};
+}

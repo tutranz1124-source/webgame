@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {playerAttackPose as pose} from './player-attack-pose.mjs';
+import {sampleFusionResponse} from './animation/fusion-response.mjs';
+const input={time:1,progression:{neural:3,kinetic:3,fortress:3},heading:0,kineticCharge:0,shield:0,maxShield:36};
+const e=(id,weapon,phase,extra)=>({id,weapon,phase,born:1,x:600,y:600,...extra});
+const result=receipts=>sampleFusionResponse(null,{...input,receipts}).pose;
+test('new release responses animate jaw and kinetic arm without enabling consumed organs',()=>{const f=result([e(1,'neural','release',{angle:0,projectileId:2}),e(2,'kinetic','release',{angle:0,radius:102,charge:1})]);const neutral=pose(input.progression),p=pose(input.progression,{},0,false,false,f);assert.ok(p.jaw[1]>neutral.jaw[1]);assert.ok(p.arms[1].end[0]>neutral.arms[1].end[0]);assert.deepEqual(p.arms[1].start,neutral.arms[1].start);assert.equal(p.gland.visible,false);assert.equal(p.gut.visible,false);assert.equal(p.antenna.visible,false);});
+test('fortress absorption braces body without bubble release or independent gut',()=>{const f=result([e(1,'fortress','absorb',{absorbed:8})]);const p=pose(input.progression,{},0,false,false,f);assert.ok(p.body.y<0);assert.equal(p.gut.visible,false);assert.equal(p.shockRelease,0);assert.deepEqual(p.jaw,[1,1,1]);});
+test('receipt input ignored for unowned fusion and neutral on reduced or defeated paths',()=>{const f=result([e(1,'neural','release',{angle:0,projectileId:2}),e(2,'kinetic','release',{angle:0,radius:102,charge:1})]);assert.deepEqual(pose({}, {},0,false,false,f),pose({}));for(const [r,d] of [[true,false],[false,true]]){const p=pose(input.progression,{},0,r,d,f);assert.deepEqual(p.body,{y:0,pitch:0,roll:0});assert.deepEqual(p.jaw,[1,1,1]);assert.equal(p.arms[1].tension,0);}});
+test('opt-in new fusion suppresses stale consumed source organ visibility',()=>{const p=pose({...input.progression,spit:3,wiring:3,bubble:3,slappy:3},{spitRelease:1,bubbleRelease:1,electricRelease:1,slapReach:1},0,false,false,result([]));assert.equal(p.gland.visible,false);assert.equal(p.gut.visible,false);assert.equal(p.antenna.visible,false);assert.equal(p.arms[1].tension,0);});

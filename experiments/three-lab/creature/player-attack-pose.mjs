@@ -1,29 +1,35 @@
 // G03.B4 — dynamic player attack presentation. Uses existing read-only weapon envelopes.
 // No cooldown, movement, hit, projectile or progression mutation.
-export function playerAttackPose(progression={},cues={},heading=0,reduced=false,defeated=false){
+export function playerAttackPose(progression={},cues={},heading=0,reduced=false,defeated=false,fusion=null){
  const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,Number.isFinite(v)?v:0));
  const rank=k=>clamp(progression[k],0,5);
  const active=!reduced&&!defeated;
  const envelope=(enabled,k)=>active&&enabled?clamp(cues[k]):0;
+ const neural=!!fusion&&rank('neural')>0,kinetic=!!fusion&&rank('kinetic')>0,fortress=!!fusion&&rank('fortress')>0;
  const acid=rank('acid')>0,shock=!acid&&rank('shock')>0,slobber=!acid&&rank('slobber')>0;
- const handshake=!shock&&!slobber&&rank('handshake')>0,spit=!acid&&!slobber&&rank('spit')>0,slap=handshake||slobber||rank('slappy')>0;
+ const handshake=!shock&&!slobber&&rank('handshake')>0,spit=!neural&&!acid&&!slobber&&rank('spit')>0,slap=handshake||slobber||rank('slappy')>0;
  // The accepted fusion consumes both source weapons; stale source fields cannot double the pose.
- const bubble=!acid&&!shock&&rank('bubble')>0,wiring=!shock&&!handshake&&rank('wiring')>0;
- const sc=envelope(spit,'spitCharge'),sr=envelope(spit,'spitRelease');
- const mc=envelope(slap,'slapCharge'),mr=envelope(slap,'slapReach');
+ const bubble=!fortress&&!acid&&!shock&&rank('bubble')>0,wiring=!neural&&!shock&&!handshake&&rank('wiring')>0;
+ // G08 receipt response is separate from the G07 continuous attack cues.
+ const fc=fusion?.cues??{};
+ const f=(enabled,k)=>active&&enabled?clamp(fc[k]):0;
+ const sc=envelope(spit,'spitCharge'),sr=neural?f(true,'spitRelease'):envelope(spit,'spitRelease');
+ const mc=kinetic?f(true,'slapCharge'):envelope(slap,'slapCharge'),mr=kinetic?f(true,'slapReach'):envelope(slap,'slapReach');
+ const guard=f(fortress,'fortressCharge'),burst=f(fortress,'fortressRelease'),absorb=active&&fortress?clamp(fusion.fortressAbsorb):0;
  const bc=envelope(bubble||shock||acid,'bubbleCharge'),br=envelope(bubble||shock||acid,'bubbleRelease');
  const ec=envelope(wiring||handshake,'electricCharge'),er=envelope(wiring||handshake,'electricRelease');
  // Shock is a charged gut discharge, not a second independent wiring attack.
  const shockCharge=shock?bc:0,shockRelease=shock?br:0;
- const angle=Number.isFinite(cues.slapWorldHeading)&&Number.isFinite(heading)?cues.slapWorldHeading-heading:0;
+ const slapHeading=kinetic?fc.slapWorldHeading:cues.slapWorldHeading;
+ const angle=Number.isFinite(slapHeading)&&Number.isFinite(heading)?slapHeading-heading:0;
  const dx=Math.sin(angle),dz=Math.cos(angle);
  // Additive cosmetic cues, bounded even when multiple weapons trigger together.
  const body={
-  y:clamp(-1.5*sc-.8*mc-1.3*bc+.8*br-.4*ec,-3,1.5),
-  pitch:clamp(-.14*sc+.19*sr-.10*bc+.13*br-.08*ec+.08*er,-.32,.32),
+  y:clamp(-1.5*sc-.8*mc-1.3*bc+.8*br-.4*ec-.65*guard-.65*absorb+.9*burst,-3,1.5),
+  pitch:clamp(-.14*sc+.19*sr-.10*bc+.13*br-.08*ec+.08*er-.06*guard-.08*absorb+.14*burst,-.32,.32),
   roll:clamp(-.12*mc+.16*mr*dx+.04*er,-.20,.20)
  };
- const core=[1+.08*sc+.09*bc+.04*er,1+.06*sc-.09*sr+.08*bc-.07*br,1+.09*sc+.12*sr+.05*bc];
+ const core=[1+.08*sc+.09*bc+.04*er+.055*guard,1+.06*sc-.09*sr+.08*bc-.07*br-.05*guard-.05*absorb,1+.09*sc+.12*sr+.05*bc+.045*burst];
  const jaw=[1+.10*sc+.28*sr,1+.13*sc+.65*sr,1+.15*sr];
  const gland=slobber?{visible:true,attachment:'dominant-hand',scale:[3.6+.35*rank('slobber')+1.8*mc,3.2+.30*rank('slobber')+1.6*mc,3.8+.30*rank('slobber')+2.2*mr]}:
  {visible:spit,attachment:'body',scale:[5+3.5*sc,5+4*sc-1.2*sr,5+2*sc+5*sr]};
@@ -35,7 +41,7 @@ export function playerAttackPose(progression={},cues={},heading=0,reduced=false,
   const start=[side*9,25,1];
   const middle=[side*(23-4*wind)+dx*reach*7,18+8*wind+4*reach,3-7*wind+dz*reach*8];
   const end=[side*(16-4*wind)+dx*reach*22,15+5*wind+6*reach,4-9*wind+dz*reach*22];
-  return {start,middle,end,handRadius:4+(attack?(handshake?rank('handshake'):slobber?rank('slobber'):rank('slappy'))*1.2:0),tension:Math.max(wind,reach)};
+  return {start,middle,end,handRadius:4+(attack?(kinetic?rank('kinetic'):handshake?rank('handshake'):slobber?rank('slobber'):rank('slappy'))*1.2:0),tension:Math.max(wind,reach)};
  });
  return {body,core,jaw,gland,gut,antenna,arms,shockCharge,shockRelease};
 }
