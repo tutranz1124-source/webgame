@@ -34,3 +34,16 @@ export function sampleTendrilAnchors(neutral,pose,heading=0,reduced=false){
  }
  return Object.freeze(out);
 }
+
+/** Optional cosmetic spine extension. C retains surface roots, axes, slot count,
+ * material and mesh ownership. No use of gameplay radius and no per-spine hit.
+ */
+export function sampleSpinePose(spines,pose,reduced=false){
+ if(!Array.isArray(spines)||spines.length>9||spines.some(p=>!p||!vec(p.root)||!vec(p.axis)||Math.abs(Math.hypot(...p.axis)-1)>1e-5||!Number.isFinite(p.length)||p.length<=0||!Number.isFinite(p.radius)||p.radius<=0))throw new RangeError('Invalid spine art');
+ const w=reduced||!pose?.boneGeometry?0:clamp(pose?.cues?.boneRelease),variant=pose?.boneGeometry?.specialization;
+ if(w===0)return spines;
+ // Dense compresses/thickens, expanding extends lightly from the same roots.
+ const length=variant==='dense-spikes'?-.08:variant==='expanding-spikes'?.18:.10;
+ const radius=variant==='dense-spikes'?.14:variant==='expanding-spikes'?-.06:.04;
+ return Object.freeze(spines.map(p=>Object.freeze({...p,length:p.length*(1+length*w),radius:p.radius*(1+radius*w)})));
+}

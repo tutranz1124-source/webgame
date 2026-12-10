@@ -1,5 +1,6 @@
 // G08B2: body-local cosmetic offsets driven only by accepted attack snapshots.
 // Columns: lift, pitch, roll, reach, elbowLift, brace, jaw, core, organ.
+import {PLAYER_ATTACK_IDS} from './director.mjs';
 const profile=(wind,contact,settle)=>Object.freeze([wind,contact,settle].map(v=>Object.freeze(v)));
 const PROFILES=Object.freeze({
  spit:profile([-0.6,-.08,0,0,0,.4,.08,.04,.08],[.5,.13,0,0,-.6,.7,.25,-.06,-.10],[0,.025,0,0,0,.1,.04,0,0]),
@@ -18,6 +19,12 @@ const mix=(a,b,t)=>{const u=clamp(t,0,1),s=u*u*(3-2*u);return a.map((v,i)=>v+(b[
 function sampleClip(a){
  if(!a||!Object.hasOwn(PROFILES,a.weapon)||!Number.isFinite(a.progress)||a.progress<0||a.progress>1)return ZERO;
  const [wind,contact,settle]=PROFILES[a.weapon],u=a.progress;
+ if(a.releasedAt!==undefined){
+  if(!Number.isFinite(a.releasedAt)||a.releasedAt<0)return ZERO;
+  if(a.phase==='active')return contact;
+  if(a.phase==='follow-through')return mix(contact,ZERO,u);
+  return ZERO;
+ }
  switch(a.phase){
   case 'anticipation':return mix(ZERO,wind,u);
   case 'active':return mix(wind,contact,u/.2);
@@ -30,7 +37,7 @@ function sampleClip(a){
 export function sampleCombatStyle(attacks=[],heading=0,neutral=false){
  const sum=Array(9).fill(0),arm=[0,0,0],counter=[0,0,0];
  let organGland=0,organGut=0;
- const list=!neutral&&Array.isArray(attacks)&&attacks.length<=COMBAT_STYLE_IDS.length?attacks:[];
+ const list=!neutral&&Array.isArray(attacks)&&attacks.length<=PLAYER_ATTACK_IDS.length?attacks:[];
  for(const a of list){
   const v=sampleClip(a);if(v===ZERO)continue;
   for(let i=0;i<sum.length;i++)sum[i]+=v[i];
