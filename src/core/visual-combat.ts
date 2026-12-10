@@ -1,3 +1,4 @@
+import {XP_RULES,xpMagnetRadius,xpAttractionSpeed} from './xp-loot.ts';
 import {specializedRegeneration,type SpecializationId} from './specialization.ts';
 import {EVOLUTION_CATALOG,evolutionDamage,selectEvolutionAttack,membraneCapacity,membraneStep,membraneHit,regenerationStep,type EvolutionWeapon} from './evolution.ts';
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
@@ -83,13 +84,19 @@ export class VisualCombat extends Foundation {
   private zones:ControlZone[]=[];
   get controlZones():readonly ControlZone[]{return Object.freeze([...this.zones]);}
   private activeEnemy(e:Enemy):boolean{return e.hp>0&&(e.emergesAt??0)<=this.elapsed;}
-  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.ecosystem=Object.freeze({...ecosystem});this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.extendedXpAttraction=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.ecosystem=Object.freeze({...ecosystem});this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   private readonly lifecycle=new RunLifecycle();
   private runGoldCollected=0;
   private runGoldSpent=0;
   private runXpCollected=0;
+  private runXpEarned=0;
+  private xpMergedValue=0;
+  private xpMergeCount=0;
+  readonly extendedXpAttraction:boolean;
+  get xpCollectionRadius():number{return xpMagnetRadius(this.extendedXpAttraction);}
+  get xpEconomy(){const radius=this.xpCollectionRadius;let pending=0,outsideRange=0;for(const p of this.pickups){pending+=p.value;if(Math.hypot(p.x-this.position.x,p.y-this.position.y)>radius)outsideRange+=p.value;}return Object.freeze({earned:this.runXpEarned,collected:this.runXpCollected,pending,outsideRange,mergedValue:this.xpMergedValue,mergeCount:this.xpMergeCount,dropCount:this.pickups.length});}
   get runPhase():RunPhase{return this.lifecycle.phase(this.bossCleared);}
   get runResult():RunResult|null{return this.lifecycle.result;}
   get runStats():RunStats{return this.runResult??this.captureRunStats();}
@@ -585,19 +592,21 @@ export class VisualCombat extends Foundation {
     const before=e.hp;e.hp-=damage;this.recordImpact(e.id,e,source,before-Math.max(0,e.hp),e.hp<=0,kind,e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');if(e.hp<=0){this.kills++;if(e.tactical?.kind==='controller')this.zones=this.zones.filter(z=>z.sourceId!==e.id);if(e.splitter!=='child'){this.dropXp(e,e.boss?BOSS_RULES.xp:e.elite?ELITE.xp:1);this.goldLoot.drop(e,e.boss?'boss':e.elite?'elite':e.charger||e.shooter||e.exploder||e.tactical||e.splitter==='parent'?'special':'normal');}if(e.splitter==='parent')this.pendingSplits.push(...splitPositions(e.x,e.y,e.id,WORLD,RADIUS));if(e.boss)this.bossCleared=true;}
   }
   private dropXp(p:Vec,value=1):void {
-    if(this.pickups.length<96){this.pickups.push({id:this.nextId++,x:p.x,y:p.y,value});return;}
+    this.runXpEarned+=value;
+    if(this.pickups.length<XP_RULES.cap){this.pickups.push({id:this.nextId++,x:p.x,y:p.y,value});return;}
     // At capacity, preserve the XP in the closest existing pickup.
     let nearest=this.pickups[0],distance=Infinity;
     for(const item of this.pickups){const d=Math.hypot(p.x-item.x,p.y-item.y);if(d<distance){nearest=item;distance=d;}}
-    nearest.value+=value;
+    nearest.value+=value;this.xpMergedValue+=value;this.xpMergeCount++;
   }
   private collectXp(dt:number):void {
     let gained=0;
     this.pickups=this.pickups.filter(p=>{
       const dx=this.position.x-p.x,dy=this.position.y-p.y,d=Math.hypot(dx,dy);
-      if(d<=32){gained+=p.value;return false;}
-      if(d<=100){const step=Math.min(d,260*dt);p.x+=dx/d*step;p.y+=dy/d*step;}
-      if(Math.hypot(this.position.x-p.x,this.position.y-p.y)<=32){gained+=p.value;return false;}
+      if(d<=XP_RULES.collectRadius){gained+=p.value;return false;}
+      const speed=xpAttractionSpeed(d,this.extendedXpAttraction);
+      if(speed>0){const step=Math.min(d,speed*dt);p.x+=dx/d*step;p.y+=dy/d*step;}
+      if(Math.hypot(this.position.x-p.x,this.position.y-p.y)<=XP_RULES.collectRadius){gained+=p.value;return false;}
       return true;
     });
     if(gained){this.runXpCollected+=gained;this.progression.addXp(gained);if(this.progression.offer)this.setPause('upgrade',true);}
