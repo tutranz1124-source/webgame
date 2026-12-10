@@ -1,5 +1,6 @@
 import {playerAttackPose} from './player-attack-pose.mjs';
 import {sampleAnimationDirector} from './animation/director.mjs';
+import {sampleCombatStyle,applyCombatStyle} from './animation/combat-styles.mjs';
 import {playerDeathPose,deathArmPose} from './player-death-pose.mjs';
 import {fusionPose} from './fusion-pose.mjs';
 import {blendDeathEntry} from './combat-transition.mjs';
@@ -49,6 +50,13 @@ export function samplePlayerPresentation(previous,input={}){
   electricRelease:attack.antenna.visible&&!fusion.fused?cues.electricRelease:0
  }});
  if(!death.active){const result=applyPlayerSecondary(attack,arms,secondary);attack=result.attack;arms=result.arms;}
+ // Authored additive style layer only for the authoritative director path.
+ const combatStyle=director?sampleCombatStyle(director.pose.attacks,director.pose.heading,reduced||quiet):null;
+ if(combatStyle&&!reduced&&!quiet&&!death.active){
+  const styled=applyCombatStyle(attack,body,arms,combatStyle);
+  attack=styled.attack;body=styled.body;arms=styled.arms.map(a=>handFloorClearance(a,body).arm);
+  arms=clearAttachedGland(arms,attack,body);
+ }
  // Capture the last visible living pose once. Do not revive attack cues during the blend.
  const entry=death.active&&!reduced&&!death.done?(old?.death?.active?old.entry:old?.lastVisual):null;
  if(entry){const blended=blendDeathEntry(entry,body,arms,death.state.elapsed);body=blended.body;arms=blended.arms;}
@@ -63,7 +71,7 @@ export function samplePlayerPresentation(previous,input={}){
  attack.gland.scale=attachment.glandScale;
  const acidMorph=sampleAcidMorph(old?.acidMorph,{attack,glandPosition,time:input.time,reduced,quiet,reset});
  attack.gut.scale=acidMorph.gutScale;
- return {state:{...(director?{director:director.state}:{}),death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,terminal:terminal.state,acidMorph:acidMorph.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},...(director?{animation:director.pose}:{}),heading,attack,death,fusion,body,arms,glandPosition,attachment,secondary,terminal,acidMorph};
+ return {state:{...(director?{director:director.state}:{}),death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,terminal:terminal.state,acidMorph:acidMorph.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},...(director?{animation:director.pose,combatStyle}:{}),heading,attack,death,fusion,body,arms,glandPosition,attachment,secondary,terminal,acidMorph};
 }
 
 export function creatureSurfaceTint(x,y,z,kind='enemy'){
