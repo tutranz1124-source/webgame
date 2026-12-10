@@ -1,9 +1,11 @@
 // Original art inspection fixtures only. Never a playable build or combat event.
-export const GALLERY_WEAPONS=Object.freeze(['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress']);
+export const GALLERY_WEAPONS=Object.freeze(['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone']);
 export const GALLERY_RANKS=Object.freeze([1,3,5]);
 export function evolutionGalleryFixtures(){
  const rows=[{id:'g08-base',kind:'player',progression:{},mode:'idle',art:true}];
  for(const weapon of GALLERY_WEAPONS)for(const rank of GALLERY_RANKS)rows.push({id:'g08-'+weapon+'-'+rank,kind:'player',progression:{[weapon]:rank},mode:'art-evolution',art:true});
+ for(const passive of ['membrane','regeneration'])for(const rank of [1,2,3])rows.push({id:'g08-'+passive+'-'+rank,kind:'player',progression:{[passive]:rank},mode:'idle',art:true});
+ rows.push({id:'g08-a2-dual-defense',kind:'player',progression:{fortress:3,membrane:3,regeneration:3},mode:'idle',art:true});
  rows.push({id:'g08-retained-passives',kind:'player',progression:{kinetic:3,fortress:3},mode:'art-evolution',art:true});
  return rows;
 }

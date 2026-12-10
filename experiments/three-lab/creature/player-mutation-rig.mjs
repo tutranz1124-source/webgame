@@ -6,9 +6,11 @@ import {createOrganGeometryBank} from './organ-shapes.mjs';
 import {passiveLayout,createPassiveRig} from './passive-visuals.mjs';
 import {applyLivingSkin} from './living-skin.mjs';
 import {createShapeMorph} from './shape-morph.mjs';
+import {createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
+import {createOrganicLimb} from './organic-limb.mjs';
 
 export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank,torsoMaterial=null,bodyDuration=0}){
- const controller=createCreatureController({bodyDuration}),nodes=new Map(),anchors=new Map(),baseAnchors=new Map();
+ const controller=createCreatureController({bodyDuration}),nodes=new Map(),appendages=new Map(),anchors=new Map(),baseAnchors=new Map();
  const geometryBank=createOrganGeometryBank(unitGeometry),passives=createPassiveRig({THREE,actor,geometryBank,bank});
  let surface=null,plan=null,ownedCore=null,disposed=false;
  const basis=new THREE.Matrix4(),x=new THREE.Vector3(),y=new THREE.Vector3(),z=new THREE.Vector3();
@@ -17,6 +19,7 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
  const remove=id=>{const n=nodes.get(id);if(!n)return;actor.body.remove(n.group);n.geometry?.dispose();n.morph.dispose();nodes.delete(id);};
  function reset(){
   for(const id of nodes.keys())remove(id);
+  for(const rig of appendages.values())rig.dispose();appendages.clear();
   if(ownedCore){actor.core.geometry=baseGeometry;ownedCore.dispose();ownedCore=null;}
   passives.reset();actor.arms[1][3].geometry=unitGeometry;
   surface=plan=null;anchors.clear();controller.reset();
@@ -33,6 +36,8 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
    surface=result.surface;anchors.clear();
   }
   for(const id of result.delta?.removed||[])remove(id);
+  const wanted=new Set(result.plan.appendages.map(a=>a.id));
+  for(const [id,rig] of appendages)if(!wanted.has(id)){rig.dispose();appendages.delete(id);}
   plan={...result.plan,body:result.bodyVisual};return plan;
  }
  // Preserve existing rig art offsets while tracking actual torso deformation.
@@ -57,9 +62,9 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
   const details=new THREE.Group();group.add(details);
   const n={group,geometry,neck,core,details,parts:new Map(),arm,morph:createShapeMorph(unitGeometry,geometryBank)};nodes.set(o.id,n);return n;
  }
- function pose({elapsed,weapon,hit,reduced,protectedBounds,legAnchors=[],shockProgress,attachment,fusion,acidMorph}){
+ function pose({elapsed,weapon,fusionResponse,hit,reduced,protectedBounds,legAnchors=[],shockProgress,attachment,fusion,acidMorph}){
   if(disposed)throw new Error('Mutation rig disposed');
-  const p=controller.pose({elapsed,coreScale:actor.core.scale.toArray(),center:actor.core.position.toArray(),weapon,hit,reduced,protectedBounds,shockProgress,attachment,fusion,acidMorph});
+  const p=controller.pose({elapsed,coreScale:actor.core.scale.toArray(),center:actor.core.position.toArray(),weapon,fusionResponse,hit,reduced,protectedBounds,shockProgress,attachment,fusion,acidMorph});
   const skinMat=bank.get('player','skin',{hit,reduced});
   actor.core.material=torsoMaterial?torsoMaterial(skinMat):skinMat;actor.lip.material=skinMat;
   for(const m of actor.eyeSockets||[])m.material=skinMat;
@@ -95,6 +100,13 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
     m.scale.set(...d.scale.map(v=>v*layout.detailFactor));
     m.material=bank.get('player',d.material,o.materialCues);
    }
+  }
+  // Installed A2 ranks only; neutral resting anatomy until B publishes pose.
+  for(const a of plan.appendages){
+   let rig=appendages.get(a.id);
+   if(!rig){rig=createAppendageArtRig({THREE,parent:actor.body,skinMaterial:skin(),boneMaterial:bank.get('player','ivory'),form:a.form,createLimb:(parent,material,count)=>createOrganicLimb(THREE,parent,material,count)});appendages.set(a.id,rig);}
+   const input={rank:a.rank,sculpt:surface.sculpt,scale:actor.core.scale.toArray(),center:actor.core.position.toArray()};
+   rig.update(a.form==='tendril'?{anchors:tendrilArtAnchors(input),rank:a.rank,reduced}:{spines:spineArtLayout(input),rank:a.rank,reduced});
   }
   passives.update(passiveLayout(plan.body,surface,actor.core.scale.toArray(),actor.core.position.toArray(),legAnchors),{hit,reduced});
   return p.clearance;

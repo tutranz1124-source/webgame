@@ -1,6 +1,6 @@
 // Deterministic, render-only torso sculpt. No random seeds or gameplay writes.
 import { sculptPoint } from '../anatomy.mjs';
-import {creatureMorphology,MORPH_KEYS} from './morphology.mjs';
+import {creatureMorphology,MORPH_KEYS,VISUAL_RANK_CAPS} from './morphology.mjs';
 
 const KEYS=MORPH_KEYS;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -18,7 +18,9 @@ const regions=[
   ['shock',unit(.35,1,0),.07,5],
   ['attack',unit(.2,.4,-1),.08,5],
   ['handshake',unit(1,.1,.1),.19,6],['neural',unit(1,.45,.1),.20,5],
-  ['kinetic',unit(1,.1,.1),.23,5],['fortress',unit(-1,.15,-.65),.28,4]
+  ['kinetic',unit(1,.1,.1),.23,5],['fortress',unit(-1,.15,-.65),.28,4],
+  ['tendril',unit(1,.18,-.22),.19,5],['bone',unit(0,.48,-1),.16,4],
+  ['membrane',unit(0,-.15,-1),.08,3],['regeneration',unit(-.72,-.25,-.5),.07,5]
 ];
 
 // Pass the authoritative ranks (or morphology.ranks). Capture once per change.
@@ -28,7 +30,7 @@ export function createBodySurface(ranks) {
   const valid=creatureMorphology(ranks).ranks;
   const r={};
   for(const k of KEYS) {
-    const v=valid[k],max=['speed','health','attack'].includes(k)?3:5;
+    const v=valid[k],max=VISUAL_RANK_CAPS[k];
     if(!Number.isInteger(v)||v<0||v>max) throw new RangeError('Invalid visual rank: '+k);
     r[k]=v/max;
   }

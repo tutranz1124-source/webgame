@@ -17,9 +17,10 @@ function freezeTree(o) {
   }
   return o;
 }
-function cuesFor(organ,w) {
-  if(organ.id==='neural-gland')return [clamp(w.spitCharge),clamp(w.spitRelease)];
-  if(organ.id==='fortress-gut')return [clamp(w.fortressCharge),clamp(w.fortressRelease)];
+function cuesFor(organ,w,fused) {
+  if(organ.id==='neural-gland')return [clamp(fused.spitCharge),clamp(fused.spitRelease)];
+  if(organ.id==='kinetic-arm')return [clamp(fused.slapCharge),clamp(fused.slapReach)];
+  if(organ.id==='fortress-gut')return [clamp(fused.fortressCharge),clamp(fused.fortressRelease)];
   if(organ.id==='slobber-gland')return [clamp(w.slapCharge),clamp(w.slapReach)];
   switch(organ.neck){
     case 'gland': return [clamp(w.spitCharge),clamp(w.spitRelease)];
@@ -108,7 +109,7 @@ export function createCreatureController({growthDuration=.65,bodyDuration=0}={})
     current=next;time=elapsed;invalidate();
     return synced(delta);
   }
-  function pose({elapsed,coreScale,center=[0,24,0],weapon={},hit=0,reduced=false,protectedBounds,shockProgress,attachment,fusion,acidMorph}){
+  function pose({elapsed,coreScale,center=[0,24,0],weapon={},fusionResponse,hit=0,reduced=false,protectedBounds,shockProgress,attachment,fusion,acidMorph}){
     if(!current)throw new Error('Sync progression before posing');
     checkTime(elapsed);
     if(!vec3(coreScale)||coreScale.some(v=>v<=0)||!vec3(center)||!weapon||typeof weapon!=='object')throw new RangeError('Invalid pose input');
@@ -130,7 +131,7 @@ export function createCreatureController({growthDuration=.65,bodyDuration=0}={})
     const organs=[];let gutCenter=null;
     for(const organ of current.organs){
       const node=nodes.get(organ.id);
-      const [charge,release]=reduced?[0,0]:cuesFor(organ,weapon);
+      const [charge,release]=reduced?[0,0]:cuesFor(organ,weapon,fusionResponse?.cues??{});
       const shock=organ.id.startsWith('shock-'),external=shock&&Number.isFinite(shockProgress);
       const old=migrations.get(organ.id),acid=organ.id==='acid-gut'&&Number.isFinite(acidMorph?.progress),morph=old&&(organ.id==='slobber-gland'||(shock&&fusion?.fused)||acid);
       const k=morph?(reduced?1:smooth(organ.id==='slobber-gland'?attachment.progress:acid?acidMorph.progress:fusion.progress)):1;
