@@ -1,10 +1,5 @@
 // Render-only planted feet and analytic two-link IK. World X/Z is the arena plane.
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-const sub=(a,b)=>a.map((v,i)=>v-b[i]);
-const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
-const length=a=>Math.hypot(...a);
-const add=(a,b,s=1)=>a.map((v,i)=>v+b[i]*s);
-const unit=(a,fallback)=>{const n=length(a);return n>1e-8?a.map(v=>v/n):fallback.slice();};
 const mix=(a,b,u)=>a+(b-a)*u;
 export function footWorld(x,z,heading,scale,lx,lz,world=Infinity){
  const c=Math.cos(heading),s=Math.sin(heading);
@@ -64,12 +59,23 @@ export function stepFeet(previous,{x,z,heading,scale,t,count,speed=0,reduced=fal
 // Analytic IK with an outward pole. Preserve exact reachable foot targets;
 // limited elastic extension is cosmetic, then clamp unreachable targets.
 export function solveTwoLink(hip,target,pole,upper=15,lower=16,maxStretch=1.3){
- const offset=sub(target,hip),distance=length(offset),dir=unit(offset,[0,-1,0]);
+ // Scalar hot path: retain the same analytic construction and robust hypot.
+ // Only the returned knee/foot vectors allocate; no shared mutable scratch.
+ const ox=target[0]-hip[0],oy=target[1]-hip[1],oz=target[2]-hip[2];
+ const distance=Math.hypot(ox,oy,oz);
+ const dx=distance>1e-8?ox/distance:0,dy=distance>1e-8?oy/distance:-1,dz=distance>1e-8?oz/distance:0;
  const stretch=clamp(distance/Math.max(1e-6,upper+lower-.01),1,maxStretch);
  const a=upper*stretch,b=lower*stretch,d=clamp(distance,Math.abs(a-b)+.001,a+b-.001);
  const along=(a*a-b*b+d*d)/(2*d),height=Math.sqrt(Math.max(0,a*a-along*along));
- let perpendicular=add(pole,dir,-dot(pole,dir));
- if(length(perpendicular)<1e-8){const axis=Math.abs(dir[0])<.8?[1,0,0]:[0,0,1];perpendicular=add(axis,dir,-dot(axis,dir));}
- const knee=add(add(hip,dir,along),unit(perpendicular,[1,0,0]),height);
- return {knee,foot:add(hip,dir,d),stretch,clamped:Math.abs(d-distance)>1e-5};
+ let projection=pole[0]*dx+pole[1]*dy+pole[2]*dz;
+ let px=pole[0]-dx*projection,py=pole[1]-dy*projection,pz=pole[2]-dz*projection;
+ let norm=Math.hypot(px,py,pz);
+ if(norm<1e-8){
+  const ax=Math.abs(dx)<.8?1:0,az=ax?0:1;
+  projection=ax*dx+az*dz;
+  px=ax-dx*projection;py=-dy*projection;pz=az-dz*projection;
+  norm=Math.hypot(px,py,pz);
+ }
+ const nx=norm>1e-8?px/norm:1,ny=norm>1e-8?py/norm:0,nz=norm>1e-8?pz/norm:0;
+ return {knee:[hip[0]+dx*along+nx*height,hip[1]+dy*along+ny*height,hip[2]+dz*along+nz*height],foot:[hip[0]+dx*d,hip[1]+dy*d,hip[2]+dz*d],stretch,clamped:Math.abs(d-distance)>1e-5};
 }
