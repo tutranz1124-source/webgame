@@ -39,7 +39,7 @@ export function beginAdvancedBossAttack(state:Readonly<BossState>,hp:number,orig
  if(kind==='inspection'){
   const dx=target.x-origin.x,dy=target.y-origin.y,d=Math.hypot(dx,dy),ux=d>1e-8?dx/d:0,uy=d>1e-8?dy/d:1;
   const length=rayDistance(origin.x,origin.y,ux,uy,WORLD,BOSS_PATTERNS.inspection.length);
-  geometry={...origin,endX:origin.x+ux*length,endY:origin.y+uy*length};
+  geometry={x:origin.x,y:origin.y,endX:origin.x+ux*length,endY:origin.y+uy*length};
  }
  const pattern=Object.freeze({...geometry,kind,radius:r.radius,windup:r.windup,damage:r.damage,recovery:r.recovery});
  return {...next,recoveryDuration:r.recovery,pattern,...(kind==='reactor'?{reactorTarget:Object.freeze({x:pattern.x,y:pattern.y})}:{}),...(kind==='inspection'?{laneEnd:Object.freeze({x:pattern.endX!,y:pattern.endY!})}:{})};
