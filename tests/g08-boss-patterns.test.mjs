@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {BOSS_PATTERNS,newBoss,beginAdvancedBossAttack,nextBossPattern,bossPatternHits,bossPatternWarning} from '../src/core/boss-director.ts';
-import {ELITE,newElite} from '../src/core/encounters.ts';
+import {ELITE,newElite,newShooter} from '../src/core/encounters.ts';
 import {VisualCombat} from '../src/core/visual-combat.ts';
 import {GoldWallet} from '../src/core/gold-economy.ts';
 import {autoPilot} from '../src/core/auto-pilot.ts';
@@ -20,3 +20,5 @@ test('autopilot escapes locked reactor center and inspection lane using actual f
 test('advanced ranged recovery closes into melee reach without moving locked prior geometry',()=>{const {s,e}=start(true,200);e.x=740;tick(s);const w=s.bossWarning;assert.equal(w.kind,'reactor');assert.equal(e.x,740);tick(s,96);assert.equal(e.elite.phase,'recovery');const a=s.enemyAttackSnapshots[0];tick(s,105);assert.ok(e.x<700,'boss must close during non-damaging recovery');assert.equal(s.enemyAttackSnapshots[0].id,a.id);assert.equal(s.enemyAttackSnapshots[0].x,w.x);assert.equal(s.enemyAttackSnapshots[0].y,w.y);assert.equal(s.bossWarning,null);assert.equal(s.damageReport.sources.boss.hits,1);});
 
 test('locked inspection geometry copies coordinates only, never retains mutable actor or old attack objects',()=>{const actor={...origin,id:7,hp:100,elite:newElite(),boss:newBoss()};const state=beginAdvancedBossAttack(actor.boss,100,actor,target);assert.deepEqual(Object.keys(state.pattern).sort(),['damage','endX','endY','kind','radius','recovery','windup','x','y']);actor.x=800;actor.elite.phase='recovery';assert.equal(state.pattern.x,600);assert.equal(state.pattern.endX,790);});
+
+test('advanced post-boss cleanup moves surviving ranged shooter into actual melee reach and requires a real kill',()=>{const {s,e}=start(true,200);s.progression.bone=1;s.hit(e,e.hp,s.position,'bubble');s.enemies.push({id:101,x:800,y:600,hp:16,shooter:newShooter()});assert.equal(s.runStats.bossCleared,true);for(let i=0;i<600&&!s.runResult&&s.runPhase!=='settlement';i++){if(s.progression.offer){const o=s.progression.offer,q=o.choices.find(q=>q.id!=='fusion'&&!q.specializationOptions);assert.ok(s.choose(o.id,q.id));}tick(s);}assert.equal(s.enemies.filter(e=>e.hp>0).length,0);assert.equal(s.kills,2);assert.equal(s.runPhase,'settlement');assert.ok(s.settleVictory());assert.equal(s.runResult.outcome,'victory');});

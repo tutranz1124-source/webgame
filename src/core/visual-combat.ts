@@ -506,7 +506,8 @@ export class VisualCombat extends Foundation {
       return;
     }
     if(role==='support'){
-      this.moveEnemy(e,crowd,rule.speed,dt,120,170);
+      const cleanup=this.advancedBossEnabled&&this.bossCleared;
+      this.moveEnemy(e,crowd,rule.speed,dt,cleanup?50:120,cleanup?60:170);
       const state:VariantState=e.variantState??{phase:'recovery',remaining:VARIANT_RULES.support.interval};
       state.remaining-=dt;
       if(state.remaining<=0){
@@ -531,11 +532,13 @@ export class VisualCombat extends Foundation {
       if(d<=23)this.hurtPlayer(8,e,'contact','tank-contact');return;
     }
     if(s.kind==='support'){
-      this.moveEnemy(e,crowd,TACTICAL_SPAWN.supportSpeed,dt,95,140);
+      const cleanup=this.advancedBossEnabled&&this.bossCleared;
+      this.moveEnemy(e,crowd,TACTICAL_SPAWN.supportSpeed,dt,cleanup?50:95,cleanup?60:140);
       const grant=supportGrant(e,s.support,this.enemies,this.elapsed);
       if(grant){const ally=this.enemies.find(a=>a.id===grant.targetId);if(ally){ally.shield=grant.shield;s.support=grant.state;}}return;
     }
-    this.moveEnemy(e,crowd,TACTICAL_SPAWN.controllerSpeed,dt,120,160);
+    const cleanup=this.advancedBossEnabled&&this.bossCleared;
+    this.moveEnemy(e,crowd,TACTICAL_SPAWN.controllerSpeed,dt,cleanup?50:120,cleanup?60:160);
     if(this.elapsed<s.readyAt||this.controllerActive()||this.elitePriority()||this.hostileShots.length||this.exploderActive()||this.enemies.some(a=>this.activeEnemy(a)&&a.variant==='toxic'&&a.variantState?.phase==='windup')||this.enemies.some(a=>this.activeEnemy(a)&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup'||a.elite?.phase==='windup')))return;
     const zone=lockControlZone(e,this.position,this.elapsed);
     if(zone){this.zones.push(zone);s.readyAt=zone.endsAt+TACTICAL_SPAWN.controllerCooldown;this.attackPresentation.begin(e.id,'controller',this.elapsed,CONTROLLER_RULES.windup,{x:zone.x,y:zone.y,radius:zone.radius});}
@@ -607,8 +610,11 @@ export class VisualCombat extends Foundation {
       s.phase='recovery';s.remaining=SHOOTER.recovery;return;
     }
     const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
-    if(d>SHOOTER.maxRange||d<SHOOTER.minRange){
-      this.moveEnemy(e,crowd,SHOOTER.speed,dt,SHOOTER.minRange,SHOOTER.maxRange);return;
+    // After an advanced boss is defeated, surviving ranged adds must converge for cleanup.
+    // Existing windup/recovery and accepted projectiles finish normally; no free kill or reward.
+    const cleanup=this.advancedBossEnabled&&this.bossCleared,min=cleanup?50:SHOOTER.minRange,max=cleanup?60:SHOOTER.maxRange;
+    if(d>max||d<min){
+      this.moveEnemy(e,crowd,SHOOTER.speed,dt,min,max);return;
     }
     const busy=this.activeSpecialTells();
     const aiming=this.enemies.filter(a=>a.hp>0&&a.shooter?.phase==='windup').length;

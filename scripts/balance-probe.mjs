@@ -91,6 +91,6 @@ function run(c){
   const damage=sim.damageReport,t=damage.total;
   assert.ok(Math.abs(t.incoming-t.membrane-t.fortress-t.hp-t.overkill)<1e-6,'incoming damage conservation');
   assert.ok(Math.abs(t.hp-damageTaken)<1e-6,'damage ledger matches player impacts');
-  return {id:c.id,fixture:c,reason,hostSteps:steps,damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),checkpoints,...(c.g08?{defense,firstKillAt,firstLevelAt,damage,upgrades,interceptions:sim.projectileInterceptions,...(c.advancedBoss?{bossPatterns}:{})}:{})};
+  return {id:c.id,fixture:c,reason,hostSteps:steps,damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),checkpoints,...(c.g08?{defense,firstKillAt,firstLevelAt,damage,upgrades,interceptions:sim.projectileInterceptions,...(c.advancedBoss?{bossPatterns,terminalActors:sim.enemies.map(e=>({id:e.id,hp:e.hp,distance:Math.hypot(e.x-sim.position.x,e.y-sim.position.y),kind:e.boss?'boss':e.shooter?'shooter':e.charger?'charger':e.elite?'elite':e.tactical?.kind??e.variant??'normal',phase:e.elite?.phase??e.shooter?.phase??e.charger?.phase??null})),terminalPhase:sim.runPhase,terminalBoss:sim.bossEncounter}:{})}:{})};
 }
 console.log(JSON.stringify({schema:1,simulationSecondsLimit:seconds,scenarios:selected.map(run)},null,2));
