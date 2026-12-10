@@ -576,7 +576,12 @@ export class VisualCombat extends Foundation {
   }
   private elitePriority():boolean {return this.enemies.some(e=>e.hp>0&&(e.emergesAt??0)<=this.elapsed&&(e.elite?.phase==='windup'||(e.elite?.phase==='approach'&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=this.eliteRange(e))));}
   private updateElite(e:Enemy,s:EliteState,dt:number,crowd:readonly CrowdEnemy[]):void {
-    if(s.phase==='recovery'){s.remaining-=dt;if(s.remaining<=0)s.phase='approach';return;}
+    if(s.phase==='recovery'){
+      // Ranged boss patterns must not hold melee-only stationary builds outside reach forever.
+      // Recovery is non-damaging: close toward the original melee range, never retarget the old warning.
+      if(this.advancedBossEnabled&&e.boss?.pattern&&Math.hypot(e.x-this.position.x,e.y-this.position.y)>ELITE.range)this.moveEnemy(e,crowd,ELITE.speed,dt,ELITE.range,ELITE.range);
+      s.remaining-=dt;if(s.remaining<=0)s.phase='approach';return;
+    }
     if(s.phase==='windup'){
       s.remaining-=dt;if(s.remaining>1e-8)return;
       const pattern=e.boss?.pattern;

@@ -18,6 +18,7 @@ function validate(seconds,group,expected){
   assert.ok(x.maxEnemies<=36);
   console.log('G08_PROBE '+JSON.stringify({id:x.id,outcome:x.reason,elapsed:x.final.elapsed,hp:x.final.hp,maxHp:x.final.maxHp,kills:x.final.kills,level:x.final.level,damageTaken:x.damageTaken,maxEnemies:x.maxEnemies,goldSpent:x.final.goldSpent,build:x.final.build,defense:x.defense,xpEconomy:x.final.xpEconomy,damage:x.damage&&{total:x.damage.total,sources:Object.fromEntries(Object.entries(x.damage.sources).filter(([,v])=>v.hits>0)),firstHitAt:x.damage.firstHitAt,lastHit:x.damage.lastHit},upgrades:x.upgrades,interceptions:x.interceptions,bossPatterns:x.bossPatterns,firstKillAt:x.firstKillAt,firstLevelAt:x.firstLevelAt}));
  }
+ if(group==='g08-boss'){const dual=result.scenarios.find(x=>x.id==='g08-dual-defense-boss-idle');assert.notEqual(dual.reason,'sample-limit','advanced boss must not indefinitely stall stationary dual defense');}
  if(group==='g08-matched'){
   for(const name of ['kinetic','tendril','bone']){const x=result.scenarios.find(q=>q.id==='g08-'+name+'-matched-idle');assert.ok(x.interceptions[name]>0,name+' stationary counterplay must occur');}
   const neural=result.scenarios.find(x=>x.id==='g08-neural-matched-idle');assert.ok(neural.final.level>1&&neural.final.xpCollected>=4,'stationary ranged progression must collect earned XP');
