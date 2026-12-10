@@ -1,5 +1,6 @@
 // Pure rendering math; no simulation mutation or Three.js dependency.
 import {sampleBossAccent} from './creature/animation/boss-accent.mjs';
+import {applyEnemyAttackSnapshot} from './creature/animation/enemy-attack-snapshot.mjs';
 const clamp=v=>Math.max(0,Math.min(1,Number.isFinite(v)?v:0));
 const profiles={
  player:{step:20,lift:5,sway:1},enemy:{step:14,lift:4,sway:2},
@@ -20,7 +21,7 @@ export function enemyAct(e,t,rules,world,bossWarning=null,exploderWarning=null,p
   const r=rules.variants.toxic,state=e.variantState,phase=state?.phase||'approach',emerging=(e.emergesAt??0)>t;
   const wind=phase==='windup'?clamp(1-state.remaining/r.windup):0,recovery=phase==='recovery'?clamp(state.remaining/r.recovery):0;
   const warning=emerging?{kind:'spawn',radius:26,progress:clamp(1-(e.emergesAt-t)/rules.spawn)}:phase==='windup'?{kind:'circle',radius:r.radius,progress:wind}:null;
-  return {kind:'enemy',phase,wind,recovery,heading:null,emerging,warning};
+  return applyEnemyAttackSnapshot(e,{kind:'enemy',phase,wind,recovery,heading:null,emerging,warning},presentation?.attackSnapshot,t);
  }
 
  const kind=e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy';
@@ -45,7 +46,7 @@ export function enemyAct(e,t,rules,world,bossWarning=null,exploderWarning=null,p
     if(w.kind==='inspection'){
      if([w.endX,w.endY].every(Number.isFinite)){const dx=w.endX-w.x,dz=w.endY-w.y;warning={kind:'lane',attackKind:w.kind,x:w.x,z:w.y,endX:w.endX,endZ:w.endY,length:Math.hypot(dx,dz),heading:Math.atan2(dx,dz),radius:w.radius,progress:clamp(w.progress)};}
     }else warning={kind:'circle',attackKind:w.kind,x:w.x,z:w.y,radius:w.radius,progress:clamp(w.progress)};
-   }else if(!e.boss?.reactorTarget&&!e.boss?.laneEnd)warning={kind:'circle',radius:rule.radius,progress:wind};
+   }else if(!e.boss?.pattern&&!e.boss?.reactorTarget&&!e.boss?.laneEnd)warning={kind:'circle',radius:rule.radius,progress:wind};
    // A reactor without its authoritative warning snapshot must not show a false boss-centered slam.
   }
   else {
@@ -55,6 +56,7 @@ export function enemyAct(e,t,rules,world,bossWarning=null,exploderWarning=null,p
    warning={kind:'lane',length,radius:rule.hitRadius,heading:heading??0,progress:wind};
   }
  }
- const act={kind,phase,wind:e.exploder&&warning?.attackKind==='exploder'?warning.progress:wind,recovery,heading,emerging,warning,...(e.exploder?{visualKind:'exploder'}:{})};
+ const base={kind,phase,wind:phase==='windup'&&warning?.attackKind?warning.progress:wind,recovery,heading,emerging,warning,...(e.exploder?{visualKind:'exploder'}:{})};
+ const act=applyEnemyAttackSnapshot(e,base,presentation?.attackSnapshot,t);
  return presentation?.bossAccent===true&&e.boss?{...act,bossPose:sampleBossAccent({act,tier:presentation.tier??e.boss.tier,stage:presentation.stage,reduced:presentation.reduced,defeated:e.hp<=0,metamorph:presentation.metamorph})}:act;
 }
