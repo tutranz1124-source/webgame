@@ -24,3 +24,26 @@ export function applyPlayerSecondary(attack,arms,motion){
  return {attack:{...attack,core:scale(attack.core,motion.core),gland:{...attack.gland,scale:scale(attack.gland.scale,motion.gland)},gut:{...attack.gut,scale:scale(attack.gut.scale,motion.gut)}},
   arms:arms.map((a,i)=>({...a,middle:[a.middle[0],a.middle[1]+motion.armMidY*(i?1:-1),a.middle[2]+motion.armMidZ]}))};
 }
+
+// G08B6: critically damped cosmetic response, not a second attack envelope.
+// Each frame consumes the existing secondary target; primary poses stay immediate.
+const pack=m=>[...m.core,...m.gland,...m.gut,m.armMidY,m.armMidZ];
+const unpack=v=>Object.freeze({core:Object.freeze(v.slice(0,3)),gland:Object.freeze(v.slice(3,6)),gut:Object.freeze(v.slice(6,9)),armMidY:v[9],armMidZ:v[10]});
+const bound=(v,i)=>Math.max(i<9?.88:-1.2,Math.min(i<9?1.12:1.2,v));
+export function sampleElasticSecondary(previous,{time,target,signature='',neutral=false,reset=false}={}){
+ const t=Number.isFinite(time)?time:0;
+ const goal=pack(neutral?secondaryMotion({}):target??secondaryMotion({})).map((v,i)=>bound(Number.isFinite(v)?v:i<9?1:0,i));
+ const fresh=neutral||reset||!previous||previous.signature!==signature||previous.neutral||t<previous.time||t-previous.time>.25;
+ const finish=(value,velocity)=>({state:Object.freeze({time:t,signature,neutral,value:Object.freeze(value),velocity:Object.freeze(velocity)}),motion:unpack(value)});
+ if(fresh)return finish(goal,goal.map(()=>0));
+ const dt=t-previous.time;
+ if(dt===0)return {state:previous,motion:unpack(previous.value)};
+ const values=[],velocities=[];
+ for(let i=0;i<goal.length;i++){
+  const omega=i<3?22:i<9?17:20,decay=Math.exp(-omega*dt);
+  const x=previous.value[i]-goal[i],v=previous.velocity[i],b=v+omega*x;
+  const raw=goal[i]+(x+b*dt)*decay,next=bound(raw,i);
+  values.push(next);velocities.push(raw===next?(v-omega*b*dt)*decay:0);
+ }
+ return finish(values,velocities);
+}

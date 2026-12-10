@@ -7,7 +7,7 @@ import {playerDeathPose,deathArmPose} from './player-death-pose.mjs';
 import {fusionPose} from './fusion-pose.mjs';
 import {blendDeathEntry} from './combat-transition.mjs';
 import {sampleMutationAttachments} from './mutation-attachment.mjs';
-import {secondaryMotion,applyPlayerSecondary} from './secondary-motion.mjs';
+import {secondaryMotion,applyPlayerSecondary,sampleElasticSecondary} from './secondary-motion.mjs';
 import {clearAttachedGland} from './organ-clearance.mjs';
 import {sampleTerminalPose} from './run-combat-details.mjs';
 import {sampleAcidMorph} from './ecosystem-appearance.mjs';
@@ -48,12 +48,16 @@ export function samplePlayerPresentation(previous,input={}){
  {y:(director?director.pose.body.y:reduced||quiet?0:bounce)+attack.body.y,pitch:(director?.pose.body.pitch??0)+attack.body.pitch,roll:(director?director.pose.body.roll:reduced||quiet?0:gaitRoll+hitTilt)+attack.body.roll,scale:[1,1,1]};
  let arms=attack.arms.map((arm,i)=>death.active?deathArmPose(arm,death,i===0?-1:1):arm);
  // Mask secondary recoil by installed weapon ranks; never revive stale source cues.
- const secondary=secondaryMotion({time:input.time,id:input.id,gait:input.gait,reduced,defeated:quiet,cues:{
+ const rawSecondary=secondaryMotion({time:input.time,id:input.id,gait:input.gait,reduced,defeated:quiet,cues:{
   spitRelease:attack.gland.attachment==='body'&&attack.gland.visible?cues.spitRelease:0,
   slapReach:progression.handshake>0||progression.slappy>0||(!attack.gut.acid&&progression.slobber>0)?cues.slapReach:0,
   bubbleRelease:attack.gut.visible?cues.bubbleRelease:0,
   electricRelease:attack.antenna.visible&&!fusion.fused?cues.electricRelease:0
  }});
+ // Only opted-in G08 presentation gets elastic secondary recovery.
+ const signature=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane'].map(k=>progression[k]??0).join(':');
+ const elastic=director||fusionResponse||evolutionResponse?sampleElasticSecondary(old?.elastic,{time:input.time,target:rawSecondary,signature,neutral:reduced||quiet,reset}):null;
+ const secondary=elastic?.motion??rawSecondary;
  if(!death.active){const result=applyPlayerSecondary(attack,arms,secondary);attack=result.attack;arms=result.arms;}
  // Authored additive style layer only for the authoritative director path.
  const combatStyle=director?sampleCombatStyle(director.pose.attacks,director.pose.heading,reduced||quiet):null;
@@ -82,7 +86,7 @@ export function samplePlayerPresentation(previous,input={}){
  attack.gland.scale=attachment.glandScale;
  const acidMorph=sampleAcidMorph(old?.acidMorph,{attack,glandPosition,time:input.time,reduced,quiet,reset});
  attack.gut.scale=acidMorph.gutScale;
- return {state:{...(director?{director:director.state}:{}),...(fusionResponse?{fusionResponse:fusionResponse.state}:{}),...(evolutionResponse?{evolutionResponse:evolutionResponse.state}:{}),death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,terminal:terminal.state,acidMorph:acidMorph.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},...(director?{animation:director.pose,combatStyle}:{}),...(fusionResponse?{fusionResponse:fusionResponse.pose}:{}),...(evolutionResponse?{evolutionResponse:evolutionResponse.pose}:{}),heading,attack,death,fusion,body,arms,glandPosition,attachment,secondary,terminal,acidMorph};
+ return {state:{...(elastic?{elastic:elastic.state}:{}),...(director?{director:director.state}:{}),...(fusionResponse?{fusionResponse:fusionResponse.state}:{}),...(evolutionResponse?{evolutionResponse:evolutionResponse.state}:{}),death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,terminal:terminal.state,acidMorph:acidMorph.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},...(director?{animation:director.pose,combatStyle}:{}),...(fusionResponse?{fusionResponse:fusionResponse.pose}:{}),...(evolutionResponse?{evolutionResponse:evolutionResponse.pose}:{}),heading,attack,death,fusion,body,arms,glandPosition,attachment,secondary,terminal,acidMorph};
 }
 
 export function creatureSurfaceTint(x,y,z,kind='enemy'){
