@@ -15,3 +15,27 @@ test('specializations display exact alternatives and same quote price, no generi
 test('XP and Gold pass exact chosen IDs and reject absent, stale and wrong alternatives',()=>{const offer={id:5,choices:[choice]},calls=[],sim={progression:{offer},shopOpen:true,shopOffers:[choice],choose(...a){calls.push(a);return true;},buyShopUpgrade(...a){calls.push(a);return true;}};assert.equal(chooseUpgrade(sim,offer,choice,undefined,undefined),false);assert.equal(buyUpgrade(sim,choice,'long-tendril'),false);assert.equal(chooseUpgrade(sim,offer,choice,undefined,'dense-spikes'),true);assert.deepEqual(calls[0],[5,'bone',true,undefined,'dense-spikes']);assert.equal(buyUpgrade(sim,choice,'expanding-spikes'),true);assert.deepEqual(calls[1],[choice,true,'expanding-spikes']);sim.progression.offer={...offer};sim.shopOffers=[];assert.equal(chooseUpgrade(sim,offer,choice,undefined,'dense-spikes'),false);assert.equal(buyUpgrade(sim,choice,'dense-spikes'),false);assert.equal(calls.length,2);});
 
 test('defensive-only release accepted only with real interception metadata',()=>{assert.ok(validEvolutionReceipt({...e,targets:[],intercepted:{projectileId:7,x:40,y:50}},1));assert.equal(validEvolutionReceipt({...e,targets:[]},1),false);assert.equal(validEvolutionReceipt({...e,intercepted:{projectileId:7,x:NaN,y:50}},1),false);});
+
+test('A5.1 exact wide lash accepts one extra target only at installed rank five',()=>{
+ for(const [specialization,cap] of [[undefined,4],['long-tendril',3],['forked-tendril',6]]){
+  const row={...e,specialization,capstone:'wide-lash',halfAngle:Math.PI/4,targets:Array.from({length:cap},(_,id)=>({id,x:id,y:0,hpDamage:1}))};
+  assert.ok(validEvolutionReceipt(row,1,{tendril:5}));assert.equal(validEvolutionReceipt(row,1,{tendril:4}),false);assert.equal(validEvolutionReceipt(row,1),false);
+  assert.equal(validEvolutionReceipt({...row,halfAngle:Math.PI/6},1,{tendril:5}),false);
+  assert.equal(validEvolutionReceipt({...row,targets:[...row.targets,{id:90,x:0,y:0,hpDamage:0}]},1,{tendril:5}),false);
+  assert.equal(validEvolutionReceipt({...row,capstone:undefined},1,{tendril:5}),false);
+ }
+});
+test('spike ring retains actual inner radius with strict metadata and bounded double outline',()=>{
+ const ring={...e,weapon:'bone',specialization:'dense-spikes',capstone:'spike-ring',radius:108,innerRadius:80,halfAngle:Math.PI};
+ assert.ok(validEvolutionReceipt(ring,1,{bone:5}));for(const innerRadius of [undefined,0,108,109,NaN])assert.equal(validEvolutionReceipt({...ring,innerRadius},1,{bone:5}),false);
+ assert.equal(validEvolutionReceipt({...ring,capstone:undefined},1,{bone:5}),false);assert.equal(validEvolutionReceipt({...ring,weapon:'tendril'},1,{tendril:5}),false);
+ assert.equal(validEvolutionReceipt({id:1,born:1,x:0,y:0,weapon:'membrane',phase:'absorb',absorbed:2,capstone:'spike-ring'},1,{membrane:5}),false);
+ const points=releaseOutline(ring,[]);assert.equal(points.length,SEGMENTS*2*6);assert.ok(Math.abs(Math.hypot(points[SEGMENTS*6]-ring.x,points[SEGMENTS*6+2]-ring.y)-80)<1e-8);
+ const host=createEvolutionHost(),sim={elapsed:1,progression:{bone:5},drainEvolutionCues:()=>[ring]};assert.equal(host.sample(sim)[0],ring);assert.equal(host.sample(sim).length,0);
+});
+test('24 spike ring outlines fit one fixed bone batch, no second release or extra mesh',()=>{
+ const nodes=[];class G{setAttribute(){}setDrawRange(a,b){this.count=b;}dispose(){}}class A{constructor(array){this.array=array;}setUsage(){return this;}}class L{constructor(geometry,material){this.geometry=geometry;this.material=material;}}class M{dispose(){}}
+ const rig=createEvolutionEffects({THREE:{BufferGeometry:G,BufferAttribute:A,LineBasicMaterial:M,LineSegments:L,DynamicDrawUsage:1},scene:{add(n){nodes.push(n);},remove(n){nodes.splice(nodes.indexOf(n),1);}}});
+ const ring={...e,weapon:'bone',capstone:'spike-ring',radius:108,innerRadius:80,halfAngle:Math.PI};
+ assert.equal(rig.sync(Array(100).fill(ring)),24);assert.equal(nodes.length,2);assert.equal(nodes[1].geometry.count,24*SEGMENTS*4);assert.equal(rig.sync([ring],true),0);rig.dispose();assert.equal(nodes.length,0);
+});

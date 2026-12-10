@@ -58,3 +58,50 @@ test('actual Three.js biome dressing retains four bounded instance batches and c
   assert.equal(scene.children.length,0);track.assertDisposed(theme);
  }
 });
+
+// Compare actual geometry/pose and all non-skin materials across explicit art palettes.
+test('player preview palette preserves mutation geometry and non-skin material cues',()=>{
+ const f=fixtures.find(f=>f.kind==='player'&&f.art&&!f.appendage&&Object.keys(f.progression).length>0);
+ assert.ok(f);
+ const aScene=new THREE.Scene(),bScene=new THREE.Scene(),aTrack=trackResources(),bTrack=trackResources(),color=0x9859b8;
+ const a=createPreviewRig(THREE,mergeGeometries,aScene,'player',options(f)),b=createPreviewRig(THREE,mergeGeometries,bScene,'player',{...options(f),playerSkinColor:color});
+ const collect=root=>{const out=[];root.updateMatrixWorld(true);root.traverse(n=>{if(n.isMesh)out.push(n);});return out;};
+ let changed=0;
+ try{for(const time of [0,.7,1.3,3]){
+  const p=seekFixture(f,time);a.update(p);b.update(p);aTrack.inspect(a.root,'default');bTrack.inspect(b.root,'palette');
+  const x=collect(a.root),y=collect(b.root);assert.equal(x.length,y.length);
+  for(let i=0;i<x.length;i++){
+   assert.deepEqual(x[i].matrixWorld.elements,y[i].matrixWorld.elements);
+   assert.equal(x[i].visible,y[i].visible);
+   for(const key of Object.keys(x[i].geometry.attributes))assert.deepEqual(x[i].geometry.attributes[key].array,y[i].geometry.attributes[key].array);
+   const old=x[i].material.color.getHex(),next=y[i].material.color.getHex();
+   if(old===0x687d5d){assert.equal(next,color);changed++;}else assert.equal(next,old);
+   assert.equal(x[i].material.vertexColors,y[i].material.vertexColors);assert.equal(x[i].material.emissive.getHex(),y[i].material.emissive.getHex());
+  }
+ }}finally{a.dispose();b.dispose();}
+ assert.ok(changed>0);aTrack.assertDisposed('default');bTrack.assertDisposed('palette');
+});
+
+// Pigment must follow the same original unit coordinates through changing ranks.
+test('player torso pattern changes only vertex color across mutation, rewind and reduced motion',()=>{
+ const find=id=>previewFixtures().find(f=>f.id===id);
+ const cases=[['g08-spit-1',0,false],['g08-spit-5',.1,false],['g08-spit-5',.4,false],['g08-fortress-3',.6,false],['g08-fortress-3',1,true],['g08-base',0,false]];
+ const aScene=new THREE.Scene(),bScene=new THREE.Scene(),aTrack=trackResources(),bTrack=trackResources();
+ const a=createPreviewRig(THREE,mergeGeometries,aScene,'player',{morphology:true}),b=createPreviewRig(THREE,mergeGeometries,bScene,'player',{morphology:true,playerSkinPattern:{bands:1,mottle:1}});
+ const collect=root=>{const out=[];root.updateMatrixWorld(true);root.traverse(n=>{if(n.isMesh)out.push(n);});return out;};
+ try{for(const [id,time,reduced] of cases){
+  const f=find(id);assert.ok(f,id);const sample=seekFixture(f,time,reduced);a.update(sample,{reduced});b.update(sample,{reduced});
+  aTrack.inspect(a.root,id);bTrack.inspect(b.root,id);const x=collect(a.root),y=collect(b.root);assert.equal(x.length,y.length);let changed=0;
+  for(let i=0;i<x.length;i++){
+   assert.deepEqual(x[i].matrixWorld.elements,y[i].matrixWorld.elements);assert.equal(x[i].visible,y[i].visible);
+   assert.equal(x[i].material.color.getHex(),y[i].material.color.getHex());
+   for(const key of Object.keys(x[i].geometry.attributes)){
+    const aa=x[i].geometry.attributes[key].array,bb=y[i].geometry.attributes[key].array;
+    if(key!=='color')assert.deepEqual(aa,bb);
+    else{assert.equal(aa.length,bb.length);for(let k=0;k<aa.length;k++){assert.ok(bb[k]<=aa[k]+1e-6&&bb[k]>=aa[k]*.8-1e-6);if(Math.abs(aa[k]-bb[k])>1e-4)changed++;}}
+   }
+  }
+  assert.ok(changed>0,id+' pattern visible in vertex colors');
+ }}finally{a.dispose();b.dispose();}
+ aTrack.assertDisposed('default pattern');bTrack.assertDisposed('custom pattern');
+});

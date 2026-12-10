@@ -13,7 +13,7 @@ function boot(){
  const camera=new THREE.PerspectiveCamera(42,1,1,2000);
  const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
  renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));renderer.outputColorSpace=THREE.SRGBColorSpace;stage.append(renderer.domElement);
- scene.add(new THREE.HemisphereLight(0xe4f8df,0x55464c,2.1));
+ const ambient=new THREE.HemisphereLight(0xe4f8df,0x55464c,2.1);scene.add(ambient);
  const light=new THREE.DirectionalLight(0xffe5bc,2.8);light.position.set(-100,200,150);scene.add(light);
  const rim=new THREE.DirectionalLight(0x83c9c2,1.4);rim.position.set(100,80,-150);scene.add(rim);
  const floor=new THREE.Mesh(new THREE.PlaneGeometry(2000,2000),new THREE.MeshStandardMaterial({color:0x40534e,roughness:.95}));floor.rotation.x=-Math.PI/2;scene.add(floor);
@@ -22,15 +22,15 @@ function boot(){
  const fixtures=previewFixtures();for(const f of fixtures){const o=document.createElement('option');o.value=f.id;o.textContent=f.id;$('fixture').append(o);}
  let dressing=null;for(const theme of ART_THEME_IDS){const option=document.createElement('option');option.value=option.textContent=theme;$('biome').append(option);}
  const fixtureIds=fixtures.map(f=>f.id),initial=parseReviewState(new URLSearchParams(window.location.search),fixtureIds,ART_THEME_IDS);
- for(const [id,value] of Object.entries({fixture:initial.fixture,biome:initial.biome,'biome-depth':initial.depth,angle:initial.angle,distance:initial.distance,count:initial.count}))$(id).value=String(value);
+ for(const [id,value] of Object.entries({fixture:initial.fixture,biome:initial.biome,'biome-depth':initial.depth,'biome-quality':initial.quality,angle:initial.angle,distance:initial.distance,count:initial.count}))$(id).value=String(value);
  for(const id of ['reduced','accents','lod'])$(id).checked=initial[id];
  $('view').value=['30','0','90','180'].includes(String(initial.angle))?String(initial.angle):'custom';
- const changeBiome=()=>{dressing?.dispose();dressing=createBiomeDressing(THREE,scene,$('biome').value,400,{quality:'low',depth:$('biome-depth').value});dressing.group.position.set(-200,0,-200);floor.material.color.setHex(dressing.theme.floor);scene.background.setHex(dressing.theme.fog);light.color.setHex(dressing.theme.key);rim.color.setHex(dressing.theme.rim);};changeBiome();
+ const changeBiome=()=>{const next=createBiomeDressing(THREE,scene,$('biome').value,400,{quality:$('biome-quality').value,depth:$('biome-depth').value});next.group.position.set(-200,0,-200);const previous=dressing;dressing=next;previous?.dispose();floor.material.color.setHex(dressing.theme.floor);scene.background.setHex(dressing.theme.fog);ambient.color.setHex(dressing.theme.ambient);light.color.setHex(dressing.theme.key);rim.color.setHex(dressing.theme.rim);};changeBiome();
  let fixture=fixtures[0],crowd=null,time=initial.time,playing=false,prev=null,accumulator=0,frameId=0,closed=false,lost=false,rows=[],lastReport=0;
  const reduced=()=>$('reduced').checked;
- const reviewState=()=>normalizeReviewState({fixture:fixture.id,biome:$('biome').value,depth:$('biome-depth').value,time,angle:Number($('angle').value),distance:Number($('distance').value),count:Number($('count').value),reduced:reduced(),accents:$('accents').checked,lod:$('lod').checked},fixtureIds,ART_THEME_IDS);
+ const reviewState=()=>normalizeReviewState({fixture:fixture.id,biome:$('biome').value,depth:$('biome-depth').value,quality:$('biome-quality').value,time,angle:Number($('angle').value),distance:Number($('distance').value),count:Number($('count').value),reduced:reduced(),accents:$('accents').checked,lod:$('lod').checked},fixtureIds,ART_THEME_IDS);
  let lastReview='';
- const publishReview=()=>{const query=reviewQuery(reviewState());if(query!==lastReview){lastReview=query;stage.dataset.review=query;$('review-link').href=query;}if(stage.dataset.reviewReady!=='true')stage.dataset.reviewReady='true';};
+ const publishReview=()=>{const query=reviewQuery(reviewState());if(query!==lastReview){lastReview=query;stage.dataset.review=query;$('review-link').href=query;}stage.dataset.environmentBatches=String(dressing.group.children.length);stage.dataset.environmentInstances=String(dressing.group.children.reduce((sum,mesh)=>sum+mesh.count,0));if(stage.dataset.reviewReady!=='true')stage.dataset.reviewReady='true';};
  const seek=t=>{time=Math.max(0,Math.min(3,t));crowd.seek(time,reduced());accumulator=0;$('time').value=String(time);$('time-label').textContent=time.toFixed(2)+' s';};
  const changeRig=()=>{crowd?.dispose();crowd=null;fixture=fixtures.find(x=>x.id===$('fixture').value)||fixtures[0];crowd=createPreviewCrowd(fixture,Number($('count').value),(kind,f)=>createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive:$('lod').checked,morphology:!!f.art&&!f.appendage,appendage:f.appendage,bossMetamorph:!!f.bossArt}));$('fixture-mode').textContent=fixture.bossArt?'Boss anatomy · synthetic accepted-tier sequence, not gameplay':fixture.appendage?'Concept anatomy · art only, no installed weapon or attack':fixture.art?'G08 morphology · synthetic art cues, not combat acceptance':'Legacy animation reference';rows=[];seek(time);};
  const resize=()=>{const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};
@@ -53,11 +53,11 @@ function boot(){
   }
   const p=pose(),info=renderer.info;
   if(frameMs>0&&frameMs<250&&!document.hidden){rows.push({poseMs:p.poseMs,frameMs,drawCalls:info.render.calls,triangles:info.render.triangles,geometries:info.memory.geometries});if(rows.length>180)rows.shift();}
-  if(now-lastReport>500){lastReport=now;const m=summarizeCreatureBudget(rows);$('metrics').textContent='Actors: '+crowd.count+' · high '+p.detail.high+' / low '+p.detail.low+'\nSamples: '+m.count+'\nPose p95: '+(m.poseP95?.toFixed(2)??'—')+' ms\nFrame p95: '+(m.frameP95?.toFixed(2)??'—')+' ms\nObserved FPS: '+(m.fps?.toFixed(1)??'—')+'\nDraw calls: '+(m.drawCalls??'—')+'\nTriangles: '+(m.triangles??'—')+'\nRenderer geometries: '+(m.geometries??'—');}
+  if(now-lastReport>500){lastReport=now;const m=summarizeCreatureBudget(rows);$('metrics').textContent='Actors: '+crowd.count+' · high '+p.detail.high+' / low '+p.detail.low+'\nEnvironment: '+stage.dataset.environmentBatches+' batches / '+stage.dataset.environmentInstances+' instances\nSamples: '+m.count+'\nPose p95: '+(m.poseP95?.toFixed(2)??'—')+' ms\nFrame p95: '+(m.frameP95?.toFixed(2)??'—')+' ms\nObserved FPS: '+(m.fps?.toFixed(1)??'—')+'\nDraw calls: '+(m.drawCalls??'—')+'\nTriangles: '+(m.triangles??'—')+'\nRenderer geometries: '+(m.geometries??'—');}
   frameId=requestAnimationFrame(frame);
  }
  function on(id,event,fn){$(id).addEventListener(event,fn);}
- on('fixture','change',()=>{time=0;changeRig();});on('biome','change',()=>{changeBiome();rows=[];});on('biome-depth','change',()=>{changeBiome();rows=[];});on('view','change',()=>{if($('view').value!=='custom')$('angle').value=$('view').value;rows=[];});on('angle','input',()=>{$('view').value=['30','0','90','180'].includes($('angle').value)?$('angle').value:'custom';});
+ on('fixture','change',()=>{time=0;changeRig();});on('biome','change',()=>{changeBiome();rows=[];});on('biome-depth','change',()=>{changeBiome();rows=[];});on('biome-quality','change',()=>{changeBiome();rows=[];});on('view','change',()=>{if($('view').value!=='custom')$('angle').value=$('view').value;rows=[];});on('angle','input',()=>{$('view').value=['30','0','90','180'].includes($('angle').value)?$('angle').value:'custom';});
  on('time','input',()=>{playing=false;$('play').textContent='Play';seek(Number($('time').value));});
  on('restart','click',()=>seek(0));
  on('play','click',()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play';});

@@ -5,13 +5,15 @@ import {anatomyProfile} from '../anatomy.mjs';
 import {createOrganGeometryBank} from './organ-shapes.mjs';
 import {passiveLayout,createPassiveRig} from './passive-visuals.mjs';
 import {applyLivingSkin} from './living-skin.mjs';
+import {createPlayerSkinPattern} from './skin-pattern.mjs';
 import {createShapeMorph} from './shape-morph.mjs';
 import {createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
 import {readArtSpecializations,forkTipAnchors,acceptedTendrilPose,acceptedSpinePose} from './specialization-art.mjs';
 import {createOrganicLimb} from './organic-limb.mjs';
 
-export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank,torsoMaterial=null,bodyDuration=0}){
+export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank,torsoMaterial=null,bodyDuration=0,playerSkinPattern}){
  const controller=createCreatureController({bodyDuration}),nodes=new Map(),appendages=new Map(),anchors=new Map(),baseAnchors=new Map();
+ const pattern=createPlayerSkinPattern(playerSkinPattern);
  const geometryBank=createOrganGeometryBank(unitGeometry),passives=createPassiveRig({THREE,actor,geometryBank,bank});
  let surface=null,plan=null,ownedCore=null,disposed=false;
  const basis=new THREE.Matrix4(),x=new THREE.Vector3(),y=new THREE.Vector3(),z=new THREE.Vector3();
@@ -31,7 +33,7 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
   if(surface!==result.surface){
    const g=bodyDuration>0&&ownedCore?ownedCore:unitGeometry.clone(),p=g.attributes.position,original=unitGeometry.attributes.position;
    for(let i=0;i<p.count;i++)p.setXYZ(i,...result.surface.sculpt(original.getX(i),original.getY(i),original.getZ(i),'player'));
-   if(torsoMaterial)applyLivingSkin(THREE,g,unitGeometry,'player',5*Math.max(...Object.values(result.surface.weights)));
+   if(torsoMaterial)applyLivingSkin(THREE,g,unitGeometry,'player',5*Math.max(...Object.values(result.surface.weights)),pattern);
    p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();
    actor.core.geometry=g;if(ownedCore!==g)ownedCore?.dispose();ownedCore=g;
    surface=result.surface;anchors.clear();

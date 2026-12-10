@@ -14,6 +14,9 @@ const RECIPES = Object.freeze({
 });
 export const MATERIAL_TAGS = Object.freeze(['skin',...Object.keys(RECIPES)]);
 export const CREATURE_KINDS = Object.freeze(Object.keys(SKINS));
+// A bank is bound to one supplied art palette for its entire lifetime.
+// No skin ID, unlock, price, persistence or gameplay meaning is assigned here.
+export function normalizePlayerSkinColor(value){return Number.isInteger(value)&&value>=0&&value<=0xffffff?value:SKINS.player;}
 const clamp = n=>Math.max(0,Math.min(1,Number.isFinite(n)?n:0));
 function mix(a,b,t) {
   let out=0;
@@ -23,24 +26,24 @@ function mix(a,b,t) {
 
 // Discrete variants bound cache cardinality. Reduced motion keeps static glow.
 // Hit takes precedence; caller supplies the existing simulation-derived hit cue.
-export function organicMaterialSpec(kind,tag,{charge=0,hit=0,reduced=false}={}) {
+export function organicMaterialSpec(kind,tag,{charge=0,hit=0,reduced=false}={},playerSkinColor=SKINS.player) {
   if (!Object.hasOwn(SKINS,kind)) throw new RangeError('Unknown creature kind');
   if (!MATERIAL_TAGS.includes(tag)) throw new RangeError('Unknown material tag');
-  const skin=tag==='skin', [base,roughness,emissive,idle,boost]=skin?[SKINS[kind],SKIN_ROUGHNESS[kind],0,0,0]:RECIPES[tag];
+  const skin=tag==='skin', [base,roughness,emissive,idle,boost]=skin?[kind==='player'?normalizePlayerSkinColor(playerSkinColor):SKINS[kind],SKIN_ROUGHNESS[kind],0,0,0]:RECIPES[tag];
   const flash=clamp(hit)>.22, tier=flash||reduced||!boost?0:Math.round(clamp(charge)*3);
   const params={color:flash?mix(base,0xffe1b9,.55):base,roughness,metalness:0,emissive,emissiveIntensity:idle+boost*tier/3};
-  return {key:(skin?kind:'shared')+':'+tag+':'+(flash?'hit':tier),params};
+  return {key:(skin?kind==='player'&&base!==SKINS.player?kind+'-'+base.toString(16):kind:'shared')+':'+tag+':'+(flash?'hit':tier),params};
 }
 
 // Inject THREE.MeshStandardMaterial from the installed renderer. Every material
 // is bank-owned; consumers must not mutate or dispose the returned instances.
-export function createOrganicMaterialBank(MeshStandardMaterial) {
+export function createOrganicMaterialBank(MeshStandardMaterial,{playerSkinColor}={}) {
   if(typeof MeshStandardMaterial!=='function') throw new TypeError('Material constructor required');
-  const cache=new Map(); let disposed=false;
+  const color=normalizePlayerSkinColor(playerSkinColor),cache=new Map(); let disposed=false;
   return Object.freeze({
     get(kind,tag,cues) {
       if(disposed) throw new Error('Material bank disposed');
-      const {key,params}=organicMaterialSpec(kind,tag,cues);
+      const {key,params}=organicMaterialSpec(kind,tag,cues,color);
       if(!cache.has(key)) cache.set(key,new MeshStandardMaterial(params));
       return cache.get(key);
     },

@@ -155,7 +155,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          OLD_PAGES: 'a0946e4f363beae1123cb84a768cac927272f3fa60d9fb5b9f60de74200b8668'
+          OLD_PAGES: 'a6ad71809b601b419d5f5ffe0f974d466d8f8ffaddeb23c8f2ef1c173f66c219'
         run: |
           set -eu
           test -f site/index.html
@@ -166,13 +166,13 @@ jobs:
           git -c protocol.version=2 fetch --no-tags --depth=1 origin refs/heads/gh-pages
           test "$(git rev-parse FETCH_HEAD)" = "$OLD_PAGES"
           touch .nojekyll
-          printf 'G08 test build\nSource: %s\nCI run: %s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > VERSION.txt
+          printf 'G09 test build\nSource: %s\nCI run: %s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > VERSION.txt
           git add -A
           tree=$(git write-tree)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          commit=$(printf 'deploy: G08 tested preview %s\n' "$GITHUB_SHA" | git commit-tree "$tree" -p "$OLD_PAGES")
+          commit=$(printf 'deploy: G09 tested preview %s\n' "$GITHUB_SHA" | git commit-tree "$tree" -p "$OLD_PAGES")
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
-          git -c "http.extraheader=AUTHORIZATION: basic $auth" push origin "$commit:refs/heads/release/g08-pages-preview"
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" push origin "$commit:refs/heads/release/g09-pages-preview"
           echo "Staged $commit"
