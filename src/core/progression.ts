@@ -16,6 +16,10 @@ export const SLOBBER_RULES=Object.freeze({damage:18,rankDamage:6,gooDamage:5,goo
 export const ACID_RULES=Object.freeze({damage:26,rankDamage:7,interval:1.1,speed:150,life:1.2,radius:70});
 export const HANDSHAKE_RULES=Object.freeze({damage:20,rankDamage:6,chainDamage:8,chainRankDamage:3,targets:3,interval:1.2});
 export const NEURAL_RULES=Object.freeze({damage:16,rankDamage:5,chainDamage:8,chainRankDamage:3,interval:.65,targets:2,hop:90});
+export const NEURAL_RELAY_RULES=Object.freeze({firstHop:135,extraTargets:1});
+export function neuralRelayPlan(targets:number,execution:boolean){
+ return Object.freeze({targets:targets+(execution?NEURAL_RELAY_RULES.extraTargets:0),firstHop:execution?NEURAL_RELAY_RULES.firstHop:NEURAL_RULES.hop});
+}
 export class Progression {
   level = 1;
   xp = 0;
@@ -37,6 +41,8 @@ export class Progression {
   readonly evolutionEnabled:boolean;
   readonly specializationEnabled:boolean;
   readonly capstonesEnabled:boolean;
+  readonly fusionCapstonesEnabled:boolean;
+  get neuralRelayEnabled():boolean{return this.fusionCapstonesEnabled&&this.neural===5;}
   private branches:Partial<Record<SpecializableId,SpecializationId>>={};
   get specializations():SpecializationSnapshot{return Object.freeze({...this.branches});}
   specializationFor(id:SpecializableId):SpecializationId|undefined{return this.specializationEnabled&&this[id]>=3?this.branches[id]:undefined;}
@@ -52,7 +58,7 @@ export class Progression {
   }
   private history:FusionPreview[] = [];
   // Until the attack and confirmation UI ship, the normal game never opts in.
-  constructor(fusionEnabled=false,experimentalFusion=false,g08Fusion=false,evolutionEnabled=false,specializationEnabled=false,capstonesEnabled=false){this.evolutionEnabled=evolutionEnabled;this.capstonesEnabled=evolutionEnabled&&capstonesEnabled===true;this.specializationEnabled=evolutionEnabled&&specializationEnabled;this.g08Fusion=g08Fusion;this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;}
+  constructor(fusionEnabled=false,experimentalFusion=false,g08Fusion=false,evolutionEnabled=false,specializationEnabled=false,capstonesEnabled=false,fusionCapstonesEnabled=false){this.fusionCapstonesEnabled=fusionEnabled&&experimentalFusion&&g08Fusion&&fusionCapstonesEnabled===true;this.evolutionEnabled=evolutionEnabled;this.capstonesEnabled=evolutionEnabled&&capstonesEnabled===true;this.specializationEnabled=evolutionEnabled&&specializationEnabled;this.g08Fusion=g08Fusion;this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;}
   get fusionHistory():ReadonlyArray<FusionPreview>{return Object.freeze([...this.history]);}
   attack = 0;
   speed = 0;
@@ -107,7 +113,7 @@ export class Progression {
     if(this.fusionEnabled&&this.experimentalFusion&&this.slobber>0&&this.slobber<5)choices.push({id:'slobber',name:'Slobber Slapper',description:`Rank ${this.slobber} → ${this.slobber+1}: sweep damage ${this.slobberDamage} → ${this.slobberDamage+6}; goo ${this.slobberGooDamage} → ${this.slobberGooDamage+2}`});
     if(this.fusionEnabled&&this.experimentalFusion&&this.acid>0&&this.acid<5)choices.push({id:'acid',name:'Acid Pop',description:`Rank ${this.acid} → ${this.acid+1}: splash damage ${this.acidDamage} → ${this.acidDamage+ACID_RULES.rankDamage}`});
     if(this.fusionEnabled&&this.experimentalFusion&&this.handshake>0&&this.handshake<5)choices.push({id:'handshake',name:'Shocking Handshake',description:`Rank ${this.handshake} → ${this.handshake+1}: sweep ${this.handshakeDamage} → ${this.handshakeDamage+6}; chain ${this.handshakeChainDamage} → ${this.handshakeChainDamage+3}`});
-    if(this.fusionEnabled&&this.experimentalFusion&&this.g08Fusion)for(const id of ['neural','kinetic','fortress'] as const)if(this[id]>0&&this[id]<5){const recipe=FUSION_CATALOG.find(q=>q.result===id)!;choices.push({id,name:recipe.name,description:`Rank ${this[id]} → ${this[id]+1}: strengthen ${id==='neural'?'projectile and chain':id==='kinetic'?'charged sweep (may break one incoming projectile)':'shield, autonomous pulse and break burst'}.`});}
+    if(this.fusionEnabled&&this.experimentalFusion&&this.g08Fusion)for(const id of ['neural','kinetic','fortress'] as const)if(this[id]>0&&this[id]<5){const recipe=FUSION_CATALOG.find(q=>q.result===id)!;choices.push({id,name:recipe.name,description:`Rank ${this[id]} → ${this[id]+1}: strengthen ${id==='neural'?'projectile and chain':id==='kinetic'?'charged sweep (may break one incoming projectile)':'shield, autonomous pulse and break burst'}.${id==='neural'&&this.neural===4&&this.fusionCapstonesEnabled?' Execution Relay: direct projectile kills extend first chain hop to 135 and add one chain target.':''}`});}
     if(this.evolutionEnabled)for(const id of EVOLUTION_IDS){const rule=EVOLUTION_CATALOG[id],rank=this[id];if(rank>=rule.maxRank||(rule.kind==='weapon'&&rank===0&&this.activeSlots>=MAX_ACTIVE_WEAPONS))continue;
       const next=rank+1,branch=this.specializationFor(id),weapon=id==='tendril'||id==='bone'?evolutionFootprint(id,next,branch,this.capstonesEnabled):null,shield=specializedMembrane(branch),regen=specializedRegeneration(branch),description=id==='tendril'?`${evolutionDamage(id,next,branch)} damage · ${Math.round(weapon!.halfAngle*360/Math.PI)}° sector · radius ${weapon!.radius} · up to ${weapon!.targets} enemies · may break one incoming projectile`:id==='bone'?`${evolutionDamage(id,next,branch)} damage · 360° burst · radius ${Number(weapon!.radius.toFixed(2))}${weapon!.capstone==='spike-ring'?` · outer ring beyond ${weapon!.innerRadius} deals ${CAPSTONE_RULES.boneOuterDamageFactor*100}% damage`:''} · may break one incoming projectile`:id==='membrane'?`${8+(next-1)*4+shield.capacityBonus} separate shield · recharge ${shield.rechargeRate}/s after 5s without hit`:`${next*.5*regen.rateFactor} HP/s after ${regen.delay}s without hit`;
       const options=this.specializationEnabled&&next===3&&!branch?specializationOptions(id):undefined;

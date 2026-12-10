@@ -38,14 +38,22 @@ const freshCases=[false,true].flatMap(autoGold=>[false,true].flatMap(buildAware=
 }))));
 const focusCases=freshCases.filter(c=>c.buildAware).flatMap(c=>['tendril','bone'].map(mutationFocus=>({...c,id:c.id.replace('-aware-','-'+mutationFocus+'-focus-'),mutationFocus})));
 const capstoneCases=focusCases.map(c=>({...c,id:c.id.replace('-focus-','-capstone-'),capstones:true}));
+// Isolate branch preferences against the failing XP-only Bone focus; no mutation rank injection.
+const branchCases=focusCases.filter(c=>c.mutationFocus==='bone'&&!c.autoGold).flatMap(c=>[
+ {label:'expanding',preferences:{bone:'expanding-spikes'}},
+ {label:'quick',preferences:{membrane:'quick-membrane'}},
+ {label:'fast',preferences:{regeneration:'fast-recovery'}},
+ {label:'coverage',preferences:{bone:'expanding-spikes',membrane:'quick-membrane',regeneration:'fast-recovery'}}
+].map(({label,preferences})=>({...c,id:c.id.replace('-focus-','-branch-'+label+'-'),preferences})));
+const relayCases=waveCases.filter(c=>c.pair==='g08-neural').map(c=>({...c,id:c.id.replace('-wave-','-relay-'),fusionCapstones:true}));
 const args=process.argv.slice(2);
 const seconds=args[0]===undefined?720:Number(args[0]);
 if(!Number.isInteger(seconds)||seconds<1||seconds>1800||args.length>2)throw new Error('Usage: node --experimental-strip-types scripts/balance-probe.mjs [seconds 1..1800] [scenario-id]');
-const selected=args[1]==='g08-capstone'?capstoneCases:args[1]==='g08-focus'?focusCases:args[1]==='g08-fresh'?freshCases:args[1]==='g08-build-aware'?buildAwareCases:args[1]==='g08-wave'?waveCases:args[1]==='g08-boss'?bossCases:args[1]==='g08-survival'?survivalCases:args[1]==='g08-matched'?matchedCases:args[1]==='g08'?g08Cases:args[1]?[...cases,...g08Cases,...matchedCases,...survivalCases,...bossCases,...waveCases,...buildAwareCases,...freshCases,...focusCases,...capstoneCases].filter(c=>c.id===args[1]):cases;
+const selected=args[1]==='g08-branches'?branchCases:args[1]==='g08-relay'?relayCases:args[1]==='g08-capstone'?capstoneCases:args[1]==='g08-focus'?focusCases:args[1]==='g08-fresh'?freshCases:args[1]==='g08-build-aware'?buildAwareCases:args[1]==='g08-wave'?waveCases:args[1]==='g08-boss'?bossCases:args[1]==='g08-survival'?survivalCases:args[1]==='g08-matched'?matchedCases:args[1]==='g08'?g08Cases:args[1]?[...cases,...g08Cases,...matchedCases,...survivalCases,...bossCases,...waveCases,...buildAwareCases,...freshCases,...focusCases,...capstoneCases,...branchCases,...relayCases].filter(c=>c.id===args[1]):cases;
 if(!selected.length)throw new Error('Unknown scenario: '+args[1]);
 
 function run(c){
-  const wallet=new GoldWallet(c.gold),sim=new VisualCombat(true,wallet,!!(c.melee||c.g08),!!c.ecosystem,{advancedBoss:!!c.advancedBoss,encounterWaves:!!c.encounterWaves,evolutionCapstones:!!c.capstones},!!c.g08,!!c.evolution,!!c.specialization);
+  const wallet=new GoldWallet(c.gold),sim=new VisualCombat(true,wallet,!!(c.melee||c.g08),!!c.ecosystem,{advancedBoss:!!c.advancedBoss,encounterWaves:!!c.encounterWaves,evolutionCapstones:!!c.capstones,fusionCapstones:!!c.fusionCapstones},!!c.g08,!!c.evolution,!!c.specialization);
   sim.setPause('start',false);
   // Explicit synthetic fixtures, not achievable-start or production win-rate evidence.
   if(c.melee){Object.assign(sim.progression,{spit:3,slappy:3});assert.ok(sim.openShop());const q=sim.shopOffers.find(q=>q.fusion?.recipe==='slobber-slapper');assert.ok(q&&sim.buyShopUpgrade(q,true));assert.ok(sim.closeShop());}
@@ -59,7 +67,7 @@ function run(c){
   const waveExposure={normal:0,charger:0,shooter:0,other:0,shooterActorSteps:0,peakShooters:0,chargerActorSteps:0,peakChargers:0};let lastSeenEnemy=0;
   const bossPatterns={slam:0,reactor:0,inspection:0};let lastBossAttack=-1;
   const upgrades={},upgradeTimeline=[];const recordUpgrade=(id,choices,manual)=>{if(id){upgrades[id]=(upgrades[id]??0)+1;if((c.buildAware||c.fresh)&&upgradeTimeline.length<128)upgradeTimeline.push({id,at:Math.round(sim.elapsed*1000)/1000,choices:choices??null,...(manual?{manual}: {})});}};
-  const capstoneReleases={'wide-lash':0,'spike-ring':0};
+  const capstoneReleases={'wide-lash':0,'spike-ring':0};let relayImpacts=0;
   const defense={fortressPulses:0,fortressBreaks:0,fortressAbsorbed:0,membraneAbsorbed:0};let firstKillAt=null,firstLevelAt=null;
   let maxEnemies=0,maxThreat=0,damageTaken=0,minHpRatio=1,reason='sample-limit',lastCheckpoint=-1,steps=0;
   const snapshot=()=>{const s=sim.runStats,p=sim.progression;return {elapsed:Math.round(s.elapsed*1000)/1000,phase:sim.runPhase,hp:sim.hp,maxHp:p.maxHp,kills:s.kills,level:s.level,xpCollected:s.xpCollected,...(c.g08?{xpEconomy:sim.xpEconomy}:{}),goldCollected:s.goldCollected,goldSpent:s.goldSpent,goldPending:s.goldPending,wallet:s.walletBalance,autoGoldSpent:s.autoGoldSpent,boss:sim.bossEncounter,build:{spit:p.spit,slappy:p.slappy,bubble:p.bubble,wiring:p.wiring,shock:p.shock,slobber:p.slobber,...(c.g08?{acid:p.acid,handshake:p.handshake,neural:p.neural,kinetic:p.kinetic,fortress:p.fortress,tendril:p.tendril,bone:p.bone,membrane:p.membrane,regeneration:p.regeneration,...(c.specialization?{specializations:p.specializations}:{})}:{}),attack:p.attack,speed:p.speed,health:p.health,unstable:p.unstableId}};};
@@ -90,7 +98,7 @@ function run(c){
       // Fusion is optional; prefer an offered fusion, then score remaining legal offered choices.
       const context={progression:sim.progression,hp:sim.hp,nearbyEnemies:sim.enemies.filter(e=>e.hp>0&&(e.emergesAt??0)<=sim.elapsed&&Math.hypot(e.x-sim.position.x,e.y-sim.position.y)<=120).length};
       const choice=offer.choices.find(q=>q.id==='fusion')??[...offer.choices].sort((a,b)=>buildAwareUpgradeScore(b.id,context,policy)-buildAwareUpgradeScore(a.id,context,policy))[0];
-      const recipe=choice.fusion?.recipe,specialization=choice.specializationOptions?.[0]?.id;
+      const recipe=choice.fusion?.recipe,specialization=(choice.specializationOptions?.find(q=>q.id===c.preferences?.[choice.id])??choice.specializationOptions?.[0])?.id;
       assert.ok(choice&&sim.choose(offer.id,choice.id,!!(recipe||specialization),recipe,specialization),'explicit fresh-start offer decision');
       recordUpgrade(choice.id,offer.choices.map(q=>q.id),recipe??specialization);
     }else if(offer?.choices.some(q=>q.id==='fusion')){
@@ -100,7 +108,7 @@ function run(c){
     }else{const decision=sim.autoUpgrade(policy);if(decision.kind==='xp'||decision.kind==='gold')recordUpgrade(decision.id,offer?.choices.map(q=>q.id));}
     if(sim.paused&&!sim.progression.offer){if(sim.runPhase==='settlement')continue;throw new Error('Unexpected pause: '+c.id);}
     sim.advance(STEP,c.idle?{x:0,y:0}:autoPilot(sim));
-    if(c.g08){for(const cue of sim.drainFusionCues()){if(cue.weapon!=='fortress')continue;if(cue.phase==='pulse')defense.fortressPulses++;if(cue.phase==='break')defense.fortressBreaks++;if(cue.phase==='absorb')defense.fortressAbsorbed+=cue.absorbed??0;}for(const cue of sim.drainEvolutionCues()){if(cue.weapon==='membrane'&&cue.phase==='absorb')defense.membraneAbsorbed+=cue.absorbed??0;if(c.capstones&&cue.phase==='release'&&cue.capstone)capstoneReleases[cue.capstone]++;}assert.ok(sim.shield>=0&&sim.shield<=sim.maxShield&&sim.membraneShield>=0&&sim.membraneShield<=sim.maxMembraneShield);}
+    if(c.g08){for(const cue of sim.drainFusionCues()){if(c.fusionCapstones&&cue.weapon==='neural'&&cue.phase==='impact'&&cue.capstone==='execution-relay')relayImpacts++;if(cue.weapon!=='fortress')continue;if(cue.phase==='pulse')defense.fortressPulses++;if(cue.phase==='break')defense.fortressBreaks++;if(cue.phase==='absorb')defense.fortressAbsorbed+=cue.absorbed??0;}for(const cue of sim.drainEvolutionCues()){if(cue.weapon==='membrane'&&cue.phase==='absorb')defense.membraneAbsorbed+=cue.absorbed??0;if(c.capstones&&cue.phase==='release'&&cue.capstone)capstoneReleases[cue.capstone]++;}assert.ok(sim.shield>=0&&sim.shield<=sim.maxShield&&sim.membraneShield>=0&&sim.membraneShield<=sim.maxMembraneShield);}
     if(c.encounterWaves){const w=sim.encounterWave;wavePhases[w.phase]++;let newest=lastSeenEnemy,activeShooters=0,activeChargers=0;for(const e of sim.enemies){if(e.hp>0&&e.shooter)activeShooters++;if(e.hp>0&&e.charger)activeChargers++;if(e.id>lastSeenEnemy){const kind=e.shooter?'shooter':e.charger?'charger':e.boss||e.elite||e.variant||e.tactical||e.exploder||e.splitter?'other':'normal';waveExposure[kind]++;newest=Math.max(newest,e.id);}}lastSeenEnemy=newest;waveExposure.shooterActorSteps+=activeShooters;waveExposure.peakShooters=Math.max(waveExposure.peakShooters,activeShooters);waveExposure.chargerActorSteps+=activeChargers;waveExposure.peakChargers=Math.max(waveExposure.peakChargers,activeChargers);}
     if(c.advancedBoss){const a=sim.enemyAttackSnapshots.find(q=>q.kind==='boss');if(a?.pattern&&a.id!==lastBossAttack){lastBossAttack=a.id;bossPatterns[a.pattern]++;}}
     for(const event of sim.drainImpacts())if(event.target===-1)damageTaken+=event.amount;
@@ -114,6 +122,6 @@ function run(c){
   const damage=sim.damageReport,t=damage.total;
   assert.ok(Math.abs(t.incoming-t.membrane-t.fortress-t.hp-t.overkill)<1e-6,'incoming damage conservation');
   assert.ok(Math.abs(t.hp-damageTaken)<1e-6,'damage ledger matches player impacts');
-  return {id:c.id,fixture:c,reason,hostSteps:steps,damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),checkpoints,...(c.g08?{defense,firstKillAt,firstLevelAt,damage,upgrades,...((c.buildAware||c.fresh)?{upgradeTimeline}:{}),...(c.capstones?{capstoneReleases}:{}),...(c.fresh?{initial:checkpoints[0],fusionHistory:sim.progression.fusionHistory}:{}),interceptions:sim.projectileInterceptions,...(c.encounterWaves?{wavePhases,waveExposure}:{}),...(c.advancedBoss?{bossPatterns,terminalActors:sim.enemies.map(e=>({id:e.id,hp:e.hp,distance:Math.hypot(e.x-sim.position.x,e.y-sim.position.y),kind:e.boss?'boss':e.shooter?'shooter':e.charger?'charger':e.elite?'elite':e.tactical?.kind??e.variant??'normal',phase:e.elite?.phase??e.shooter?.phase??e.charger?.phase??null})),terminalPhase:sim.runPhase,terminalBoss:sim.bossEncounter}:{})}:{})};
+  return {id:c.id,fixture:c,reason,hostSteps:steps,damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),checkpoints,...(c.g08?{defense,firstKillAt,firstLevelAt,damage,upgrades,...((c.buildAware||c.fresh)?{upgradeTimeline}:{}),...(c.capstones?{capstoneReleases}:{}),...(c.fusionCapstones?{relayImpacts}:{}),...(c.fresh?{initial:checkpoints[0],fusionHistory:sim.progression.fusionHistory}:{}),interceptions:sim.projectileInterceptions,...(c.encounterWaves?{wavePhases,waveExposure}:{}),...(c.advancedBoss?{bossPatterns,terminalActors:sim.enemies.map(e=>({id:e.id,hp:e.hp,distance:Math.hypot(e.x-sim.position.x,e.y-sim.position.y),kind:e.boss?'boss':e.shooter?'shooter':e.charger?'charger':e.elite?'elite':e.tactical?.kind??e.variant??'normal',phase:e.elite?.phase??e.shooter?.phase??e.charger?.phase??null})),terminalPhase:sim.runPhase,terminalBoss:sim.bossEncounter}:{})}:{})};
 }
 console.log(JSON.stringify({schema:1,simulationSecondsLimit:seconds,scenarios:selected.map(run)},null,2));
