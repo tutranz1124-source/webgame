@@ -22,6 +22,12 @@ async function balance(page){return page.evaluate(k=>JSON.parse(localStorage.get
 try{
  await ready();
  browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ const recoveryContext=await browser.newContext();const recovery=await recoveryContext.newPage();observe(recovery);
+ await recovery.addInitScript(()=>{localStorage.setItem('mutation-mayhem:profile','{"version":1,"revision":7,"gold":99}');localStorage.setItem('mutation-mayhem:run-archive','not-json');});
+ await recovery.goto(host+'/?archiveRecovery=1');await recovery.waitForFunction(()=>!!document.querySelector('#archive-recovery').dataset.exportStatus);
+ const recoveryState=await recovery.locator('#archive-recovery').getAttribute('data-export-status');assert.ok(['unsupported-core','corrupt'].includes(recoveryState));
+ assert.equal(await recovery.locator('canvas').count(),0);assert.equal(await recovery.locator('#archive-original').isVisible(),false);assert.equal(await recovery.locator('#archive-legacy').isVisible(),false);
+ assert.deepEqual(await recovery.evaluate(()=>[localStorage.getItem('mutation-mayhem:profile'),localStorage.getItem('mutation-mayhem:run-archive')]),['{"version":1,"revision":7,"gold":99}','not-json']);await recoveryContext.close();pass('read-only recovery mode avoids renderer and preserves invalid archive and wallet');
  const context=await browser.newContext({viewport:{width:1280,height:800}});
  const owner=await context.newPage();observe(owner);await seed(owner);owner.on('dialog',d=>d.accept());
  await owner.goto(host+'/?profile=1&g08=1');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-mutation-tray'),'true');const supportsLiveMutation=await owner.locator('#stage').getAttribute('data-live-mutation')==='true';pass('persistent boot with real WebGL canvas and default arena tray');
