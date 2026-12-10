@@ -16,9 +16,10 @@ function validate(seconds,group,expected){
   if(x.reason==='sample-limit')assert.ok(x.final.elapsed>=seconds-1e-6,x.id+' simulation stalled before sample limit');
   assert.ok(Number.isFinite(x.final.hp)&&x.final.hp>=0&&x.final.hp<=x.final.maxHp);
   assert.ok(x.maxEnemies<=36);
-  console.log('G08_PROBE '+JSON.stringify({id:x.id,outcome:x.reason,elapsed:x.final.elapsed,hp:x.final.hp,maxHp:x.final.maxHp,kills:x.final.kills,level:x.final.level,damageTaken:x.damageTaken,maxEnemies:x.maxEnemies,goldSpent:x.final.goldSpent,build:x.final.build,defense:x.defense,firstKillAt:x.firstKillAt,firstLevelAt:x.firstLevelAt}));
+  console.log('G08_PROBE '+JSON.stringify({id:x.id,outcome:x.reason,elapsed:x.final.elapsed,hp:x.final.hp,maxHp:x.final.maxHp,kills:x.final.kills,level:x.final.level,damageTaken:x.damageTaken,maxEnemies:x.maxEnemies,goldSpent:x.final.goldSpent,build:x.final.build,defense:x.defense,xpEconomy:x.final.xpEconomy,firstKillAt:x.firstKillAt,firstLevelAt:x.firstLevelAt}));
  }
  if(group==='g08-matched'){
+  const neural=result.scenarios.find(x=>x.id==='g08-neural-matched-idle');assert.ok(neural.final.level>1&&neural.final.xpCollected>=4,'stationary ranged progression must collect earned XP');
   for(const x of result.scenarios.filter(x=>x.fixture.pair==='g08-fortress')){assert.ok(x.defense.fortressPulses>0,x.id+' never pulsed');assert.ok(x.final.kills>0,x.id+' failed to progress');}
   for(const x of result.scenarios.filter(x=>x.fixture.idle)){const peer=result.scenarios.find(q=>q.fixture.pair===x.fixture.pair&&!q.fixture.idle);assert.ok(peer);const {id,idle,...rest}=x.fixture,{id:peerId,idle:peerIdle,...peerRest}=peer.fixture;assert.deepEqual(rest,peerRest);}
  }
