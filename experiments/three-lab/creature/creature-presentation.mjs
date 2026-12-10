@@ -29,7 +29,7 @@ export function samplePlayerPresentation(previous,input={}){
  const growth=director?sampleMutationGrowth(old?.growth,{time:input.time,progression,reduced,quiet,reset}):null;
  // Separate opt-in: receipt-only A1 hosts need not enable continuous B1 snapshots.
  const fusionResponse=input.fusionResponse?sampleFusionResponse(old?.fusionResponse,{time:input.time,heading,progression,runPhase:input.runPhase,reduced,defeated,reset,receipts:input.fusionResponse.receipts,kineticCharge:input.fusionResponse.kineticCharge,shield:input.fusionResponse.shield,maxShield:input.fusionResponse.maxShield}):null;
- const evolutionResponse=input.evolutionResponse?sampleEvolutionResponse(old?.evolutionResponse,{time:input.time,heading,progression,runPhase:input.runPhase,reduced,defeated,reset,receipts:input.evolutionResponse.receipts,shield:input.evolutionResponse.shield,maxShield:input.evolutionResponse.maxShield}):null;
+ const evolutionResponse=input.evolutionResponse?sampleEvolutionResponse(old?.evolutionResponse,{time:input.time,heading,progression,runPhase:input.runPhase,reduced,defeated,reset,receipts:input.evolutionResponse.receipts,shield:input.evolutionResponse.shield,maxShield:input.evolutionResponse.maxShield,homeostasisRecovery:input.evolutionResponse.homeostasisRecovery,paused:!!(input.animation?.paused||input.evolutionResponse.paused)}):null;
  let attack=playerAttackPose(progression,cues,heading,reduced,quiet,fusionResponse?.pose);
  const finalGlandClearance=!!director&&attack.gland.visible&&attack.gland.attachment==='dominant-hand';
  const death=playerDeathPose(old?.death?.state,{defeated,dt:input.dt,reduced,heading,fatalImpact:input.fatalImpact,reset});
@@ -54,7 +54,7 @@ export function samplePlayerPresentation(previous,input={}){
  const secondary=elastic?.motion??rawSecondary;
  if(!death.active){const result=applyPlayerSecondary(attack,arms,secondary);attack=result.attack;arms=result.arms;}
  // Authored additive style layer only for the authoritative director path.
- const combatStyle=director?sampleCombatStyle(director.pose.attacks,director.pose.heading,reduced||quiet):null;
+ const combatStyle=director?sampleCombatStyle(director.pose.attacks,director.pose.heading,reduced||quiet,evolutionResponse?.pose):null;
  if(combatStyle&&!reduced&&!quiet&&!death.active){
   const styled=applyCombatStyle(attack,body,arms,combatStyle);
   attack=styled.attack;body=styled.body;arms=finalGlandClearance?styled.arms:styled.arms.map(a=>handFloorClearance(a,body).arm);

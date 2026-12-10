@@ -49,8 +49,17 @@ function sampleClip(a){
   default:return ZERO;
  }
 }
-/** Stance is a hint for a future rig consumer, not a foot IK or movement command. */
-export function sampleCombatStyle(attacks=[],heading=0,neutral=false){
+// Existing IK treats stance as a future landing hint, never a movement command.
+function composeStance(brace,weightShift,evolution,neutral){
+ if(neutral)return Object.freeze({brace:0,weightShift:0});
+ const cues=evolution?.cues;
+ const tendril=clamp(cues?.tendrilRelease,0,1),bone=clamp(cues?.boneRelease,0,1),absorb=clamp(cues?.membraneAbsorb,0,1);
+ // Follow the same directional torso accent as Tendril recovery.
+ // A held shield meter alone must not create a step or release.
+ const roll=clamp(evolution?.body?.roll,-.1,.1);
+ return Object.freeze({brace:clamp(Math.max(brace,.85*tendril,.95*bone,.60*absorb),0,1),weightShift:clamp(weightShift+4*roll,-.65,.65)});
+}
+export function sampleCombatStyle(attacks=[],heading=0,neutral=false,evolution=null){
  const sum=Array(9).fill(0),arm=[0,0,0],counter=[0,0,0];
  let organGland=0,organGut=0;
  const list=!neutral&&Array.isArray(attacks)&&attacks.length<=PLAYER_ATTACK_IDS.length?attacks:[];
@@ -75,7 +84,7 @@ export function sampleCombatStyle(attacks=[],heading=0,neutral=false){
   if(['bubble','shock','acid'].includes(a.weapon))organGut+=v[8];
  }
  const bounded=v=>Object.freeze([clamp(v[0],-6,6),clamp(v[1],-3,4),clamp(v[2],-6,6)]);
- return Object.freeze({body:Object.freeze({y:clamp(sum[0],-2,1.5),pitch:clamp(sum[1],-.17,.17),roll:clamp(sum[2],-.16,.16)}),arms:Object.freeze([bounded(counter),bounded(arm)]),stance:Object.freeze({brace:clamp(sum[5],0,1),weightShift:clamp(sum[2]*4,-.65,.65)}),jaw:1+clamp(sum[6],-.1,.28),core:1+clamp(sum[7],-.1,.1),gland:1+clamp(organGland,-.17,.17),gut:1+clamp(organGut,-.18,.18)});
+ return Object.freeze({body:Object.freeze({y:clamp(sum[0],-2,1.5),pitch:clamp(sum[1],-.17,.17),roll:clamp(sum[2],-.16,.16)}),arms:Object.freeze([bounded(counter),bounded(arm)]),stance:composeStance(sum[5],sum[2]*4,evolution,neutral),jaw:1+clamp(sum[6],-.1,.28),core:1+clamp(sum[7],-.1,.1),gland:1+clamp(organGland,-.17,.17),gut:1+clamp(organGut,-.18,.18)});
 }
 /** Compose once after secondary motion, before attachment sockets are evaluated. */
 export function applyCombatStyle(attack,body,arms,style){

@@ -5,6 +5,7 @@ import {createPreviewCrowd} from './preview-crowd.mjs';
 import {createWarningFootprint} from './warning-footprint.mjs';
 import {createPreviewRig} from './preview-rig.mjs';
 import {createSkinTextureBank} from './skin-textures.mjs';
+import {createFloorSurface} from '../world/floor-surface.mjs';
 import {ART_THEME_IDS,createBiomeDressing} from '../world/biome-dressing.mjs';
 import {summarizeCreatureBudget} from './visual-polish.mjs';
 import {parseReviewState,normalizeReviewState,reviewQuery,reviewCaptureName} from './preview-review.mjs';
@@ -23,20 +24,22 @@ function boot(){
  const fixtures=previewFixtures();for(const f of fixtures){const o=document.createElement('option');o.value=f.id;o.textContent=f.id;$('fixture').append(o);}
  let dressing=null;for(const theme of ART_THEME_IDS){const option=document.createElement('option');option.value=option.textContent=theme;$('biome').append(option);}
  const fixtureIds=fixtures.map(f=>f.id),initial=parseReviewState(new URLSearchParams(window.location.search),fixtureIds,ART_THEME_IDS);
- for(const [id,value] of Object.entries({fixture:initial.fixture,biome:initial.biome,'biome-depth':initial.depth,'biome-quality':initial.quality,'skin-texture':initial.texture,angle:initial.angle,distance:initial.distance,count:initial.count}))$(id).value=String(value);
+ for(const [id,value] of Object.entries({fixture:initial.fixture,biome:initial.biome,'biome-depth':initial.depth,'biome-quality':initial.quality,'skin-texture':initial.texture,'floor-surface':initial.floor,angle:initial.angle,distance:initial.distance,count:initial.count}))$(id).value=String(value);
  for(const id of ['reduced','accents','lod'])$(id).checked=initial[id];
  $('view').value=['30','0','90','180'].includes(String(initial.angle))?String(initial.angle):'custom';
+ let floorSurface=null;
+ const changeFloor=()=>{const enabled=$('floor-surface').value==='panels';if(enabled===!!floorSurface)return;const next=enabled?createFloorSurface(THREE,2000):null,old=floorSurface;const material=floor.material;if(next)Object.assign(material,next.materialParams());else{material.map=material.normalMap=material.roughnessMap=null;material.normalScale.set(1,1);}material.needsUpdate=true;grid.visible=!enabled;floorSurface=next;old?.dispose();};changeFloor();
  const changeBiome=()=>{const next=createBiomeDressing(THREE,scene,$('biome').value,400,{quality:$('biome-quality').value,depth:$('biome-depth').value});next.group.position.set(-200,0,-200);const previous=dressing;dressing=next;previous?.dispose();floor.material.color.setHex(dressing.theme.floor);scene.background.setHex(dressing.theme.fog);ambient.color.setHex(dressing.theme.ambient);light.color.setHex(dressing.theme.key);rim.color.setHex(dressing.theme.rim);};changeBiome();
  let fixture=fixtures[0],crowd=null,time=initial.time,playing=false,prev=null,accumulator=0,frameId=0,closed=false,lost=false,rows=[],lastReport=0;
  let textures=null;
  const reduced=()=>$('reduced').checked;
  // Switch only after old crowd disposal; share one map set across actors.
  const selectTextures=()=>{const value=$('skin-texture').value,size=value==='off'?0:Number(value);if((textures?.size??0)===size)return;const next=size?createSkinTextureBank(THREE,size):null;textures?.dispose();textures=next;};
- const reviewState=()=>normalizeReviewState({fixture:fixture.id,biome:$('biome').value,depth:$('biome-depth').value,quality:$('biome-quality').value,texture:$('skin-texture').value,time,angle:Number($('angle').value),distance:Number($('distance').value),count:Number($('count').value),reduced:reduced(),accents:$('accents').checked,lod:$('lod').checked},fixtureIds,ART_THEME_IDS);
+ const reviewState=()=>normalizeReviewState({fixture:fixture.id,biome:$('biome').value,depth:$('biome-depth').value,quality:$('biome-quality').value,texture:$('skin-texture').value,floor:$('floor-surface').value,time,angle:Number($('angle').value),distance:Number($('distance').value),count:Number($('count').value),reduced:reduced(),accents:$('accents').checked,lod:$('lod').checked},fixtureIds,ART_THEME_IDS);
  let lastReview='';
- const publishReview=()=>{const query=reviewQuery(reviewState());if(query!==lastReview){lastReview=query;stage.dataset.review=query;$('review-link').href=query;}stage.dataset.skinTextures=String(textures?.textureCount??0);stage.dataset.skinTextureBytes=String(textures?.baseLevelBytes??0);stage.dataset.environmentBatches=String(dressing.group.children.length);stage.dataset.environmentInstances=String(dressing.group.children.reduce((sum,mesh)=>sum+mesh.count,0));if(stage.dataset.reviewReady!=='true')stage.dataset.reviewReady='true';};
+ const publishReview=()=>{const query=reviewQuery(reviewState());if(query!==lastReview){lastReview=query;stage.dataset.review=query;$('review-link').href=query;}stage.dataset.floorTextures=String(floorSurface?.textureCount??0);stage.dataset.floorTextureBytes=String(floorSurface?.baseLevelBytes??0);stage.dataset.debugGrid=String(grid.visible);stage.dataset.skinTextures=String(textures?.textureCount??0);stage.dataset.skinTextureBytes=String(textures?.baseLevelBytes??0);stage.dataset.environmentBatches=String(dressing.group.children.length);stage.dataset.environmentInstances=String(dressing.group.children.reduce((sum,mesh)=>sum+mesh.count,0));if(stage.dataset.reviewReady!=='true')stage.dataset.reviewReady='true';};
  const seek=t=>{time=Math.max(0,Math.min(3,t));crowd.seek(time,reduced());accumulator=0;$('time').value=String(time);$('time-label').textContent=time.toFixed(2)+' s';};
- const changeRig=()=>{crowd?.dispose();crowd=null;selectTextures();fixture=fixtures.find(x=>x.id===$('fixture').value)||fixtures[0];crowd=createPreviewCrowd(fixture,Number($('count').value),(kind,f)=>createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive:$('lod').checked,morphology:!!f.art&&!f.appendage,appendage:f.appendage,bossMetamorph:!!f.bossArt,skinTextures:textures,regionalTextures:!!textures}));$('fixture-mode').textContent=fixture.bossArt?'Boss anatomy · synthetic accepted-tier sequence, not gameplay':fixture.appendage?'Concept anatomy · art only, no installed weapon or attack':fixture.art?'G08 morphology · synthetic art cues, not combat acceptance':'Legacy animation reference';rows=[];seek(time);};
+ const changeRig=()=>{crowd?.dispose();crowd=null;selectTextures();fixture=fixtures.find(x=>x.id===$('fixture').value)||fixtures[0];crowd=createPreviewCrowd(fixture,Number($('count').value),(kind,f)=>createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive:$('lod').checked,morphology:!!f.art&&!f.appendage,appendage:f.appendage,bossMetamorph:!!f.bossArt,skinTextures:textures,regionalTextures:!!textures,limbTextures:!!textures}));$('fixture-mode').textContent=fixture.bossArt?'Boss anatomy · synthetic accepted-tier sequence, not gameplay':fixture.appendage?'Concept anatomy · art only, no installed weapon or attack':fixture.art?'G08 morphology · synthetic art cues, not combat acceptance':'Legacy animation reference';rows=[];seek(time);};
  const resize=()=>{const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();};
  const observer=new ResizeObserver(resize);observer.observe(stage);resize();changeRig();
  const pose=()=>{
@@ -57,7 +60,7 @@ function boot(){
   }
   const p=pose(),info=renderer.info;
   if(frameMs>0&&frameMs<250&&!document.hidden){rows.push({poseMs:p.poseMs,frameMs,drawCalls:info.render.calls,triangles:info.render.triangles,geometries:info.memory.geometries});if(rows.length>180)rows.shift();}
-  if(now-lastReport>500){lastReport=now;const m=summarizeCreatureBudget(rows);$('metrics').textContent='Actors: '+crowd.count+' · high '+p.detail.high+' / low '+p.detail.low+'\nEnvironment: '+stage.dataset.environmentBatches+' batches / '+stage.dataset.environmentInstances+' instances\nSkin maps: '+stage.dataset.skinTextures+' / '+stage.dataset.skinTextureBytes+' base bytes\nRenderer textures: '+info.memory.textures+'\nSamples: '+m.count+'\nPose p95: '+(m.poseP95?.toFixed(2)??'—')+' ms\nFrame p95: '+(m.frameP95?.toFixed(2)??'—')+' ms\nObserved FPS: '+(m.fps?.toFixed(1)??'—')+'\nDraw calls: '+(m.drawCalls??'—')+'\nTriangles: '+(m.triangles??'—')+'\nRenderer geometries: '+(m.geometries??'—');}
+  if(now-lastReport>500){lastReport=now;const m=summarizeCreatureBudget(rows);$('metrics').textContent='Actors: '+crowd.count+' · high '+p.detail.high+' / low '+p.detail.low+'\nEnvironment: '+stage.dataset.environmentBatches+' batches / '+stage.dataset.environmentInstances+' instances\nSkin maps: '+stage.dataset.skinTextures+' / '+stage.dataset.skinTextureBytes+' base bytes\nFloor maps: '+stage.dataset.floorTextures+' / '+stage.dataset.floorTextureBytes+' base bytes\nRenderer textures: '+info.memory.textures+'\nSamples: '+m.count+'\nPose p95: '+(m.poseP95?.toFixed(2)??'—')+' ms\nFrame p95: '+(m.frameP95?.toFixed(2)??'—')+' ms\nObserved FPS: '+(m.fps?.toFixed(1)??'—')+'\nDraw calls: '+(m.drawCalls??'—')+'\nTriangles: '+(m.triangles??'—')+'\nRenderer geometries: '+(m.geometries??'—');}
   frameId=requestAnimationFrame(frame);
  }
  function on(id,event,fn){$(id).addEventListener(event,fn);}
@@ -65,12 +68,12 @@ function boot(){
  on('time','input',()=>{playing=false;$('play').textContent='Play';seek(Number($('time').value));});
  on('restart','click',()=>seek(0));
  on('play','click',()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play';});
- on('reduced','change',()=>{rows=[];seek(time);});on('lod','change',changeRig);on('skin-texture','change',changeRig);
+ on('reduced','change',()=>{rows=[];seek(time);});on('lod','change',changeRig);on('skin-texture','change',changeRig);on('floor-surface','change',()=>{changeFloor();rows=[];});
  on('count','change',()=>{$('distance').value=Number($('count').value)===1?'160':'820';changeRig();});
  for(const id of ['angle','distance','accents'])on(id,'change',()=>{rows=[];});
  on('capture','click',()=>{if(closed||lost)return;playing=false;$('play').textContent='Play';changeRig();pose();const filename=reviewCaptureName(reviewState());renderer.domElement.toBlob(blob=>{if(!blob||closed)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);},'image/png');});
  renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;stage.dataset.reviewReady='false';cancelAnimationFrame(frameId);$('error').textContent='WebGL context lost. Reload the preview.';});
- const close=()=>{if(closed)return;closed=true;cancelAnimationFrame(frameId);observer.disconnect();crowd?.dispose();textures?.dispose();dressing?.dispose();floor.geometry.dispose();floor.material.dispose();grid.geometry.dispose();grid.material.dispose();warning.dispose();renderer.dispose();};
+ const close=()=>{if(closed)return;closed=true;cancelAnimationFrame(frameId);observer.disconnect();crowd?.dispose();textures?.dispose();dressing?.dispose();floor.geometry.dispose();floor.material.dispose();floorSurface?.dispose();grid.geometry.dispose();grid.material.dispose();warning.dispose();renderer.dispose();};
  window.addEventListener('pagehide',close,{once:true});frameId=requestAnimationFrame(frame);
 }
 try{boot();}catch(e){$('error').textContent='Preview startup failed: '+String(e?.message||e);}

@@ -5,6 +5,9 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {previewFixtures,seekFixture} from './preview-fixtures.mjs';
 import {createPreviewRig} from './preview-rig.mjs';
 import {createSkinTextureBank,createOrganSurfaceParams} from './skin-textures.mjs';
+import {createFloorSurface} from '../world/floor-surface.mjs';
+import {createNeck,poseNeck} from './growth.mjs';
+import {createNeckUVGeometry,neckUVTopology} from './neck-uv.mjs';
 import {ART_THEME_IDS,createBiomeDressing} from '../world/biome-dressing.mjs';
 
 // Actual Three.js CPU scene graph and geometry; no WebGL context or FPS claim.
@@ -146,4 +149,56 @@ test('regional PBR uses only UV-bearing meshes and one borrowed map set through 
   for(const count of counts.values())assert.equal(count,0);
  }finally{bank.dispose();bank.dispose();}
  assert.equal(scene.children.length,0);for(const count of counts.values())assert.equal(count,1);
+});
+
+test('native floor maps use plane UVs and stay independent of floor material lifetime',()=>{
+ const floor=createFloorSurface(THREE,2000),p=floor.materialParams(),geometry=new THREE.PlaneGeometry(2000,2000),material=new THREE.MeshStandardMaterial({...p,color:0x40534e,roughness:.95}),counts=new Map([p.map,p.normalMap,p.roughnessMap].map(t=>[t,0]));
+ for(const tex of counts.keys())tex.addEventListener('dispose',()=>counts.set(tex,counts.get(tex)+1));
+ try{assert.equal(geometry.attributes.uv.count,geometry.attributes.position.count);assert.equal(material.map,p.map);assert.equal(p.map.repeat.x,12.5);assert.equal(p.normalMap.colorSpace,THREE.NoColorSpace);assert.equal(p.map.colorSpace,THREE.SRGBColorSpace);assert.equal(geometry.index.count,6);}
+ finally{material.dispose();geometry.dispose();for(const count of counts.values())assert.equal(count,0);floor.dispose();floor.dispose();}
+ for(const count of counts.values())assert.equal(count,1);
+});
+
+test('textured limb preview shares maps on UV meshes across legacy, adaptive and mutation fixtures',()=>{
+ const bank=createSkinTextureBank(THREE,256),p=bank.materialParams(),scene=new THREE.Scene(),counts=new Map([p.map,p.normalMap,p.roughnessMap].map(t=>[t,0]));
+ for(const tex of counts.keys())tex.addEventListener('dispose',()=>counts.set(tex,counts.get(tex)+1));
+ try{for(const id of ['enemy-idle','g08-tendril-5','g08-specialization-forked-tendril']){
+  const f=previewFixtures().find(f=>f.id===id);assert.ok(f,id);
+  const rig=createPreviewRig(THREE,mergeGeometries,scene,f.kind,{...options(f),skinTextures:bank,regionalTextures:true,limbTextures:true});
+  try{for(const [time,projectedPixels] of [[0,100],[.4,30],[1,100]]){
+   rig.update(seekFixture(f,time),{allowLow:true,projectedPixels});
+   let limbCount=0;rig.root.traverse(o=>{if(!o.isMesh||!o.material.map)return;
+    assert.equal(o.material.map,p.map);assert.equal(o.material.normalMap,p.normalMap);assert.equal(o.material.roughnessMap,p.roughnessMap);
+    assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);
+    if(o.material.normalScale.x===.20)limbCount++;
+   });assert.ok(limbCount>=6,id);
+  }}finally{rig.dispose();}
+ }for(const count of counts.values())assert.equal(count,0);}
+ finally{bank.dispose();bank.dispose();}
+ assert.equal(scene.children.length,0);for(const count of counts.values())assert.equal(count,1);
+});
+
+test('native mapped neck preserves exact weighted normals and positions over growth',()=>{
+ const neck=createNeck(),top=neckUVTopology(neck),original=new THREE.BufferGeometry();
+ original.setAttribute('position',new THREE.BufferAttribute(neck.positions,3));original.setIndex(new THREE.BufferAttribute(neck.indices,1));
+ const mapped=createNeckUVGeometry(THREE,original,neck),g=mapped.geometry,uv=g.attributes.uv.array,copy=uv.slice();let disposed=0;
+ g.addEventListener('dispose',()=>disposed++);
+ try{for(const [growth,flex,straightLength] of [[0,0,undefined],[.4,.6,undefined],[1,-.8,undefined],[1,.5,12]]){
+  poseNeck(neck,'gland',{growth,flex,straightLength});original.computeVertexNormals();mapped.update();
+  assert.deepEqual(uv,copy);assert.equal(g.index.count,original.index.count);
+  for(const key of ['position','normal'])for(let i=0;i<top.source.length;i++)for(let j=0;j<3;j++)assert.equal(g.attributes[key].array[i*3+j],original.attributes[key].array[top.source[i]*3+j]);
+  assert.ok(Number.isFinite(g.boundingSphere.radius));
+ }}finally{mapped.dispose();original.dispose();}
+ assert.equal(disposed,1);
+});
+test('textured mutation necks borrow limb maps and retain valid UVs',()=>{
+ const bank=createSkinTextureBank(THREE,256),scene=new THREE.Scene(),f=previewFixtures().find(f=>f.id==='g08-spit-5'),p=bank.materialParams();
+ const rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{...options(f),skinTextures:bank,limbTextures:true,regionalTextures:true});
+ try{for(const time of [0,.3,1]){
+  rig.update(seekFixture(f,time));let necks=0;
+  rig.root.traverse(o=>{if(!o.isMesh||o.material.map!==p.map||o.geometry.attributes.position.count!==99)return;
+   assert.equal(o.material.normalScale.x,.20);assert.equal(o.geometry.attributes.uv.count,99);assert.equal(o.geometry.index.count,420);necks++;
+  });assert.ok(necks>0);
+ }}finally{rig.dispose();bank.dispose();}
+ assert.equal(scene.children.length,0);
 });

@@ -8,11 +8,11 @@ export function selectCreatureDetail(previous,input={}){
  return projectedPixels<=48?'low':'high';
 }
 
-export function createAdaptiveOrganicLimb(THREE,parent,material,pointCount,enabled=false){
+export function createAdaptiveOrganicLimb(THREE,parent,material,pointCount,enabled=false,options={}){
  // Both geometries exist before pool snapshot; default remains single eight-sided skin.
- const high=createOrganicLimb(THREE,parent,material,pointCount,8);
+ const high=createOrganicLimb(THREE,parent,material,pointCount,8,options);
  let low=null,active=high,disposed=false;
- try{if(enabled)low=createOrganicLimb(THREE,parent,material,pointCount,6);}
+ try{if(enabled)low=createOrganicLimb(THREE,parent,material,pointCount,6,options);}
  catch(error){high.dispose();throw error;}
  return {get mesh(){return active.mesh;},update(points,options={}){
   if(disposed)throw new Error('Adaptive limb disposed');

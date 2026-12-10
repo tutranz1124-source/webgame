@@ -55,3 +55,25 @@ test('live composition keeps real release cue, roots and clearance with concurre
   state=p.state;
  }
 });
+
+test('player composition forwards accepted receipt stance without duplicate attack motion',()=>{
+ const input={time:2,heading:0,progression:{tendril:1,bone:1,spit:1},animation:{attacks:[]},dt:1/60};
+ const receipts=[{id:1,born:2,weapon:'tendril',phase:'release',x:100,y:100,angle:0,radius:128,halfAngle:Math.PI/6,targets:[{id:90,x:110,y:100,hpDamage:2}]}];
+ const p=samplePlayerPresentation(null,{...input,evolutionResponse:{receipts}}),q=samplePlayerPresentation(null,input);
+ assert.equal(p.combatStyle.stance.brace,.85);assert.ok(p.combatStyle.stance.weightShift>0);
+ assert.deepEqual({...p.combatStyle,stance:q.combatStyle.stance},q.combatStyle);
+ assert.deepEqual(p.animation.cues,q.animation.cues);
+ assert.deepEqual(samplePlayerPresentation(null,{...input,reduced:true,evolutionResponse:{receipts}}).combatStyle.stance,{brace:0,weightShift:0});
+ assert.equal(samplePlayerPresentation(null,{...input,animation:undefined,evolutionResponse:{receipts}}).combatStyle,undefined);
+});
+
+test('player composition accepts optional Homeostasis telemetry without inventing attacks or stance',()=>{
+ const input={time:2,heading:0,progression:{membrane:2,regeneration:2},animation:{attacks:[]},dt:1/60};
+ const evolutionResponse={receipts:[],shield:6,maxShield:12,homeostasisRecovery:{total:0,lastStep:0}};
+ const a=samplePlayerPresentation(null,{...input,evolutionResponse});
+ const next={...input,time:2.02,evolutionResponse:{...evolutionResponse,homeostasisRecovery:{total:.02,lastStep:.02}}};
+ const b=samplePlayerPresentation(a.state,next);
+ assert.ok(b.evolutionResponse.homeostasisRecovery.weight>0);assert.deepEqual(a.animation.cues,b.animation.cues);
+ assert.deepEqual(b.combatStyle.stance,{brace:0,weightShift:0});
+ assert.equal(samplePlayerPresentation(a.state,{...next,animation:{attacks:[],paused:true}}).evolutionResponse.homeostasisRecovery,undefined);
+});

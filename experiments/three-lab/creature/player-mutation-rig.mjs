@@ -10,8 +10,9 @@ import {createShapeMorph} from './shape-morph.mjs';
 import {createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
 import {readArtSpecializations,forkTipAnchors,acceptedTendrilPose,acceptedSpinePose} from './specialization-art.mjs';
 import {createOrganicLimb} from './organic-limb.mjs';
+import {createNeckUVGeometry} from './neck-uv.mjs';
 
-export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank,torsoMaterial=null,bodyDuration=0,playerSkinPattern}){
+export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank,torsoMaterial=null,bodyDuration=0,playerSkinPattern,limbMaterial=null,appendageLimbFactory=null,neckMaterial=null}){
  const controller=createCreatureController({bodyDuration}),nodes=new Map(),appendages=new Map(),anchors=new Map(),baseAnchors=new Map();
  const pattern=createPlayerSkinPattern(playerSkinPattern);
  const geometryBank=createOrganGeometryBank(unitGeometry),passives=createPassiveRig({THREE,actor,geometryBank,bank});
@@ -19,7 +20,7 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
  const basis=new THREE.Matrix4(),x=new THREE.Vector3(),y=new THREE.Vector3(),z=new THREE.Vector3();
  const mesh=(geometry,material,parent)=>{const m=new THREE.Mesh(geometry,material);parent.add(m);return m;};
  const skin=()=>bank.get('player','skin');
- const remove=id=>{const n=nodes.get(id);if(!n)return;actor.body.remove(n.group);n.geometry?.dispose();n.morph.dispose();nodes.delete(id);};
+ const remove=id=>{const n=nodes.get(id);if(!n)return;actor.body.remove(n.group);n.mappedNeck?.dispose();n.geometry?.dispose();n.morph.dispose();nodes.delete(id);};
  function reset(){
   for(const id of nodes.keys())remove(id);
   for(const rig of appendages.values())rig.dispose();appendages.clear();
@@ -55,16 +56,17 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
  function create(o){
   const group=new THREE.Group();actor.body.add(group);
   const arm=o.anchorMode==='existing-arm-ik';
-  let geometry=null,neck=null,core=null;
+  let geometry=null,neck=null,core=null,mappedNeck=null;
   if(!arm){
    geometry=new THREE.BufferGeometry();
    geometry.setAttribute('position',new THREE.BufferAttribute(o.neck.positions,3).setUsage(THREE.DynamicDrawUsage));
    geometry.setIndex(new THREE.BufferAttribute(o.neck.indices,1));
-   neck=mesh(geometry,skin(),group);neck.visible=false;
+   if(neckMaterial)mappedNeck=createNeckUVGeometry(THREE,geometry,o.neck);
+   neck=mesh(mappedNeck?.geometry??geometry,neckMaterial?neckMaterial(skin()):skin(),group);neck.visible=false;
    core=mesh(geometryBank.get(o.descriptor.shape),bank.get('player',o.descriptor.material),group);
   }
   const details=new THREE.Group();group.add(details);
-  const n={group,geometry,neck,core,details,parts:new Map(),arm,morph:createShapeMorph(unitGeometry,geometryBank)};nodes.set(o.id,n);return n;
+  const n={group,geometry,neck,core,mappedNeck,details,parts:new Map(),arm,morph:createShapeMorph(unitGeometry,geometryBank)};nodes.set(o.id,n);return n;
  }
  function pose({elapsed,weapon,fusionResponse,evolutionResponse,sampleTendrilPose,sampleSpinePose,actorHeading=0,hit,reduced,protectedBounds,legAnchors=[],shockProgress,attachment,fusion,acidMorph}){
   if(disposed)throw new Error('Mutation rig disposed');
@@ -72,7 +74,7 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
   const skinMat=bank.get('player','skin',{hit,reduced});
   actor.core.material=torsoMaterial?torsoMaterial(skinMat):skinMat;actor.lip.material=skinMat;
   for(const m of actor.eyeSockets||[])m.material=skinMat;
-  for(const limb of [...actor.legs,...actor.arms])for(const m of limb)m.material=skinMat;
+  for(const limb of [...actor.legs,...actor.arms])for(const m of limb)m.material=limbMaterial&&m.geometry.attributes.uv?limbMaterial(skinMat):skinMat;
   actor.gland.visible=actor.gut.visible=false;
   for(const pair of actor.antennae)for(const m of pair)m.visible=false;
   const layouts=new Map(p.clearance.layouts.map(l=>[l.id,l]));
@@ -88,9 +90,9 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
     basis.makeBasis(x.set(...o.frame.x),y.set(...o.frame.y),z.set(...o.frame.z));
     n.group.quaternion.setFromRotationMatrix(basis);
     if(o.neck.visible&&(o.neckDirty||!n.neck.visible)){
-     n.geometry.attributes.position.needsUpdate=true;n.geometry.computeVertexNormals();n.geometry.computeBoundingSphere();
+     n.geometry.attributes.position.needsUpdate=true;n.geometry.computeVertexNormals();if(n.mappedNeck)n.mappedNeck.update();else n.geometry.computeBoundingSphere();
     }
-    n.neck.visible=o.neck.visible;n.neck.material=skinMat;
+    n.neck.visible=o.neck.visible;n.neck.material=n.mappedNeck?neckMaterial(skinMat):skinMat;
     n.core.position.fromArray(o.neck.tip);n.core.scale.set(...layout.coreScale);n.core.geometry=n.morph.sample(o.shapeMorph?.from,o.descriptor.shape,reduced?1:(o.shapeMorph?.progress??1));
     n.core.material=bank.get('player',o.descriptor.material,o.materialCues);
     n.details.position.fromArray(o.neck.tip);
@@ -108,7 +110,7 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
   // A3 specialization comes from accepted progression; B4.1 pose optional.
   for(const a of plan.appendages){
    let rig=appendages.get(a.id);
-   if(!rig){rig=createAppendageArtRig({THREE,parent:actor.body,skinMaterial:skin(),boneMaterial:bank.get('player','ivory'),form:a.form,createLimb:(parent,material,count)=>createOrganicLimb(THREE,parent,material,count)});appendages.set(a.id,rig);}
+   if(!rig){rig=createAppendageArtRig({THREE,parent:actor.body,skinMaterial:skin(),boneMaterial:bank.get('player','ivory'),form:a.form,createLimb:appendageLimbFactory??((parent,material,count)=>createOrganicLimb(THREE,parent,material,count))});appendages.set(a.id,rig);}
    const specialization=plan.specializations[a.id],input={rank:a.rank,sculpt:surface.sculpt,scale:actor.core.scale.toArray(),center:actor.core.position.toArray(),specialization};
    if(a.form==='tendril'){const anchors=acceptedTendrilPose(tendrilArtAnchors(input),{samplePose:sampleTendrilPose,response:evolutionResponse,heading:actorHeading,reduced});rig.update({anchors,forkAnchors:specialization==='forked-tendril'?forkTipAnchors(anchors):null,rank:a.rank,reduced});}
    else rig.update({spines:acceptedSpinePose(spineArtLayout(input),{samplePose:sampleSpinePose,response:evolutionResponse,reduced}),rank:a.rank,reduced});
