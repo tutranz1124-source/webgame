@@ -199,8 +199,8 @@ try{
    assert.match(await g08Page.locator('#build').innerText(),/Acid Trail 1/);
    await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.acidPools??'[]').length>0);
    await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
-   const held=await g08Page.locator('#stage').evaluate(el=>({pools:el.dataset.acidPools,time:el.dataset.simElapsed,frame:Number(el.dataset.profileFrame)}));
-   const pool=JSON.parse(held.pools)[0];assert.equal(pool.radius,64);assert.equal(pool.damage,5);assert.ok(Number.isFinite(pool.x)&&Number.isFinite(pool.y));
+   const held=await g08Page.locator('#stage').evaluate(el=>({pools:el.dataset.acidPools,corePools:el.dataset.coreAcidPools,time:el.dataset.simElapsed,frame:Number(el.dataset.profileFrame)}));
+   const pool=JSON.parse(held.pools)[0];assert.deepEqual(JSON.parse(held.pools),JSON.parse(held.corePools),'renderer must preserve actual core pool footprint after balance changes');assert.ok(pool.radius>0&&Number.isFinite(pool.radius));assert.ok(pool.damage>0&&Number.isFinite(pool.damage));assert.ok(Number.isFinite(pool.x)&&Number.isFinite(pool.y));
    await g08Page.waitForFunction(f=>Number(document.querySelector('#stage').dataset.profileFrame)>f+2,held.frame);assert.equal(await g08Page.locator('#stage').getAttribute('data-acid-pools'),held.pools);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);
    await g08Page.screenshot({path:output+'/g10-acid-trail.png'});await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.acidPools==='[]');pass('G10 Acid Trail actual pool snapshot, pause and new run cleanup');
    // Exercise the real XP transaction and rotation, never assign the rank directly.
@@ -211,7 +211,7 @@ try{
    const trail=xpChoices.filter({hasText:'Acid Trail'});await trail.waitFor();assert.match(await trail.innerText(),/Weapon · XP only/);assert.match(await trail.innerText(),/Rank 0 → 1/);assert.equal(await g08Page.locator('#stage').getAttribute('data-acid-trail-rank'),'0');
    const t=Number(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'));await g08Page.waitForFunction(t=>{const d=document.querySelector('#stage').dataset;return d.simPaused==='false'&&Number(d.simElapsed)>t+.2;},t);
    await trail.click();await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset;return d.acidTrailRank==='1'&&JSON.parse(d.acidPools??'[]').length>0&&JSON.parse(d.acidTrailStats??'null')?.deposits>0;});
-   assert.match(await g08Page.locator('#economy').innerText(),/Gold 0 · Level 4 · Auto spent 0/);assert.match(await g08Page.locator('#build').innerText(),/Acid Trail 1/);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-paused'),'false');await g08Page.screenshot({path:output+'/g10-acid-trail-xp.png'});pass('G10 real sequential XP offers acquire Acid Trail in live combat without Gold');
+   const poolPair=await g08Page.locator('#stage').evaluate(el=>[JSON.parse(el.dataset.acidPools),JSON.parse(el.dataset.coreAcidPools)]);assert.deepEqual(...poolPair);assert.match(await g08Page.locator('#economy').innerText(),/Gold 0 · Level 4 · Auto spent 0/);assert.match(await g08Page.locator('#build').innerText(),/Acid Trail 1/);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-paused'),'false');await g08Page.screenshot({path:output+'/g10-acid-trail-xp.png'});pass('G10 real sequential XP offers acquire Acid Trail in live combat without Gold');
   }
   // Runtime torso PBR maps, fixed quality per unsaved renderer lifetime.
   if(textureAvailable){

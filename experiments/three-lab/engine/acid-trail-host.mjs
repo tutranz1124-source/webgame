@@ -7,7 +7,7 @@ export function acceptedAcidPools(rows,time){
  if(!Array.isArray(rows)||!Number.isFinite(time))return [];
  const seen=new Set(),accepted=[];
  for(const p of rows.slice(-MAX_ACID_POOLS)){
-  if(!p||!Number.isSafeInteger(p.id)||p.id<=0||seen.has(p.id)||![p.x,p.y,p.born,p.expiresAt,p.radius,p.damage].every(Number.isFinite)||p.born>time||p.expiresAt<=time||p.expiresAt<=p.born||p.radius<=0||p.radius>100||p.damage<=0)continue;
+  if(!p||!Number.isSafeInteger(p.id)||p.id<=0||seen.has(p.id)||![p.x,p.y,p.born,p.expiresAt,p.radius,p.damage].every(Number.isFinite)||p.born>time||p.expiresAt<=time||p.expiresAt<=p.born||p.radius<=0||p.radius>256||p.damage<=0)continue;
   seen.add(p.id);accepted.push({id:p.id,x:p.x,y:p.y,born:p.born,expiresAt:p.expiresAt,radius:p.radius,damage:p.damage});
  }
  return accepted;
