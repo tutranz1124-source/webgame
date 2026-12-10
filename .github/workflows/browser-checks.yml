@@ -1,17 +1,45 @@
 name: Browser foundation checks
 on:
   push:
-    branches: [main, 'prototype/**']
+    branches: [main, 'prototype/**', 'dev/g08-4-engine-experience']
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
+      - name: Detect repository object format
+        id: object-format
+        shell: bash
+        run: |
+          case "${#GITHUB_SHA}" in
+            40) echo "format=sha1" >> "$GITHUB_OUTPUT" ;;
+            64) echo "format=sha256" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::Unsupported triggering commit format"; exit 1 ;;
+          esac
       - uses: actions/checkout@v4
+        if: steps.object-format.outputs.format == 'sha1'
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+          fetch-depth: 1
+      # Public SHA-256 repository: initialize the correct object format before
+      # fetching. Checkout v4 otherwise creates a SHA-1 repository.
+      - name: Checkout SHA-256 repository
+        if: steps.object-format.outputs.format == 'sha256'
+        shell: bash
+        run: |
+          git init --object-format=sha256 .
+          test "$(git rev-parse --show-object-format)" = sha256
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+      # Never accept a moving ref or a different commit as passing evidence.
+      - name: Verify exact checkout
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
