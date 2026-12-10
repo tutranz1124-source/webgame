@@ -1,5 +1,5 @@
 // G08A7.1: bounded, stationary-compatible persistent weapon. All times are simulation seconds.
-export const ACID_TRAIL_RULES=Object.freeze({name:'Acid Trail',maxRank:5,radius:64,rankRadius:4,damage:5,rankDamage:2,depositInterval:1.2,tickInterval:.6,lifetime:3.6,cap:4});
+export const ACID_TRAIL_RULES=Object.freeze({name:'Acid Trail',maxRank:5,radius:112,rankRadius:8,damage:5,rankDamage:2,depositInterval:1.2,tickInterval:.6,lifetime:3.6,cap:4});
 type Point=Readonly<{x:number;y:number}>;
 export type AcidPool=Readonly<Point & {id:number;born:number;expiresAt:number;radius:number;damage:number}>;
 export function acidTrailStats(level:number){
