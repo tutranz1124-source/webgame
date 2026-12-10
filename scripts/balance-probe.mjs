@@ -47,6 +47,8 @@ function run(c){
   const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:c.autoGold,style:c.style};
   const checkpoints=[];
   const wavePhases={pressure:0,breather:0,boss:0,cleanup:0};
+  // Probe-only counters of observed actors; no simulation state, reward or RNG mutation.
+  const waveExposure={normal:0,charger:0,shooter:0,other:0,shooterActorSteps:0,peakShooters:0};let lastSeenEnemy=0;
   const bossPatterns={slam:0,reactor:0,inspection:0};let lastBossAttack=-1;
   const upgrades={};const recordUpgrade=id=>{if(id)upgrades[id]=(upgrades[id]??0)+1;};
   const defense={fortressPulses:0,fortressBreaks:0,fortressAbsorbed:0,membraneAbsorbed:0};let firstKillAt=null,firstLevelAt=null;
@@ -81,7 +83,7 @@ function run(c){
     if(sim.paused&&!sim.progression.offer){if(sim.runPhase==='settlement')continue;throw new Error('Unexpected pause: '+c.id);}
     sim.advance(STEP,c.idle?{x:0,y:0}:autoPilot(sim));
     if(c.g08){for(const cue of sim.drainFusionCues()){if(cue.weapon!=='fortress')continue;if(cue.phase==='pulse')defense.fortressPulses++;if(cue.phase==='break')defense.fortressBreaks++;if(cue.phase==='absorb')defense.fortressAbsorbed+=cue.absorbed??0;}for(const cue of sim.drainEvolutionCues())if(cue.weapon==='membrane'&&cue.phase==='absorb')defense.membraneAbsorbed+=cue.absorbed??0;assert.ok(sim.shield>=0&&sim.shield<=sim.maxShield&&sim.membraneShield>=0&&sim.membraneShield<=sim.maxMembraneShield);}
-    if(c.encounterWaves){const w=sim.encounterWave;wavePhases[w.phase]++;}
+    if(c.encounterWaves){const w=sim.encounterWave;wavePhases[w.phase]++;let newest=lastSeenEnemy,activeShooters=0;for(const e of sim.enemies){if(e.hp>0&&e.shooter)activeShooters++;if(e.id>lastSeenEnemy){const kind=e.shooter?'shooter':e.charger?'charger':e.boss||e.elite||e.variant||e.tactical||e.exploder||e.splitter?'other':'normal';waveExposure[kind]++;newest=Math.max(newest,e.id);}}lastSeenEnemy=newest;waveExposure.shooterActorSteps+=activeShooters;waveExposure.peakShooters=Math.max(waveExposure.peakShooters,activeShooters);}
     if(c.advancedBoss){const a=sim.enemyAttackSnapshots.find(q=>q.kind==='boss');if(a?.pattern&&a.id!==lastBossAttack){lastBossAttack=a.id;bossPatterns[a.pattern]++;}}
     for(const event of sim.drainImpacts())if(event.target===-1)damageTaken+=event.amount;
     if(firstKillAt===null&&sim.runStats.kills>0)firstKillAt=sim.elapsed;if(firstLevelAt===null&&sim.progression.level>1)firstLevelAt=sim.elapsed;
@@ -94,6 +96,6 @@ function run(c){
   const damage=sim.damageReport,t=damage.total;
   assert.ok(Math.abs(t.incoming-t.membrane-t.fortress-t.hp-t.overkill)<1e-6,'incoming damage conservation');
   assert.ok(Math.abs(t.hp-damageTaken)<1e-6,'damage ledger matches player impacts');
-  return {id:c.id,fixture:c,reason,hostSteps:steps,damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),checkpoints,...(c.g08?{defense,firstKillAt,firstLevelAt,damage,upgrades,interceptions:sim.projectileInterceptions,...(c.encounterWaves?{wavePhases}:{}),...(c.advancedBoss?{bossPatterns,terminalActors:sim.enemies.map(e=>({id:e.id,hp:e.hp,distance:Math.hypot(e.x-sim.position.x,e.y-sim.position.y),kind:e.boss?'boss':e.shooter?'shooter':e.charger?'charger':e.elite?'elite':e.tactical?.kind??e.variant??'normal',phase:e.elite?.phase??e.shooter?.phase??e.charger?.phase??null})),terminalPhase:sim.runPhase,terminalBoss:sim.bossEncounter}:{})}:{})};
+  return {id:c.id,fixture:c,reason,hostSteps:steps,damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),checkpoints,...(c.g08?{defense,firstKillAt,firstLevelAt,damage,upgrades,interceptions:sim.projectileInterceptions,...(c.encounterWaves?{wavePhases,waveExposure}:{}),...(c.advancedBoss?{bossPatterns,terminalActors:sim.enemies.map(e=>({id:e.id,hp:e.hp,distance:Math.hypot(e.x-sim.position.x,e.y-sim.position.y),kind:e.boss?'boss':e.shooter?'shooter':e.charger?'charger':e.elite?'elite':e.tactical?.kind??e.variant??'normal',phase:e.elite?.phase??e.shooter?.phase??e.charger?.phase??null})),terminalPhase:sim.runPhase,terminalBoss:sim.bossEncounter}:{})}:{})};
 }
 console.log(JSON.stringify({schema:1,simulationSecondsLimit:seconds,scenarios:selected.map(run)},null,2));

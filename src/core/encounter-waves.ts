@@ -8,7 +8,9 @@ export const WAVE_ROSTERS=Object.freeze([
  Object.freeze(['normal'] as const),
  Object.freeze(['normal','charger','normal','normal'] as const),
  Object.freeze(['normal','shooter','normal','charger','normal'] as const),
- Object.freeze(['charger','normal','shooter','normal','normal','charger'] as const)
+ // Seven slots avoid a fixed even-period roster against the 16 spawn anchors.
+ // Keep both charger opportunities, but space ranged pressure and add one ordinary opportunity.
+ Object.freeze(['charger','normal','shooter','normal','charger','normal','normal'] as const)
 ]);
 export function waveSnapshot(elapsed:number,bossSpawned=false,bossCleared=false){
  const t=Number.isFinite(elapsed)?Math.max(0,elapsed):0,band=encounterBand(t);
