@@ -1,7 +1,8 @@
 // Deterministic, render-only torso sculpt. No random seeds or gameplay writes.
 import { sculptPoint } from '../anatomy.mjs';
+import {creatureMorphology,MORPH_KEYS} from './morphology.mjs';
 
-const KEYS=['spit','slappy','bubble','wiring','shock','slobber','acid','speed','health','attack'];
+const KEYS=MORPH_KEYS;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const unit=(x,y,z)=>{const d=Math.hypot(x,y,z);return [x/d,y/d,z/d];};
 const regions=[
@@ -15,16 +16,19 @@ const regions=[
   ['shock',unit(-1,.15,-.65),.19,4],
   ['shock',unit(-.35,1,0),.10,5],
   ['shock',unit(.35,1,0),.07,5],
-  ['attack',unit(.2,.4,-1),.08,5]
+  ['attack',unit(.2,.4,-1),.08,5],
+  ['handshake',unit(1,.1,.1),.19,6],['neural',unit(1,.45,.1),.20,5],
+  ['kinetic',unit(1,.1,.1),.23,5],['fortress',unit(-1,.15,-.65),.28,4]
 ];
 
 // Pass the authoritative ranks (or morphology.ranks). Capture once per change.
 // Sampler uses unit-sphere inputs, as does the existing sculptPoint.
 export function createBodySurface(ranks) {
   if (!ranks||typeof ranks!=='object'||Array.isArray(ranks)) throw new TypeError('Expected ranks');
+  const valid=creatureMorphology(ranks).ranks;
   const r={};
   for(const k of KEYS) {
-    const v=ranks[k]===undefined?0:ranks[k],max=['speed','health','attack'].includes(k)?3:5;
+    const v=valid[k],max=['speed','health','attack'].includes(k)?3:5;
     if(!Number.isInteger(v)||v<0||v>max) throw new RangeError('Invalid visual rank: '+k);
     r[k]=v/max;
   }
@@ -63,6 +67,6 @@ export function blendBodySurfaces(from,to,progress){
  return surfaceFromWeights(weights);
 }
 export function bodyVisual(plan,surface){
- const h=surface.weights.health,s=surface.weights.speed;
+ const h=Math.max(surface.weights.health,Math.min(1,surface.weights.fortress*5)),s=Math.max(surface.weights.speed,Math.min(1,surface.weights.kinetic*5));
  return {...plan.body,scale:[1+.18*h,1+.105*h,1+.18*h],legTaper:1-.18*s};
 }

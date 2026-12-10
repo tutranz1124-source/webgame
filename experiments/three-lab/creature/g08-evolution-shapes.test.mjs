@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {creatureMorphology,morphologyDelta} from './morphology.mjs';
+import {ORGAN_SHAPES,organPoint} from './organ-shapes.mjs';
+import {createBodySurface,bodyVisual} from './asymmetry.mjs';
+const keys=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress'];
+test('new fusion families use stable IDs and distinct rank 1/3/5 dimensions',()=>{for(const id of keys){const plans=[1,3,5].map(r=>creatureMorphology({[id]:r}));assert.ok(plans.every(p=>p.organs.length>0));assert.deepEqual(plans[0].organs.map(o=>o.id),plans[2].organs.map(o=>o.id));assert.ok(plans[2].organs[0].scale[0]>plans[0].organs[0].scale[0]);for(const p of plans)for(const o of p.organs)for(const d of [o,...o.details])assert.ok(ORGAN_SHAPES.includes(d.shape));}});
+test('consumed visual sources and conflicting fusions fail closed',()=>{for(const p of [{neural:1,spit:1},{kinetic:1,speed:1},{fortress:1,health:1},{handshake:1,neural:1},{fortress:1,shock:1}])assert.throws(()=>creatureMorphology(p),RangeError);const p=creatureMorphology({acid:3,handshake:3});assert.equal(p.organs.length,2);});
+test('retained passive effects are not doubled and rank changes retain organ identity',()=>{const p=creatureMorphology({kinetic:1,fortress:1}),b=bodyVisual(p,createBodySurface(p.ranks));assert.equal(b.legBands,3);assert.equal(b.skinPlates,3);assert.ok(Math.abs(b.scale[0]-1.18)<1e-9);assert.ok(Math.abs(b.legTaper-.82)<1e-9);const d=morphologyDelta(p,creatureMorphology({kinetic:3,fortress:1}));assert.deepEqual(d.added,[]);assert.deepEqual(d.changed,['kinetic-arm']);});
+test('all procedural shapes remain in clearance unit envelope',()=>{for(const shape of ORGAN_SHAPES)for(let i=0;i<64;i++){const y=1-2*i/63,r=Math.sqrt(1-y*y),a=i*2.399963;assert.ok(Math.hypot(...organPoint(shape,r*Math.cos(a),y,r*Math.sin(a)))<=1+1e-9);}});

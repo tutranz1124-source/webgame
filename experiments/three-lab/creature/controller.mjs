@@ -1,5 +1,5 @@
 // Render-only player creature controller. Main renderer owns scene and GPU resources.
-import { creatureMorphology, morphologyDelta } from './morphology.mjs';
+import { creatureMorphology, morphologyDelta, MORPH_KEYS } from './morphology.mjs';
 import { createBodySurface, blendBodySurfaces, bodyVisual } from './asymmetry.mjs';
 import { createSocketSampler } from './sockets.mjs';
 import { createNeck, poseNeck, growthProgress, neckEndpoint } from './growth.mjs';
@@ -8,7 +8,7 @@ import { resolveCreatureClearance, adjustExternalTip } from './clearance.mjs';
 
 const clamp=n=>Math.max(0,Math.min(1,Number.isFinite(n)?n:0));
 const same=(a,b)=>!!a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
-const RANK_KEYS=['spit','slappy','bubble','wiring','shock','slobber','acid','speed','health','attack'];
+const RANK_KEYS=MORPH_KEYS;
 const vec3=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite);
 function freezeTree(o) {
   if(o&&typeof o==='object'&&!Object.isFrozen(o)){
@@ -18,6 +18,8 @@ function freezeTree(o) {
   return o;
 }
 function cuesFor(organ,w) {
+  if(organ.id==='neural-gland')return [clamp(w.spitCharge),clamp(w.spitRelease)];
+  if(organ.id==='fortress-gut')return [clamp(w.fortressCharge),clamp(w.fortressRelease)];
   if(organ.id==='slobber-gland')return [clamp(w.slapCharge),clamp(w.slapReach)];
   switch(organ.neck){
     case 'gland': return [clamp(w.spitCharge),clamp(w.spitRelease)];

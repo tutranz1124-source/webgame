@@ -1,5 +1,5 @@
 // Render-only anatomy recipes. Ranks are read from authoritative progression.
-const WEAPONS = ['spit','slappy','bubble','wiring','shock','slobber','acid'];
+const WEAPONS = ['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress'];
 const PASSIVES = ['speed','health','attack'];
 export const MORPH_KEYS = Object.freeze([...WEAPONS,...PASSIVES]);
 
@@ -14,6 +14,8 @@ function readRanks(p) {
   if (ranks.shock && (ranks.bubble || ranks.wiring)) throw new RangeError('Conflicting fusion snapshot');
   if(ranks.slobber&&(ranks.spit||ranks.slappy)) throw new RangeError('Conflicting Slobber snapshot');
   if(ranks.acid&&(ranks.spit||ranks.bubble||ranks.shock||ranks.slobber))throw new RangeError('Conflicting Acid snapshot');
+  const consumed=new Set();
+  for(const [id,inputs] of [['shock',['bubble','wiring']],['slobber',['spit','slappy']],['acid',['spit','bubble']],['handshake',['slappy','wiring']],['neural',['spit','wiring']],['kinetic',['slappy','speed']],['fortress',['bubble','health']]])if(ranks[id])for(const input of inputs){if(ranks[input]||consumed.has(input))throw new RangeError('Conflicting fusion snapshot');consumed.add(input);}
   return ranks;
 }
 
@@ -29,7 +31,7 @@ function gland(r) {
   if(r>=3) d.push(detail('lobe-left','lobe',[-6,1,0],[3,3,2.5],'gland'));
   if(r>=4) d.push(detail('lobe-right','lobe',[6,2,0],[3,3,2.5],'gland'));
   if(r>=5) d.push(detail('crown','ridge',[0,8,0],[3,2,2.5],'skin'));
-  return organ('spit','gland','gland',r,r>=3?'lobed-gland':'gland',[5+.5*r,5+.7*r,5+.3*r],'gland',d);
+  return organ('spit','gland','gland',r,r>=5?'crowned-gland':r>=3?'lobed-gland':'gland',[5+.5*r,5+.7*r,5+.3*r],'gland',d);
 }
 function arm(r) {
   const d=[];
@@ -37,7 +39,7 @@ function arm(r) {
   if(r>=3) d.push(detail('side-lobe','lobe',[6,0,0],[3,3,2],'skin'));
   if(r>=4) d.push(detail('guard','plate',[-6,0,0],[3,3,2],'skin'));
   if(r>=5) d.push(detail('crest','ridge',[0,7,0],[3,2,3],'skin'));
-  return organ('slappy','armRight','arm',r,r>=3?'club':'fist',[4+.8*r,4+.6*r,4+.4*r],'skin',d);
+  return organ('slappy','armRight','arm',r,r>=5?'hammer-fist':r>=3?'club':'fist',[4+.8*r,4+.6*r,4+.4*r],'skin',d);
 }
 function gut(r, shock) {
   const m=shock?'charged':'bubble',d=[];
@@ -46,7 +48,7 @@ function gut(r, shock) {
   if(r>=4) d.push(detail('sac-right','lobe',[7,2,0],[4,4,3],m));
   if(r>=5) d.push(detail('mantle','plate',[0,11,0],[5,2,4],'skin'));
   if(shock) d.push(detail('conductor','node',[0,10,0],[2,2,2],'electric'));
-  return organ(shock?'shock-gut':'bubble','gut','gut',r,shock?'resonator':r>=3?'lobed-sac':'sac',[7+.45*r,8+.7*r,7+.4*r],m,d);
+  return organ(shock?'shock-gut':'bubble','gut','gut',r,shock?(r>=5?'crowned-resonator':'resonator'):r>=5?'mantled-sac':r>=3?'lobed-sac':'sac',[7+.45*r,8+.7*r,7+.4*r],m,d);
 }
 function antenna(r, side, shock) {
   const sign=side==='Left'?-1:1,d=[];
@@ -54,7 +56,7 @@ function antenna(r, side, shock) {
   if(r>=3) d.push(detail('branch','spur',[sign*4,0,0],[1.5,3,1],'skin'));
   if(r>=4) d.push(detail('branch-node','node',[sign*4,3,0],[1.2,1.2,1.2],'electric'));
   if(r>=5) d.push(detail('collar','ridge',[0,-5,0],[2.2,1.5,2.2],'skin'));
-  return organ((shock?'shock-':'wiring-')+side.toLowerCase(),'antenna'+side,'antenna',r,r>=3?'branched-tip':'tip',[3+.25*r,3+.5*r,3+.25*r],'electric',d);
+  return organ((shock?'shock-':'wiring-')+side.toLowerCase(),'antenna'+side,'antenna',r,r>=5?'crowned-tip':r>=3?'branched-tip':'tip',[3+.25*r,3+.5*r,3+.25*r],'electric',d);
 }
 
 // Body multipliers are relative to the unmodified anatomy profile. Apply once;
@@ -73,7 +75,23 @@ export function creatureMorphology(progression) {
   if(ranks.shock) organs.push(gut(ranks.shock,true));
   const electric=ranks.shock||ranks.wiring;
   if(electric) for(const side of ['Left','Right']) organs.push(antenna(electric,side,!!ranks.shock));
-  const {health,speed,attack}=ranks;
+  if(ranks.handshake){
+    const r=ranks.handshake,a=arm(r);
+    organs.push({...a,id:'handshake-arm',shape:r>=5?'hammer-fist':r>=3?'club':'fist',material:'charged',details:[...a.details,detail('conductor','node',[0,2,3],[2,2,2],'electric')]});
+  }
+  if(ranks.neural){
+    const r=ranks.neural,g=gland(r);
+    organs.push({...g,id:'neural-gland',shape:r>=5?'neural-crown':r>=3?'neural-lobed':'neural-pod',material:'charged',details:[...g.details,detail('nerve-node','node',[0,3,2],[2,2,2],'electric')]});
+  }
+  if(ranks.kinetic){
+    const r=ranks.kinetic,a=arm(r);
+    organs.push({...a,id:'kinetic-arm',shape:r>=5?'hammer-fist':r>=3?'club':'fist',details:[...a.details,detail('tendon','band',[0,-1,0],[3.2,1,3.2],'plate')]});
+  }
+  if(ranks.fortress){
+    const r=ranks.fortress,g=gut(r,false);
+    organs.push({...g,id:'fortress-gut',shape:r>=5?'fortress-crown':r>=3?'fortress-lobed':'fortress-pod',material:'plate',details:[...g.details,detail('membrane','node',[0,4,3],[2.2,2.2,2.2],'bubble')]});
+  }
+  const health=ranks.fortress?3:ranks.health,speed=ranks.kinetic?3:ranks.speed,attack=ranks.attack;
   return {ranks,organs,body:{scale:[1+.06*health,1+.035*health,1+.06*health],skinPlates:health,legTaper:1-.06*speed,legBands:speed,nerveRidges:attack}};
 }
 

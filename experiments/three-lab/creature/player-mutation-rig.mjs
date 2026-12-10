@@ -73,7 +73,7 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
    if(n.arm){
     // Existing attack curve owns the fist center. Do not render a second arm or neck.
     const fist=actor.arms[1][3];n.group.position.copy(fist.position);
-    if(o.visible){fist.scale.set(...layout.coreScale);fist.geometry=n.morph.sample(o.shapeMorph?.from,o.descriptor.shape,reduced?1:(o.shapeMorph?.progress??1));}
+    if(o.visible){fist.material=bank.get('player',o.descriptor.material,o.materialCues);fist.scale.set(...layout.coreScale);fist.geometry=n.morph.sample(o.shapeMorph?.from,o.descriptor.shape,reduced?1:(o.shapeMorph?.progress??1));}
    }else{
     n.group.position.set(...o.frame.position);
     basis.makeBasis(x.set(...o.frame.x),y.set(...o.frame.y),z.set(...o.frame.z));
