@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.object-format.outputs.format == 'sha1'
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 1
       # Public SHA-256 repository: initialize the correct object format before
@@ -35,11 +35,25 @@ jobs:
           git init --object-format=sha256 .
           test "$(git rev-parse --show-object-format)" = sha256
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          # Prefer the immutable triggering object. A PR merge ref may be
+          # regenerated or a branch may advance while a job is queued.
+          if ! git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA"; then
+            echo "::warning::Exact object fetch unavailable; trying trigger ref with strict SHA verification."
+            git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          fi
+          actual="$(git rev-parse FETCH_HEAD)"
+          if [ "$actual" != "$GITHUB_SHA" ]; then
+            echo "::error::Fetched commit mismatch: expected $GITHUB_SHA, got $actual ($GITHUB_REF)"
+            exit 1
+          fi
           git checkout --detach FETCH_HEAD
       # Never accept a moving ref or a different commit as passing evidence.
       - name: Verify exact checkout
-        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+        shell: bash
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "Expected checkout: $GITHUB_SHA; actual: $actual"
+          test "$actual" = "$GITHUB_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc

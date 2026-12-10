@@ -5,9 +5,10 @@ export function strategySummary(policy,balance,spent,cosmeticOnlyGold=false){
  const safe=n=>Number.isSafeInteger(n)&&n>=0?n:0;
  const reserve=safe(policy.reserveGold),cap=safe(policy.maxGoldPerRun);
  const remaining=Math.max(0,Math.min(safe(balance)-reserve,cap-safe(spent)));
+ const stationary=policy.stationaryAware===true?' Stationary preference: prioritize ranged coverage and projectile interception.':'';
  const description=typeof policy.style==='string'&&Object.hasOwn(descriptions,policy.style)?descriptions[policy.style]:descriptions.balanced;
- if(cosmeticOnlyGold)return description+' Auto XP '+(policy.xp?'on':'off')+'. Gold is reserved for cosmetics. Fusion always requires confirmation.';
- return description+' Auto XP '+(policy.xp?'on':'off')+' · Auto Gold '+(policy.gold?'on':'off')+'. '+(policy.gold?'Auto spend headroom: '+remaining+' Gold (reserve and run cap).':'No automatic Gold spending.')+' Fusion always requires confirmation.';
+ if(cosmeticOnlyGold)return description+stationary+' Auto XP '+(policy.xp?'on':'off')+'. Gold is reserved for cosmetics. Fusion always requires confirmation.';
+ return description+stationary+' Auto XP '+(policy.xp?'on':'off')+' · Auto Gold '+(policy.gold?'on':'off')+'. '+(policy.gold?'Auto spend headroom: '+remaining+' Gold (reserve and run cap).':'No automatic Gold spending.')+' Fusion always requires confirmation.';
 }
 export function discoveryModel(guide,discoveries=[],filter='all'){
  const known=new Set(discoveries),rows=guide.map(r=>({
