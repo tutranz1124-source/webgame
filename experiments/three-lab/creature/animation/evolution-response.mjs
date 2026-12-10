@@ -40,6 +40,14 @@ function accepted(e,progression){
  for(const t of e.targets){if(!t||!validId(t.id)||seen.has(t.id)||!finite(t.x)||!finite(t.y)||!finite(t.hpDamage)||t.hpDamage<0)return false;seen.add(t.id);}
  return true;
 }
+// Only the already validated Bone release may carry consumed Fracture marks.
+// Copy actual world-space targets, including shielded zero-HP-damage attempts.
+// Unknown metadata must not invalidate an otherwise valid base release.
+function fractureTargets(e){
+ if(e.weapon!=='bone')return null;
+ const targets=e.targets.filter(t=>t.synergy==='fracture-burst').map(t=>Object.freeze({id:t.id,x:t.x,y:t.y,hpDamage:t.hpDamage}));
+ return targets.length?Object.freeze(targets):null;
+}
 export function sampleEvolutionResponse(previous,input={}){
  const time=finite(input.time)?input.time:0,old=input.reset||!previous||time<previous.time?null:previous;
  const owns=w=>finite(input.progression?.[w])&&input.progression[w]>0;
@@ -53,7 +61,8 @@ export function sampleEvolutionResponse(previous,input={}){
   if(e.id<=high||!finite(e.born)||e.born<0||e.born>time||!finite(e.x)||!finite(e.y))continue;
   high=e.id;
   if(counts.get(e.id)!==1||!owns(e.weapon)||terminal||!accepted(e,input.progression)||time-e.born>=WINDOWS[e.weapon])continue;
-  recent[e.weapon]=Object.freeze({id:e.id,born:e.born,...(e.weapon==='membrane'?{specialization:membraneVariant(input.progression)}:{angle:e.angle,radius:e.radius,halfAngle:e.halfAngle,...(e.capstone!==undefined?{capstone:e.capstone}:{}),...(e.innerRadius!==undefined?{innerRadius:e.innerRadius}:{}),...(e.intercepted!==undefined?{intercepted:copyInterception(e.intercepted)}:{}),...(e.specialization!==undefined?{specialization:e.specialization}:{})})});
+  const fracture=fractureTargets(e);
+  recent[e.weapon]=Object.freeze({id:e.id,born:e.born,...(fracture?{fracture}:{}),...(e.weapon==='membrane'?{specialization:membraneVariant(input.progression)}:{angle:e.angle,radius:e.radius,halfAngle:e.halfAngle,...(e.capstone!==undefined?{capstone:e.capstone}:{}),...(e.innerRadius!==undefined?{innerRadius:e.innerRadius}:{}),...(e.intercepted!==undefined?{intercepted:copyInterception(e.intercepted)}:{}),...(e.specialization!==undefined?{specialization:e.specialization}:{})})});
  }
  if(terminal)for(const k of Object.keys(recent))delete recent[k];
  const pulse=k=>neutral||!recent[k]?0:clamp(1-(time-recent[k].born)/WINDOWS[k])**(STYLE[recent[k].specialization]?.power??1);
@@ -74,13 +83,15 @@ export function sampleEvolutionResponse(previous,input={}){
  const fork=recent.tendril?.specialization==='forked-tendril';
  const dense=recent.bone?.specialization==='dense-spikes';
  const lateral=Math.sin(heading-(finite(input.heading)?input.heading:0));
+ // An accepted Fracture Burst reinforces the same Bone recoil, not a second cast.
+ const fracture=bone>0&&recent.bone?.fracture?Object.freeze({id:recent.bone.id,born:recent.bone.born,weight:bone,targets:recent.bone.fracture}):null;
  const body=Object.freeze({
-  y:clamp(ts.y*tendril+bs.y*bone+ms.y*absorb-.28*guard+tr*(wide?.55:.32)-br*(ring?1.05:dense?.78:.62),-1.5,1.5),
-  pitch:clamp(ts.pitch*tendril+bs.pitch*bone+ms.pitch*absorb-.025*guard-tr*(wide?.12:.085)+br*(ring?.10:.07),-.18,.18),
+  y:clamp(ts.y*tendril+bs.y*bone+ms.y*absorb-.28*guard+tr*(wide?.55:.32)-br*(ring?1.05:dense?.78:.62)+(fracture?.weight??0)*.24-(fracture?br*.18:0),-1.5,1.5),
+  pitch:clamp(ts.pitch*tendril+bs.pitch*bone+ms.pitch*absorb-.025*guard-tr*(wide?.12:.085)+br*(ring?.10:.07)-(fracture?.weight??0)*.025,-.18,.18),
   roll:clamp((ts.roll*tendril-tr*(wide?.075:fork?.06:.045))*lateral,-.1,.1)
  });
  const geometry=k=>recent[k]?Object.freeze({radius:recent[k].radius,halfAngle:recent[k].halfAngle,angle:recent[k].angle,...(recent[k].capstone!==undefined?{capstone:recent[k].capstone}:{}),...(recent[k].innerRadius!==undefined?{innerRadius:recent[k].innerRadius}:{}),...(recent[k].intercepted?{intercepted:recent[k].intercepted}:{}),...(recent[k].specialization!==undefined?{specialization:recent[k].specialization}:{})}):null;
- return {state:Object.freeze({time,high,recent:Object.freeze(recent)}),pose:Object.freeze({cues,body,membraneRatio,membraneSpecialization:mv??null,tendrilGeometry:geometry('tendril'),boneGeometry:geometry('bone')})};
+ return {state:Object.freeze({time,high,recent:Object.freeze(recent)}),pose:Object.freeze({cues,body,...(fracture?{fractureBurst:fracture}:{}),membraneRatio,membraneSpecialization:mv??null,tendrilGeometry:geometry('tendril'),boneGeometry:geometry('bone')})};
 }
 /** Only torso accent: actual tendril/spike/defense geometry belongs to C. */
 export function applyEvolutionBody(body,pose){

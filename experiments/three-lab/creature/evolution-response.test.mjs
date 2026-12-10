@@ -45,3 +45,46 @@ test('combined receipt counter-motion is continuous and bounded, freezes at equa
  for(const extra of [{reduced:true},{defeated:true},{reset:true},{progression:{}}])assert.deepEqual(run(a.state,{time:2.14,...extra}).pose.body,zero);
  assert.deepEqual(run(a.state,{time:2.4}).pose.body,zero);
 });
+
+const marked={...target,synergy:'fracture-burst'};
+const markedBone={...b,targets:[marked]};
+const dual={...base.progression,tendril:2,bone:2};
+test('Fracture feedback uses actual accepted Bone target markers, including shield absorption',()=>{
+ const p=run(null,{progression:dual,receipts:[markedBone]}).pose,q=run(null,{progression:dual,receipts:[b]}).pose;
+ assert.deepEqual(p.cues,q.cues);assert.deepEqual(p.boneGeometry,q.boneGeometry);
+ assert.ok(p.body.y>q.body.y&&p.body.pitch<q.body.pitch);
+ assert.deepEqual(p.fractureBurst,{id:2,born:2,weight:1,targets:[target]});
+ assert.ok(Object.isFrozen(p.fractureBurst)&&Object.isFrozen(p.fractureBurst.targets)&&Object.isFrozen(p.fractureBurst.targets[0]));
+ assert.equal(p.fractureBurst.targets[0].hpDamage,0);
+});
+test('no inferred Fracture from dual ranks, Tendril tag, unknown synergy, invalid or intercepted-only receipts',()=>{
+ for(const receipts of [[t,b],[{...t,targets:[marked]}],[{...b,targets:[{...target,synergy:'future'}]}],[markedBone,markedBone],[{...markedBone,targets:[marked,marked]}],[{...b,targets:[],intercepted:{projectileId:12,x:601,y:602}}]]){
+  const p=run(null,{progression:dual,receipts}).pose;assert.equal(p.fractureBurst,undefined);
+ }
+ const q=run(null,{progression:dual,receipts:[{...b,targets:[{...target,synergy:'future'}]}]}).pose;assert.equal(q.cues.boneRelease,1);
+});
+test('Fracture copies only marked targets, is bounded per receipt and does not stack torso recoil with target count',()=>{
+ const many=Array.from({length:36},(_,i)=>({...target,id:100+i,x:600+i,hpDamage:i,synergy:i%2?'fracture-burst':undefined}));
+ const p=run(null,{progression:dual,receipts:[{...b,targets:many}]}).pose,q=run(null,{progression:dual,receipts:[markedBone]}).pose;
+ assert.equal(p.fractureBurst.targets.length,18);assert.equal(p.fractureBurst.targets[0].id,101);
+ assert.deepEqual(p.body,q.body);many[1].x=0;assert.equal(p.fractureBurst.targets[0].x,601);
+});
+test('Fracture follows existing release decay and clears on replacement, expiry, terminal, reset or unowned weapon',()=>{
+ const a=run(null,{progression:dual,receipts:[markedBone]});
+ for(let i=0;i<380;i++){
+  const p=run(a.state,{progression:dual,time:2+i/1000,receipts:[markedBone]});
+  assert.equal(p.pose.fractureBurst.weight,p.pose.cues.boneRelease);
+  assert.deepEqual(run(p.state,{progression:dual,time:2+i/1000,receipts:[markedBone]}).pose,p.pose);
+  assert.ok(Math.abs(p.pose.body.y)<=1.5&&Math.abs(p.pose.body.pitch)<=.18);
+ }
+ for(const extra of [{time:2.4},{reduced:true},{defeated:true},{runPhase:'victory'},{reset:true},{progression:{tendril:2}},{time:2.1,receipts:[{...b,id:3,born:2.1}]}]){
+  assert.equal(run(a.state,{progression:dual,...extra}).pose.fractureBurst,undefined);
+ }
+});
+test('Fracture supports accepted Spike Ring geometry without altering inner radius or base envelope',()=>{
+ const progression={...dual,bone:5};
+ const ring={...markedBone,capstone:'spike-ring',innerRadius:30};
+ const p=run(null,{progression,receipts:[ring]}).pose,q=run(null,{progression,receipts:[{...ring,targets:[target]}]}).pose;
+ assert.deepEqual(p.boneGeometry,q.boneGeometry);assert.equal(p.boneGeometry.innerRadius,30);
+ assert.deepEqual(p.cues,q.cues);assert.equal(p.fractureBurst.weight,1);
+});
