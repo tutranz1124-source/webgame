@@ -1,5 +1,5 @@
 // Presentation of existing offers/quotes. Core remains the sole eligibility/transaction authority.
-const labels=Object.freeze({spit:'Spit Gland',slappy:'Slappy Arm',bubble:'Bubble Gut',wiring:'Bad Wiring',speed:'Spring Legs',health:'Thick Skin',attack:'Hyper Nerves',shock:'Shock Bubbles',slobber:'Slobber Slapper',acid:'Acid Pop',handshake:'Shocking Handshake',neural:'Neural Venom',kinetic:'Kinetic Slam',fortress:'Living Fortress'});
+const labels=Object.freeze({spit:'Spit Gland',slappy:'Slappy Arm',bubble:'Bubble Gut',wiring:'Bad Wiring',speed:'Spring Legs',health:'Thick Skin',attack:'Hyper Nerves',shock:'Shock Bubbles',slobber:'Slobber Slapper',acid:'Acid Pop',handshake:'Shocking Handshake',neural:'Neural Venom',kinetic:'Kinetic Slam',fortress:'Living Fortress',tendril:'Tendril Lash',bone:'Bone Spikes',membrane:'Reinforced Membrane',regeneration:'Regeneration'});
 export function mutationName(id){return typeof id==='string'&&Object.hasOwn(labels,id)?labels[id]:String(id);}
 export function recipeEnabled(recipe,experimental=false,g08=false){
  return (!recipe.experimental||experimental)&&(!recipe.g08||experimental&&g08);

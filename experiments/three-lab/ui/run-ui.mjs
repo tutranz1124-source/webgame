@@ -5,6 +5,7 @@ import {BOSS_RULES} from '../../../src/core/boss-director.ts';
 import {MAX_ACTIVE_WEAPONS,FUSION_CATALOG} from '../../../src/core/fusion.ts';
 import {hudModel,renderHud,writeChanged} from './hud-model.mjs';
 import {upgradeCard} from './upgrade-card.mjs';
+import {strategySummary} from './discovery-model.mjs';
 const HUD_RULES={bossAt:BOSS_RULES.appearAt,machineAt:MACHINE_RULES.appearAt,maxSlots:MAX_ACTIVE_WEAPONS};
 export function createRunUI({document, getRun, getProfile, restart, resetClock, confirm, retry, playSound}){
  const nodes=new Map();
@@ -29,6 +30,7 @@ export function createRunUI({document, getRun, getProfile, restart, resetClock, 
   put('shop','disabled',!allowed()||(!s.shopOpen&&!s.canOpenShop));put('shop','textContent',s.shopOpen?'Close shop':'Shop');
   put('machine','disabled',!allowed()||!s.canOpenMachine);
   renderHud($,hudModel(s,HUD_RULES));
+  if($('advanced-settings').open)put('strategy-summary','textContent',strategySummary(policy(),s.gold,s.autoGoldSpent));
   const reason=!p.active?'ownership ended':p.session.status;
   put('retry-save','hidden',!(p.active&&(reason==='write-failed'||(settling&&reason==='ready'))));
   if(blocked!==lastBlocked){if(blocked)feedback('Save blocked: '+reason+'. Uncollected rewards retained in this tab; do not reload.');else if(lastBlocked)feedback('Storage ready.');}

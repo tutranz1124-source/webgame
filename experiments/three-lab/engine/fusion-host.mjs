@@ -28,6 +28,6 @@ export function createFusionHost(){
   }
   watermark=next;breaks=sim.runResult?[]:breaks.filter(b=>elapsed>=b.born&&elapsed-b.born<.24).slice(-24);
   return latest;
- },bursts(base){return breaks.length?[...base,...breaks]:base;},
+ },response(sim){return {receipts:latest,kineticCharge:sim.kineticCharge,shield:sim.shield,maxShield:sim.maxShield};},bursts(base){return breaks.length?[...base,...breaks]:base;},
  reset(){watermark=0;breaks=[];latest=[];invalid=0;},diagnostics(){return {watermark,invalid,activeBreaks:breaks.length};}};
 }
