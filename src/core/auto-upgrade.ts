@@ -2,13 +2,14 @@ import type { Offer, Progression, UpgradeId } from './progression.ts';
 import type { ShopQuote } from './evolution-shop.ts';
 
 export type UpgradeStyle='balanced'|'survival'|'fusion-prep'|'slobber-prep';
-export type AutoUpgradePolicy=Readonly<{xp:boolean;gold:boolean;style:UpgradeStyle;reserveGold:number;maxGoldPerRun:number;buildAware?:boolean}>;
+export type MutationFocus='tendril'|'bone';
+export type AutoUpgradePolicy=Readonly<{xp:boolean;gold:boolean;style:UpgradeStyle;reserveGold:number;maxGoldPerRun:number;buildAware?:boolean;mutationFocus?:MutationFocus}>;
 export const DEFAULT_AUTO_UPGRADE:AutoUpgradePolicy=Object.freeze({xp:false,gold:false,style:'balanced',reserveGold:60,maxGoldPerRun:100});
 export const AUTO_GOLD_INTERVAL=5;
 export type UpgradeContext=Readonly<{progression:Readonly<Pick<Progression,'spit'|'slappy'|'bubble'|'wiring'|'shock'|'slobber'|'attack'|'speed'|'health'|'maxHp'|'activeSlots'>&{acid?:number;handshake?:number;neural?:number;kinetic?:number;fortress?:number;tendril?:number;bone?:number;membrane?:number;regeneration?:number}>;hp:number;nearbyEnemies:number}>;
 export type AutoUpgradeResult=Readonly<{kind:'idle'|'manual-fusion'|'manual-specialization'|'blocked'|'xp'|'gold'|'purchase-failed';id?:UpgradeId;cost?:number}>;
 export function validPolicy(p:AutoUpgradePolicy):boolean {
-  return !!p&&typeof p.xp==='boolean'&&typeof p.gold==='boolean'&&(p.buildAware===undefined||typeof p.buildAware==='boolean')&&['balanced','survival','fusion-prep','slobber-prep'].includes(p.style)&&Number.isSafeInteger(p.reserveGold)&&p.reserveGold>=0&&Number.isSafeInteger(p.maxGoldPerRun)&&p.maxGoldPerRun>=0;
+  return !!p&&typeof p.xp==='boolean'&&typeof p.gold==='boolean'&&(p.buildAware===undefined||typeof p.buildAware==='boolean')&&(p.mutationFocus===undefined||p.mutationFocus==='tendril'||p.mutationFocus==='bone')&&['balanced','survival','fusion-prep','slobber-prep'].includes(p.style)&&Number.isSafeInteger(p.reserveGold)&&p.reserveGold>=0&&Number.isSafeInteger(p.maxGoldPerRun)&&p.maxGoldPerRun>=0;
 }
 export function upgradeScore(id:UpgradeId,c:UpgradeContext,style:UpgradeStyle):number {
   const p=c.progression,ratio=p.maxHp>0?Math.max(0,Math.min(1,c.hp/p.maxHp)):0,pressure=Math.max(0,Math.min(8,c.nearbyEnemies));
@@ -41,9 +42,13 @@ export function upgradeScore(id:UpgradeId,c:UpgradeContext,style:UpgradeStyle):n
  * No inferred movement mode; balanced and survival are the only affected strategies.
  */
 export function buildAwareUpgradeScore(id:UpgradeId,c:UpgradeContext,policy:AutoUpgradePolicy):number {
-  const score=upgradeScore(id,c,policy.style),p=c.progression;
-  if(policy.buildAware!==true||(policy.style!=='balanced'&&policy.style!=='survival')||!((p.tendril??0)>0||(p.bone??0)>0))return score;
+  let score=upgradeScore(id,c,policy.style);
+  const p=c.progression;
+  if(policy.style!=='balanced'&&policy.style!=='survival')return score;
   const ratio=p.maxHp>0?Math.max(0,Math.min(1,c.hp/p.maxHp)):0;
+  // Explicit preference, not a grant or reserved slot. Leave critical recovery priorities intact.
+  if((id==='tendril'||id==='bone')&&policy.mutationFocus===id&&ratio>=.5)score+=(p[id]??0)===0?32:16;
+  if(policy.buildAware!==true||!((p.tendril??0)>0||(p.bone??0)>0))return score;
   const danger=1-ratio;
   switch(id){
     case 'membrane':return score+16+12*danger;

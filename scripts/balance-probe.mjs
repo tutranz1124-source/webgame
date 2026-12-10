@@ -36,10 +36,11 @@ const freshCases=[false,true].flatMap(autoGold=>[false,true].flatMap(buildAware=
  id:'g08-fresh-'+(autoGold?'earned-shop':'xp-only')+'-'+(buildAware?'aware':'standard')+'-'+(idle?'idle':'auto'),
  gold:0,style:'balanced',autoGold,buildAware,idle,g08:true,evolution:true,specialization:true,advancedBoss:true,encounterWaves:true,fresh:true
 }))));
+const focusCases=freshCases.filter(c=>c.buildAware).flatMap(c=>['tendril','bone'].map(mutationFocus=>({...c,id:c.id.replace('-aware-','-'+mutationFocus+'-focus-'),mutationFocus})));
 const args=process.argv.slice(2);
 const seconds=args[0]===undefined?720:Number(args[0]);
 if(!Number.isInteger(seconds)||seconds<1||seconds>1800||args.length>2)throw new Error('Usage: node --experimental-strip-types scripts/balance-probe.mjs [seconds 1..1800] [scenario-id]');
-const selected=args[1]==='g08-fresh'?freshCases:args[1]==='g08-build-aware'?buildAwareCases:args[1]==='g08-wave'?waveCases:args[1]==='g08-boss'?bossCases:args[1]==='g08-survival'?survivalCases:args[1]==='g08-matched'?matchedCases:args[1]==='g08'?g08Cases:args[1]?[...cases,...g08Cases,...matchedCases,...survivalCases,...bossCases,...waveCases,...buildAwareCases,...freshCases].filter(c=>c.id===args[1]):cases;
+const selected=args[1]==='g08-focus'?focusCases:args[1]==='g08-fresh'?freshCases:args[1]==='g08-build-aware'?buildAwareCases:args[1]==='g08-wave'?waveCases:args[1]==='g08-boss'?bossCases:args[1]==='g08-survival'?survivalCases:args[1]==='g08-matched'?matchedCases:args[1]==='g08'?g08Cases:args[1]?[...cases,...g08Cases,...matchedCases,...survivalCases,...bossCases,...waveCases,...buildAwareCases,...freshCases,...focusCases].filter(c=>c.id===args[1]):cases;
 if(!selected.length)throw new Error('Unknown scenario: '+args[1]);
 
 function run(c){
@@ -50,7 +51,7 @@ function run(c){
   if(c.build){Object.assign(sim.progression,c.build);sim.hp=sim.progression.maxHp;}
   if(c.specialization&&!c.fresh){assert.ok(sim.openShop());for(const [id,branch] of [['tendril','forked-tendril'],['bone','dense-spikes'],['membrane','quick-membrane'],['regeneration','fast-recovery']]){const q=sim.shopOffers.find(x=>x.id===id);assert.ok(q?.specializationOptions?.some(x=>x.id===branch));assert.ok(sim.buyShopUpgrade(q,true,branch));}assert.ok(sim.closeShop());}
   if(c.unstable){assert.ok(sim.progression.applyUnstable(c.unstable));sim.hp=sim.progression.maxHp;}
-  const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:c.autoGold,style:c.style,...(c.buildAware?{buildAware:true}:{})};
+  const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:c.autoGold,style:c.style,...(c.buildAware?{buildAware:true}:{}),...(c.mutationFocus?{mutationFocus:c.mutationFocus}:{})};
   const checkpoints=[];
   const wavePhases={pressure:0,breather:0,boss:0,cleanup:0};
   // Probe-only counters of observed actors; no simulation state, reward or RNG mutation.

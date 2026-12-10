@@ -18,8 +18,8 @@ function validate(seconds,group,expected){
   assert.ok(x.maxEnemies<=36);
   console.log('G08_PROBE '+JSON.stringify({id:x.id,outcome:x.reason,elapsed:x.final.elapsed,hp:x.final.hp,maxHp:x.final.maxHp,kills:x.final.kills,level:x.final.level,damageTaken:x.damageTaken,maxEnemies:x.maxEnemies,goldSpent:x.final.goldSpent,build:x.final.build,defense:x.defense,xpEconomy:x.final.xpEconomy,damage:x.damage&&{total:x.damage.total,sources:Object.fromEntries(Object.entries(x.damage.sources).filter(([,v])=>v.hits>0)),firstHitAt:x.damage.firstHitAt,lastHit:x.damage.lastHit},upgrades:x.upgrades,upgradeTimeline:x.upgradeTimeline,initial:x.initial,fusionHistory:x.fusionHistory,interceptions:x.interceptions,bossPatterns:x.bossPatterns,wavePhases:x.wavePhases,waveExposure:x.waveExposure,terminalActors:x.terminalActors,terminalPhase:x.terminalPhase,terminalBoss:x.terminalBoss,firstKillAt:x.firstKillAt,firstLevelAt:x.firstLevelAt}));
  }
- if(group==='g08-wave'||group==='g08-build-aware'||group==='g08-fresh'){for(const x of result.scenarios){const e=x.waveExposure;assert.ok(e&&Object.values(e).every(v=>Number.isSafeInteger(v)&&v>=0));assert.ok(e.normal>0);assert.ok(e.peakShooters<=1);assert.ok(e.peakChargers<=2);const phaseSteps=Object.values(x.wavePhases).reduce((a,b)=>a+b,0);assert.ok(e.shooterActorSteps<=phaseSteps);assert.ok(e.chargerActorSteps<=2*phaseSteps);}}
- if(group==='g08-fresh'){
+ if(group==='g08-wave'||group==='g08-build-aware'||group==='g08-fresh'||group==='g08-focus'){for(const x of result.scenarios){const e=x.waveExposure;assert.ok(e&&Object.values(e).every(v=>Number.isSafeInteger(v)&&v>=0));assert.ok(e.normal>0);assert.ok(e.peakShooters<=1);assert.ok(e.peakChargers<=2);const phaseSteps=Object.values(x.wavePhases).reduce((a,b)=>a+b,0);assert.ok(e.shooterActorSteps<=phaseSteps);assert.ok(e.chargerActorSteps<=2*phaseSteps);}}
+ if(group==='g08-fresh'||group==='g08-focus'){
   for(const x of result.scenarios){
    assert.equal(x.initial.level,1);assert.equal(x.initial.wallet,0);assert.equal(x.initial.xpCollected,0);assert.equal(x.initial.build.spit,1);
    for(const [id,rank] of Object.entries(x.initial.build))if(typeof rank==='number'&&id!=='spit')assert.equal(rank,0);
@@ -27,6 +27,13 @@ function validate(seconds,group,expected){
    assert.ok(x.final.goldSpent<=x.final.goldCollected);
    assert.ok(x.upgradeTimeline.every(q=>q.choices===null||q.choices.includes(q.id)));
    if(!x.fixture.autoGold)assert.equal(x.final.goldSpent,0);
+  }
+ }
+ if(group==='g08-focus'){
+  for(const x of result.scenarios){
+   const focus=x.fixture.mutationFocus;assert.ok(['tendril','bone'].includes(focus));
+   if(x.final.level>=4)assert.ok(x.upgradeTimeline.some(q=>q.id===focus),'earned focus acquisition: '+x.id);
+   assert.ok(x.final.build[focus]>=0&&x.final.build[focus]<=5);
   }
  }
  if(group==='g08-boss'){const dual=result.scenarios.find(x=>x.id==='g08-dual-defense-boss-idle');assert.notEqual(dual.reason,'sample-limit','advanced boss must not indefinitely stall stationary dual defense');}
@@ -49,3 +56,5 @@ test('G08 authored wave pacing matched idle/auto fixtures repeat deterministical
 test('G08 opt-in build-aware policy repeats four matched evolution pairs', {timeout:250000},()=>validate(720,'g08-build-aware',8));
 
 test('G08 eight genuine level-one starts with earned-only economy repeat deterministically', {timeout:250000},()=>validate(720,'g08-fresh',8));
+
+test('G08 focused fresh-start Tendril and Bone strategies repeat eight matched scenarios', {timeout:250000},()=>validate(720,'g08-focus',8));
