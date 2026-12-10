@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {VisualCombat} from '../src/core/visual-combat.ts';
+import {GoldWallet} from '../src/core/gold-economy.ts';
+const start=(w=new GoldWallet(500))=>{const s=new VisualCombat(true,w);s.setPause('start',false);return s;};
+const quote=(s,id)=>s.shopOffers.find(q=>q.id===id);
+test('shop blocks combat time, preserves independent pause and rejects stale session quotes',()=>{const s=start();assert.equal(s.openShop(),true);const q=quote(s,'spit');s.advance(.1,{x:1,y:0});assert.equal(s.elapsed,0);assert.equal(s.buyShopUpgrade(q),true);assert.equal(s.buyShopUpgrade(q),false);const next=quote(s,'spit');s.setPause('manual',true);assert.equal(s.closeShop(),true);assert.equal(s.paused,true);s.setPause('manual',false);assert.equal(s.openShop(),true);assert.equal(s.buyShopUpgrade(next),false);assert.equal(s.buyShopUpgrade({...quote(s,'spit')}),false);});
+test('health purchase preserves HP fraction and fusion resets bubble timer through core',()=>{const s=start();s.hp=50;s.openShop();assert.equal(s.buyShopUpgrade(quote(s,'health')),true);assert.equal(s.hp,60);assert.equal(s.progression.maxHp,120);s.closeShop();Object.assign(s.progression,{bubble:3,wiring:3});s.openShop();const q=quote(s,'fusion');assert.equal(s.buyShopUpgrade(q),false);assert.equal(s.buyShopUpgrade(q,true),true);assert.equal(s.progression.shock,1);assert.equal(s.progression.bubble,0);});
+test('shop cannot open during start, manual pause, XP offer or defeat',()=>{const s=new VisualCombat();assert.equal(s.openShop(),false);s.setPause('start',false);s.setPause('manual',true);assert.equal(s.openShop(),false);s.setPause('manual',false);s.progression.addXp(4);assert.equal(s.openShop(),false);const d=start();d.hp=0;assert.equal(d.openShop(),false);});
+test('another run cannot consume stale quote and only the wallet carries across retry',()=>{const w=new GoldWallet(100),a=start(w);a.openShop();const q=quote(a,'spit');assert.equal(a.buyShopUpgrade(q),true);const b=start(w);b.openShop();assert.equal(b.buyShopUpgrade(q),false);assert.equal(b.gold,80);assert.equal(b.progression.spit,1);});

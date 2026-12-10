@@ -1,0 +1,7 @@
+# G03-B / Branch 3.9E — anatomical lanes and fusion continuity
+
+Parent 98d1720199fb08840bf37ee4257cc43470808ff293f2b12c0a2f1a39525c74a1. Renderer-like face/fist proxy sweep of 1,681 builds x three pose conditions revealed 3,749/5,043 unresolved poses with low lateral organ sockets, predominantly gland/hand1 and gut/hand0. Four alternate layouts were tried in-memory: high-side, dorsal, raised and rear, all zero unresolved on that sweep. Select gland [1,.45,.1], gut [-1,.15,-.65] (normalized by sampler) for less rearward gland and distinct dorsal gut. Update asymmetric bulge regions to match. Art decision remains provisional.
+
+When an actually posed source is consumed, capture its last body-local root, endpoint and clearance-adjusted scale. Slobber gland and Shock antennae begin at the captured endpoint/root and blend toward B presentation targets; Shock gut retains the current torso socket root while blending its distal center and scale. No source mesh duplication; new semantic shape is selected immediately. Existing fused save/preset and snapshot-only callers retain previous behavior. Growth of new unrelated weapons is unchanged. At settled fusion or reset discard migration state. B's clock remains authoritative for presentation. Clearance can still adjust a blocked distal endpoint; no hitbox change. This improves positional continuity but is not a welded or continuously morphed mesh topology. No visual/browser acceptance claim.
+
+Regression evidence to be recorded after commit; no release.

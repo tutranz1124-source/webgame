@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Progression} from '../src/core/progression.ts';
+import {resolveFusion,activeWeaponSlots,FUSION_CATALOG} from '../src/core/fusion.ts';
+import {GoldWallet} from '../src/core/gold-economy.ts';
+const build=(experimental=true)=>{const p=new Progression(true,experimental);Object.assign(p,{spit:3,slappy:3});return p;};
+const quote=(p,id)=>p.shopQuotes().find(q=>q.id===id);
+test('experimental recipe is opt-in and unordered',()=>{const p=build();assert.equal(resolveFusion(p,'spit','slappy'),null);assert.equal(quote(build(false),'fusion'),undefined);assert.deepEqual(resolveFusion(p,'spit','slappy',true),resolveFusion(p,'slappy','spit',true));assert.equal(FUSION_CATALOG.length,4);});
+test('rank transfer, prerequisites and active slot accounting',()=>{const p=build();p.spit=5;assert.equal(resolveFusion(p,'spit','slappy',true).result.rank,2);p.slappy=2;assert.equal(resolveFusion(p,'spit','slappy',true),null);p.slappy=5;assert.equal(resolveFusion(p,'spit','slappy',true).result.rank,3);assert.equal(activeWeaponSlots(p),2);});
+test('XP fusion consumes both inputs, preserves others and blocks reacquisition',()=>{const p=build();p.bubble=1;p.addXp(4);const o=p.offer;assert.equal(o.choices.find(q=>q.id==='fusion').fusion.recipe,'slobber-slapper');assert.equal(p.accept(o.id,'fusion'),false);assert.equal(p.accept(o.id,'fusion',true),true);assert.deepEqual([p.spit,p.slappy,p.slobber,p.bubble,p.activeSlots],[0,0,1,1,2]);assert.equal(quote(p,'spit'),undefined);assert.equal(quote(p,'slappy'),undefined);assert.ok(quote(p,'slobber'));assert.equal(p.fusionHistory.length,1);});
+test('gold fusion validates stale recipe and leaves XP unchanged',()=>{const p=build(),w=new GoldWallet(100);const q=quote(p,'fusion');p.spit=4;assert.equal(p.purchaseGold(w,q,true),false);assert.equal(w.balance,100);assert.equal(p.purchaseGold(w,quote(p,'fusion'),true),true);assert.equal(w.balance,40);assert.equal(p.xp,0);assert.equal(p.level,1);assert.equal(p.slobber,1);});
+test('two disjoint recipes can coexist, one offer at a time',()=>{const p=build(),w=new GoldWallet(200);p.bubble=3;p.wiring=3;assert.equal(quote(p,'fusion').fusion.recipe,'shock-bubbles');assert.equal(p.purchaseGold(w,quote(p,'fusion'),true),true);assert.equal(quote(p,'fusion').fusion.recipe,'slobber-slapper');assert.equal(p.purchaseGold(w,quote(p,'fusion'),true),true);assert.deepEqual([p.shock,p.slobber,p.activeSlots],[1,1,2]);assert.equal(quote(p,'fusion'),undefined);});
+test('fused rank cap and incompatible state are enforced',()=>{const p=build(),w=new GoldWallet(100);p.purchaseGold(w,quote(p,'fusion'),true);p.slobber=5;assert.equal(quote(p,'slobber'),undefined);p.spit=1;assert.equal(p.shopQuotes().length,0);});

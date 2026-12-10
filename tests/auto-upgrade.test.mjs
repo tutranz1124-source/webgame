@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Progression} from '../src/core/progression.ts';
+import {DEFAULT_AUTO_UPGRADE,validPolicy,chooseAutoXp,chooseAutoGold} from '../src/core/auto-upgrade.ts';
+const policy=(extra={})=>({...DEFAULT_AUTO_UPGRADE,xp:true,gold:true,reserveGold:20,maxGoldPerRun:100,...extra});
+const ctx=(progression=new Progression(true),hp=100,nearbyEnemies=0)=>({progression,hp,nearbyEnemies});
+const offer=(...ids)=>({id:1,level:2,choices:ids.map(id=>({id,name:id,description:''}))});
+test('default is opt-in and invalid policy fails closed',()=>{const c=ctx();assert.equal(chooseAutoXp(offer('spit'),c,DEFAULT_AUTO_UPGRADE),null);assert.equal(chooseAutoGold(c.progression.shopQuotes(),c,DEFAULT_AUTO_UPGRADE,500,0),null);for(const p of [policy({reserveGold:-1}),policy({style:'unknown'}),policy({maxGoldPerRun:NaN}),policy({xp:1})])assert.equal(validPolicy(p),false);});
+test('critical health prioritizes defense or recovery',()=>{const c=ctx(undefined,15,6);assert.equal(chooseAutoXp(offer('spit','health','attack'),c,policy()),'health');assert.equal(chooseAutoXp(offer('spit','recover','attack'),c,policy()),'recover');});
+test('fusion prep values ingredients and does not consume fusion offer',()=>{const p=new Progression(true);p.bubble=2;const c=ctx(p);assert.equal(chooseAutoXp(offer('spit','wiring','speed'),c,policy({style:'fusion-prep'})),'wiring');assert.equal(chooseAutoXp(offer('spit','fusion'),c,policy()),null);});
+test('automatic gold obeys reserve and cumulative run budget',()=>{const c=ctx(),q=c.progression.shopQuotes();assert.equal(chooseAutoGold(q,c,policy(),20,0),null);assert.equal(chooseAutoGold(q,c,policy(),500,99),null);const selected=chooseAutoGold(q,c,policy(),40,80);assert.ok(selected);assert.ok(selected.cost<=20);assert.ok(q.includes(selected));});
+test('gold automation does not buy fusion even when affordable',()=>{const p=new Progression(true);p.bubble=3;p.wiring=3;const c=ctx(p);const q=p.shopQuotes().filter(q=>q.id==='fusion');assert.equal(q.length,1);assert.equal(chooseAutoGold(q,c,policy(),500,0),null);});
+test('choices are deterministic and pure',()=>{const c=ctx(),q=c.progression.shopQuotes(),before=JSON.stringify(c);assert.equal(chooseAutoGold(q,c,policy(),500,0),chooseAutoGold(q,c,policy(),500,0));assert.equal(JSON.stringify(c),before);});
+test('defensive build boosts survival options under pressure',()=>{const c=ctx(undefined,50,4);assert.equal(chooseAutoXp(offer('speed','spit'),c,policy({style:'survival'})),'speed');});

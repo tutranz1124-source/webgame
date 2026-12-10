@@ -1,0 +1,76 @@
+// Production preview smoke using an isolated browser profile. Never touches a user's real save.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {chromium} from 'playwright';
+const host='http://127.0.0.1:4173',key='mutation-mayhem:profile';
+const output='preview/g03-smoke';
+await mkdir(output,{recursive:true});
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port','4173','--strictPort'],{stdio:'inherit'});
+let browser;
+const evidence={checks:[],metrics:[],errors:[]};
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const pass=name=>{evidence.checks.push(name);console.log('PASS',name);};
+async function ready(){
+ for(let i=0;i<80;i++){if(server.exitCode!==null)throw Error('Preview exited');try{if((await fetch(host)).ok)return;}catch{}await delay(250);}
+ throw Error('Preview unavailable');
+}
+function observe(page){page.on('pageerror',e=>evidence.errors.push(e.message));page.on('console',m=>{if(m.type()==='error')evidence.errors.push(m.text());});}
+async function gameReady(page){await page.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('HP ')&&!document.querySelector('#restart').disabled,{},{timeout:30000});}
+async function seed(page){await page.addInitScript(({key})=>{if(localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify({version:1,revision:0,gold:100}));},{key});}
+async function balance(page){return page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);}
+try{
+ await ready();
+ browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ const context=await browser.newContext({viewport:{width:1280,height:800}});
+ const owner=await context.newPage();observe(owner);await seed(owner);owner.on('dialog',d=>d.accept());
+ await owner.goto(host+'/?profile=1');await gameReady(owner);pass('persistent boot with real WebGL canvas');
+ assert.ok(await owner.locator('canvas').count()===1);
+ assert.ok(await owner.locator('#hp-meter').isVisible());assert.ok(await owner.locator('#xp-meter').isVisible());
+ assert.match(await owner.locator('#build').innerText(),/Weapons 1\/4.*Spit Gland 1/);
+ assert.match(await owner.locator('#objective').innerText(),/Mutation machine in/);
+ await owner.locator('#auto').check();await owner.evaluate(()=>document.activeElement?.blur());
+ await owner.keyboard.press('w');assert.equal(await owner.locator('#auto').isChecked(),false);
+ await owner.locator('#auto').check();pass('authoritative HUD and keyboard manual takeover');
+
+ await owner.locator('#laboratory > summary').click();await owner.waitForFunction(()=>document.querySelector('#fusion-guide').textContent.includes('Shock Bubbles'));await owner.locator('#mutation-atlas-panel > summary').click();await owner.waitForFunction(()=>document.querySelector('#mutation-atlas').textContent.includes('Acid Pop'));assert.match(await owner.locator('#mutation-atlas').innerText(),/Thick Skin/);await owner.locator('#mutation-atlas-panel > summary').click();await owner.locator('#plan-shock').click();assert.equal(await owner.locator('#strategy').inputValue(),'fusion-prep');await owner.locator('#laboratory > summary').click();pass('mutation laboratory opens and closes');
+ await owner.locator('#shop').click();await owner.locator('#upgrade button').first().waitFor();
+ const before=await balance(owner);
+ const quote=owner.locator('#upgrade button').filter({hasText:'Spit Gland'}).first();
+ const label=await quote.locator('strong').innerText();const cost=Number(label.match(/(\d+) Gold/)[1]);
+ await quote.click();
+ await owner.waitForFunction(({key,revision})=>JSON.parse(localStorage.getItem(key)).revision>revision,{key,revision:before.revision});
+ const after=await balance(owner);assert.equal(after.gold,before.gold-cost);assert.equal(after.revision,before.revision+1);pass('authoritative shop debit and durable revision');
+ await owner.locator('#shop').click();await owner.locator('#pause').click();await owner.waitForTimeout(300);
+ const time=await owner.locator('#status').innerText();await owner.waitForTimeout(500);assert.equal((await owner.locator('#status').innerText()).match(/(\d+\.\d+)s/)[1],time.match(/(\d+\.\d+)s/)[1]);await owner.locator('#pause').click();pass('pause freezes simulation clock');
+ const second=await context.newPage();observe(second);await second.goto(host);await second.locator('#boot-error').waitFor();assert.match(await second.locator('#boot-error').innerText(),/lock-busy/);pass('second same-origin tab denied profile ownership');
+ await second.goto(host+'/?practice=1&fusion=1&profile=1&spatial=1&adaptive=1&targetfps=30');await gameReady(second);assert.match(await second.locator('#notice').innerText(),/Practice mode/);pass('practice isolated from persistent wallet');
+ await owner.bringToFront();await owner.locator('#restart').click();await gameReady(owner);await owner.locator('#history summary').click();await owner.waitForFunction(()=>document.querySelector('#run-history').textContent.includes('abandoned'));await owner.locator('#history summary').click();const journalBefore=await owner.evaluate(()=>localStorage.getItem('mutation-mayhem:run-journal:v1'));assert.ok(journalBefore);await owner.close();await second.bringToFront();
+ second.on('dialog',d=>d.accept());
+ for(const [preset,names] of [['acid',['Acid Pop 3']],['handshake',['Shocking Handshake 3']],['dual-fusion',['Acid Pop 3','Shocking Handshake 3']]]){
+  await second.locator('#preset').selectOption(preset);await gameReady(second);
+  await second.waitForFunction(expected=>expected.every(name=>document.querySelector('#build')?.textContent.includes(name)),names);
+  const text=await second.locator('#build').innerText();for(const name of names)assert.ok(text.includes(name),'missing equipped '+name);
+  assert.ok(!text.includes('Spit Gland 1'),'consumed source appears equipped');
+ }
+ pass('experimental fusion presets and authoritative dual-build HUD');
+ await second.locator('#preset').selectOption('shock');await second.locator('#preset').selectOption('all');
+ await second.locator('#restart').click();await gameReady(second);pass('practice preset and restart');
+ await second.locator('#advanced-settings summary').click();await second.locator('#quality').selectOption('low');await second.locator('#reduced').check();await second.setViewportSize({width:390,height:844});await second.waitForTimeout(500);
+ assert.ok(await second.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));pass('portrait viewport without horizontal overflow');
+ const stageOpen=await second.locator('#stage').boundingBox();await second.locator('#advanced-settings summary').click();const stageClosed=await second.locator('#stage').boundingBox();assert.ok(Math.abs(stageOpen.height-stageClosed.height)<=1,'settings must not shrink arena');
+ await second.locator('#advanced-settings summary').click();await second.locator('#camera-mode').selectOption('close');await second.waitForTimeout(200);await second.locator('#camera-mode').selectOption('tactical');await second.locator('#camera-mode').selectOption('adaptive');pass('portrait settings overlay and camera modes');
+ await second.screenshot({path:output+'/mobile.png',fullPage:true});
+ await second.setViewportSize({width:1280,height:800});await second.locator('#auto-xp').check();
+ for(let i=0;i<5;i++){await second.waitForTimeout(1000);evidence.metrics.push(await second.locator('#status').innerText());}
+ const gl=await second.evaluate(()=>{const ext=document.querySelector('canvas')?.getContext('webgl2')?.getExtension('WEBGL_lose_context');if(!ext)return false;window.__smokeContext=ext;ext.loseContext();return true;});
+ if(gl){await second.waitForFunction(()=>document.querySelector('#status').textContent.includes('WebGL context lost'));await second.waitForTimeout(500);await second.evaluate(()=>window.__smokeContext.restoreContext());await gameReady(second);pass('WebGL loss and recovery');}else evidence.contextLoss='extension unavailable';
+ await second.screenshot({path:output+'/desktop.png',fullPage:true});await second.close();
+ const reopened=await context.newPage();observe(reopened);await reopened.goto(host);await gameReady(reopened);assert.ok((await balance(reopened)).revision>=after.revision);assert.equal(await reopened.evaluate(()=>localStorage.getItem('mutation-mayhem:run-journal:v1')),journalBefore);pass('ownership released and wallet survives page close');
+ const lab=await context.newPage();observe(lab);await lab.goto(host+'/experiments/three-lab/creature/preview.html');await lab.locator('#fixture option').first().waitFor({state:'attached'});await lab.waitForFunction(()=>document.querySelector('#metrics')?.textContent.trim().length>0);assert.equal(await lab.locator('#error').innerText(),'');assert.equal(await lab.locator('canvas').count(),1);await lab.screenshot({path:output+'/creature-lab.png'});await lab.close();pass('built isolated creature inspection lab');
+ await context.close();
+ assert.deepEqual(evidence.errors,[]);
+}finally{
+ if(browser)await browser.close();
+ server.kill();await writeFile(output+'/evidence.json',JSON.stringify(evidence,null,2));
+}
