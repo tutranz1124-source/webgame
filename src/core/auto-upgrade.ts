@@ -3,13 +3,13 @@ import type { ShopQuote } from './evolution-shop.ts';
 
 export type UpgradeStyle='balanced'|'survival'|'fusion-prep'|'slobber-prep';
 export type MutationFocus='tendril'|'bone';
-export type AutoUpgradePolicy=Readonly<{xp:boolean;gold:boolean;style:UpgradeStyle;reserveGold:number;maxGoldPerRun:number;buildAware?:boolean;mutationFocus?:MutationFocus}>;
+export type AutoUpgradePolicy=Readonly<{xp:boolean;gold:boolean;style:UpgradeStyle;reserveGold:number;maxGoldPerRun:number;buildAware?:boolean;mutationFocus?:MutationFocus;defenseFirst?:boolean}>;
 export const DEFAULT_AUTO_UPGRADE:AutoUpgradePolicy=Object.freeze({xp:false,gold:false,style:'balanced',reserveGold:60,maxGoldPerRun:100});
 export const AUTO_GOLD_INTERVAL=5;
 export type UpgradeContext=Readonly<{progression:Readonly<Pick<Progression,'spit'|'slappy'|'bubble'|'wiring'|'shock'|'slobber'|'attack'|'speed'|'health'|'maxHp'|'activeSlots'>&{acid?:number;handshake?:number;neural?:number;kinetic?:number;fortress?:number;tendril?:number;bone?:number;membrane?:number;regeneration?:number}>;hp:number;nearbyEnemies:number}>;
 export type AutoUpgradeResult=Readonly<{kind:'idle'|'manual-fusion'|'manual-specialization'|'blocked'|'xp'|'gold'|'purchase-failed';id?:UpgradeId;cost?:number}>;
 export function validPolicy(p:AutoUpgradePolicy):boolean {
-  return !!p&&typeof p.xp==='boolean'&&typeof p.gold==='boolean'&&(p.buildAware===undefined||typeof p.buildAware==='boolean')&&(p.mutationFocus===undefined||p.mutationFocus==='tendril'||p.mutationFocus==='bone')&&['balanced','survival','fusion-prep','slobber-prep'].includes(p.style)&&Number.isSafeInteger(p.reserveGold)&&p.reserveGold>=0&&Number.isSafeInteger(p.maxGoldPerRun)&&p.maxGoldPerRun>=0;
+  return !!p&&typeof p.xp==='boolean'&&typeof p.gold==='boolean'&&(p.buildAware===undefined||typeof p.buildAware==='boolean')&&(p.defenseFirst===undefined||typeof p.defenseFirst==='boolean')&&(p.mutationFocus===undefined||p.mutationFocus==='tendril'||p.mutationFocus==='bone')&&['balanced','survival','fusion-prep','slobber-prep'].includes(p.style)&&Number.isSafeInteger(p.reserveGold)&&p.reserveGold>=0&&Number.isSafeInteger(p.maxGoldPerRun)&&p.maxGoldPerRun>=0;
 }
 export function upgradeScore(id:UpgradeId,c:UpgradeContext,style:UpgradeStyle):number {
   const p=c.progression,ratio=p.maxHp>0?Math.max(0,Math.min(1,c.hp/p.maxHp)):0,pressure=Math.max(0,Math.min(8,c.nearbyEnemies));
@@ -57,11 +57,20 @@ export function buildAwareUpgradeScore(id:UpgradeId,c:UpgradeContext,policy:Auto
     default:return score;
   }
 }
+/** XP-only proactive defense preference for installed melee evolutions. No new offers, ranks or Gold behavior. */
+export function xpUpgradeScore(id:UpgradeId,c:UpgradeContext,policy:AutoUpgradePolicy):number {
+  const score=buildAwareUpgradeScore(id,c,policy),p=c.progression;
+  if(policy.defenseFirst!==true||(policy.style!=='balanced'&&policy.style!=='survival')||!((p.tendril??0)>0||(p.bone??0)>0))return score;
+  if(id==='membrane'&&(p.membrane??0)<2)return score+36;
+  if(id==='regeneration'&&(p.regeneration??0)<2)return score+32;
+  if(id==='health'&&p.health<2)return score+24;
+  return score;
+}
 /** Scores only legal, core-generated choices. Fusion offers always require a human decision. */
 export function chooseAutoXp(offer:Offer,c:UpgradeContext,policy:AutoUpgradePolicy):UpgradeId|null {
   if(!validPolicy(policy)||!policy.xp||offer.choices.some(q=>q.id==='fusion'))return null;
   let id:UpgradeId|null=null,best=-Infinity;
-  for(const q of offer.choices){if(q.specializationOptions)continue;const score=buildAwareUpgradeScore(q.id,c,policy);if(score>best){id=q.id;best=score;}}
+  for(const q of offer.choices){if(q.specializationOptions)continue;const score=xpUpgradeScore(q.id,c,policy);if(score>best){id=q.id;best=score;}}
   return id;
 }
 export function chooseAutoGold(quotes:readonly ShopQuote[],c:UpgradeContext,policy:AutoUpgradePolicy,balance:number,spent:number):ShopQuote|null {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { VisualCombat } from '../src/core/visual-combat.ts';
 import { GoldWallet } from '../src/core/gold-economy.ts';
 import { autoPilot } from '../src/core/auto-pilot.ts';
-import { DEFAULT_AUTO_UPGRADE,buildAwareUpgradeScore } from '../src/core/auto-upgrade.ts';
+import { DEFAULT_AUTO_UPGRADE,xpUpgradeScore } from '../src/core/auto-upgrade.ts';
 import {validFusionRanks} from '../src/core/fusion.ts';
 import { STEP } from '../src/core/feasibility.ts';
 
@@ -48,10 +48,11 @@ const branchCases=focusCases.filter(c=>c.mutationFocus==='bone'&&!c.autoGold).fl
 const relayCases=waveCases.filter(c=>c.pair==='g08-neural').map(c=>({...c,id:c.id.replace('-wave-','-relay-'),fusionCapstones:true}));
 const momentumCases=waveCases.filter(c=>c.pair==='g08-kinetic').map(c=>({...c,id:c.id.replace('-wave-','-momentum-'),fusionCapstones:true,momentumProbe:true}));
 const bastionCases=waveCases.filter(c=>c.pair==='g08-fortress').map(c=>({...c,id:c.id.replace('-wave-','-bastion-'),fusionCapstones:true,bastionProbe:true}));
+const defenseFirstCases=focusCases.filter(c=>!c.autoGold).map(c=>({...c,id:c.id.replace('-focus-','-defense-first-'),defenseFirst:true}));
 const args=process.argv.slice(2);
 const seconds=args[0]===undefined?720:Number(args[0]);
 if(!Number.isInteger(seconds)||seconds<1||seconds>1800||args.length>2)throw new Error('Usage: node --experimental-strip-types scripts/balance-probe.mjs [seconds 1..1800] [scenario-id]');
-const selected=args[1]==='g08-bastion'?bastionCases:args[1]==='g08-momentum'?momentumCases:args[1]==='g08-branches'?branchCases:args[1]==='g08-relay'?relayCases:args[1]==='g08-capstone'?capstoneCases:args[1]==='g08-focus'?focusCases:args[1]==='g08-fresh'?freshCases:args[1]==='g08-build-aware'?buildAwareCases:args[1]==='g08-wave'?waveCases:args[1]==='g08-boss'?bossCases:args[1]==='g08-survival'?survivalCases:args[1]==='g08-matched'?matchedCases:args[1]==='g08'?g08Cases:args[1]?[...cases,...g08Cases,...matchedCases,...survivalCases,...bossCases,...waveCases,...buildAwareCases,...freshCases,...focusCases,...capstoneCases,...branchCases,...relayCases,...momentumCases,...bastionCases].filter(c=>c.id===args[1]):cases;
+const selected=args[1]==='g08-defense-first'?defenseFirstCases:args[1]==='g08-bastion'?bastionCases:args[1]==='g08-momentum'?momentumCases:args[1]==='g08-branches'?branchCases:args[1]==='g08-relay'?relayCases:args[1]==='g08-capstone'?capstoneCases:args[1]==='g08-focus'?focusCases:args[1]==='g08-fresh'?freshCases:args[1]==='g08-build-aware'?buildAwareCases:args[1]==='g08-wave'?waveCases:args[1]==='g08-boss'?bossCases:args[1]==='g08-survival'?survivalCases:args[1]==='g08-matched'?matchedCases:args[1]==='g08'?g08Cases:args[1]?[...cases,...g08Cases,...matchedCases,...survivalCases,...bossCases,...waveCases,...buildAwareCases,...freshCases,...focusCases,...capstoneCases,...branchCases,...relayCases,...momentumCases,...bastionCases,...defenseFirstCases].filter(c=>c.id===args[1]):cases;
 if(!selected.length)throw new Error('Unknown scenario: '+args[1]);
 
 function run(c){
@@ -62,7 +63,7 @@ function run(c){
   if(c.build){Object.assign(sim.progression,c.build);sim.hp=sim.progression.maxHp;}
   if(c.specialization&&!c.fresh){assert.ok(sim.openShop());for(const [id,branch] of [['tendril','forked-tendril'],['bone','dense-spikes'],['membrane','quick-membrane'],['regeneration','fast-recovery']]){const q=sim.shopOffers.find(x=>x.id===id);assert.ok(q?.specializationOptions?.some(x=>x.id===branch));assert.ok(sim.buyShopUpgrade(q,true,branch));}assert.ok(sim.closeShop());}
   if(c.unstable){assert.ok(sim.progression.applyUnstable(c.unstable));sim.hp=sim.progression.maxHp;}
-  const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:c.autoGold,style:c.style,...(c.buildAware?{buildAware:true}:{}),...(c.mutationFocus?{mutationFocus:c.mutationFocus}:{})};
+  const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:c.autoGold,style:c.style,...(c.buildAware?{buildAware:true}:{}),...(c.mutationFocus?{mutationFocus:c.mutationFocus}:{}),...(c.defenseFirst?{defenseFirst:true}:{})};
   const checkpoints=[];
   const wavePhases={pressure:0,breather:0,boss:0,cleanup:0};
   // Probe-only counters of observed actors; no simulation state, reward or RNG mutation.
@@ -99,7 +100,7 @@ function run(c){
       // Explicit deterministic human-choice proxy for the probe only; production automation stays unchanged.
       // Fusion is optional; prefer an offered fusion, then score remaining legal offered choices.
       const context={progression:sim.progression,hp:sim.hp,nearbyEnemies:sim.enemies.filter(e=>e.hp>0&&(e.emergesAt??0)<=sim.elapsed&&Math.hypot(e.x-sim.position.x,e.y-sim.position.y)<=120).length};
-      const choice=offer.choices.find(q=>q.id==='fusion')??[...offer.choices].sort((a,b)=>buildAwareUpgradeScore(b.id,context,policy)-buildAwareUpgradeScore(a.id,context,policy))[0];
+      const choice=offer.choices.find(q=>q.id==='fusion')??[...offer.choices].sort((a,b)=>xpUpgradeScore(b.id,context,policy)-xpUpgradeScore(a.id,context,policy))[0];
       const recipe=choice.fusion?.recipe,specialization=(choice.specializationOptions?.find(q=>q.id===c.preferences?.[choice.id])??choice.specializationOptions?.[0])?.id;
       assert.ok(choice&&sim.choose(offer.id,choice.id,!!(recipe||specialization),recipe,specialization),'explicit fresh-start offer decision');
       recordUpgrade(choice.id,offer.choices.map(q=>q.id),recipe??specialization);
