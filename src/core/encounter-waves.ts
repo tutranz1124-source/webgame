@@ -3,14 +3,12 @@ import {encounterBand} from './encounters.ts';
 import {BOSS_RULES} from './boss-director.ts';
 export type WavePhase='pressure'|'breather'|'boss'|'cleanup';
 export type WaveRole='normal'|'charger'|'shooter';
-export const WAVE_RULES=Object.freeze({period:60,pressure:48,breatherInterval:2.4,breatherThreatFactor:.6,pressureIntervalFactor:.9});
+export const WAVE_RULES=Object.freeze({period:60,pressure:48,breatherInterval:2.4,breatherThreatFactor:.6,pressureIntervalFactor:.9,shooterCap:1});
 export const WAVE_ROSTERS=Object.freeze([
  Object.freeze(['normal'] as const),
  Object.freeze(['normal','charger','normal','normal'] as const),
  Object.freeze(['normal','shooter','normal','charger','normal'] as const),
- // Seven slots avoid a fixed even-period roster against the 16 spawn anchors.
- // Keep both charger opportunities, but space ranged pressure and add one ordinary opportunity.
- Object.freeze(['charger','normal','shooter','normal','charger','normal','normal'] as const)
+ Object.freeze(['charger','normal','shooter','normal','normal','charger'] as const)
 ]);
 export function waveSnapshot(elapsed:number,bossSpawned=false,bossCleared=false){
  const t=Number.isFinite(elapsed)?Math.max(0,elapsed):0,band=encounterBand(t);
@@ -21,7 +19,7 @@ export function waveSnapshot(elapsed:number,bossSpawned=false,bossCleared=false)
  const roster:readonly WaveRole[]=WAVE_ROSTERS[rosterIndex];
  const interval=phase==='breather'?WAVE_RULES.breatherInterval:phase==='pressure'?band.interval*WAVE_RULES.pressureIntervalFactor:BOSS_RULES.addInterval;
  const threat=phase==='breather'?Math.floor(band.threat*WAVE_RULES.breatherThreatFactor):band.threat;
- return Object.freeze({index:index+1,phase,startedAt:phase==='breather'?start+WAVE_RULES.pressure:phase==='pressure'?start:Math.min(t,BOSS_RULES.appearAt),endsAt,interval,threat,roster,chargers:band.chargers,shooters:band.shooters});
+ return Object.freeze({index:index+1,phase,startedAt:phase==='breather'?start+WAVE_RULES.pressure:phase==='pressure'?start:Math.min(t,BOSS_RULES.appearAt),endsAt,interval,threat,roster,chargers:band.chargers,shooters:Math.min(band.shooters,WAVE_RULES.shooterCap)});
 }
 /** Roster advances on accepted ordinary spawn only; unavailable role falls back to normal. */
 export function waveRole(w:ReturnType<typeof waveSnapshot>,cursor:number,threat:number,chargers:number,shooters:number):WaveRole{
