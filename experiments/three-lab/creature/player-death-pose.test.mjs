@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {playerDeathPose,deathArmPose} from './player-death-pose.mjs';
+function verify(playerDeathPose,deathArmPose,check){
+ const frame=(p,extra={})=>playerDeathPose(p,{defeated:true,dt:.1,...extra});
+ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const initial=frame(null);
+ check('alive ignores impact and previous state',playerDeathPose(initial.state,{defeated:false,fatalImpact:{target:-1,dead:true}}).state===null);
+ check('defeat begins at exact zero',initial.active&&initial.progress===0&&initial.phase==='stagger'&&!initial.done);
+ check('initial pose neutral',initial.bodyScale.every(x=>x===1)&&initial.bodyY===0&&initial.pitch===0&&initial.roll===0&&initial.eyeOpen===1);
+ const second=frame(initial.state);
+ check('independent frame time advances',second.state.elapsed===.1&&second.progress>0);
+ check('zero delta does not advance',same(frame(second.state,{dt:0}),second));
+ check('negative delta does not advance',same(frame(second.state,{dt:-1}),second));
+ check('large frame delta bounded',frame(second.state,{dt:99}).state.elapsed===.2);
+ check('nonfinite frame delta ignored',same(frame(second.state,{dt:NaN}),second));
+ let cur=initial,seen=new Set();
+ for(let i=0;i<20;i++){seen.add(cur.phase);cur=frame(cur.state);}
+ check('all collapse phases reached', ['stagger','collapse','settle','fallen'].every(x=>seen.has(x)));
+ check('terminal pose visible and positive',cur.done&&cur.progress===1&&cur.bodyScale.every(v=>v>0)&&cur.eyeOpen>0);
+ check('terminal pose remains fixed',same(frame(cur.state),cur));
+ check('terminal pulse stops',cur.organPulse===0);
+ check('reduced motion immediately settles',frame(null,{reduced:true}).done);
+ check('reduced toggle never restarts',same(frame(frame(second.state,{reduced:true}).state),cur));
+ check('explicit restart resets clock',frame(cur.state,{reset:true}).progress===0);
+ const fatal={target:-1,dead:true,dx:-1,dy:0};
+ const left=frame(null,{fatalImpact:fatal}),right=frame(null,{fatalImpact:fatal,heading:Math.PI});
+ check('fatal impact local side',left.state.side===-1&&right.state.side===1);
+ check('side latched once',frame(left.state,{fatalImpact:{...fatal,dx:1}}).state.side===-1);
+ check('nonfatal impact ignored',frame(null,{fatalImpact:{...fatal,dead:false}}).state.side===1);
+ check('enemy death impact ignored',frame(null,{fatalImpact:{...fatal,target:9}}).state.side===1);
+ check('invalid direction finite',frame(null,{heading:NaN,fatalImpact:{...fatal,dx:NaN}}).state.side===1);
+ const arm={start:[9,25,1],middle:[23,18,3],end:[16,15,4],handRadius:6,tension:1};
+ const folded=deathArmPose(arm,cur,1);
+ check('death arm retains shoulder and rank size',same(folded.start,arm.start)&&folded.handRadius===arm.handRadius);
+ check('death arm lowers and folds',folded.end[1]<arm.end[1]&&folded.end[0]<arm.end[0]&&folded.tension===0);
+ check('opposite side folds symmetrically',deathArmPose({...arm,start:[-9,25,1]},cur,-1).end[0]===-folded.end[0]);
+ check('initial arm geometry unchanged',same(deathArmPose(arm,initial,1),arm));
+ check('no mutation of source arm',arm.end[1]===15&&arm.tension===1);
+ check('determinism for frozen state',same(frame(Object.freeze({...second.state})),frame(second.state)));
+ check('fixed rate independence below cap',Math.abs(frame(frame(initial.state,{dt:.04}).state,{dt:.06}).progress-second.progress)<1e-10);
+}
+verify(playerDeathPose,deathArmPose,(name,ok)=>test(name,()=>assert.ok(ok)));

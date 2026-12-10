@@ -1,0 +1,26 @@
+// G03.B14 — bounded cosmetic secondary motion, simulation-time driven.
+export function secondaryMotion(input={}){
+ const {kind='player',reduced=false,defeated=false,emerging=false,gait={},cues={}}=input;
+ const neutral={core:[1,1,1],gland:[1,1,1],gut:[1,1,1],armMidY:0,armMidZ:0};
+ if(reduced||defeated||emerging||!Number.isFinite(input.time))return neutral;
+ const t=input.time,seed=Number.isFinite(input.id)?input.id%97:0;
+ const clamp=v=>Math.max(0,Math.min(1,Number.isFinite(v)?v:0));
+ const weight=kind==='reject'||kind==='professor'?.65:kind==='biter'?1.15:1;
+ const breath=Math.sin(t*3.2+seed)*.023*weight;
+ const stride=gait.moving?clamp(Math.abs(gait.swing||0)):0;
+ // Release is a read-only envelope, not a new timer or an inferred attack.
+ const recoil=r=>Math.sin(Math.PI*r*3)*r*(1-r)*.08;
+ const spit=recoil(clamp(cues.spitRelease)),slap=recoil(clamp(cues.slapReach)),bubble=recoil(clamp(cues.bubbleRelease)),electric=recoil(clamp(cues.electricRelease));
+ const ripple=spit+slap+bubble+electric;
+ return {core:[1+breath*.6+ripple*.25,1+breath-ripple*.35,1+breath*.5+ripple*.25],
+  gland:[1+spit+slap*.5,1-spit*.5-slap*.25,1+spit*.5+slap*.4],
+  gut:[1+bubble*.7,1-bubble,1+bubble*.6],
+  armMidY:stride*Math.sin(t*9+seed)*.65+slap*8,
+  armMidZ:stride*Math.cos(t*8+seed)*.45+electric*4};
+}
+
+export function applyPlayerSecondary(attack,arms,motion){
+ const scale=(a,b)=>a.map((v,i)=>v*b[i]);
+ return {attack:{...attack,core:scale(attack.core,motion.core),gland:{...attack.gland,scale:scale(attack.gland.scale,motion.gland)},gut:{...attack.gut,scale:scale(attack.gut.scale,motion.gut)}},
+  arms:arms.map((a,i)=>({...a,middle:[a.middle[0],a.middle[1]+motion.armMidY*(i?1:-1),a.middle[2]+motion.armMidZ]}))};
+}

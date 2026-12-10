@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {BOSS_RULES,bossTier,newBoss,beginBossAttack,bossStatus,bossSpawnAllowed,canSpawnBossAdd} from '../src/core/boss-director.ts';
+test('HP boundaries select the authored phases',()=>{assert.equal(bossTier(420),1);assert.equal(bossTier(295),1);assert.equal(bossTier(294),2);assert.equal(bossTier(148),2);assert.equal(bossTier(147),3);assert.equal(bossTier(1),3);});
+test('attack cadence locks at windup and leaves input unchanged',()=>{const initial=newBoss(),a=beginBossAttack(initial,420),b=beginBossAttack(a,200),c=beginBossAttack(b,100),d=beginBossAttack(c,100);assert.deepEqual(initial,{tier:1,attacks:0,recoveryDuration:1.8});assert.deepEqual([a.recoveryDuration,b.recoveryDuration,c.recoveryDuration,d.recoveryDuration],[1.8,1.35,.9,1.8]);assert.deepEqual([a.tier,b.tier,c.tier,d.tier],[1,2,3,3]);});
+test('large damage can skip tier without scheduling extra attacks',()=>{const a=beginBossAttack(newBoss(),20);assert.equal(a.tier,3);assert.equal(a.attacks,1);});
+test('encounter lifecycle distinguishes waiting, emergence and clear',()=>{assert.equal(bossStatus(479,false,false,false),'scheduled');assert.equal(bossStatus(480,false,false,false),'waiting');assert.equal(bossStatus(480,true,false,true),'emerging');assert.equal(bossStatus(481,true,false,false),'active');assert.equal(bossStatus(482,true,true,false),'cleared');});
+test('boss spawn uses reserved actor capacity and adds stay capped',()=>{assert.equal(bossSpawnAllowed(35),true);assert.equal(bossSpawnAllowed(36),false);assert.equal(canSpawnBossAdd(19),true);assert.equal(canSpawnBossAdd(20),false);assert.equal(canSpawnBossAdd(42),false);assert.equal(BOSS_RULES.addThreat,20);});

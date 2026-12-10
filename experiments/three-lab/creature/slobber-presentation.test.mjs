@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {weaponPose} from '../weapon-pose.mjs';
+import {playerAttackPose} from './player-attack-pose.mjs';
+import {samplePlayerPresentation} from './creature-presentation.mjs';
+const sim={progression:{slobber:3,attackFactor:1},elapsed:.09,sweep:{angle:0,born:0},enemies:[],position:{x:0,y:0}};
+const cues=weaponPose(sim,{charge:1,release:1,meleeCharge:.8},false,{});
+test('slobber uses existing sweep and melee charge',()=>{assert.ok(cues.slapReach>.99&&cues.slapCharge===.8);assert.equal(cues.spitCharge,0);assert.equal(cues.spitRelease,0);});
+test('stale source ranks do not add independent spit',()=>{const p=playerAttackPose({slobber:3,spit:5,slappy:5},{...cues,spitCharge:1,spitRelease:1});assert.deepEqual(p,playerAttackPose({slobber:3},cues));});
+test('normal slappy still uses sweep',()=>{const w=weaponPose({...sim,progression:{slappy:1}}, {meleeCharge:.8},false,{});assert.equal(w.slapReach,cues.slapReach);assert.equal(w.slapCharge,cues.slapCharge);});
+test('fused gland follows dominant hand and rank',()=>{const a=playerAttackPose({slobber:3},cues);assert.equal(a.gland.attachment,'dominant-hand');assert.ok(a.gland.visible&&a.arms[1].tension>.99&&a.arms[1].handRadius>a.arms[0].handRadius);});
+test('unfused gland resets to original body socket',()=>{const p=samplePlayerPresentation(null,{progression:{spit:1}});assert.deepEqual(p.glandPosition,[10,21,5]);assert.equal(p.attack.gland.attachment,'body');});
+test('attached gland tracks final arm across sweep angles',()=>{for(const heading of [0,Math.PI/2,Math.PI,-Math.PI/2]){const p=samplePlayerPresentation(null,{progression:{slobber:3},cues:{...cues,slapWorldHeading:heading}}),h=p.arms[1];assert.deepEqual(p.glandPosition,[h.end[0],h.end[1]+h.handRadius*.85,h.end[2]]);}});
+test('shock and slobber coexist without independent source weapons',()=>{const p=samplePlayerPresentation(null,{progression:{slobber:3,shock:2},cues:{...cues,bubbleCharge:.7,bubbleRelease:.4}});assert.ok(p.fusion.fused&&p.attack.gut.visible&&p.attack.gland.visible);assert.equal(p.attack.shockCharge,.7);assert.equal(p.attack.gland.attachment,'dominant-hand');});
+test('death folding keeps fused gland attached and stops attack',()=>{const p=samplePlayerPresentation(null,{progression:{slobber:5,shock:2},cues,defeated:true,reduced:true}),h=p.arms[1];assert.ok(p.death.done&&p.fusion.fused);assert.equal(h.tension,0);assert.deepEqual(p.glandPosition,[h.end[0],h.end[1]+h.handRadius*.85,h.end[2]]);});
+test('reduced motion retains fused anatomy and removes sweep',()=>{const w=weaponPose(sim,{},true,{}),p=playerAttackPose({slobber:3},w,0,true);assert.equal(w.slapReach,0);assert.equal(p.arms[1].tension,0);assert.ok(p.gland.visible);});
+test('no melee rank ignores stale sweep',()=>{assert.equal(weaponPose({...sim,progression:{}},{meleeCharge:1},false,{}).slapReach,0);});
