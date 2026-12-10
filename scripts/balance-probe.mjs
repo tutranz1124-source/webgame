@@ -22,6 +22,7 @@ const g08Cases=[
  {id:'g08-fortress-auto',gold:0,style:'survival',autoGold:false,g08:true,build:{spit:0,fortress:3}},
  {id:'g08-tendril-idle',gold:0,style:'balanced',autoGold:false,g08:true,evolution:true,idle:true,build:{spit:0,tendril:3}},
  {id:'g08-bone-idle',gold:0,style:'balanced',autoGold:false,g08:true,evolution:true,idle:true,build:{spit:0,bone:3}},
+ {id:'g08-specialist-idle',gold:300,style:'balanced',autoGold:false,g08:true,evolution:true,specialization:true,idle:true,build:{spit:0,tendril:2,bone:2,membrane:2,regeneration:2}},
  {id:'g08-dual-defense-auto',gold:100,style:'survival',autoGold:true,g08:true,evolution:true,build:{spit:0,tendril:3,bone:3,membrane:2,regeneration:2}}
 ];
 const args=process.argv.slice(2);
@@ -31,16 +32,17 @@ const selected=args[1]==='g08'?g08Cases:args[1]?[...cases,...g08Cases].filter(c=
 if(!selected.length)throw new Error('Unknown scenario: '+args[1]);
 
 function run(c){
-  const wallet=new GoldWallet(c.gold),sim=new VisualCombat(true,wallet,!!(c.melee||c.g08),!!c.ecosystem,{},!!c.g08,!!c.evolution);
+  const wallet=new GoldWallet(c.gold),sim=new VisualCombat(true,wallet,!!(c.melee||c.g08),!!c.ecosystem,{},!!c.g08,!!c.evolution,!!c.specialization);
   sim.setPause('start',false);
   // Explicit synthetic fixtures, not achievable-start or production win-rate evidence.
   if(c.melee){Object.assign(sim.progression,{spit:3,slappy:3});assert.ok(sim.openShop());const q=sim.shopOffers.find(q=>q.fusion?.recipe==='slobber-slapper');assert.ok(q&&sim.buyShopUpgrade(q,true));assert.ok(sim.closeShop());}
   if(c.build){Object.assign(sim.progression,c.build);sim.hp=sim.progression.maxHp;}
+  if(c.specialization){assert.ok(sim.openShop());for(const [id,branch] of [['tendril','forked-tendril'],['bone','dense-spikes'],['membrane','quick-membrane'],['regeneration','fast-recovery']]){const q=sim.shopOffers.find(x=>x.id===id);assert.ok(q?.specializationOptions?.some(x=>x.id===branch));assert.ok(sim.buyShopUpgrade(q,true,branch));}assert.ok(sim.closeShop());}
   if(c.unstable){assert.ok(sim.progression.applyUnstable(c.unstable));sim.hp=sim.progression.maxHp;}
   const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:c.autoGold,style:c.style};
   const checkpoints=[];
   let maxEnemies=0,maxThreat=0,damageTaken=0,minHpRatio=1,reason='sample-limit',lastCheckpoint=-1,steps=0;
-  const snapshot=()=>{const s=sim.runStats,p=sim.progression;return {elapsed:Math.round(s.elapsed*1000)/1000,phase:sim.runPhase,hp:sim.hp,maxHp:p.maxHp,kills:s.kills,level:s.level,xpCollected:s.xpCollected,goldCollected:s.goldCollected,goldSpent:s.goldSpent,goldPending:s.goldPending,wallet:s.walletBalance,autoGoldSpent:s.autoGoldSpent,boss:sim.bossEncounter,build:{spit:p.spit,slappy:p.slappy,bubble:p.bubble,wiring:p.wiring,shock:p.shock,slobber:p.slobber,...(c.g08?{acid:p.acid,handshake:p.handshake,neural:p.neural,kinetic:p.kinetic,fortress:p.fortress,tendril:p.tendril,bone:p.bone,membrane:p.membrane,regeneration:p.regeneration}:{}),attack:p.attack,speed:p.speed,health:p.health,unstable:p.unstableId}};};
+  const snapshot=()=>{const s=sim.runStats,p=sim.progression;return {elapsed:Math.round(s.elapsed*1000)/1000,phase:sim.runPhase,hp:sim.hp,maxHp:p.maxHp,kills:s.kills,level:s.level,xpCollected:s.xpCollected,goldCollected:s.goldCollected,goldSpent:s.goldSpent,goldPending:s.goldPending,wallet:s.walletBalance,autoGoldSpent:s.autoGoldSpent,boss:sim.bossEncounter,build:{spit:p.spit,slappy:p.slappy,bubble:p.bubble,wiring:p.wiring,shock:p.shock,slobber:p.slobber,...(c.g08?{acid:p.acid,handshake:p.handshake,neural:p.neural,kinetic:p.kinetic,fortress:p.fortress,tendril:p.tendril,bone:p.bone,membrane:p.membrane,regeneration:p.regeneration,...(c.specialization?{specializations:p.specializations}:{})}:{}),attack:p.attack,speed:p.speed,health:p.health,unstable:p.unstableId}};};
   const check=()=>{
     const s=sim.runStats,p=sim.progression;
     assert.equal(wallet.balance,c.gold+s.goldCollected-s.goldSpent,'wallet conservation');

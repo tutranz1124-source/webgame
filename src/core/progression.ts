@@ -128,7 +128,8 @@ export class Progression {
     const fusionOptions=this.availableFusions(),fusion=fusionOptions[0];
     if(fusion){
       ordered.splice(2);
-      if(!ordered.length)ordered.push({id:'recover',name:'Take a Breather',description:'Keep both weapons; recover up to 15 HP.'});
+      if(ordered.length&&ordered.every(q=>!!q.specializationOptions)){ordered.splice(2);ordered.push({id:'recover',name:'Take a Breather',description:'Defer specialization; recover up to 15 HP.'});}
+    if(!ordered.length)ordered.push({id:'recover',name:'Take a Breather',description:'Keep both weapons; recover up to 15 HP.'});
       ordered.push(this.fusionChoice(fusion));
     }
     if(!ordered.length)ordered.push({id:'recover',name:'Take a Breather',description:'Recover up to 15 HP (no additional effect at full health).'});
