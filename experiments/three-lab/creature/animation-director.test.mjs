@@ -126,3 +126,13 @@ test('paused topology refresh preserves reduced motion and does not infer releas
  const c=sample(b.state,input({progression:{acidTrail:NaN,toxicGlands:6},reduced:true,paused:true}));
  for(const w of ['acidTrail','parasiteSeeds','toxicGlands','bioelectricHorn'])assert.equal(c.pose.cues[w+'Release'],undefined);
 });
+
+test('observed locomotion adds bounded directional lean without changing accepted attack aim, phase or root',()=>{
+ const a=sample(null,input({gait:{x:100,y:100,t:1,moving:false}}));
+ const frame=input({time:1.05,heading:0,gait:{x:106,y:100,t:1.05,moving:true},attacks:[attack(2,'spit')]});
+ const b=sample(a.state,frame),q=sample(a.state,{...frame,gait:{moving:true}});
+ assert.ok(b.pose.body.roll<q.pose.body.roll);assert.equal(b.pose.heading,q.pose.heading);
+ assert.deepEqual(b.pose.attacks,q.pose.attacks);assert.deepEqual(b.pose.cues,q.pose.cues);assert.equal(b.pose.body.y,q.pose.body.y);
+ assert.equal(sample(b.state,{...frame,paused:true}).state,b.state);
+ assert.deepEqual(sample(b.state,{...frame,reduced:true}).pose.body,{y:0,pitch:0,roll:0});
+});

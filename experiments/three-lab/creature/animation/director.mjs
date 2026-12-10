@@ -1,4 +1,5 @@
 import {sampleImpactAngles} from '../../impact.mjs';
+import {sampleLocomotionInertia} from './locomotion-inertia.mjs';
 import {DIRECT_CAST_IDS,directCast,validDirectRank,validDirectRelease} from './direct-mutations.mjs';
 // G08B1: read-only animation layers. All clocks and attack phases come from the host.
 // No Three.js, collision, damage, cooldown, projectile or gameplay state ownership.
@@ -105,10 +106,11 @@ export function sampleAnimationDirector(previous,input={}){
  const neutral=reduced||!!terminal;
  const gait=input.gait??{};
  const reaction=neutral?{pitch:0,roll:0}:sampleImpactAngles(hit,time,heading);
+ const inertia=sampleLocomotionInertia(old?.inertia,{time,gait,heading:input.heading,neutral,paused:input.paused,reset});
  const body=neutral?{y:0,pitch:0,roll:0}:{
   y:moving?clamp(input.bounce,-4,6):.45*Math.sin(time*2.4),
-  pitch:(moving?.035:0)+reaction.pitch,
-  roll:clamp((moving?clamp(input.gaitRoll,-.12,.12):0)+turn*.055+reaction.roll,-.22,.22)
+  pitch:(moving?.035:0)+reaction.pitch+inertia.pose.pitch,
+  roll:clamp((moving?clamp(input.gaitRoll,-.12,.12):0)+turn*.055+reaction.roll+inertia.pose.roll,-.22,.22)
  };
  const active=attacks.filter(a=>a.phase!=='interrupted');
  const primary=terminal??(hitWeight>0?'hit-react':(['active','anticipation','follow-through','recovery'].find(p=>active.some(a=>a.phase===p))??(moving?'locomotion':'idle')));
@@ -116,6 +118,6 @@ export function sampleAnimationDirector(previous,input={}){
  // Preserve legacy cue shape for builds without installed direct weapons.
  for(const w of DIRECT_CAST_IDS)if(validDirectRank(input.progression?.[w]))cues[w+'Release']??=0;
  const pose=Object.freeze({primary,attacks,body:Object.freeze(body),cues:Object.freeze(cues),hitId:hitWeight>0?hit.id:null,hitWeight:neutral?0:hitWeight,moving,heading});
- const state=Object.freeze({time,heading,turn:neutral?0:turn,hit,terminal,reduced,pose});
+ const state=Object.freeze({time,heading,turn:neutral?0:turn,hit,terminal,reduced,pose,...(inertia.state?{inertia:inertia.state}:{})});
  return {state,pose};
 }
