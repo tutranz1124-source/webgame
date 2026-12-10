@@ -136,6 +136,11 @@ try{
   assert.equal(r.status,'complete',JSON.stringify({reason:r.reason,changedKeys:r.changedKeys}));assert.equal(r.config.crowd,n);assert.equal(r.validFrames,45);assert.equal(r.warmupCompleted,15);assert.equal(r.invalidFrames,0);assert.equal(r.config.lod,optimized);assert.equal(r.config.spatial,optimized);assert.ok(r.metrics.maxActors>=n,'crowd fixture did not reach requested actor count');
   pair.push(r);await page.screenshot({path:output+'/crowd-'+n+'-'+optimized+'.png'});await c.close();
  }assert.deepEqual(pair[0].final,pair[1].final,'crowd visual settings must preserve gameplay');crowdReports.push(...pair);}
+ const c=await browser.newContext({viewport:{width:1280,height:800},deviceScaleFactor:1,reducedMotion:'no-preference'}),page=await c.newPage();observe(page);
+ await page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-arsenal&benchmark=1&dpr=0.75&crowd=36&rigidBatch=1');
+ await page.waitForFunction(()=>['complete','cancelled'].includes(document.querySelector('#stage').dataset.benchmarkStatus),{},{timeout:180000});
+ const r=JSON.parse(await page.locator('#stage').getAttribute('data-benchmark'));await writeFile(output+'/crowd-36-rigid.json',JSON.stringify(r,null,2));
+ const control=crowdReports.find(r=>r.config.crowd===36&&!r.config.lod&&!r.config.spatial);assert.equal(r.status,'complete',r.reason);assert.equal(r.validFrames,45);assert.equal(r.config.rigidBatch,true);assert.ok(r.metrics.maxRigidParts>r.metrics.maxRigidDraws);assert.ok(r.metrics.maxDrawCalls<control.metrics.maxDrawCalls);assert.deepEqual(r.final,control.final);crowdReports.push(r);await page.screenshot({path:output+'/crowd-36-rigid.png'});await c.close();pass('G08 rigid batching lowers draw calls with identical gameplay');
  await writeFile(output+'/g08-crowd-benchmark.json',JSON.stringify({...benchmarkEvidence,reports:crowdReports},null,2));for(const r of crowdReports)console.log('G08_CROWD',JSON.stringify({config:r.config,metrics:r.metrics}));pass('G08 12/24/36 actor crowd benchmark and gameplay parity');}
  assert.deepEqual(evidence.errors,[]);
 }finally{
