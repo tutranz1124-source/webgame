@@ -1,4 +1,5 @@
 import {playerAttackPose} from './player-attack-pose.mjs';
+import {sampleAnimationDirector} from './animation/director.mjs';
 import {playerDeathPose,deathArmPose} from './player-death-pose.mjs';
 import {fusionPose} from './fusion-pose.mjs';
 import {blendDeathEntry} from './combat-transition.mjs';
@@ -22,11 +23,14 @@ export function handFloorClearance(arm,body,floor=0){
 }
 
 export function samplePlayerPresentation(previous,input={}){
- const {progression={},cues={},reduced=false,defeated=false,reset=false}=input;
+ const {progression={},cues:legacyCues={},reduced=false,defeated=false,reset=false}=input;
  const old=reset?null:previous;
  const terminal=sampleTerminalPose(old?.terminal,{phase:input.runPhase,outcome:input.runOutcome,dt:input.dt,reduced,defeated,reset});
  const quiet=defeated||['settlement','victory','abandoned','defeat'].includes(input.runPhase);
  const heading=defeated&&old?.death?.active?old.heading:Number.isFinite(input.heading)?input.heading:0;
+ // Opt-in authoritative snapshots. The G07 caller remains on its unchanged legacy path.
+ const director=input.animation?sampleAnimationDirector(old?.director,{time:input.time,heading,progression,gait:input.gait,bounce:input.bounce,gaitRoll:input.gaitRoll,runPhase:input.runPhase,runOutcome:input.runOutcome,reduced,defeated,reset,attacks:input.animation.attacks,hit:input.animation.hit,paused:input.animation.paused}):null;
+ const cues=director?director.pose.cues:legacyCues;
  let attack=playerAttackPose(progression,cues,heading,reduced,quiet);
  const death=playerDeathPose(old?.death?.state,{defeated,dt:input.dt,reduced,heading,fatalImpact:input.fatalImpact,reset});
  // A frozen simulation clock must not strand a fused organ mid-morph after defeat.
@@ -35,7 +39,7 @@ export function samplePlayerPresentation(previous,input={}){
  const gaitRoll=Number.isFinite(input.gaitRoll)?input.gaitRoll:0;
  const hitTilt=Number.isFinite(input.hitTilt)?input.hitTilt:0;
  let body=death.active?{y:death.bodyY,pitch:death.pitch,roll:death.roll,scale:death.bodyScale.slice()}:
- {y:(reduced||quiet?0:bounce)+attack.body.y,pitch:attack.body.pitch,roll:(reduced||quiet?0:gaitRoll+hitTilt)+attack.body.roll,scale:[1,1,1]};
+ {y:(director?director.pose.body.y:reduced||quiet?0:bounce)+attack.body.y,pitch:(director?.pose.body.pitch??0)+attack.body.pitch,roll:(director?director.pose.body.roll:reduced||quiet?0:gaitRoll+hitTilt)+attack.body.roll,scale:[1,1,1]};
  let arms=attack.arms.map((arm,i)=>death.active?deathArmPose(arm,death,i===0?-1:1):arm);
  // Mask secondary recoil by installed weapon ranks; never revive stale source cues.
  const secondary=secondaryMotion({time:input.time,id:input.id,gait:input.gait,reduced,defeated:quiet,cues:{
@@ -59,7 +63,7 @@ export function samplePlayerPresentation(previous,input={}){
  attack.gland.scale=attachment.glandScale;
  const acidMorph=sampleAcidMorph(old?.acidMorph,{attack,glandPosition,time:input.time,reduced,quiet,reset});
  attack.gut.scale=acidMorph.gutScale;
- return {state:{death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,terminal:terminal.state,acidMorph:acidMorph.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},heading,attack,death,fusion,body,arms,glandPosition,attachment,secondary,terminal,acidMorph};
+ return {state:{...(director?{director:director.state}:{}),death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,terminal:terminal.state,acidMorph:acidMorph.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},...(director?{animation:director.pose}:{}),heading,attack,death,fusion,body,arms,glandPosition,attachment,secondary,terminal,acidMorph};
 }
 
 export function creatureSurfaceTint(x,y,z,kind='enemy'){
