@@ -151,7 +151,7 @@ try{
  const g08Context=await browser.newContext({viewport:{width:1280,height:800}}),g08Page=await g08Context.newPage();observe(g08Page);
  g08Page.on('dialog',d=>d.accept());
  await g08Page.goto(host+'/?practice=1&g08=1&biome=containment&preset=g08-specialist&profile=1');await gameReady(g08Page);
- const g08Active=await g08Page.locator('#stage').getAttribute('data-g08')==='true',textureAvailable=await g08Page.locator('#stage').getAttribute('data-skin-texture-supported')==='true';
+ const g08Active=await g08Page.locator('#stage').getAttribute('data-g08')==='true',textureAvailable=await g08Page.locator('#stage').getAttribute('data-skin-texture-supported')==='true',floorAvailable=await g08Page.locator('#stage').getAttribute('data-floor-surface-supported')==='true';
  if(process.env.GITHUB_REF==='refs/heads/integration/g08')assert.ok(g08Active,'integrated G08 must expose the real practice gate');
  if(g08Active){
   assert.equal(await g08Page.locator('#stage').getAttribute('data-biome'),'containment');
@@ -222,6 +222,21 @@ try{
    const art=JSON.parse(await g08Page.locator('#stage').getAttribute('data-art-details'));assert.deepEqual(art.environment,{depth:'layered',batches:4,instances:160});
    await g08Page.screenshot({path:output+'/g09-role-art-layered.png'});await g08Page.locator('#restart').click();await gameReady(g08Page);await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.artDetails??'{}').ornamentGeometries===4);
    pass('G09 four shared live role geometries and layered environment batches');
+  }
+  // Same real boss warning geometry with and without the original panel floor.
+  if(floorAvailable){
+   const rows=[];
+   for(const mode of ['grid','panels']){
+    await g08Page.goto(host+'/?practice=1&g08=1&enemyDirector=1&advancedBoss=1&bossFixture=slam&preset=boss&biome=containment&profile=1&floorSurface='+mode);await gameReady(g08Page);
+    await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.bossTelegraph??'null')?.kind==='slam',{},{timeout:20000});
+    await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
+    const state=await g08Page.locator('#stage').evaluate(el=>({floor:JSON.parse(el.dataset.floorSurface),warning:JSON.parse(el.dataset.bossTelegraph),core:JSON.parse(el.dataset.bossCoreWarning),hits:Number(el.dataset.bossHits)}));
+    assert.equal(state.floor.mode,mode);assert.equal(state.floor.mapped,mode==='panels');assert.equal(state.floor.gridVisible,mode==='grid');assert.equal(state.floor.textureCount,mode==='panels'?3:0);assert.equal(state.floor.baseLevelBytes,mode==='panels'?786432:0);
+    assert.equal(state.hits,0);assert.equal(state.warning.radius,84);for(const k of ['id','kind','x','y','radius','progress'])assert.equal(state.warning[k],state.core[k]);
+    await g08Page.screenshot({path:output+'/g10-floor-'+mode+'-slam.png'});
+    await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>Number(document.querySelector('#stage').dataset.bossHits)===1,{},{timeout:20000});assert.equal(Number(await g08Page.locator('#stage').getAttribute('data-sim-hp')),76);rows.push(state);
+   }
+   await writeFile(output+'/g10-floor-warning.json',JSON.stringify(rows,null,2));pass('G10 panel floor maps, grid suppression and real boss warning/damage parity');
   }
   for(const [kind,radius,damage] of [['slam',84,24],['reactor',62,20],['inspection',24,22]]){
    await g08Page.goto(host+'/?practice=1&g08=1&enemyDirector=1&advancedBoss=1&bossFixture='+kind+'&preset=boss&profile=1&creatureArt=1');await gameReady(g08Page);
