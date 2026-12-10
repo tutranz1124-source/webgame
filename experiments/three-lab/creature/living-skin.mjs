@@ -3,6 +3,16 @@ import {creatureVariation} from './creature-details.mjs';
 // Linear vertex color multiplier on original unit directions; no UV seams,
 // texture allocation, clock, shader patch or per-actor geometry.
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+// Layered dorsal pigment, pale underside, and subtle muscle contours in linear color.
+// B's existing surface tint remains the base; this is material-only.
+export function dermalLayers(x,y,z,kind='enemy'){
+ if(![x,y,z].every(Number.isFinite))return {dorsal:0,belly:0,ridge:0};
+ const dorsal=Math.max(0,-z)*Math.max(0,.5+.5*y);
+ const belly=Math.max(0,z)*Math.max(0,-y);
+ const seed=String(kind).split('').reduce((a,c)=>a+c.charCodeAt(0),0)*.13;
+ const ridge=(.5+.5*Math.cos(11*y+4*x+seed+1.5*Math.sin(z*5)))*Math.max(0,-z);
+ return {dorsal,belly,ridge};
+}
 export function livingSkinTint(x,y,z,kind='enemy',rank=0){
  const base=creatureSurfaceTint(x,y,z,kind);
  if(![x,y,z].every(Number.isFinite))return base;
@@ -10,7 +20,8 @@ export function livingSkinTint(x,y,z,kind='enemy',rank=0){
  const vein=Math.pow(.5+.5*Math.cos(9*x+5*y+2*Math.sin(6*z-3*y)),12);
  const pores=Math.sin(23*x+17*z)*Math.sin(19*y-11*z);
  const weight=vein*(.025+.06*r)*(.5+.5*Math.max(0,-z));
- return base.map((v,i)=>clamp(v+pores*.018-weight*[1,.55,.24][i],.70,1));
+ const {dorsal,belly,ridge}=dermalLayers(x,y,z,kind);
+ return base.map((v,i)=>clamp(v+pores*.018-weight*[1,.55,.24][i]-dorsal*[.10,.07,.045][i]+belly*[.07,.055,.035][i]-ridge*.025,.70,1));
 }
 export function applyLivingSkin(THREE,target,unit,kind,rank=0){
  const p=unit.attributes.position,q=target.attributes.position;

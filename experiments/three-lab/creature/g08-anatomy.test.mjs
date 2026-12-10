@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {anatomyProfile,sculptPoint,muscleRelief} from '../anatomy.mjs';
+import {createSocketSampler,SOCKET_NAMES} from './sockets.mjs';
+import {facePose} from './species-face.mjs';
+import {dermalLayers,livingSkinTint} from './living-skin.mjs';
+const kinds=['player','enemy','biter','intern','reject','professor','swarm','armored','toxic','support'];
+test('ten species remain continuous, bounded and distinct',()=>{const signatures=new Set();for(const k of kinds){signatures.add(JSON.stringify(sculptPoint(.6,.5,.6244998,k)));for(let i=0;i<=128;i++){const y=i/64-1,r=Math.sqrt(Math.max(0,1-y*y)),a=i*.71,x=r*Math.cos(a),z=r*Math.sin(a),p=sculptPoint(x,y,z,k);assert.ok(p.every(Number.isFinite));assert.ok(Math.hypot(...p)<1.6);assert.ok(muscleRelief(x,y,z,k)>=-.055&&muscleRelief(x,y,z,k)<=.22);}}assert.equal(signatures.size,10);});
+test('body-local sockets stay on deformed surface with orthonormal frames',()=>{for(const k of kinds)for(const n of SOCKET_NAMES){const f=createSocketSampler(k,n)(anatomyProfile(k).core);assert.ok(f.position.every(Number.isFinite));for(const v of [f.x,f.y,f.z])assert.ok(Math.abs(Math.hypot(...v)-1)<1e-7);assert.ok(Math.abs(f.x.reduce((sum,v,i)=>sum+v*f.y[i],0))<1e-7);assert.ok(Math.abs(Math.hypot(...f.surfacePosition.map((v,i)=>v-f.position[i]))-.75)<1e-7);}});
+test('face expression remains on the current sculpt with finite blink',()=>{for(const k of kinds){const a=anatomyProfile(k),f=facePose(k,a.core,a.jaw,.2);assert.ok(f.eyes.length>0);for(const e of f.eyes){assert.ok(e.center.every(Number.isFinite));assert.equal(e.open,.2);assert.ok(e.center[2]>e.socket[2]);}}});
+test('dermal layers are directional and bounded without texture resources',()=>{assert.ok(dermalLayers(0,.5,-.866).dorsal>dermalLayers(0,.5,.866).dorsal);assert.ok(dermalLayers(0,-.6,.8).belly>0);for(const k of kinds)for(const rank of [0,1,3,5])for(let i=0;i<32;i++){const a=i*Math.PI/16,c=livingSkinTint(Math.cos(a),0,Math.sin(a),k,rank);assert.ok(c.every(n=>Number.isFinite(n)&&n>=.70&&n<=1));}});
