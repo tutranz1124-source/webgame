@@ -3,10 +3,13 @@ const WINDOWS=Object.freeze({tendril:.28,bone:.38,membrane:.18});
 const finite=Number.isFinite;
 const validId=n=>Number.isSafeInteger(n)&&n>=0;
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,finite(v)?v:0));
+const VARIANTS=Object.freeze({tendril:Object.freeze({'long-tendril':2,'forked-tendril':5}),bone:Object.freeze({'dense-spikes':36,'expanding-spikes':36})});
 function accepted(e){
  if(e.weapon==='membrane')return e.phase==='absorb'&&finite(e.absorbed)&&e.absorbed>0;
  if(e.weapon!=='tendril'&&e.weapon!=='bone')return false;
- if(e.phase!=='release'||!finite(e.angle)||!finite(e.radius)||e.radius<=0||e.halfAngle!==(e.weapon==='tendril'?Math.PI/6:Math.PI)||!Array.isArray(e.targets)||e.targets.length<1||e.targets.length>(e.weapon==='tendril'?3:36))return false;
+ if(e.specialization!==undefined&&!Object.hasOwn(VARIANTS[e.weapon],e.specialization))return false;
+ const cap=e.specialization===undefined?(e.weapon==='tendril'?3:36):VARIANTS[e.weapon][e.specialization];
+ if(e.phase!=='release'||!finite(e.angle)||!finite(e.radius)||e.radius<=0||e.halfAngle!==(e.weapon==='tendril'?Math.PI/6:Math.PI)||!Array.isArray(e.targets)||e.targets.length<1||e.targets.length>cap)return false;
  const seen=new Set();
  for(const t of e.targets){if(!t||!validId(t.id)||seen.has(t.id)||!finite(t.x)||!finite(t.y)||!finite(t.hpDamage)||t.hpDamage<0)return false;seen.add(t.id);}
  return true;
@@ -24,7 +27,7 @@ export function sampleEvolutionResponse(previous,input={}){
   if(e.id<=high||!finite(e.born)||e.born<0||e.born>time||!finite(e.x)||!finite(e.y))continue;
   high=e.id;
   if(counts.get(e.id)!==1||!owns(e.weapon)||terminal||!accepted(e)||time-e.born>=WINDOWS[e.weapon])continue;
-  recent[e.weapon]=Object.freeze({id:e.id,born:e.born,...(e.weapon==='membrane'?{}:{angle:e.angle,radius:e.radius,halfAngle:e.halfAngle})});
+  recent[e.weapon]=Object.freeze({id:e.id,born:e.born,...(e.weapon==='membrane'?{}:{angle:e.angle,radius:e.radius,halfAngle:e.halfAngle,...(e.specialization!==undefined?{specialization:e.specialization}:{})})});
  }
  if(terminal)for(const k of Object.keys(recent))delete recent[k];
  const pulse=k=>neutral||!recent[k]?0:clamp(1-(time-recent[k].born)/WINDOWS[k]);
@@ -33,7 +36,7 @@ export function sampleEvolutionResponse(previous,input={}){
  const heading=recent.tendril?Math.PI/2-recent.tendril.angle:finite(input.heading)?input.heading:0;
  const cues=Object.freeze({tendrilRelease:tendril,tendrilWorldHeading:heading,boneRelease:bone,membraneCharge:neutral?0:membraneRatio,membraneAbsorb:absorb});
  const body=Object.freeze({y:clamp(-.6*tendril+1.1*bone-.45*absorb,-1.5,1.5),pitch:clamp(.085*tendril-.09*bone-.05*absorb,-.18,.18),roll:clamp(.055*tendril*Math.sin(heading-(finite(input.heading)?input.heading:0)),-.1,.1)});
- const geometry=k=>recent[k]?Object.freeze({radius:recent[k].radius,halfAngle:recent[k].halfAngle,angle:recent[k].angle}):null;
+ const geometry=k=>recent[k]?Object.freeze({radius:recent[k].radius,halfAngle:recent[k].halfAngle,angle:recent[k].angle,...(recent[k].specialization!==undefined?{specialization:recent[k].specialization}:{})}):null;
  return {state:Object.freeze({time,high,recent:Object.freeze(recent)}),pose:Object.freeze({cues,body,membraneRatio,tendrilGeometry:geometry('tendril'),boneGeometry:geometry('bone')})};
 }
 /** Only torso accent: actual tendril/spike/defense geometry belongs to C. */

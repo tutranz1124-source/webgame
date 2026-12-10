@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {sampleEvolutionResponse} from './animation/evolution-response.mjs';
+import {sampleTendrilAnchors} from './animation/appendage-pose.mjs';
+const targets=Array.from({length:5},(_,id)=>({id,x:630+id,y:600,hpDamage:0}));
+const cue={id:1,weapon:'tendril',phase:'release',born:2,x:600,y:600,angle:0,radius:112,halfAngle:Math.PI/6,targets,specialization:'forked-tendril'};
+const sample=e=>sampleEvolutionResponse(null,{time:2,progression:{tendril:3,bone:3},receipts:[e]}).pose;
+const neutral=[[10,23,-2],[13,24,-2],[16,22,-3],[18,20,-1],[20,22,2]];
+test('A3 forked receipt accepts five actual targets and preserves variant and radius',()=>{const p=sample(cue);assert.equal(p.cues.tendrilRelease,1);assert.equal(p.tendrilGeometry.specialization,'forked-tendril');assert.equal(p.tendrilGeometry.radius,112);for(const e of [{...cue,specialization:undefined},{...cue,specialization:'long-tendril'},{...cue,specialization:'dense-spikes'},{...cue,targets:[...targets,{id:6,x:640,y:600,hpDamage:0}]}])assert.equal(sample(e).cues.tendrilRelease,0);});
+test('tendril keeps root and link lengths, rotates with body heading, never scales to attack radius',()=>{const p=sample(cue),before=JSON.stringify(neutral),a=sampleTendrilAnchors(neutral,p,0),b=sampleTendrilAnchors(neutral,p,Math.PI/2);assert.deepEqual(a[0],neutral[0]);assert.notDeepEqual(a,b);assert.equal(JSON.stringify(neutral),before);assert.deepEqual(a,sampleTendrilAnchors(neutral,{...p,tendrilGeometry:{...p.tendrilGeometry,radius:999}},0));for(let i=1;i<5;i++){const len=v=>Math.hypot(...v[i].map((x,j)=>x-v[i-1][j]));assert.ok(Math.abs(len(a)-len(neutral))<1e-9);assert.ok(Math.abs(len(b)-len(neutral))<1e-9);}assert.ok(Object.isFrozen(a[4]));});
+test('idle and reduced anchors match neutral, intermediate decay stays finite',()=>{const p=sample(cue);assert.deepEqual(sampleTendrilAnchors(neutral,p,0,true),neutral);assert.deepEqual(sampleTendrilAnchors(neutral,null),neutral);for(let i=0;i<=100;i++){const a=sampleTendrilAnchors(neutral,{...p,cues:{...p.cues,tendrilRelease:i/100}},i/10);assert.ok(a.flat().every(Number.isFinite));assert.deepEqual(a[0],neutral[0]);}assert.throws(()=>sampleTendrilAnchors([],p),RangeError);});
