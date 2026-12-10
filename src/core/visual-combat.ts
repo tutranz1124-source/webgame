@@ -5,7 +5,7 @@ import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
 import {VARIANT_RULES,selectVariant,toxicStep,supportTarget,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
 import {EXPLODER,newExploder,SPLITTER,reservedActorCount,splitPositions,SYNERGY_RULES,wiringHitDamage,type ExploderState,type SplitterKind} from './ecosystem.ts';
 import {TACTICAL_SPAWN,newTactical,chooseTactical,tacticalHp,tankDamage,supportGrant,absorbShield,lockControlZone,controlSpeedFactor,type TacticalState,type AllyShield,type ControlZone} from './tactical-enemies.ts';
-import {kineticStep,kineticAttack,shieldCapacity,shieldStep,shieldHit} from './passive-fusions.mjs';
+import {kineticStep,kineticAttack,shieldCapacity,shieldStep,shieldHit,fortressPulse} from './passive-fusions.mjs';
 import type { FusionPreview,FusionResult } from './fusion.ts';
 import type { ShopQuote } from './evolution-shop.ts';
 import { RunLifecycle, canSettleVictory, type RunPhase, type RunResult, type RunOutcome, type RunStats, type SettlementGate } from './run-lifecycle.ts';
@@ -30,7 +30,7 @@ export type ImpactKind = 'contact'|'spit'|'slap'|'bubble'|'electric'|'charge'|'b
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
 export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
-export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';phase:'release'|'impact'|'absorb'|'break';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;points?:readonly Readonly<Vec>[] }>;
+export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;points?:readonly Readonly<Vec>[] }>;
 export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;targets?:readonly Readonly<Vec & {id:number;hpDamage:number}>[]}>;
 export class VisualCombat extends Foundation {
   private evolutionCues:EvolutionCue[]=[];
@@ -59,6 +59,17 @@ export class VisualCombat extends Foundation {
   private cue(c:Omit<FusionCombatCue,'id'|'born'>):void{if(this.fusionCues.length>=128)this.fusionCues.shift();this.fusionCues.push(Object.freeze({...c,id:++this.fusionCueSequence,born:this.elapsed}));}
   private kineticChargeValue=0;
   private shieldState={value:0,delay:0};
+  private fortressTimer=0;
+  private updateFortressPulse():void {
+    if(this.fortressTimer>0||this.defeated)return;
+    const pulse=fortressPulse(this.progression.fortress);
+    if(!pulse.damage)return;
+    const targets=this.enemies.filter(e=>this.activeEnemy(e)&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=pulse.radius);
+    if(!targets.length)return;
+    this.fortressTimer=pulse.interval;
+    this.cue({...this.position,weapon:'fortress',phase:'pulse',radius:pulse.radius});
+    for(const e of targets)this.hit(e,pulse.damage,this.position,'bubble');
+  }
   get kineticCharge():number{return this.kineticChargeValue;}
   get maxShield():number{return shieldCapacity(this.progression.fortress);}
   get shield():number{return this.shieldState.value;}
@@ -207,7 +218,7 @@ export class VisualCombat extends Foundation {
   }
   private resetFusionTimers(result:FusionResult|undefined):void {
     if(result==='kinetic'){this.slapTimer=0;this.kineticChargeValue=0;}
-    if(result==='fortress')this.shieldState={value:0,delay:0};
+    if(result==='fortress'){this.shieldState={value:0,delay:0};this.fortressTimer=0;}
     if(result==='neural'){this.fireTimer=0;this.lastSpitAt=-Infinity;}
     if(result==='shock'||result==='acid')this.bubbleTimer=0;
     if(result==='acid')this.lastSpitAt=-Infinity;
@@ -265,7 +276,7 @@ export class VisualCombat extends Foundation {
   protected override onStep(dt: number): void {
     if (this.defeated) return;
     if(this.progression.kinetic>0)this.kineticChargeValue=kineticStep(this.kineticChargeValue,Math.hypot(this.position.x-this.previousStepPosition.x,this.position.y-this.previousStepPosition.y),this.previousStepMaxDistance,dt);
-    if(this.progression.fortress>0)this.shieldState=shieldStep(this.shieldState,this.progression.fortress,dt);
+    if(this.progression.fortress>0){this.shieldState=shieldStep(this.shieldState,this.progression.fortress,dt);this.fortressTimer=Math.max(0,this.fortressTimer-dt*this.progression.attackFactor);}
     if(this.progression.evolutionEnabled){
       this.tendrilTimer=Math.max(0,this.tendrilTimer-dt*this.progression.attackFactor);
       this.boneTimer=Math.max(0,this.boneTimer-dt*this.progression.attackFactor);
@@ -353,6 +364,7 @@ export class VisualCombat extends Foundation {
     }
     this.updateBubbles(dt);
     this.updateWiring();
+    if(this.progression.fortress>0)this.updateFortressPulse();
     if(this.progression.evolutionEnabled)this.updateEvolutionAttacks();
     this.enemies = this.enemies.filter(e => e.hp > 0);
     for(const p of this.pendingSplits){if(this.enemies.length>=36)break;this.enemies.push({id:this.nextId++,...p,hp:SPLITTER.childHp,splitter:'child',emergesAt:this.elapsed+SPAWN_WARNING});}
@@ -385,7 +397,7 @@ export class VisualCombat extends Foundation {
     const before=this.hp;this.hp=Math.max(0,this.hp-damage);this.hurtTimer=.75;
     this.recordImpact(-1,this.position,source,before-this.hp,this.hp<=0,kind,'player');
     if(this.defeated){this.setPause('defeat',true);this.finishRun('defeat');return;}
-    if(result?.burst){const {radius,damage}=result.burst;this.cue({...this.position,weapon:'fortress',phase:'break',radius});for(const e of this.enemies)if(this.activeEnemy(e)&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=radius)this.hit(e,damage,this.position,'bubble');}
+    if(result?.burst){this.fortressTimer=fortressPulse(this.progression.fortress).interval;const {radius,damage}=result.burst;this.cue({...this.position,weapon:'fortress',phase:'break',radius});for(const e of this.enemies)if(this.activeEnemy(e)&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=radius)this.hit(e,damage,this.position,'bubble');}
   }
   private crowdEnemy(e:Enemy):CrowdEnemy {
     return {id:e.id,x:e.x,y:e.y,radius:e.elite?CROWD_RULES.eliteRadius:e.charger||e.shooter||e.exploder||e.tactical?CROWD_RULES.specialRadius:CROWD_RULES.normalRadius};

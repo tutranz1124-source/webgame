@@ -1,6 +1,6 @@
 // Fixed-step mechanics for opt-in G08 recipes. Cosmetic consumers never mutate this state.
 export const KINETIC_RULES=Object.freeze({distance:240,range:78,bonusRange:24,damage:18,rankDamage:6,bonusDamage:18});
-export const FORTRESS_RULES=Object.freeze({shield:24,rankShield:6,rechargeDelay:5,rechargeRate:6,radius:72,damage:16,rankDamage:4});
+export const FORTRESS_RULES=Object.freeze({shield:24,rankShield:6,rechargeDelay:5,rechargeRate:6,radius:72,damage:16,rankDamage:4,pulseRadius:96,pulseDamage:10,pulseRankDamage:3,pulseInterval:2.4});
 const rank=n=>Number.isInteger(n)&&n>=1&&n<=5?n:0;
 const bound=(n,max)=>Number.isFinite(n)?Math.max(0,Math.min(max,n)):0;
 export function kineticStep(charge,distance,maximum,dt){
@@ -20,4 +20,10 @@ export function shieldStep(state,level,dt){
 export function shieldHit(state,level,damage){
  const cap=shieldCapacity(level),value=bound(state.value,cap),incoming=Number.isFinite(damage)?Math.max(0,damage):0,absorbed=Math.min(incoming,value),remaining=value-absorbed;
  return {state:{value:remaining,delay:incoming>0&&cap>0?FORTRESS_RULES.rechargeDelay:bound(state.delay,FORTRESS_RULES.rechargeDelay)},absorbed,damage:incoming-absorbed,burst:value>0&&remaining===0&&incoming>0?{radius:FORTRESS_RULES.radius,damage:FORTRESS_RULES.damage+(level-1)*FORTRESS_RULES.rankDamage}:null};
+}
+
+/** Slow autonomous pulse is independent of shield state, not a synthetic shield break. */
+export function fortressPulse(level){
+ const r=rank(level);
+ return {radius:FORTRESS_RULES.pulseRadius,damage:r?FORTRESS_RULES.pulseDamage+(r-1)*FORTRESS_RULES.pulseRankDamage:0,interval:FORTRESS_RULES.pulseInterval};
 }

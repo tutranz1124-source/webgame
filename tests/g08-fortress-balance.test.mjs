@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {VisualCombat} from '../src/core/visual-combat.ts';
+import {GoldWallet} from '../src/core/gold-economy.ts';
+import {fortressPulse} from '../src/core/passive-fusions.mjs';
+const start=()=>{const s=new VisualCombat(true,new GoldWallet(),true,false,{},true);s.setPause('start',false);Object.assign(s.progression,{spit:0,fortress:1});s.hp=s.progression.maxHp;return s;};
+const step=s=>s.advance(1/60,{x:0,y:0});
+const enemy=(id,x,y,extra={})=>({id,x,y,hp:100,...extra});
+test('Fortress pulse rank bounds and distinct lower damage than break',()=>{assert.deepEqual(fortressPulse(1),{radius:96,damage:10,interval:2.4});assert.equal(fortressPulse(5).damage,22);assert.equal(fortressPulse(0).damage,0);assert.equal(fortressPulse(6).damage,0);});
+test('Fortress automatically pulses at nearby eligible targets without incoming damage or shield consumption',()=>{const s=start();s.enemies.push(enemy(100,660,600),enemy(101,600,680),enemy(102,600,710),enemy(103,610,600,{emergesAt:10}));step(s);assert.equal(s.hp,s.progression.maxHp);assert.equal(s.enemies.find(e=>e.id===100).hp,90);assert.equal(s.enemies.find(e=>e.id===101).hp,90);assert.equal(s.enemies.find(e=>e.id===102).hp,100);assert.equal(s.enemies.find(e=>e.id===103).hp,100);assert.ok(s.shield>0);const cues=s.drainFusionCues();assert.equal(cues.length,1);assert.equal(cues[0].phase,'pulse');assert.equal(cues[0].radius,96);assert.ok(Object.isFrozen(cues[0]));step(s);assert.deepEqual(s.drainFusionCues(),[]);});
+test('Fortress does not fire on empty or emerging-only arena; pause freezes cooldown',()=>{const s=start();s.enemies.push(enemy(100,650,600,{emergesAt:10}));step(s);assert.deepEqual(s.drainFusionCues(),[]);s.enemies.push(enemy(101,660,600));step(s);assert.equal(s.drainFusionCues()[0].phase,'pulse');const timer=s.fortressTimer;s.setPause('manual',true);s.advance(.1,{x:0,y:0});assert.equal(s.fortressTimer,timer);assert.deepEqual(s.drainFusionCues(),[]);});
+test('shield break is immediate and separate from pulse; it resets autonomous cooldown',()=>{const s=start();s.shieldState={value:8,delay:0};s.enemies.push(enemy(100,650,600));s.hurtPlayer(8);assert.equal(s.shield,0);assert.equal(s.hp,160);assert.equal(s.enemies[0].hp,84);assert.deepEqual(s.drainFusionCues().map(e=>e.phase),['absorb','break']);step(s);assert.deepEqual(s.drainFusionCues(),[]);assert.equal(s.enemies[0].hp,84);});

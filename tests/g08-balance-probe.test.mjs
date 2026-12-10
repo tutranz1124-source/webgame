@@ -16,8 +16,12 @@ function validate(seconds,group,expected){
   if(x.reason==='sample-limit')assert.ok(x.final.elapsed>=seconds-1e-6,x.id+' simulation stalled before sample limit');
   assert.ok(Number.isFinite(x.final.hp)&&x.final.hp>=0&&x.final.hp<=x.final.maxHp);
   assert.ok(x.maxEnemies<=36);
-  console.log('G08_PROBE '+JSON.stringify({id:x.id,outcome:x.reason,elapsed:x.final.elapsed,hp:x.final.hp,maxHp:x.final.maxHp,kills:x.final.kills,level:x.final.level,damageTaken:x.damageTaken,maxEnemies:x.maxEnemies,goldSpent:x.final.goldSpent,build:x.final.build}));
+  console.log('G08_PROBE '+JSON.stringify({id:x.id,outcome:x.reason,elapsed:x.final.elapsed,hp:x.final.hp,maxHp:x.final.maxHp,kills:x.final.kills,level:x.final.level,damageTaken:x.damageTaken,maxEnemies:x.maxEnemies,goldSpent:x.final.goldSpent,build:x.final.build,defense:x.defense,firstKillAt:x.firstKillAt,firstLevelAt:x.firstLevelAt}));
+ }
+ if(group==='g08-matched'){
+  for(const x of result.scenarios.filter(x=>x.fixture.pair==='g08-fortress')){assert.ok(x.defense.fortressPulses>0,x.id+' never pulsed');assert.ok(x.final.kills>0,x.id+' failed to progress');}
+  for(const x of result.scenarios.filter(x=>x.fixture.idle)){const peer=result.scenarios.find(q=>q.fixture.pair===x.fixture.pair&&!q.fixture.idle);assert.ok(peer);const {id,idle,...rest}=x.fixture,{id:peerId,idle:peerIdle,...peerRest}=peer.fixture;assert.deepEqual(rest,peerRest);}
  }
 }
 test('G07 seven baseline scenarios repeat deterministically for 180 simulated seconds', {timeout:250000},()=>validate(180,undefined,7));
-test('G08 seven synthetic builds repeat deterministically to 720 simulated seconds or terminal state', {timeout:250000},()=>validate(720,'g08',7));
+test('G08 seven matched idle/auto pairs repeat deterministically to 720 seconds or terminal state', {timeout:250000},()=>validate(720,'g08-matched',14));

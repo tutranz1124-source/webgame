@@ -25,10 +25,12 @@ const g08Cases=[
  {id:'g08-specialist-idle',gold:300,style:'balanced',autoGold:false,g08:true,evolution:true,specialization:true,idle:true,build:{spit:0,tendril:2,bone:2,membrane:2,regeneration:2}},
  {id:'g08-dual-defense-auto',gold:100,style:'survival',autoGold:true,g08:true,evolution:true,build:{spit:0,tendril:3,bone:3,membrane:2,regeneration:2}}
 ];
+// Matched pairs preserve every starting field other than movement and ID.
+const matchedCases=g08Cases.flatMap(c=>{const {id,idle,...fixture}=c;const name=id.replace(/-(idle|auto)$/,'');return [false,true].map(idle=>({...fixture,id:name+(idle?'-matched-idle':'-matched-auto'),pair:name,idle}));});
 const args=process.argv.slice(2);
 const seconds=args[0]===undefined?720:Number(args[0]);
 if(!Number.isInteger(seconds)||seconds<1||seconds>1800||args.length>2)throw new Error('Usage: node --experimental-strip-types scripts/balance-probe.mjs [seconds 1..1800] [scenario-id]');
-const selected=args[1]==='g08'?g08Cases:args[1]?[...cases,...g08Cases].filter(c=>c.id===args[1]):cases;
+const selected=args[1]==='g08-matched'?matchedCases:args[1]==='g08'?g08Cases:args[1]?[...cases,...g08Cases,...matchedCases].filter(c=>c.id===args[1]):cases;
 if(!selected.length)throw new Error('Unknown scenario: '+args[1]);
 
 function run(c){
@@ -41,6 +43,7 @@ function run(c){
   if(c.unstable){assert.ok(sim.progression.applyUnstable(c.unstable));sim.hp=sim.progression.maxHp;}
   const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:c.autoGold,style:c.style};
   const checkpoints=[];
+  const defense={fortressPulses:0,fortressBreaks:0,fortressAbsorbed:0,membraneAbsorbed:0};let firstKillAt=null,firstLevelAt=null;
   let maxEnemies=0,maxThreat=0,damageTaken=0,minHpRatio=1,reason='sample-limit',lastCheckpoint=-1,steps=0;
   const snapshot=()=>{const s=sim.runStats,p=sim.progression;return {elapsed:Math.round(s.elapsed*1000)/1000,phase:sim.runPhase,hp:sim.hp,maxHp:p.maxHp,kills:s.kills,level:s.level,xpCollected:s.xpCollected,goldCollected:s.goldCollected,goldSpent:s.goldSpent,goldPending:s.goldPending,wallet:s.walletBalance,autoGoldSpent:s.autoGoldSpent,boss:sim.bossEncounter,build:{spit:p.spit,slappy:p.slappy,bubble:p.bubble,wiring:p.wiring,shock:p.shock,slobber:p.slobber,...(c.g08?{acid:p.acid,handshake:p.handshake,neural:p.neural,kinetic:p.kinetic,fortress:p.fortress,tendril:p.tendril,bone:p.bone,membrane:p.membrane,regeneration:p.regeneration,...(c.specialization?{specializations:p.specializations}:{})}:{}),attack:p.attack,speed:p.speed,health:p.health,unstable:p.unstableId}};};
   const check=()=>{
@@ -69,14 +72,15 @@ function run(c){
     }else sim.autoUpgrade(policy);
     if(sim.paused&&!sim.progression.offer){if(sim.runPhase==='settlement')continue;throw new Error('Unexpected pause: '+c.id);}
     sim.advance(STEP,c.idle?{x:0,y:0}:autoPilot(sim));
-    if(c.g08){sim.drainFusionCues();sim.drainEvolutionCues();assert.ok(sim.shield>=0&&sim.shield<=sim.maxShield&&sim.membraneShield>=0&&sim.membraneShield<=sim.maxMembraneShield);}
+    if(c.g08){for(const cue of sim.drainFusionCues()){if(cue.weapon!=='fortress')continue;if(cue.phase==='pulse')defense.fortressPulses++;if(cue.phase==='break')defense.fortressBreaks++;if(cue.phase==='absorb')defense.fortressAbsorbed+=cue.absorbed??0;}for(const cue of sim.drainEvolutionCues())if(cue.weapon==='membrane'&&cue.phase==='absorb')defense.membraneAbsorbed+=cue.absorbed??0;assert.ok(sim.shield>=0&&sim.shield<=sim.maxShield&&sim.membraneShield>=0&&sim.membraneShield<=sim.maxMembraneShield);}
     for(const event of sim.drainImpacts())if(event.target===-1)damageTaken+=event.amount;
+    if(firstKillAt===null&&sim.runStats.kills>0)firstKillAt=sim.elapsed;if(firstLevelAt===null&&sim.progression.level>1)firstLevelAt=sim.elapsed;
     maxEnemies=Math.max(maxEnemies,sim.enemies.length);maxThreat=Math.max(maxThreat,sim.threat);minHpRatio=Math.min(minHpRatio,sim.hp/sim.progression.maxHp);
     const minute=Math.floor((sim.elapsed+1e-8)/60);
     if(minute>lastCheckpoint){check();if(minute>0)checkpoints.push(snapshot());lastCheckpoint=minute;}
   }
   if(sim.runResult)reason=sim.runResult.outcome;
   check();
-  return {id:c.id,fixture:c,reason,hostSteps:steps,damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),checkpoints};
+  return {id:c.id,fixture:c,reason,hostSteps:steps,damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),checkpoints,...(c.g08?{defense,firstKillAt,firstLevelAt}:{})};
 }
 console.log(JSON.stringify({schema:1,simulationSecondsLimit:seconds,scenarios:selected.map(run)},null,2));

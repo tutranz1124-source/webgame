@@ -12,7 +12,7 @@ export const FUSION_CATALOG=Object.freeze([
  Object.freeze({recipe:'shocking-handshake' as const,inputs:Object.freeze(['slappy','wiring'] as const),result:'handshake' as const,name:'Shocking Handshake',experimental:true,g08:false,description:'Sweeping strike chains to up to three other targets.'}),
  Object.freeze({recipe:'neural-venom' as const,inputs:Object.freeze(['spit','wiring'] as const),result:'neural' as const,name:'Neural Venom',experimental:true,g08:true,description:'Projectile chains on actual contact.'}),
  Object.freeze({recipe:'kinetic-slam' as const,inputs:Object.freeze(['slappy','speed'] as const),result:'kinetic' as const,name:'Kinetic Slam',experimental:true,g08:true,description:'Sweeps even while stationary; movement builds a bounded bonus. Retains Spring Legs rank 3.'}),
- Object.freeze({recipe:'living-fortress' as const,inputs:Object.freeze(['bubble','health'] as const),result:'fortress' as const,name:'Living Fortress',experimental:true,g08:true,description:'Regenerating shield releases a radial burst when broken. Retains Thick Skin rank 3.'})
+ Object.freeze({recipe:'living-fortress' as const,inputs:Object.freeze(['bubble','health'] as const),result:'fortress' as const,name:'Living Fortress',experimental:true,g08:true,description:'Regenerating shield; slow autonomous pulse and stronger radial burst on shield break. Retains Thick Skin rank 3.'})
 ]);
 export type FusionPreview=Readonly<{recipe:typeof FUSION_CATALOG[number]['recipe'];inputs:ReadonlyArray<Readonly<{id:FusionInput;rank:number}>>;result:Readonly<{id:FusionResult;rank:number}>;slotsBefore:number;slotsAfter:number}>;
 export const MAX_ACTIVE_WEAPONS=4;
