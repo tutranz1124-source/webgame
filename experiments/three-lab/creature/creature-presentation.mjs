@@ -89,7 +89,7 @@ export function samplePlayerPresentation(previous,input={}){
  }
  if(death.active){arms=arms.map(arm=>handFloorClearance(arm,body).arm);arms=clearAttachedGland(arms,attack,body);}
  // Morph and tethers follow the final visible arm pose, after death blending and hand clearance.
- const attachment=sampleMutationAttachments(old?.attachment,{time:input.time,attack,arms,fusion,reduced,defeated:quiet,reset});
+ const attachment=sampleMutationAttachments(old?.attachment,{time:input.time,attack,arms,fusion,reduced,defeated:quiet,reset,...(director?{slobberRank:progression.slobber??0,glandRankScale:secondary.gland.map(v=>v*(combatStyle?.gland??1))}:{})});
  const glandPosition=attachment.glandPosition;
  attack.gland.scale=attachment.glandScale;
  const acidMorph=sampleAcidMorph(old?.acidMorph,{attack,glandPosition,time:input.time,reduced,quiet,reset});
