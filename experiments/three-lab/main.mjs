@@ -67,6 +67,7 @@ const params=new URLSearchParams(window.location.search),profiling=params.get('p
 const optionalArt=import.meta.glob(['./world/biome-dressing.mjs','./creature/boss-metamorph.mjs','./creature/appendage-art.mjs','./creature/animation/appendage-pose.mjs','./creature/animation/boss-accent.mjs'],{eager:true});
 const biomeModule=optionalArt['./world/biome-dressing.mjs'],bossModule=optionalArt['./creature/boss-metamorph.mjs'],surfaceModule=optionalArt['./creature/appendage-art.mjs'],tendrilModule=optionalArt['./creature/animation/appendage-pose.mjs'],bossAccentModule=optionalArt['./creature/animation/boss-accent.mjs'];
 const g08=g08PracticeConfig(params,VisualCombat,{biome:biomeModule?.createBiomeDressing,boss:bossModule?.createBossMetamorphRig,surface:surfaceModule?.surfaceFrame,tendril:tendrilModule?.sampleTendrilAnchors,bossAccent:bossAccentModule?.sampleBossAccent});
+stage.dataset.g08=String(g08.enabled);stage.dataset.biome=g08.theme;
 let resolution=resolutionConfig(params,window.devicePixelRatio),adaptive=createAdaptiveResolution(resolution);
 const detailLOD=params.get('creatureLOD')==='1',damageMarks=params.get('damageMarks')==='1',directionalMarks=params.get('directionalMarks')==='1',torsoBank=createTorsoMaterialBank();
 renderer.setPixelRatio(adaptive.ratio);stage.append(renderer.domElement);
@@ -305,8 +306,8 @@ function newSimulation(wallet){
   if(preset==='g08-fortress')Object.assign(s.progression,{spit:0,fortress:3});
   if(preset==='g08-specialist'){Object.assign(s.progression,{spit:0,tendril:2,bone:2,membrane:2,regeneration:2});}
  }
- if(tacticalPractice&&$('preset').value==='tactical-test'){
-  Object.assign(s.progression,{spit:3,slappy:2,bubble:2,wiring:2});
+ if(tacticalPractice&&($('preset').value==='tactical-test'||g08.enabled&&$('preset').value==='g08-arsenal')){
+  if($('preset').value==='tactical-test')Object.assign(s.progression,{spit:3,slappy:2,bubble:2,wiring:2});
   const add=(id,dx,dy,hp,extra)=>s.enemies.push({id,x:s.position.x+dx,y:s.position.y+dy,hp,...extra});
   add(10001,120,0,tacticalHp('tank'),{tactical:newTactical('tank')});add(10002,165,55,tacticalHp('support'),{tactical:newTactical('support')});add(10003,-130,0,tacticalHp('controller'),{tactical:newTactical('controller')});add(10004,0,135,EXPLODER.hp,{exploder:newExploder()});add(10005,0,-150,SPLITTER.hp,{splitter:'parent'});
  }
@@ -327,7 +328,7 @@ function restart(){
 }
 async function boot(){
  $('preset').hidden=!practice;
- if(practice){profile={ok:true,active:true,session:{wallet:new GoldWallet(),status:'ready'},close:async()=>{profile.active=false;}};$('notice').textContent='Practice mode · no saved Gold or progression · WASD / arrows or touch drag'+(ecosystem?' · experimental ecosystem: diamond Swarm, square Armored, green Toxic, purple ring Support':'')+(tacticalPractice?' · tactical arena: shield, guard, slow zone, detonation, splitters':'')+(g08.enabled?' · G08 experimental · '+g08.theme+' art theme (not a new gameplay stage)':g08.requested?' · G08 modules unavailable':'');}
+ if(practice){profile={ok:true,active:true,session:{wallet:new GoldWallet(g08.enabled&&$('preset').value==='g08-specialist'?300:0),status:'ready'},close:async()=>{profile.active=false;}};$('notice').textContent='Practice mode · no saved Gold or progression · WASD / arrows or touch drag'+(ecosystem?' · experimental ecosystem: diamond Swarm, square Armored, green Toxic, purple ring Support':'')+(tacticalPractice?' · tactical arena: shield, guard, slow zone, detonation, splitters':'')+(g08.enabled?' · G08 experimental · '+g08.theme+' art theme (not a new gameplay stage)'+($('preset').value==='g08-specialist'?' · 300 test Gold at startup':''):g08.requested?' · G08 modules unavailable':'');}
  else profile=await openProfileHost({locks:navigator.locks,getStorage:()=>window.localStorage,openProfile});
  if(closed){if(profile.ok)await profile.close();return;}
  if(!profile.ok){status.textContent='Profile unavailable';const el=$('boot-error');el.hidden=false;el.textContent='Cannot start persistent play: '+profile.reason+'. Existing save is unchanged. Close other game tabs or use an HTTPS browser supporting Web Locks.';const retry=document.createElement('button');retry.textContent='Reload';retry.onclick=()=>location.reload();el.append(' ',retry);const link=document.createElement('a');const url=new URL(location.href);url.searchParams.set('practice','1');link.href=url.href;link.textContent='Open unsaved practice mode';el.append(' ',link);if(profile.raw!==null){const raw=document.createElement('textarea');raw.readOnly=true;raw.value=profile.raw;raw.setAttribute('aria-label','Original save for manual recovery');el.append(raw);}return;}
@@ -417,13 +418,13 @@ function frame(_now,dt,frameMs){
  const machine=sim.machinePosition;machineMarker.visible=machineRing.visible=!!machine&&!sim.runResult;if(machine){machineMarker.position.set(machine.x,16,machine.y);machineRing.position.set(machine.x,.6,machine.y);}
  const streakCount=combatStreaks.sync({shots:sim.shots,hostileShots:sim.hostileShots,bubbles:sim.bubbles,impacts,elapsed:sim.elapsed,limit:sim.runResult?0:budget.streaks});
  burstEffects.sync(sim.runResult?[]:fusionHost.bursts(sim.bursts),sim.elapsed,reduced);
- evolutionEffects.sync(sim.runResult?[]:evolutionHost.releases(),reduced||!budget.streaks);
+ const releaseCount=evolutionEffects.sync(sim.runResult?[]:evolutionHost.releases(),reduced||!budget.streaks);
  sweep.visible=!!sim.sweep&&!sim.runResult;if(sweep.visible){sweep.position.set(sim.sweep.x,.4,sim.sweep.y);const scale=sweepScale(sim.sweep);sweep.scale.set(scale,scale,1);sweep.rotation.set(-Math.PI/2,0,-sim.sweep.angle);sweep.material.opacity=reduced||!budget.streaks?.55:.55+.23*Math.max(0,1-(sim.elapsed-sim.sweep.born)/.18);}
  const points=sim.arc?.points||sim.bursts.find(b=>b.chain?.length>1)?.chain||[];const count=Math.min(32,points.length);for(let i=0;i<count;i++){arcPositions[i*3]=points[i].x;arcPositions[i*3+1]=16;arcPositions[i*3+2]=points[i].y;}arcGeo.attributes.position.needsUpdate=true;arcGeo.setDrawRange(0,count);electricArc.visible=count>1&&!sim.runResult;
  const nextRatio=adaptive.sample(frameMs,!sim.paused&&!sim.runResult&&!runHost.saveBlocked);if(nextRatio!==null){renderer.setPixelRatio(nextRatio);frameMetrics.reset();frames=9;}
  const batchEnd=mark();renderer.render(scene,camera);const submitEnd=mark();if(sim.runResult&&journal?.record(sim.runResult,sim.progression.fusionHistory))refreshCosmetics();ui.refresh();polish.refresh(sim,dt,reduced);
  const uiEnd=mark();
  if(measuring&&frameMs>0){const info=renderer.info;gameBenchmark.record({frameMs,elapsed:sim.elapsed,simulationMs:simulationEnd-begin,poseMs:poseEnd-simulationEnd,batchMs:batchEnd-poseEnd,submitMs:submitEnd-batchEnd,uiMs:uiEnd-submitEnd,cpuMs:uiEnd-begin,drawCalls:info.render.calls,triangles:info.render.triangles,geometries:info.memory.geometries,textures:info.memory.textures,actors:actors.size,posed:posedCount,skipped:skippedCount,items:visibleItems,streaks:streakCount,particles:particles.count},benchmarkConfig(),benchmarkState(sim));publishBenchmark();}
- if(profiling){stage.dataset.effects=String(streakCount);stage.dataset.impactParticles=String(particles.count);}
+ if(profiling){stage.dataset.effects=String(streakCount);stage.dataset.impactParticles=String(particles.count);stage.dataset.evolutionReleases=String(releaseCount);}
  if(++frames%10===0||sim.defeated){const stats=profiling?frameMetrics.snapshot():null,poolStats=profiling?creaturePool.snapshot():null;status.textContent=(sim.runResult?sim.runResult.outcome+' · ':runHost.saveBlocked?'Save blocked · ':'')+'HP '+Math.ceil(sim.hp)+'/'+sim.progression.maxHp+' · Kills '+sim.kills+' · '+sim.elapsed.toFixed(1)+'s · '+renderer.info.render.calls+' draw calls'+(stats?' · '+stats.fps.toFixed(1)+' FPS · p95 '+stats.p95Ms.toFixed(1)+' ms · '+renderer.info.render.triangles+' triangles':'')+(poolStats?' · Rigs '+poolStats.created+' new / '+poolStats.reused+' reused / '+poolStats.idle+' idle':'')+(profiling&&spatialEnabled?' · Posed '+posedCount+' / skipped '+skippedCount+' · Items '+visibleItems+'/'+totalItems:'')+(profiling?' · DPR '+adaptive.ratio.toFixed(2)+' ('+resolution.mode+(resolution.mode==='adaptive'?' / '+resolution.targetFps+' FPS target':'')+')':'');}
 }

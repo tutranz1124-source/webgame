@@ -46,8 +46,8 @@ export function createEvolutionEffects({THREE,scene}){
  let disposed=false;
  const clear=()=>{for(const b of batches){b.mesh.visible=false;b.geometry.setDrawRange(0,0);}};
  return {sync(releases,reduced=false){
-  if(disposed)return;clear();if(reduced)return;
-  for(const b of batches){b.rows.length=0;for(const e of releases.filter(e=>e.weapon===b.weapon).slice(-MAX_RELEASES))releaseOutline(e,b.rows);
-   if(b.rows.length){b.positions.set(b.rows);b.attribute.needsUpdate=true;b.geometry.setDrawRange(0,b.rows.length/3);b.mesh.visible=true;}}
+  if(disposed)return 0;clear();if(reduced)return 0;let count=0;
+  for(const b of batches){b.rows.length=0;for(const e of releases.filter(e=>e.weapon===b.weapon).slice(-MAX_RELEASES)){releaseOutline(e,b.rows);count++;}
+   if(b.rows.length){b.positions.set(b.rows);b.attribute.needsUpdate=true;b.geometry.setDrawRange(0,b.rows.length/3);b.mesh.visible=true;}}return count;
  },clear,dispose(){if(disposed)return;disposed=true;clear();for(const b of batches){scene.remove(b.mesh);b.geometry.dispose();b.material.dispose();}}};
 }

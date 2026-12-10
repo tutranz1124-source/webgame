@@ -24,7 +24,7 @@ try{
  browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  const context=await browser.newContext({viewport:{width:1280,height:800}});
  const owner=await context.newPage();observe(owner);await seed(owner);owner.on('dialog',d=>d.accept());
- await owner.goto(host+'/?profile=1');await gameReady(owner);pass('persistent boot with real WebGL canvas');
+ await owner.goto(host+'/?profile=1&g08=1');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');pass('persistent boot with real WebGL canvas');
  assert.ok(await owner.locator('canvas').count()===1);
  assert.ok(await owner.locator('#hp-meter').isVisible());assert.ok(await owner.locator('#xp-meter').isVisible());
  assert.match(await owner.locator('#build').innerText(),/Weapons 1\/4.*Spit Gland 1/);
@@ -70,6 +70,36 @@ try{
  const reopened=await context.newPage();observe(reopened);await reopened.goto(host);await gameReady(reopened);assert.ok((await balance(reopened)).revision>=after.revision);assert.equal(await reopened.evaluate(()=>localStorage.getItem('mutation-mayhem:run-journal:v1')),journalBefore);pass('ownership released and wallet survives page close');
  const lab=await context.newPage();observe(lab);await lab.goto(host+'/experiments/three-lab/creature/preview.html');await lab.locator('#fixture option').first().waitFor({state:'attached'});await lab.waitForFunction(()=>document.querySelector('#metrics')?.textContent.trim().length>0);assert.equal(await lab.locator('#error').innerText(),'');assert.equal(await lab.locator('canvas').count(),1);await lab.screenshot({path:output+'/creature-lab.png'});await lab.close();pass('built isolated creature inspection lab');
  await context.close();
+ const g08Context=await browser.newContext({viewport:{width:1280,height:800}}),g08Page=await g08Context.newPage();observe(g08Page);
+ g08Page.on('dialog',d=>d.accept());
+ await g08Page.goto(host+'/?practice=1&g08=1&biome=containment&preset=g08-specialist&profile=1');await gameReady(g08Page);
+ const g08Active=await g08Page.locator('#stage').getAttribute('data-g08')==='true';
+ if(process.env.GITHUB_REF==='refs/heads/integration/g08')assert.ok(g08Active,'integrated G08 must expose the real practice gate');
+ if(g08Active){
+  assert.equal(await g08Page.locator('#stage').getAttribute('data-biome'),'containment');
+  assert.equal(await g08Page.locator('#preset').inputValue(),'g08-specialist');
+  assert.match(await g08Page.locator('#build').innerText(),/Tendril Lash 2.*Bone Spikes 2/);
+  assert.ok(await g08Page.locator('#membrane-row').isVisible());
+  const gold=async()=>Number((await g08Page.locator('#economy').innerText()).match(/Gold (\d+)/)[1]);
+  assert.equal(await gold(),300);await g08Page.locator('#shop').click();
+  const long=g08Page.locator('#upgrade button').filter({hasText:'Long Tendril'}),fork=g08Page.locator('#upgrade button').filter({hasText:'Forked Tendril'});
+  await long.waitFor();assert.ok(await fork.isVisible());assert.match(await long.innerText(),/Rank 2 → 3/);assert.match(await long.innerText(),/Radius 160/);
+  const cost=Number((await long.locator('strong').innerText()).match(/(\d+) Gold/)[1]);await long.click();
+  await g08Page.waitForFunction(()=>document.querySelector('#build').textContent.includes('Tendril Lash 3'));
+  assert.equal(await gold(),300-cost);assert.equal(await fork.count(),0);
+  assert.equal(await g08Page.evaluate(k=>localStorage.getItem(k),key),null);
+  await g08Page.screenshot({path:output+'/g08-specialization.png'});
+  pass('G08 real specialization purchase and isolated practice wallet');
+  await g08Page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-arsenal&profile=1');await gameReady(g08Page);
+  assert.match(await g08Page.locator('#build').innerText(),/Weapons 4\/4.*Neural Venom 2.*Kinetic Slam 2.*Tendril Lash 2.*Bone Spikes 2/);
+  await g08Page.waitForFunction(()=>Number(document.querySelector('#stage').dataset.evolutionReleases)>0,{},{timeout:30000});
+  assert.ok(Number(await g08Page.locator('#stage').getAttribute('data-evolution-releases'))<=24);
+  await g08Page.screenshot({path:output+'/g08-arsenal.png'});
+  await g08Page.locator('#advanced-settings summary').click();await g08Page.locator('#reduced').check();
+  await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.evolutionReleases==='0');
+  pass('G08 real mutation geometry and reduced-motion gate');
+ }else assert.match(await g08Page.locator('#notice').innerText(),/G08 modules unavailable/);
+ await g08Context.close();
  // Same deterministic practice workload, fixed 1/60 simulation tick, sequential contexts.
  // SwiftShader/CI is a reproducible diagnostic, not real desktop/mobile hardware.
  const reports=[];
