@@ -102,3 +102,27 @@ test('Bioelectric Horn requires real aimed discharge and does not activate legac
  assert.equal(sample(null,input({progression,reduced:true,attacks:[a]})).pose.cues.bioelectricHornRelease,0);
  assert.equal(sample(null,input({progression,runPhase:'victory',attacks:[a]})).pose.cues.bioelectricHornRelease,0);
 });
+
+test('paused committed direct rank changes refresh optional cue topology without replaying or advancing motion',()=>{
+ const progression={spit:1,acidTrail:1};
+ const a=sample(null,input({progression,attacks:[attack(1,'spit')]}));
+ const p={spit:1,bioelectricHorn:1};
+ const b=sample(a.state,input({progression:p,paused:true,time:1.04,attacks:[{id:2,weapon:'bioelectricHorn',phase:'active',progress:0,releasedAt:1,heading:0}]}));
+ assert.equal(b.state.time,a.state.time);assert.equal(b.pose.body,a.pose.body);assert.equal(b.pose.attacks,a.pose.attacks);
+ assert.equal(b.pose.cues.spitRelease,1);assert.equal(b.pose.cues.acidTrailRelease,undefined);assert.equal(b.pose.cues.bioelectricHornRelease,0);
+ assert.equal(a.pose.cues.acidTrailRelease,0);assert.equal(a.pose.cues.bioelectricHornRelease,undefined);
+ assert.ok(Object.isFrozen(b.pose.cues));assert.equal(sample(b.state,input({progression:p,paused:true})).state,b.state);
+ const c=sample(b.state,input({time:1.05,progression:p,attacks:[{id:2,weapon:'bioelectricHorn',phase:'active',progress:0,releasedAt:1.05,heading:0}]}));
+ assert.equal(c.pose.cues.bioelectricHornRelease,1);assert.equal(c.pose.cues.spitRelease,0);
+});
+test('paused topology refresh preserves reduced motion and does not infer release for newly installed direct weapons',()=>{
+ const progression={acidTrail:1};
+ const a=sample(null,input({progression,reduced:true,attacks:[]}));
+ const p={acidTrail:1,parasiteSeeds:2,toxicGlands:3,bioelectricHorn:4,chitinBlades:1};
+ const b=sample(a.state,input({progression:p,reduced:true,paused:true}));
+ for(const w of ['acidTrail','parasiteSeeds','toxicGlands','bioelectricHorn'])assert.equal(b.pose.cues[w+'Release'],0);
+ assert.equal(b.pose.cues.chitinBladesRelease,undefined);
+ assert.deepEqual(b.pose.body,a.pose.body);assert.equal(b.pose.attacks,a.pose.attacks);
+ const c=sample(b.state,input({progression:{acidTrail:NaN,toxicGlands:6},reduced:true,paused:true}));
+ for(const w of ['acidTrail','parasiteSeeds','toxicGlands','bioelectricHorn'])assert.equal(c.pose.cues[w+'Release'],undefined);
+});

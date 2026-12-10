@@ -75,7 +75,21 @@ export function sampleAnimationDirector(previous,input={}){
  const old=reset?null:previous;
  // A paused shop can consume source weapons. Do not keep their previous pose alive.
  const held=input.paused&&old&&!terminal&&old.terminal===null?readAttacks({...input,attacks:old.pose.attacks}):null;
- if(held&&held.length===old.pose.attacks.length&&old.reduced===reduced)return {state:old,pose:old.pose};
+ if(held&&held.length===old.pose.attacks.length&&old.reduced===reduced){
+  // A committed rank change during pause may alter optional cue topology even
+  // when no attack is active. Preserve the held pose/clock, not stale keys.
+  const previousCues=old.pose.cues;
+  const changed=DIRECT_CAST_IDS.some(w=>Object.hasOwn(previousCues,w+'Release')!==validDirectRank(input.progression?.[w]));
+  if(!changed)return {state:old,pose:old.pose};
+  const cues={...previousCues};
+  for(const w of DIRECT_CAST_IDS){
+   const key=w+'Release';
+   if(validDirectRank(input.progression?.[w]))cues[key]??=0;
+   else delete cues[key];
+  }
+  const pose=Object.freeze({...old.pose,cues:Object.freeze(cues)});
+  return {state:Object.freeze({...old,pose}),pose};
+ }
  const dt=old?clamp(time-old.time,0,.1):0;
  const moving=!!input.gait?.moving&&!terminal;
  const attacks=terminal?Object.freeze([]):held??readAttacks(input);
