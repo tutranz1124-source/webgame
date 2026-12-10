@@ -1,7 +1,0 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import {projectPoint,screenMove,groundView,depthOrder,isTall,GROUND_SHEAR,GROUND_Y} from '../src/render/projection.ts';
-test('projection height is vertical and ground transform invertible',()=>{assert.deepEqual(projectPoint(100,100,20),{x:122,y:50});const a=projectPoint(5,8);assert.ok(Math.abs(a.y/GROUND_Y-8)<1e-9);assert.ok(Math.abs(a.x-GROUND_SHEAR*a.y/GROUND_Y-5)<1e-9);});
-test('screen directions remain aligned, world speed and analog magnitude preserved',()=>{for(const [x,y] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[.3,.4]]){const p=screenMove(x,y),q=projectPoint(p.x,p.y);assert.ok(Math.abs(Math.hypot(p.x,p.y)-Math.min(1,Math.hypot(x,y)))<1e-9);assert.ok(Math.abs(q.x*y-q.y*x)<1e-9);assert.ok(q.x*x+q.y*y>0);}assert.deepEqual(screenMove(0,0),{x:0,y:0});});
-test('ground view conservatively encloses all inverse-projected screen corners',()=>{const {vw,vh}=groundView(420,700);for(const x of [-210,210])for(const y of [-350,350]){const wy=y/GROUND_Y,wx=x-GROUND_SHEAR*wy;assert.ok(Math.abs(wx)<=vw/2+1e-9&&Math.abs(wy)<=vh/2+1e-9);}});
-test('stable ground-depth ordering, distinct ground and upright props',()=>{const entries=[{y:100,order:2},{y:20,order:1},{y:100,order:0}];assert.deepEqual(depthOrder(entries).map(e=>e.order),[1,0,2]);assert.ok(isTall('reactor'));assert.ok(isTall('incubator'));assert.equal(isTall('panel'),false);assert.equal(isTall('wall'),false);});

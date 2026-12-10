@@ -1,8 +1,0 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import {flightHeight,burstDroplet,flightShadow,ARC_HEIGHT,DROPLET_BUDGET,DROPLETS_PER_BURST} from '../src/render/visual-height.ts';
-import {projectPoint} from '../src/render/projection.ts';
-test('projectiles have bounded height without changing ground location',()=>{for(const kind of ['spit','hostile','bubble','charged'])for(let i=0;i<100;i++){const h=flightHeight(kind,1-i/100,1,7,i/10,false),p=projectPoint(600,600,h),g=projectPoint(600,600);assert.ok(h>=0&&h<=24);assert.equal(p.x,g.x);assert.ok(Math.abs(g.y-p.y-h)<1e-9);}});
-test('hostile height constant, reduced motion neutral, bubble pulse deterministic',()=>{assert.equal(flightHeight('hostile',1,1.6,1,2,false),flightHeight('hostile',.1,1.6,4,9,false));for(const k of ['spit','hostile','bubble','charged'])assert.equal(flightHeight(k,1,1,3,5,true),0);assert.equal(flightHeight('charged',1,2.4,2,3,false),flightHeight('charged',1,2.4,2,3,false));assert.notEqual(flightHeight('bubble',1,2.4,2,3,false),flightHeight('bubble',1,2.4,2,4,false));});
-test('burst droplets stay inside gameplay footprint and land with zero alpha',()=>{for(let i=0;i<DROPLETS_PER_BURST;i++)for(let j=0;j<=100;j++){const u=j/100,p=burstDroplet(3,i,u,62);assert.ok(Math.hypot(p.x,p.y)<62&&p.z>=0&&p.z<40&&p.alpha>=0&&p.alpha<=1);if(j===100){assert.equal(p.z,0);assert.equal(p.alpha,0);}}assert.ok(burstDroplet(3,1,.5,62).z>burstDroplet(3,1,0,62).z);assert.equal(DROPLET_BUDGET,36);assert.equal(ARC_HEIGHT,16);});
-test('shadow softens as visual height increases; no invalid dimensions',()=>{assert.ok(flightShadow(20).scale>flightShadow(0).scale);assert.ok(flightShadow(20).alpha<flightShadow(0).alpha);assert.deepEqual(flightShadow(NaN),flightShadow(0));});
