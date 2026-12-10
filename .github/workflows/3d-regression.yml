@@ -155,7 +155,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          OLD_PAGES: 'a6ad71809b601b419d5f5ffe0f974d466d8f8ffaddeb23c8f2ef1c173f66c219'
+          OLD_PAGES: '20854fbf1700a6839a2867747e478d636c8b0e8c6959544779aa31fff72c0411'
         run: |
           set -eu
           test -f site/index.html
@@ -174,5 +174,5 @@ jobs:
           commit=$(printf 'deploy: G09 tested preview %s\n' "$GITHUB_SHA" | git commit-tree "$tree" -p "$OLD_PAGES")
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
-          git -c "http.extraheader=AUTHORIZATION: basic $auth" push origin "$commit:refs/heads/release/g09-pages-preview"
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" push origin "$commit:refs/heads/release/g09-live-mutation-preview"
           echo "Staged $commit"

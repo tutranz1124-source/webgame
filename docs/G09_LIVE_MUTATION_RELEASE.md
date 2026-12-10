@@ -1,0 +1,2 @@
+# User-authorized live mutation Pages release
+Prior CI 48495278450 passed TypeScript and 410/411 gameplay tests. Failed fixture used a stationary hostile projectile, explicitly discarded by updateHostileShots when speed===0. Correct fixture to a moving projectile crossing the player; retain damage assertion and production code unchanged. Stage only after full CI, against prior Pages 20854fbf1700a6839a2867747e478d636c8b0e8c6959544779aa31fff72c0411. User explicitly approved publication; cosmetic-only Gold remains pending. No feature-branch writes.

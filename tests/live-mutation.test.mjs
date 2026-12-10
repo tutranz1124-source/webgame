@@ -9,7 +9,7 @@ const policy={...DEFAULT_AUTO_UPGRADE,xp:true};
 test('live pending offer retains identity while movement, clock, XP and hostile damage continue',()=>{
  const s=start();pickup(s,s.progression.threshold);const offer=s.progression.offer;assert.ok(offer);assert.equal(s.paused,false);
  const x=s.position.x,t=s.elapsed;s.advance(.1,{x:1,y:0});assert.ok(s.position.x>x&&s.elapsed>t);
- const hp=s.hp;s.hostileShots.push({id:904,x:s.position.x,y:s.position.y,vx:0,vy:0,life:1,damage:7});s.advance(1/60,{x:0,y:0});assert.ok(s.hp<hp);
+ const hp=s.hp;s.hostileShots.push({id:904,x:s.position.x+1,y:s.position.y,vx:-60,vy:0,life:1,damage:7});s.advance(1/60,{x:0,y:0});assert.ok(s.hp<hp);
  const xp=s.progression.xp;pickup(s,100,902);assert.equal(s.progression.xp,xp+100);assert.equal(s.progression.offer,offer);
  assert.equal(s.canOpenShop,false);assert.equal(s.choose(offer.id,offer.choices[0].id),true);assert.notEqual(s.progression.offer,offer);assert.equal(s.choose(offer.id,offer.choices[0].id),false);assert.equal(s.paused,false);
 });
