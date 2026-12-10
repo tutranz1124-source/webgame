@@ -105,13 +105,13 @@ function sculptGeometry(kind){
 }
 const palettes={player:0x687d5d,enemy:0x73766b,biter:0x94664e,intern:0x648a91,reject:0x876277,professor:0x766989,swarm:0xa08b58,armored:0x87969b,toxic:0x749b50,support:0xa58bbc};
 const mats=Object.fromEntries(Object.entries(palettes).map(([k,v])=>[k,mat(v,anatomyProfile(k).roughness)]));
+const cores=Object.fromEntries(Object.keys(palettes).map(k=>[k,sculptGeometry(k)]));
 const skinTextureFactory=optionalArt['./creature/skin-textures.mjs']?.createSkinTextureBank;
 const skinTextureHost=createSkinTextureHost({THREE,size:skinTextureSize(params,g08.enabled),factory:skinTextureFactory,geometries:Object.values(cores)});
 stage.dataset.skinTextureSupported=String(skinTextureHost.supported);stage.dataset.skinTextureSize=String(skinTextureHost.size);
 $('skin-texture-status').textContent=skinTextureHost.size?'PBR torso '+skinTextureHost.size+' px':'Vertex skin (baseline)';$('skin-texture-links').hidden=!g08.enabled||!skinTextureHost.supported;
 const coreMats=Object.fromEntries(Object.entries(mats).map(([k,v])=>{const m=v.clone();m.vertexColors=true;return [k,skinTextureHost.apply(m)];}));
 const flashMats=Object.fromEntries(Object.entries(coreMats).map(([k,v])=>{const m=v.clone();m.color.lerp(new THREE.Color(0xffe1b9),.55);return [k,skinTextureHost.apply(m)];}));
-const cores=Object.fromEntries(Object.keys(palettes).map(k=>[k,sculptGeometry(k)]));
 const teethByKind=Object.fromEntries(Object.keys(palettes).map(k=>[k,createSpeciesTeeth(THREE,mergeGeometries,k)]));
 const ivory=mat(0xe4e2bd,.35),pupil=mat(0x191d20,.3),mouthMat=mat(0x34212c),organMat=mat(0x9bbd67,.3),bubbleMat=mat(0x71c4ac,.28),electricMat=mat(0x93d8e9,.25);
 const rigidBatch=rigidBatchEnabled(params)?createRigidCreatureBatch({THREE,scene,geometry:ball,materials:[...Object.values(mats),ivory,pupil,mouthMat,bubbleMat,electricMat]}):null;

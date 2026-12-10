@@ -16,7 +16,7 @@ async function ready(){
  throw Error('Preview unavailable');
 }
 function observe(page){page.on('pageerror',e=>evidence.errors.push(e.message));page.on('console',m=>{if(m.type()==='error')evidence.errors.push(m.text());});}
-async function gameReady(page){await page.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('HP ')&&!document.querySelector('#restart').disabled,{},{timeout:30000});}
+async function gameReady(page){try{await page.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('HP ')&&!document.querySelector('#restart').disabled,{},{timeout:30000});}catch(e){const state=await page.evaluate(()=>({status:document.querySelector('#status')?.textContent,bootError:document.querySelector('#boot-error')?.textContent,stage:{...document.querySelector('#stage')?.dataset}})).catch(()=>null);console.error('GAME_BOOT_FAILURE',JSON.stringify({url:page.url(),state,errors:evidence.errors.slice(-12)}));throw e;}}
 async function seed(page){await page.addInitScript(({key})=>{if(localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify({version:1,revision:0,gold:100}));},{key});}
 async function balance(page){return page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);}
 try{
@@ -151,7 +151,7 @@ try{
  const g08Context=await browser.newContext({viewport:{width:1280,height:800}}),g08Page=await g08Context.newPage();observe(g08Page);
  g08Page.on('dialog',d=>d.accept());
  await g08Page.goto(host+'/?practice=1&g08=1&biome=containment&preset=g08-specialist&profile=1');await gameReady(g08Page);
- const g08Active=await g08Page.locator('#stage').getAttribute('data-g08')==='true';
+ const g08Active=await g08Page.locator('#stage').getAttribute('data-g08')==='true',textureAvailable=await g08Page.locator('#stage').getAttribute('data-skin-texture-supported')==='true';
  if(process.env.GITHUB_REF==='refs/heads/integration/g08')assert.ok(g08Active,'integrated G08 must expose the real practice gate');
  if(g08Active){
   assert.equal(await g08Page.locator('#stage').getAttribute('data-biome'),'containment');
@@ -194,7 +194,7 @@ try{
   assert.match(await g08Page.locator('#build').innerText(),/Living Fortress 3/);assert.ok(await g08Page.locator('#shield-row').isVisible());
   await g08Page.waitForFunction(()=>Number(document.querySelector('#stage').dataset.fortressPulses)>0,{},{timeout:30000});await g08Page.screenshot({path:output+'/g08-fortress.png'});pass('G08 autonomous Fortress pulse rendered from actual receipt');
   // Runtime torso PBR maps, fixed quality per unsaved renderer lifetime.
-  if(await g08Page.locator('#stage').getAttribute('data-skin-texture-supported')==='true'){
+  if(textureAvailable){
    const evidenceRows=[];
    for(const size of [0,256,512]){
     await g08Page.goto(host+'/?practice=1&g08=1&director=1&profile=1&skinTexture='+size);await gameReady(g08Page);
@@ -206,7 +206,12 @@ try{
     await g08Page.locator('#restart').click();await gameReady(g08Page);await g08Page.waitForFunction(size=>{const a=JSON.parse(document.querySelector('#stage').dataset.skinTexture??'{}');return a.size===size&&a.mapped===(size>0);},size);
     const after=JSON.parse(await g08Page.locator('#stage').getAttribute('data-skin-texture'));assert.equal(after.textureCount,art.textureCount);assert.equal(after.baseMaterials,art.baseMaterials);
    }
-   await writeFile(output+'/g10-torso-textures.json',JSON.stringify(evidenceRows,null,2));pass('G10 real torso PBR maps at off/256/512, shared bank and restart stability');
+   await writeFile(output+'/g10-torso-textures.json',JSON.stringify(evidenceRows,null,2));
+   // Actual installed multi-mutation morphology, not just the unmutated base torso.
+   await g08Page.goto(host+'/?practice=1&g08=1&director=1&profile=1&skinTexture=256&preset=g08-arsenal');await gameReady(g08Page);
+   await g08Page.waitForFunction(()=>{const a=JSON.parse(document.querySelector('#stage').dataset.skinTexture??'{}');return a.size===256&&a.mapped&&a.textureCount===3;});
+   assert.match(await g08Page.locator('#build').innerText(),/Tendril.*2/);await g08Page.screenshot({path:output+'/g10-textured-arsenal.png'});
+   pass('G10 real torso PBR maps at off/256/512, shared bank, restart and mixed mutation morphology');
   }
   await g08Page.goto(host+'/?practice=1&g08=1&biome=containment&preset=boss&profile=1');await gameReady(g08Page);
   await g08Page.waitForFunction(()=>Number(document.querySelector('#stage').dataset.bossArtTier)>=1&&Number(document.querySelector('#stage').dataset.bossArtSlots)>=2,{},{timeout:30000});
@@ -279,7 +284,28 @@ try{
  await page.waitForFunction(()=>['complete','cancelled'].includes(document.querySelector('#stage').dataset.benchmarkStatus),{},{timeout:180000});
  const r=JSON.parse(await page.locator('#stage').getAttribute('data-benchmark'));await writeFile(output+'/crowd-36-rigid.json',JSON.stringify(r,null,2));
  const control=crowdReports.find(r=>r.config.crowd===36&&!r.config.lod&&!r.config.spatial);assert.equal(r.status,'complete',r.reason);assert.equal(r.validFrames,45);assert.equal(r.config.rigidBatch,true);assert.ok(r.metrics.maxRigidParts>r.metrics.maxRigidDraws);assert.ok(r.metrics.maxDrawCalls<control.metrics.maxDrawCalls);assert.deepEqual(r.final,control.final);crowdReports.push(r);await page.screenshot({path:output+'/crowd-36-rigid.png'});await c.close();pass('G08 rigid batching lowers draw calls with identical gameplay');
- await writeFile(output+'/g08-crowd-benchmark.json',JSON.stringify({...benchmarkEvidence,reports:crowdReports},null,2));for(const r of crowdReports)console.log('G08_CROWD',JSON.stringify({config:r.config,metrics:r.metrics}));pass('G08 12/24/36 actor crowd benchmark and gameplay parity');}
+ await writeFile(output+'/g08-crowd-benchmark.json',JSON.stringify({...benchmarkEvidence,reports:crowdReports},null,2));for(const r of crowdReports)console.log('G08_CROWD',JSON.stringify({config:r.config,metrics:r.metrics}));pass('G08 12/24/36 actor crowd benchmark and gameplay parity');
+ if(textureAvailable){
+  const textureReports=[];
+  for(const n of [12,24,36]){
+   const control=crowdReports.find(r=>r.config.crowd===n&&!r.config.lod&&!r.config.spatial&&!r.config.rigidBatch);assert.ok(control);assert.equal(control.config.skinTexture,0);textureReports.push(control);
+   for(const size of [256,512]){
+    const c=await browser.newContext({viewport:{width:1280,height:800},deviceScaleFactor:1,reducedMotion:'no-preference'}),page=await c.newPage();observe(page);
+    try{
+     await page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-arsenal&benchmark=1&dpr=0.75&crowd='+n+'&skinTexture='+size);await gameReady(page);
+     await page.waitForFunction(()=>['complete','cancelled'].includes(document.querySelector('#stage').dataset.benchmarkStatus),{},{timeout:180000});
+     const r=JSON.parse(await page.locator('#stage').getAttribute('data-benchmark'));await writeFile(output+'/texture-crowd-'+n+'-'+size+'.json',JSON.stringify(r,null,2));
+     assert.equal(r.status,'complete',JSON.stringify({reason:r.reason,changedKeys:r.changedKeys}));assert.equal(r.validFrames,45);assert.equal(r.warmupCompleted,15);assert.equal(r.invalidFrames,0);assert.equal(r.config.skinTexture,size);
+     assert.deepEqual({...r.config,skinTexture:0},control.config,'only texture quality may vary');assert.deepEqual(r.final,control.final,'texture quality must not affect gameplay');
+     assert.equal(r.metrics.maxDrawCalls,control.metrics.maxDrawCalls);assert.equal(r.metrics.maxTriangles,control.metrics.maxTriangles);assert.equal(r.metrics.maxTextures,control.metrics.maxTextures+3);
+     textureReports.push(r);await page.screenshot({path:output+'/texture-crowd-'+n+'-'+size+'.png'});
+    }finally{await c.close();}
+   }
+  }
+  await writeFile(output+'/g10-texture-benchmark.json',JSON.stringify({...benchmarkEvidence,reports:textureReports},null,2));
+  for(const r of textureReports)console.log('G10_TEXTURE_CROWD',JSON.stringify({config:r.config,metrics:r.metrics,final:r.final}));pass('G10 matched 12/24/36 actor texture tiers, draw topology and fixed-step gameplay parity');
+ }
+}
  assert.deepEqual(evidence.errors,[]);
 }finally{
  if(browser)await browser.close();
