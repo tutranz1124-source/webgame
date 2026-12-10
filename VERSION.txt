@@ -1,3 +1,4 @@
-G09 test build
-Source: 604c8627600d2cffeba4477be20376b82a9580cd5ba2d5c2cfdd73125dfde192
-CI run: 48495901802
+G10 visual test build
+Source: eecb1bd82b27739fa1582db853a2b67f142f97b7eb089267d5ac5bf135e4b94b
+Approved CI: 48506056502
+Staging CI: 48534182112
