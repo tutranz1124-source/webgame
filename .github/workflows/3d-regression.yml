@@ -132,7 +132,7 @@ jobs:
           git diff --exit-code -- package.json package-lock.json
 
       - name: Export approved Pages build
-        if: github.event_name == 'push' && github.ref == 'refs/heads/integration/g08' && startsWith(github.event.head_commit.message, 'G08: stage user-authorized Pages test')
+        if: github.event_name == 'push' && github.ref == 'refs/heads/integration/g08' && startsWith(github.event.head_commit.message, 'G08-PAGES-TEST')
         uses: actions/upload-artifact@v4
         with:
           name: g08-pages-dist
@@ -141,7 +141,7 @@ jobs:
           retention-days: 7
 
   stage-pages:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/integration/g08' && startsWith(github.event.head_commit.message, 'G08: stage user-authorized Pages test')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/integration/g08' && startsWith(github.event.head_commit.message, 'G08-PAGES-TEST')
     needs: native
     runs-on: ubuntu-24.04
     permissions:
