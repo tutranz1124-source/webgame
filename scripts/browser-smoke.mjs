@@ -272,6 +272,22 @@ try{
    await g08Page.waitForFunction(()=>{const s=JSON.parse(document.querySelector('#stage').dataset.toxicPresentation??'{}');return s.exposures?.length===0&&s.pulses?.length===0;});
    pass('G10 Toxic Glands target exposure parity, pause, actual tick and restart cleanup');
   }
+  await g08Page.goto(host+'/?practice=1&g08=1&bioelectricHorn=1&hornTest=1&preset=bioelectric-horn&profile=1');await gameReady(g08Page);
+  if(await g08Page.locator('#stage').getAttribute('data-bioelectric-horn')==='true'){
+   assert.match(await g08Page.locator('#build').innerText(),/Bioelectric Horn 1/);
+   const castHandle=await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,casts=JSON.parse(d.hornPresentation??'[]'),stats=JSON.parse(d.hornStats??'null');return casts.length&&stats?.casts>0?{cast:casts.at(-1),stats}:false;});
+   const {cast,stats}=await castHandle.jsonValue();await castHandle.dispose();
+   assert.equal(cast.length,250);assert.equal(cast.halfWidth,22);assert.ok(cast.targets.length>0&&cast.targets.length<=3);assert.ok(stats.hits<=stats.casts*3);
+   assert.equal(new Set(cast.targets.map(t=>t.id)).size,cast.targets.length);
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
+   const held=await g08Page.locator('#stage').evaluate(el=>({visual:JSON.parse(el.dataset.hornPresentation),time:el.dataset.simElapsed,frame:Number(el.dataset.profileFrame)}));
+   await g08Page.waitForFunction(f=>Number(document.querySelector('#stage').dataset.profileFrame)>f+2,held.frame);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);
+   assert.deepEqual(JSON.parse(await g08Page.locator('#stage').getAttribute('data-horn-presentation')),held.visual);
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.hornPresentation??'[]').length>0);
+   await g08Page.screenshot({path:output+'/g10-bioelectric-horn.png'});
+   await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.hornPresentation??'[]').length===0);
+   pass('G10 Bioelectric Horn actual cast receipt, straight footprint, pause and restart');
+  }
   // Runtime torso PBR maps, fixed quality per unsaved renderer lifetime.
   if(textureAvailable){
    const evidenceRows=[];
