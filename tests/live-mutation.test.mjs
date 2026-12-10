@@ -25,3 +25,24 @@ test('optional legacy level-up pause resumes only its own reason and never overr
 test('live mode still rejects stale terminal mutations and automatic choice after defeat',()=>{
  const s=start();pickup(s,s.progression.threshold);const o=s.progression.offer;s.hp=1;s.enemies.push({id:100,x:s.position.x,y:s.position.y,hp:20});s.advance(1/60,{x:0,y:0});assert.equal(s.runResult?.outcome,'defeat');assert.equal(s.choose(o.id,o.choices[0].id),false);assert.equal(s.autoUpgrade(policy).kind,'blocked');
 });
+
+test('cosmetic-only Gold rejects mutation shop and direct quotes while preserving wallet and XP',()=>{
+ const wallet=new GoldWallet(500),s=new VisualCombat(true,wallet,true,false,{pauseOnLevelUp:false,cosmeticOnlyGold:true,adaptiveMembrane:true},true,true);
+ s.spawnTimer=1000;s.setPause('start',false);s.elapsed=10;
+ const legacy=new VisualCombat(true,new GoldWallet(500),true,false,{},true,true);
+ const quote=legacy.progression.shopQuotes().find(q=>q.id==='spit');assert.ok(quote);
+ assert.equal(s.cosmeticOnlyGold,true);assert.equal(s.progression.cosmeticOnlyGold,true);assert.deepEqual(s.progression.shopQuotes(),[]);
+ assert.equal(s.canOpenShop,false);assert.equal(s.openShop(),false);assert.equal(s.buyShopUpgrade(quote),false);
+ assert.equal(s.progression.purchaseGold(wallet,quote),false);assert.equal(s.autoUpgrade({...policy,xp:false,gold:true}).kind,'idle');
+ assert.equal(wallet.balance,500);assert.equal(s.runStats.goldSpent,0);assert.equal(s.autoGoldSpent,0);
+ pickup(s,s.progression.threshold);assert.ok(s.progression.offer);assert.equal(s.paused,false);
+ assert.equal(s.autoUpgrade({...policy,gold:true}).kind,'xp');assert.equal(s.progression.level,2);assert.equal(wallet.balance,500);
+});
+test('cosmetic-only policy does not disable earned XP fusions; legacy shop remains compatible',()=>{
+ const wallet=new GoldWallet(500),s=new VisualCombat(true,wallet,true,false,{cosmeticOnlyGold:true,pauseOnLevelUp:false},true,true);
+ s.setPause('start',false);s.spawnTimer=1000;Object.assign(s.progression,{spit:3,slappy:3});
+ pickup(s,s.progression.threshold);const offer=s.progression.offer;const fusion=offer.choices.find(q=>q.id==='fusion');
+ assert.ok(fusion);assert.equal(s.choose(offer.id,'fusion',false,fusion.fusion.recipe),false);
+ assert.equal(s.choose(offer.id,'fusion',true,fusion.fusion.recipe),true);assert.equal(s.progression.fusionHistory.length,1);assert.equal(wallet.balance,500);assert.equal(s.paused,false);
+ const legacy=start();assert.equal(legacy.cosmeticOnlyGold,false);assert.ok(legacy.progression.shopQuotes().length>0);
+});

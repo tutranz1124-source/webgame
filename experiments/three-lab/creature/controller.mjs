@@ -10,6 +10,16 @@ const clamp=n=>Math.max(0,Math.min(1,Number.isFinite(n)?n:0));
 const same=(a,b)=>!!a&&a.length===b.length&&a.every((v,i)=>v===b[i]);
 const RANK_KEYS=MORPH_KEYS;
 const vec3=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite);
+const SPRING_IDS=Object.freeze(['acidTrail','parasiteSeeds','toxicGlands','bioelectricHorn']);
+const NEUTRAL_SPRING=Object.freeze([1,1,1]);
+// B owns spring sampling. C accepts only bounded, volume-preserving cosmetic
+// scales for installed direct organs. Invalid or missing input is neutral.
+export function acceptedOrganScale(id,motion,reduced=false){
+ if(reduced||!SPRING_IDS.includes(id)||!motion||typeof motion!=='object'||!Object.hasOwn(motion,id))return NEUTRAL_SPRING;
+ const row=motion[id],s=row?.scale;
+ if(!Number.isFinite(row?.strain)||row.strain<0||row.strain>1||!vec3(s)||s.some(v=>v<.9||v>1.12)||Math.abs(s[0]*s[1]*s[2]-1)>1e-8||(row.strain===0&&s.some(v=>v!==1)))return NEUTRAL_SPRING;
+ return s;
+}
 function freezeTree(o) {
   if(o&&typeof o==='object'&&!Object.isFrozen(o)){
     for(const v of Object.values(o))freezeTree(v);
@@ -18,6 +28,10 @@ function freezeTree(o) {
   return o;
 }
 function cuesFor(organ,w,fused) {
+  if(organ.id==='bioelectricHorn')return [0,clamp(w.bioelectricHornRelease)];
+  if(organ.id==='toxicGlands')return [0,clamp(w.toxicGlandsRelease)];
+  if(organ.id==='parasiteSeeds')return [0,clamp(w.parasiteSeedsRelease)];
+  if(organ.id==='acidTrail')return [0,clamp(w.acidTrailRelease)];
   if(organ.id==='neural-gland')return [clamp(fused.spitCharge),clamp(fused.spitRelease)];
   if(organ.id==='kinetic-arm')return [clamp(fused.slapCharge),clamp(fused.slapReach)];
   if(organ.id==='fortress-gut')return [clamp(fused.fortressCharge),clamp(fused.fortressRelease)];
@@ -109,7 +123,7 @@ export function createCreatureController({growthDuration=.65,bodyDuration=0}={})
     current=next;time=elapsed;invalidate();
     return synced(delta);
   }
-  function pose({elapsed,coreScale,center=[0,24,0],weapon={},fusionResponse,hit=0,reduced=false,protectedBounds,shockProgress,attachment,fusion,acidMorph}){
+  function pose({elapsed,coreScale,center=[0,24,0],weapon={},organMotion,fusionResponse,hit=0,reduced=false,protectedBounds,shockProgress,attachment,fusion,acidMorph}){
     if(!current)throw new Error('Sync progression before posing');
     checkTime(elapsed);
     if(!vec3(coreScale)||coreScale.some(v=>v<=0)||!vec3(center)||!weapon||typeof weapon!=='object')throw new RangeError('Invalid pose input');
@@ -143,7 +157,9 @@ export function createCreatureController({growthDuration=.65,bodyDuration=0}={})
       const flex=release-charge*.45,size=organ.neckSize;
       const pulse=1+charge*.12+release*.08;
       const rawScale=organ.id==='slobber-gland'?attachment.glandScale.slice():organ.scale.map((v,i)=>v*Math.sqrt(g)*(i===1?pulse:1+charge*.06+fortressPulse*.10));
-      const scale=morph?mix(old.scale,rawScale,k):rawScale;
+      const springScale=acceptedOrganScale(organ.id,organMotion,reduced);
+      const deformed=springScale===NEUTRAL_SPRING?rawScale:rawScale.map((v,i)=>v*springScale[i]);
+      const scale=morph?mix(old.scale,deformed,k):deformed;
       const allowed=organ.id==='slobber-gland'?['hand1']:[];
       let target=null,externalShift=0;
       const attach=(start,end)=>{const a=g>0?adjustExternalTip(end,Math.max(...scale),face,{ignore:allowed}):{position:end,shift:0};externalShift=a.shift;return externalFrame(start,a.position);};
@@ -163,8 +179,8 @@ export function createCreatureController({growthDuration=.65,bodyDuration=0}={})
       }
       const length=target?.length,prev=node.last,dirty=!prev||prev.g!==g||prev.flex!==flex||prev.size!==size||prev.length!==length;
       if(dirty){poseNeck(node.neck,organ.neck,{growth:g,flex,size,straightLength:length});node.last={g,flex,size,length};}
-      if(dirty||node.charge!==charge||node.release!==release||node.fortressPulse!==fortressPulse)geometryChanged=true;
-      node.charge=charge;node.release=release;node.fortressPulse=fortressPulse;
+      if(dirty||node.charge!==charge||node.release!==release||node.fortressPulse!==fortressPulse||!same(node.springScale,springScale))geometryChanged=true;
+      node.charge=charge;node.release=release;node.fortressPulse=fortressPulse;node.springScale=springScale.slice();
       const frame=target?.frame??frameFor(organ.socket,coreScale,center);
       if(target)geometryChanged=true;
       if(organ.id==='shock-gut')gutCenter=toBody(frame,node.neck.tip);

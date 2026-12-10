@@ -1,0 +1,5 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {createToxicCloud} from './toxic-cloud.mjs';
+test('native Three point batch reuses buffers, updates draw range, clears and disposes',()=>{const scene=new THREE.Scene(),h=createToxicCloud({THREE,scene,enabled:true}),p={id:1,born:1,x:20,y:30,radius:150,targetIds:[8]};const mesh=scene.children[0],g=mesh.geometry,m=mesh.material,position=g.attributes.position;let gd=0,md=0;g.addEventListener('dispose',()=>gd++);m.addEventListener('dispose',()=>md++);assert.equal(h.sync([p],1,'enhanced',false,800),16);assert.equal(g.drawRange.count,16);assert.equal(mesh.visible,true);assert.equal(m.uniforms.viewportPixels.value,800);assert.equal(h.sync([p],1.1,'standard',false,500),8);assert.equal(g.attributes.position,position);assert.equal(g.drawRange.count,8);assert.equal(h.sync([p],1.1,'enhanced',true,500),0);assert.equal(mesh.visible,false);h.clear();h.dispose();h.dispose();assert.equal(scene.children.length,0);assert.equal(gd,1);assert.equal(md,1);});

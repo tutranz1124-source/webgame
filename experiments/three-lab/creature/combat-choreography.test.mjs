@@ -27,7 +27,7 @@ test('Spit, Bubble and Wiring have distinct authored post-contact recovery beats
  assert.ok(wiring.arms[0][1]>0&&wiring.body.pitch<0);
  assert.equal(new Set([spit,bubble,wiring].map(v=>JSON.stringify(v))).size,3);
 });
-test('all eight accepted styles remain continuous, bounded and neutral at recovery',()=>{
+test('all accepted styles remain continuous, bounded and neutral at recovery',()=>{
  for(const w of COMBAT_STYLE_IDS){
   let prev=style([attack(w)]);
   for(let i=0;i<=240;i++){
@@ -76,4 +76,70 @@ test('player composition accepts optional Homeostasis telemetry without inventin
  assert.ok(b.evolutionResponse.homeostasisRecovery.weight>0);assert.deepEqual(a.animation.cues,b.animation.cues);
  assert.deepEqual(b.combatStyle.stance,{brace:0,weightShift:0});
  assert.equal(samplePlayerPresentation(a.state,{...next,animation:{attacks:[],paused:true}}).evolutionResponse.homeostasisRecovery,undefined);
+});
+
+test('Acid Trail secretion crouch and rebound do not animate Acid Pop organs or invent melee reach',()=>{
+ const a=style([attack('acidTrail')]),b=style([attack('acidTrail','follow-through',.46)]);
+ assert.ok(a.body.y<0&&a.body.pitch<0&&b.body.y>0&&b.body.pitch>0);
+ assert.equal(a.gland,1);assert.equal(a.gut,1);assert.equal(a.jaw,1);
+ assert.equal(a.arms[0][0],0);assert.equal(a.arms[1][2],0);
+ assert.deepEqual(style([{...attack('acidTrail'),releasedAt:undefined}]),style());
+ assert.notDeepEqual(a,style([attack('acid')]));
+});
+test('actual player presentation routes accepted Acid Trail cue to C without changing Acid Pop or arm roots',()=>{
+ const input={time:2,heading:0,progression:{acidTrail:1,acid:1,level:2},animation:{attacks:[attack('acidTrail')]},dt:1/60};
+ const p=samplePlayerPresentation(null,input),q=samplePlayerPresentation(null,{...input,animation:{attacks:[]}});
+ assert.equal(p.animation.cues.acidTrailRelease,1);assert.equal(p.animation.cues.bubbleRelease,0);
+ assert.deepEqual(p.attack.gut,q.attack.gut);
+ assert.deepEqual(p.arms.map(a=>a.start),q.arms.map(a=>a.start));
+ assert.ok(p.body.y<q.body.y);
+ const reduced=samplePlayerPresentation(null,{...input,reduced:true});assert.equal(reduced.animation.cues.acidTrailRelease,0);
+});
+
+test('Parasite primary ejection is actor-local, mirrored and distinct from all other weapon channels',()=>{
+ const right=style([attack('parasiteSeeds','active',0,Math.PI/2)]),left=style([attack('parasiteSeeds','active',0,-Math.PI/2)]),front=style([attack('parasiteSeeds')]);
+ assert.ok(right.body.roll>0&&left.body.roll<0&&front.body.pitch>0);near(right.body.roll,-left.body.roll);
+ near(right.body.pitch,0);near(front.body.roll,0);near(style([attack('parasiteSeeds','active',0,Math.PI)],Math.PI/2).body.roll,right.body.roll);
+ assert.equal(right.gland,1);assert.equal(right.gut,1);assert.equal(right.jaw,1);assert.equal(right.arms[1][2],0);
+ assert.deepEqual(style([{...attack('parasiteSeeds'),releasedAt:undefined}]),style());assert.deepEqual(style([{...attack('parasiteSeeds'),heading:NaN}]),style());
+});
+test('actual player composition keeps Parasite Seeds independent from other organs and core attack geometry',()=>{
+ const input={time:2,heading:0,progression:{parasiteSeeds:1,acidTrail:1,level:2},animation:{attacks:[attack('parasiteSeeds')]},dt:1/60};
+ const p=samplePlayerPresentation(null,input),q=samplePlayerPresentation(null,{...input,animation:{attacks:[]}});
+ assert.equal(p.animation.cues.parasiteSeedsRelease,1);assert.equal(p.animation.cues.acidTrailRelease,0);
+ assert.deepEqual(p.attack.gut,q.attack.gut);assert.deepEqual(p.attack.gland,q.attack.gland);
+ assert.deepEqual(p.arms.map(a=>a.start),q.arms.map(a=>a.start));assert.ok(p.body.pitch>q.body.pitch);
+ assert.equal(samplePlayerPresentation(null,{...input,reduced:true}).animation.cues.parasiteSeedsRelease,0);
+});
+
+test('Toxic Glands radial exhalation is symmetric, independent of aim and existing organs',()=>{
+ const a=style([attack('toxicGlands')]),b=style([attack('toxicGlands','follow-through',.48)]);
+ assert.ok(a.body.y<0&&b.body.y>0);assert.equal(a.body.roll,0);assert.equal(a.stance.weightShift,0);
+ assert.deepEqual(style([attack('toxicGlands','active',0,Math.PI/2)],Math.PI),a);
+ assert.equal(a.gland,1);assert.equal(a.gut,1);assert.equal(a.jaw,1);assert.equal(a.arms[0][0],0);assert.equal(a.arms[1][2],0);
+ assert.notDeepEqual(a,style([attack('acidTrail')]));
+ assert.deepEqual(style([{...attack('toxicGlands'),releasedAt:undefined}]),style());
+});
+test('actual player composition routes Toxic Glands release without triggering other organ cues',()=>{
+ const input={time:2,heading:0,progression:{toxicGlands:1,acidTrail:1,parasiteSeeds:1,level:2},animation:{attacks:[attack('toxicGlands')]},dt:1/60};
+ const p=samplePlayerPresentation(null,input),q=samplePlayerPresentation(null,{...input,animation:{attacks:[]}});
+ assert.equal(p.animation.cues.toxicGlandsRelease,1);assert.equal(p.animation.cues.acidTrailRelease,0);assert.equal(p.animation.cues.parasiteSeedsRelease,0);
+ assert.deepEqual(p.attack.gut,q.attack.gut);assert.deepEqual(p.attack.gland,q.attack.gland);
+ assert.deepEqual(p.arms.map(a=>a.start),q.arms.map(a=>a.start));assert.ok(p.body.y<q.body.y);
+ assert.equal(samplePlayerPresentation(null,{...input,reduced:true}).animation.cues.toxicGlandsRelease,0);
+});
+
+test('Bioelectric Horn sharp recoil mirrors accepted aim and leaves other organ channels untouched',()=>{
+ const r=style([attack('bioelectricHorn','active',0,Math.PI/2)]),l=style([attack('bioelectricHorn','active',0,-Math.PI/2)]),front=style([attack('bioelectricHorn')]);
+ assert.ok(r.body.roll>0&&l.body.roll<0&&front.body.pitch<0);near(r.body.roll,-l.body.roll);near(front.body.roll,0);
+ assert.ok(style([attack('bioelectricHorn','follow-through',.30)]).body.pitch>0);
+ assert.equal(r.gland,1);assert.equal(r.gut,1);assert.equal(r.jaw,1);assert.equal(r.arms[1][2],0);
+ assert.deepEqual(style([{...attack('bioelectricHorn'),releasedAt:undefined}]),style());
+});
+test('actual player composition routes Horn independent of Wiring, and preserves contact-only Chitin',()=>{
+ const input={time:2,heading:0,progression:{bioelectricHorn:1,wiring:1,chitinBlades:1,level:2},animation:{attacks:[attack('bioelectricHorn')]},dt:1/60};
+ const p=samplePlayerPresentation(null,input),q=samplePlayerPresentation(null,{...input,animation:{attacks:[]}});
+ assert.equal(p.animation.cues.bioelectricHornRelease,1);assert.equal(p.animation.cues.electricRelease,0);
+ assert.deepEqual(p.attack.antenna,q.attack.antenna);assert.deepEqual(p.arms.map(a=>a.start),q.arms.map(a=>a.start));
+ assert.ok(p.body.pitch<q.body.pitch);assert.equal(p.chitinResponse,undefined);
 });

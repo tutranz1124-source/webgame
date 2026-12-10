@@ -1,10 +1,11 @@
+import {XP_WEAPON_IDS,XP_WEAPON_CATALOG,isXpWeaponId,type XpWeaponRanks} from './xp-weapon-registry.ts';
 import {EVOLUTION_WEAPONS,validEvolutionRanks,type EvolutionRanks} from './evolution.ts';
 // Single fusion registry. All mutations are run-local; passive sources do not occupy weapon slots.
-export const WEAPON_IDS=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress',...EVOLUTION_WEAPONS] as const;
+export const WEAPON_IDS=['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress',...EVOLUTION_WEAPONS,...XP_WEAPON_IDS] as const;
 export type FusionWeapon=typeof WEAPON_IDS[number];
 export type FusionInput='spit'|'slappy'|'bubble'|'wiring'|'speed'|'health';
 export type FusionResult='shock'|'slobber'|'acid'|'handshake'|'neural'|'kinetic'|'fortress';
-export type FusionRanks=Readonly<{spit:number;slappy:number;bubble:number;wiring:number;shock:number;slobber?:number;acid?:number;handshake?:number;neural?:number;kinetic?:number;fortress?:number;speed?:number;health?:number}>&EvolutionRanks;
+export type FusionRanks=Readonly<{spit:number;slappy:number;bubble:number;wiring:number;shock:number;slobber?:number;acid?:number;handshake?:number;neural?:number;kinetic?:number;fortress?:number;speed?:number;health?:number}>&EvolutionRanks&XpWeaponRanks;
 export const FUSION_CATALOG=Object.freeze([
  Object.freeze({recipe:'shock-bubbles' as const,inputs:Object.freeze(['bubble','wiring'] as const),result:'shock' as const,name:'Shock Bubbles',experimental:false,g08:false,description:'Charged bubbles burst then chain.'}),
  Object.freeze({recipe:'slobber-slapper' as const,inputs:Object.freeze(['spit','slappy'] as const),result:'slobber' as const,name:'Slobber Slapper',experimental:true,g08:false,description:'Sweeping limb ejects a three-shot goo fan.'}),
@@ -17,7 +18,7 @@ export const FUSION_CATALOG=Object.freeze([
 export type FusionPreview=Readonly<{recipe:typeof FUSION_CATALOG[number]['recipe'];inputs:ReadonlyArray<Readonly<{id:FusionInput;rank:number}>>;result:Readonly<{id:FusionResult;rank:number}>;slotsBefore:number;slotsAfter:number}>;
 export const MAX_ACTIVE_WEAPONS=4;
 export const fusionInputKind=(id:FusionInput):'weapon'|'passive'=>id==='speed'||id==='health'?'passive':'weapon';
-export const fusionRankCap=(id:FusionInput|FusionWeapon):number=>id==='speed'||id==='health'?3:5;
+export const fusionRankCap=(id:FusionInput|FusionWeapon):number=>id==='speed'||id==='health'?3:isXpWeaponId(id)?XP_WEAPON_CATALOG[id].maxRank:5;
 export function activeWeaponSlots(r:FusionRanks):number{return WEAPON_IDS.filter(id=>(r[id]??0)>0).length;}
 export function transferFusionRank(a:number,b:number):number|null {
  if(![a,b].every(n=>Number.isInteger(n)&&n>=3&&n<=5))return null;

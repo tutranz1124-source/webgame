@@ -43,7 +43,7 @@ export function createSkinTextureBank(THREE,size=256){
 // Region-specific detail strength over the same shared map set. These are
 // surface treatments, not new texture atlases or cosmetic entitlements.
 // Only sphere-derived organs and UV-bearing bone/plate geometry may use them.
-const ORGAN_NORMAL_STRENGTH=Object.freeze({gland:.18,bubble:.08,acid:.22,charged:.28,electric:.32,ivory:.55,plate:.72});
+const ORGAN_NORMAL_STRENGTH=Object.freeze({gland:.18,bubble:.08,acid:.22,toxic:.24,charged:.28,electric:.32,ivory:.55,plate:.72});
 export function createOrganSurfaceParams(THREE,bank){
  if(!bank)return null;
  const maps=bank.materialParams();

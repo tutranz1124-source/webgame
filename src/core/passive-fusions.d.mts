@@ -11,3 +11,6 @@ export function shieldStep(state:ShieldState,level:number,dt:number):ShieldState
 export function shieldHit(state:ShieldState,level:number,damage:number):{state:ShieldState;absorbed:number;damage:number;burst:{radius:number;damage:number}|null};
 
 export function fortressPulse(level:number):{radius:number;damage:number;interval:number};
+
+export const BASTION_PULSE_RULES:Readonly<{minimumShieldFraction:number}>;
+export function bastionPulseReady(level:number,shield:number,capstones?:boolean):boolean;

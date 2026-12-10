@@ -16,6 +16,8 @@ export function createSkinTextureHost({THREE,size,factory,geometries}){
  const bank=enabled?factory(THREE,size):null,maps=bank?.materialParams();let disposed=false;
  const materials=new Set();
  return {supported:typeof factory==='function',size:bank?.size??0,
+  // Borrow maps without exposing the bank's disposal authority. Borrower must be disposed first.
+  borrowMaps(){return bank&&!disposed?Object.freeze({materialParams:()=>({...maps})}):null;},
   apply(material){if(!bank||disposed)return material;Object.assign(material,maps);material.normalScale.set(.45,.45);material.needsUpdate=true;materials.add(material);return material;},
   snapshot(material,geometry,renderer){const mapped=!!(bank&&!disposed&&material?.map===maps.map&&material?.normalMap===maps.normalMap&&material?.roughnessMap===maps.roughnessMap&&geometry?.attributes?.uv?.count===geometry?.attributes?.position?.count);
    return {size:bank?.size??0,textureCount:disposed?0:bank?.textureCount??0,baseLevelBytes:disposed?0:bank?.baseLevelBytes??0,baseMaterials:materials.size,mapped,rendererTextures:renderer?.info?.memory?.textures??null};

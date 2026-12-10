@@ -1,3 +1,6 @@
+import {ADAPTIVE_RULES,validAdaptiveRank} from './adaptive-membrane.ts';
+import {SERRATED_RULES,serratedDamage,validSerratedRank} from './serrated-tissue.ts';
+import {XP_WEAPON_IDS,XP_WEAPON_CATALOG,isXpWeaponId,xpWeaponEnabled,enabledXpWeaponIds,type XpWeaponId} from './xp-weapon-registry.ts';
 import {specializationOptions,validSpecialization,validSpecializations,specializedMembrane,specializedRegeneration,type SpecializationId,type SpecializableId,type SpecializationSnapshot} from './specialization.ts';
 import {EVOLUTION_CATALOG,EVOLUTION_IDS,evolutionDamage,evolutionFootprint,CAPSTONE_RULES,type EvolutionId} from './evolution.ts';
 import { activeWeaponSlots, MAX_ACTIVE_WEAPONS, sourceConsumed, validFusionRanks, resolveFusion, sameFusion, type FusionPreview, FUSION_CATALOG } from './fusion.ts';
@@ -6,7 +9,7 @@ import { unstableFactors, isUnstableId, type UnstableId } from './unstable.ts';
 import { shopPrice, type ShopQuote, type ShopUpgradeId } from './evolution-shop.ts';
 import type { GoldWallet } from './gold-economy.ts';
 
-export type UpgradeId = EvolutionId | 'spit' | 'slappy' | 'bubble' | 'wiring' | 'fusion' | 'shock' | 'slobber' | 'acid' | 'handshake' | 'neural' | 'kinetic' | 'fortress' | 'attack' | 'speed' | 'health' | 'recover';
+export type UpgradeId = EvolutionId | XpWeaponId | 'serratedTissue' | 'adaptiveMembrane' | 'spit' | 'slappy' | 'bubble' | 'wiring' | 'fusion' | 'shock' | 'slobber' | 'acid' | 'handshake' | 'neural' | 'kinetic' | 'fortress' | 'attack' | 'speed' | 'health' | 'recover';
 export type Upgrade = Readonly<{id:UpgradeId;name:string;description:string;fusion?:FusionPreview;specializationOptions?:readonly Readonly<{id:SpecializationId;name:string;description:string}>[]}>;
 export type Offer = Readonly<{id:number;level:number;choices:ReadonlyArray<Upgrade>;fusionOptions?:readonly FusionPreview[]}>;
 export const BUBBLE_RULES = Object.freeze({damage:18,rankDamage:5,interval:1.7,speed:70,life:2.4,contact:18,radius:62,range:300,cap:12});
@@ -38,7 +41,22 @@ export class Progression {
   bone=0;
   membrane=0;
   regeneration=0;
+  adaptiveMembrane=0;
+  readonly adaptiveMembraneEnabled:boolean;
+  serratedTissue=0;
+  readonly serratedTissueEnabled:boolean;
+  acidTrail=0;
+  readonly acidTrailEnabled:boolean;
+  parasiteSeeds=0;
+  readonly parasiteSeedsEnabled:boolean;
+  chitinBlades=0;
+  readonly chitinBladesEnabled:boolean;
+  toxicGlands=0;
+  readonly toxicGlandsEnabled:boolean;
+  bioelectricHorn=0;
+  readonly bioelectricHornEnabled:boolean;
   readonly evolutionEnabled:boolean;
+  readonly cosmeticOnlyGold:boolean;
   readonly specializationEnabled:boolean;
   readonly capstonesEnabled:boolean;
   readonly fusionCapstonesEnabled:boolean;
@@ -46,7 +64,7 @@ export class Progression {
   private branches:Partial<Record<SpecializableId,SpecializationId>>={};
   get specializations():SpecializationSnapshot{return Object.freeze({...this.branches});}
   specializationFor(id:SpecializableId):SpecializationId|undefined{return this.specializationEnabled&&this[id]>=3?this.branches[id]:undefined;}
-  private validBuild():boolean{return validFusionRanks(this)&&validSpecializations(this.branches,this)&&(!this.specializationEnabled||this.evolutionEnabled);}
+  private validBuild():boolean{return validAdaptiveRank(this.adaptiveMembrane)&&(this.adaptiveMembraneEnabled||this.adaptiveMembrane===0)&&validSerratedRank(this.serratedTissue)&&(this.serratedTissueEnabled||this.serratedTissue===0)&&XP_WEAPON_IDS.every(id=>xpWeaponEnabled(this,id)||this[id]===0)&&validFusionRanks(this)&&validSpecializations(this.branches,this)&&(!this.specializationEnabled||this.evolutionEnabled);}
   private readonly g08Fusion:boolean;
   private readonly experimentalFusion:boolean;
   private readonly fusionEnabled:boolean;
@@ -58,7 +76,7 @@ export class Progression {
   }
   private history:FusionPreview[] = [];
   // Until the attack and confirmation UI ship, the normal game never opts in.
-  constructor(fusionEnabled=false,experimentalFusion=false,g08Fusion=false,evolutionEnabled=false,specializationEnabled=false,capstonesEnabled=false,fusionCapstonesEnabled=false){this.fusionCapstonesEnabled=fusionEnabled&&experimentalFusion&&g08Fusion&&fusionCapstonesEnabled===true;this.evolutionEnabled=evolutionEnabled;this.capstonesEnabled=evolutionEnabled&&capstonesEnabled===true;this.specializationEnabled=evolutionEnabled&&specializationEnabled;this.g08Fusion=g08Fusion;this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;}
+  constructor(fusionEnabled=false,experimentalFusion=false,g08Fusion=false,evolutionEnabled=false,specializationEnabled=false,capstonesEnabled=false,fusionCapstonesEnabled=false,acidTrailEnabled=false,parasiteSeedsEnabled=false,chitinBladesEnabled=false,toxicGlandsEnabled=false,bioelectricHornEnabled=false,serratedTissueEnabled=false,adaptiveMembraneEnabled=false,cosmeticOnlyGold=false){this.cosmeticOnlyGold=cosmeticOnlyGold===true;this.adaptiveMembraneEnabled=evolutionEnabled&&adaptiveMembraneEnabled===true;this.serratedTissueEnabled=evolutionEnabled&&serratedTissueEnabled===true;this.bioelectricHornEnabled=evolutionEnabled&&bioelectricHornEnabled===true;this.toxicGlandsEnabled=evolutionEnabled&&toxicGlandsEnabled===true;this.chitinBladesEnabled=evolutionEnabled&&chitinBladesEnabled===true;this.parasiteSeedsEnabled=evolutionEnabled&&parasiteSeedsEnabled===true;this.acidTrailEnabled=evolutionEnabled&&acidTrailEnabled===true;this.fusionCapstonesEnabled=fusionEnabled&&experimentalFusion&&g08Fusion&&fusionCapstonesEnabled===true;this.evolutionEnabled=evolutionEnabled;this.capstonesEnabled=evolutionEnabled&&capstonesEnabled===true;this.specializationEnabled=evolutionEnabled&&specializationEnabled;this.g08Fusion=g08Fusion;this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;}
   get fusionHistory():ReadonlyArray<FusionPreview>{return Object.freeze([...this.history]);}
   attack = 0;
   speed = 0;
@@ -113,11 +131,14 @@ export class Progression {
     if(this.fusionEnabled&&this.experimentalFusion&&this.slobber>0&&this.slobber<5)choices.push({id:'slobber',name:'Slobber Slapper',description:`Rank ${this.slobber} → ${this.slobber+1}: sweep damage ${this.slobberDamage} → ${this.slobberDamage+6}; goo ${this.slobberGooDamage} → ${this.slobberGooDamage+2}`});
     if(this.fusionEnabled&&this.experimentalFusion&&this.acid>0&&this.acid<5)choices.push({id:'acid',name:'Acid Pop',description:`Rank ${this.acid} → ${this.acid+1}: splash damage ${this.acidDamage} → ${this.acidDamage+ACID_RULES.rankDamage}`});
     if(this.fusionEnabled&&this.experimentalFusion&&this.handshake>0&&this.handshake<5)choices.push({id:'handshake',name:'Shocking Handshake',description:`Rank ${this.handshake} → ${this.handshake+1}: sweep ${this.handshakeDamage} → ${this.handshakeDamage+6}; chain ${this.handshakeChainDamage} → ${this.handshakeChainDamage+3}`});
-    if(this.fusionEnabled&&this.experimentalFusion&&this.g08Fusion)for(const id of ['neural','kinetic','fortress'] as const)if(this[id]>0&&this[id]<5){const recipe=FUSION_CATALOG.find(q=>q.result===id)!;choices.push({id,name:recipe.name,description:`Rank ${this[id]} → ${this[id]+1}: strengthen ${id==='neural'?'projectile and chain':id==='kinetic'?'charged sweep (may break one incoming projectile)':'shield, autonomous pulse and break burst'}.${id==='neural'&&this.neural===4&&this.fusionCapstonesEnabled?' Execution Relay: direct projectile kills extend first chain hop to 135 and add one chain target.':id==='kinetic'&&this.kinetic===4&&this.fusionCapstonesEnabled?' Momentum Shockwave: at 75% movement charge or higher, extend sweep by 24 radius with half damage beyond the normal edge.':''}`});}
+    if(this.fusionEnabled&&this.experimentalFusion&&this.g08Fusion)for(const id of ['neural','kinetic','fortress'] as const)if(this[id]>0&&this[id]<5){const recipe=FUSION_CATALOG.find(q=>q.result===id)!;choices.push({id,name:recipe.name,description:`Rank ${this[id]} → ${this[id]+1}: strengthen ${id==='neural'?'projectile and chain':id==='kinetic'?'charged sweep (may break one incoming projectile)':'shield, autonomous pulse and break burst'}.${id==='neural'&&this.neural===4&&this.fusionCapstonesEnabled?' Execution Relay: direct projectile kills extend first chain hop to 135 and add one chain target.':id==='kinetic'&&this.kinetic===4&&this.fusionCapstonesEnabled?' Momentum Shockwave: at 75% movement charge or higher, extend sweep by 24 radius with half damage beyond the normal edge.':id==='fortress'&&this.fortress===4&&this.fusionCapstonesEnabled?' Bastion Pulse: at 75% shield capacity or higher, a pulse can intercept one incoming projectile even without a nearby enemy.':''}`});}
     if(this.evolutionEnabled)for(const id of EVOLUTION_IDS){const rule=EVOLUTION_CATALOG[id],rank=this[id];if(rank>=rule.maxRank||(rule.kind==='weapon'&&rank===0&&this.activeSlots>=MAX_ACTIVE_WEAPONS))continue;
       const next=rank+1,branch=this.specializationFor(id),weapon=id==='tendril'||id==='bone'?evolutionFootprint(id,next,branch,this.capstonesEnabled):null,shield=specializedMembrane(branch),regen=specializedRegeneration(branch),description=id==='tendril'?`${evolutionDamage(id,next,branch)} damage · ${Math.round(weapon!.halfAngle*360/Math.PI)}° sector · radius ${weapon!.radius} · up to ${weapon!.targets} enemies · may break one incoming projectile`:id==='bone'?`${evolutionDamage(id,next,branch)} damage · 360° burst · radius ${Number(weapon!.radius.toFixed(2))}${weapon!.capstone==='spike-ring'?` · outer ring beyond ${weapon!.innerRadius} deals ${CAPSTONE_RULES.boneOuterDamageFactor*100}% damage`:''} · may break one incoming projectile`:id==='membrane'?`${8+(next-1)*4+shield.capacityBonus} separate shield · recharge ${shield.rechargeRate}/s after 5s without hit`:`${next*.5*regen.rateFactor} HP/s after ${regen.delay}s without hit`;
       const options=this.specializationEnabled&&next===3&&!branch?specializationOptions(id):undefined;
       choices.push({id,name:rule.name,description:`Rank ${rank} → ${next}: ${description}.${options?' Choose one specialization; modifiers are scoped to this mutation.':''}`,...(options?{specializationOptions:options}:{})});}
+    for(const id of enabledXpWeaponIds(this)){const q=XP_WEAPON_CATALOG[id],rank=this[id];if(rank<q.maxRank&&(rank>0||this.activeSlots<MAX_ACTIVE_WEAPONS))choices.push({id,name:q.name,description:q.description(rank)});}
+    if(this.serratedTissueEnabled&&this.serratedTissue<SERRATED_RULES.maxRank&&(this.serratedTissue>0||this.slappy>0||this.slobber>0||this.handshake>0||this.kinetic>0||this.tendril>0||this.chitinBlades>0))choices.push({id:'serratedTissue',name:SERRATED_RULES.name,description:`Rank ${this.serratedTissue} → ${this.serratedTissue+1}: surviving enemies hit by physical melee attacks bleed for three ticks of ${serratedDamage(this.serratedTissue+1)} damage · first tick after .1s, then every .5s · maximum 12 targets · no stacking or refresh · XP only · no weapon slot.`});
+    if(this.adaptiveMembraneEnabled&&this.adaptiveMembrane<ADAPTIVE_RULES.maxRank)choices.push({id:'adaptiveMembrane',name:ADAPTIVE_RULES.name,description:`Rank ${this.adaptiveMembrane} → ${this.adaptiveMembrane+1}: reduce repeated damage from the same known source by ${(this.adaptiveMembrane+1)*10}% within 12s · before shields · switching source resets adaptation · XP only · no weapon slot.`});
     return choices;
   }
   private prepare():void {
@@ -129,6 +150,9 @@ export class Progression {
     if(this.fusionEnabled&&this.experimentalFusion&&this.acid>0)order.push('acid');
     if(this.fusionEnabled&&this.experimentalFusion&&this.handshake>0)order.push('handshake');
     if(this.fusionEnabled&&this.experimentalFusion&&this.g08Fusion)for(const id of ['neural','kinetic','fortress'] as const)if(this[id]>0)order.push(id);
+    order.push(...enabledXpWeaponIds(this));
+    if(this.serratedTissueEnabled)order.push('serratedTissue');
+    if(this.adaptiveMembraneEnabled)order.push('adaptiveMembrane');
     if(this.evolutionEnabled)order.push(...EVOLUTION_IDS);
     const start=(this.level-1)*3%order.length;
     const ordered=order.slice(start).concat(order.slice(0,start)).flatMap(id=>choices.filter(c=>c.id===id)).slice(0,3);
@@ -167,14 +191,17 @@ export class Progression {
   }
   private applyMutation(choice:UpgradeId,fusion:FusionPreview|null,specialization?:SpecializationId):void {
     if(fusion){for(const input of fusion.inputs)this[input.id]=0;this[fusion.result.id]=fusion.result.rank;this.history.push(fusion);}
+    if(choice==='adaptiveMembrane'){this.adaptiveMembrane++;return;}
+    if(choice==='serratedTissue'){this.serratedTissue++;return;}
+    if(isXpWeaponId(choice)){this[choice]++;return;}
     if(choice==='tendril'||choice==='bone'||choice==='membrane'||choice==='regeneration'){this[choice]++;if(specialization)this.branches[choice]=specialization;return;}
     if(choice==='spit')this.spit++;else if(choice==='slappy')this.slappy++;else if(choice==='bubble')this.bubble++;else if(choice==='wiring')this.wiring++;else if(choice==='shock')this.shock++;else if(choice==='slobber')this.slobber++;else if(choice==='acid')this.acid++;else if(choice==='handshake')this.handshake++;else if(choice==='neural')this.neural++;else if(choice==='kinetic')this.kinetic++;else if(choice==='fortress')this.fortress++;else if(choice==='attack')this.attack++;else if(choice==='speed')this.speed++;else if(choice==='health')this.health++;
   }
   /** Same eligibility as XP upgrades, without rotating the available catalog. */
   shopQuotes():readonly ShopQuote[] {
-    if(this.current||this.xp>=this.threshold)return Object.freeze([]);
+    if(this.cosmeticOnlyGold||this.current||this.xp>=this.threshold)return Object.freeze([]);
     if(!this.validBuild()||![this.attack,this.speed,this.health].every(n=>Number.isInteger(n)&&n>=0&&n<=3))return Object.freeze([]);
-    const quotes:ShopQuote[]=this.eligibleChoices().map(choice=>{
+    const quotes:ShopQuote[]=this.eligibleChoices().filter(choice=>choice.id!=='adaptiveMembrane'&&choice.id!=='serratedTissue'&&!isXpWeaponId(choice.id)).map(choice=>{
       const id=choice.id as Exclude<ShopUpgradeId,'fusion'>,fromRank=this[id],toRank=fromRank+1;
       return Object.freeze({...choice,id,fromRank,toRank,cost:shopPrice(id,toRank)});
     });
@@ -183,7 +210,7 @@ export class Progression {
   }
   /** Synchronous transaction: revalidate the quote before debit; no callbacks between debit and mutation. */
   purchaseGold(wallet:GoldWallet,quote:ShopQuote,confirmed=false,specialization?:SpecializationId):boolean {
-    if(!quote)return false;
+    if(this.cosmeticOnlyGold||!quote)return false;
     const current=this.shopQuotes().find(q=>q.id===quote.id&&(q.id!=='fusion'||sameFusion(q.fusion!,quote.fusion)));
     if(!current||current.cost!==quote.cost||current.fromRank!==quote.fromRank||current.toRank!==quote.toRank)return false;
     if(current.fusion&&(confirmed!==true||!quote.fusion||!sameFusion(current.fusion,quote.fusion)))return false;

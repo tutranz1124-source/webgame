@@ -1,0 +1,36 @@
+import {sculptPoint} from '../anatomy.mjs';
+import {livingSkinTint} from './living-skin.mjs';
+import {createSpeciesTeeth,createFaceGeometryBank,FACE_PARTS} from './species-face.mjs';
+export const STATIC_PREVIEW_KINDS=Object.freeze(['enemy','biter','intern','reject']);
+// Preserve the original torso geometry. Player morphs and deforming limbs
+// remain actor-owned, never borrowed from this bank.
+export function createPreviewCoreGeometry(THREE,kind,pattern=null){
+ const geometry=new THREE.SphereGeometry(1,28,20);
+ try{
+  const attr=geometry.attributes.position,colors=new Float32Array(attr.count*3);
+  for(let i=0;i<attr.count;i++){
+   const x=attr.getX(i),y=attr.getY(i),z=attr.getZ(i);
+   colors.set(livingSkinTint(x,y,z,kind,0,pattern),i*3);attr.setXYZ(i,...sculptPoint(x,y,z,kind));
+  }
+  attr.needsUpdate=true;geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));geometry.computeVertexNormals();geometry.computeBoundingSphere();return geometry;
+ }catch(e){geometry.dispose();throw e;}
+}
+// Preview owns one bank; actors borrow immutable geometry only.
+export function createPreviewStaticGeometryBank(THREE,mergeGeometries){
+ const cache=new Map(),faces=createFaceGeometryBank(THREE);let disposed=false;
+ return Object.freeze({
+  get(kind,part){
+   if(disposed)throw Error('Static preview geometry bank disposed');
+   if(!STATIC_PREVIEW_KINDS.includes(kind))throw new RangeError('Unsupported shared preview kind');
+   if(FACE_PARTS.includes(part))return faces.get(kind,part);
+   const key=part==='ball'||part==='rod'?part:kind+':'+part;
+   if(!['ball','rod','core','teeth'].includes(part))throw new RangeError('Unknown static preview part');
+   if(!cache.has(key)){
+    const geometry=part==='ball'?new THREE.SphereGeometry(1,16,12):part==='rod'?new THREE.CylinderGeometry(1,1,1,6):part==='core'?createPreviewCoreGeometry(THREE,kind):createSpeciesTeeth(THREE,mergeGeometries,kind);
+    cache.set(key,geometry);
+   }return cache.get(key);
+  },
+  get size(){return cache.size+faces.size;},
+  dispose(){if(disposed)return;disposed=true;for(const g of cache.values())g.dispose();cache.clear();faces.dispose();}
+ });
+}

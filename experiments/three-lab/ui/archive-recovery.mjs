@@ -1,0 +1,11 @@
+import {readRollbackExport} from '../engine/archive-export-host.mjs';
+const modules=import.meta.glob('../../../src/core/run-archive.ts',{eager:true}),core=modules['../../../src/core/run-archive.ts'];
+const $=id=>document.getElementById(id),panel=$('archive-recovery'),status=$('archive-recovery-status'),original=$('archive-original'),legacy=$('archive-legacy'),refresh=$('archive-recovery-refresh');
+for(const el of document.body.children)if(el!==panel&&el.tagName!=='SCRIPT')el.hidden=true;
+panel.hidden=false;
+let urls=[];
+function clear(){for(const url of urls)URL.revokeObjectURL(url);urls=[];for(const a of [original,legacy]){a.hidden=true;a.removeAttribute('href');}}
+function link(a,raw,name){const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));urls.push(url);a.href=url;a.download=name;a.hidden=false;}
+const explanations={'unsupported-core':'This build does not support archive projection.','lock-unavailable':'Exclusive profile locking is unavailable.','lock-busy':'Close all other game tabs, then retry.','active-run':'An active or staged run exists. Finish or recover it in the current game before exporting.','missing':'No run archive is saved on this device.','corrupt':'Archive validation failed; nothing was changed.','unsupported-version':'This archive version is not supported.','archive-changed':'The archive changed during export; retry after closing other tabs.','invalid-export':'Export validation failed; nothing was changed.','unavailable':'Archive storage is unavailable.'};
+async function load(){clear();refresh.disabled=true;status.textContent='Preparing read-only export…';const r=await readRollbackExport({locks:navigator.locks,getStorage:()=>localStorage,prepare:core?.prepareLegacyArchiveRollback,key:core?.ARCHIVE_KEY});panel.dataset.exportStatus=r.ok?'ready':r.reason;if(r.ok){link(original,r.originalRaw,'mutation-mayhem-archive-original.json');link(legacy,r.legacyRaw,'mutation-mayhem-archive-legacy.json');status.textContent=r.affectedEntries+' affected entries. Omitted discoveries: '+(r.omittedDiscoveries.join(', ')||'none')+'. Save both files, keep the original unchanged.';}else status.textContent=explanations[r.reason]??'Export unavailable.';refresh.disabled=false;}
+refresh.onclick=()=>void load();window.addEventListener('pagehide',clear);void load();

@@ -32,7 +32,7 @@ test('cache has a strict upper bound regardless of number of actors or frames',(
   for(const k of CREATURE_KINDS)for(const t of MATERIAL_TAGS)for(let i=0;i<=100;i++){
     bank.get(k,t,{charge:i/100});bank.get(k,t,{charge:i/100,hit:1});bank.get(k,t,{charge:i/100,reduced:true});
   }
-  assert.equal(bank.size,43);
+  assert.equal(bank.size,48); // toxic: four charge tiers plus hit
 });
 test('bank disposal is idempotent and disposed banks cannot allocate',()=>{
   const bank=createOrganicMaterialBank(FakeMaterial),a=bank.get('player','skin'),b=bank.get('player','gland');

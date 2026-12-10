@@ -1,6 +1,7 @@
 // G08B2: body-local cosmetic offsets driven only by accepted attack snapshots.
 // Columns: lift, pitch, roll, reach, elbowLift, brace, jaw, core, organ.
 import {PLAYER_ATTACK_IDS} from './director.mjs';
+import {directCast,validDirectRelease} from './direct-mutations.mjs';
 const profile=(wind,contact,settle)=>Object.freeze([wind,contact,settle].map(v=>Object.freeze(v)));
 const PROFILES=Object.freeze({
  spit:profile([-0.6,-.08,0,0,0,.4,.08,.04,.08],[.5,.13,0,0,-.6,.7,.25,-.06,-.10],[0,.025,0,0,0,.1,.04,0,0]),
@@ -10,7 +11,16 @@ const PROFILES=Object.freeze({
  shock:profile([-1.2,-.075,.025,0,1.4,.85,.05,.075,.18],[.55,.10,-.045,0,2,.85,.12,-.075,-.16],[.1,.025,.02,0,.4,.2,.01,.015,.04]),
  slobber:profile([-1.35,-.06,-.12,-4,3,.95,.03,.05,.10],[.25,.11,.12,6,-.8,1,.08,-.035,-.08],[-.55,.055,.055,3,-1.4,.45,.02,.01,.04]),
  acid:profile([-.55,-.05,.015,0,.6,.55,.03,.035,.12],[.35,.14,-.025,0,-.7,.75,.13,-.045,-.15],[0,.015,0,0,0,.1,.015,0,.02]),
- handshake:profile([-1,-.045,-.08,-2,3.5,.85,.03,.045,0],[.4,.085,.11,4,2.5,1,.10,-.035,0],[-.15,.025,-.025,1,.7,.3,.02,0,0])
+ handshake:profile([-1,-.045,-.08,-2,3.5,.85,.03,.045,0],[.4,.085,.11,4,2.5,1,.10,-.035,0],[-.15,.025,-.025,1,.7,.3,.02,0,0]),
+ // Rear secretion: crouch and counterlean; no jaw, gut or melee duplication.
+ acidTrail:profile([0,0,0,0,0,0,0,0,0],[-.55,-.095,.035,0,.25,.55,0,-.035,0],[.15,.04,-.012,0,0,.20,0,.025,0]),
+ // Primary seed ejection: directional torso compression and elastic recoil.
+ // No jaw/gut/gland reuse, melee reach, delayed detonation or extra cast.
+ parasiteSeeds:profile([0,0,0,0,0,0,0,0,0],[.28,.075,.065,0,.35,.48,0,-.045,0],[-.22,-.045,-.03,0,.12,.15,0,.025,0]),
+ // Radial exhalation: symmetric torso compression and expansion, not a projectile or a directional strike.
+ toxicGlands:profile([0,0,0,0,0,0,0,0,0],[-.7,.025,0,0,.45,.68,0,-.065,0],[.38,-.02,0,0,-.15,.18,0,.045,0]),
+ // Horn discharge: sharp head/body recoil along accepted aim, no speculative charge.
+ bioelectricHorn:profile([0,0,0,0,0,0,0,0,0],[.42,-.115,.085,0,.3,.82,0,-.045,0],[-.28,.055,-.035,0,-.12,.32,0,.025,0])
 });
 export const COMBAT_STYLE_IDS=Object.freeze(Object.keys(PROFILES));
 // G10: authored recovery beats on the actual post-release phase.
@@ -24,13 +34,18 @@ const BEATS=Object.freeze({
  shock:Object.freeze({at:.42}),
  slobber:Object.freeze({at:.52,sweep:.56}),
  acid:Object.freeze({at:.4}),
- handshake:Object.freeze({at:.35,sweep:.45})
+ handshake:Object.freeze({at:.35,sweep:.45}),
+ acidTrail:Object.freeze({at:.46}),
+ parasiteSeeds:Object.freeze({at:.38}),
+ toxicGlands:Object.freeze({at:.48}),
+ bioelectricHorn:Object.freeze({at:.30})
 });
 const ZERO=Object.freeze(Array(9).fill(0));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:0));
 const mix=(a,b,t)=>{const u=clamp(t,0,1),s=u*u*(3-2*u);return a.map((v,i)=>v+(b[i]-v)*s);};
 function sampleClip(a){
  if(!a||!Object.hasOwn(PROFILES,a.weapon)||!Number.isFinite(a.progress)||a.progress<0||a.progress>1)return ZERO;
+ if(directCast(a.weapon)&&!validDirectRelease(a))return ZERO;
  const [wind,contact,settle]=PROFILES[a.weapon],u=a.progress;
  if(a.releasedAt!==undefined){
   if(!Number.isFinite(a.releasedAt)||a.releasedAt<0)return ZERO;
@@ -72,13 +87,21 @@ export function sampleCombatStyle(attacks=[],heading=0,neutral=false,evolution=n
   // Body weight follows the accepted cast direction, not a fixed right lean.
   // The additive hand accent follows a small cross-body arc after contact.
   // Base arm reach and all hit geometry still belong to the existing layers.
+  if(directCast(a.weapon)?.directional){
+   sum[1]+=v[1]*(Math.cos(angle)-1);
+   sum[2]+=v[2]*(Math.sin(angle)-1);
+  }
   let reachAngle=angle;
   if(melee&&postRelease){
    sum[2]+=v[2]*(Math.sin(angle)-1);
    sum[1]+=v[2]*.35*Math.cos(angle);
    if(a.phase==='follow-through')reachAngle-=BEATS[a.weapon].sweep*Math.sin(Math.PI*a.progress)**2;
   }
-  if(melee){arm[0]+=Math.sin(reachAngle)*v[3];arm[1]+=v[4];arm[2]+=Math.cos(reachAngle)*v[3];counter[0]-=Math.sin(reachAngle)*v[3]*.25;counter[1]+=v[5]*.65;counter[2]-=Math.cos(reachAngle)*v[3]*.25;}
+  if(melee){arm[0]+=Math.sin(reachAngle)*v[3];arm[1]+=v[4];arm[2]+=Math.cos(reachAngle)*v[3];// Supporting arm counters the actual sweep, with a smooth inward tuck during recovery.
+   // Keep the dominant hand, sockets and contact direction unchanged.
+   const tuck=postRelease&&a.phase==='follow-through'?Math.sin(Math.PI*a.progress)**2:0;
+   const counterWeight=.25+.12*tuck;
+   counter[0]-=Math.sin(reachAngle)*v[3]*counterWeight;counter[1]+=v[5]*(.65+.25*tuck);counter[2]-=Math.cos(reachAngle)*v[3]*counterWeight;}
   else{arm[1]+=v[4]*.5;counter[1]+=v[4]*.5;}
   if(a.weapon==='spit'||a.weapon==='slobber')organGland+=v[8];
   if(['bubble','shock','acid'].includes(a.weapon))organGut+=v[8];

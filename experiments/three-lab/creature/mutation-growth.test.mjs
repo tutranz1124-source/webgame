@@ -84,3 +84,42 @@ test('live sequential upgrade composition preserves scale continuity and accepte
  assert.equal(d.animation.primary,'active');assert.deepEqual(d.mutationGrowth.changed,['spit','slappy']);
  assert.ok(d.arms.every(a=>[...a.start,...a.middle,...a.end].every(Number.isFinite)));
 });
+
+test('committed Acid Trail acquisition triggers existing growth pulse, pending or rank-only edits do not',()=>{
+ const a=call(null,1),p={...base,level:2,acidTrail:1};
+ assert.equal(call(a.state,1.02,{...base,acidTrail:1}).weight,0);
+ const b=call(a.state,1.02,p),c=call(b.state,1.10,p);
+ assert.deepEqual(c.changed,['acidTrail']);assert.ok(c.weight>.99);
+ assert.equal(call(c.state,1.11,{...p,acidTrail:0}).weight,0);
+});
+
+test('Parasite Seeds committed acquisition uses shared growth pulse and clears consumed identity',()=>{
+ const a=call(null,1),p={...base,level:2,parasiteSeeds:1};
+ assert.equal(call(a.state,1.02,{...base,parasiteSeeds:1}).weight,0);
+ const b=call(a.state,1.02,p),c=call(b.state,1.10,p);
+ assert.deepEqual(c.changed,['parasiteSeeds']);assert.ok(c.weight>.99);
+ assert.equal(call(c.state,1.11,{...p,parasiteSeeds:0}).weight,0);
+});
+
+test('Chitin Blades acquisition uses committed growth but does not add an attack snapshot',()=>{
+ const a=call(null,1),p={...base,level:2,chitinBlades:1};
+ assert.equal(call(a.state,1.02,{...base,chitinBlades:1}).weight,0);
+ const b=call(a.state,1.02,p),c=call(b.state,1.10,p);
+ assert.deepEqual(c.changed,['chitinBlades']);assert.ok(c.weight>.99);
+ assert.equal(call(c.state,1.11,{...p,chitinBlades:0}).weight,0);
+});
+
+test('Toxic Glands committed acquisition uses shared growth pulse without inferring release',()=>{
+ const a=call(null,1),p={...base,level:2,toxicGlands:1};
+ assert.equal(call(a.state,1.02,{...base,toxicGlands:1}).weight,0);
+ const b=call(a.state,1.02,p),c=call(b.state,1.10,p);
+ assert.deepEqual(c.changed,['toxicGlands']);assert.ok(c.weight>.99);
+ assert.equal(call(c.state,1.11,{...p,toxicGlands:0}).weight,0);
+});
+
+test('Bioelectric Horn committed acquisition participates in shared direct mutation growth',()=>{
+ const a=call(null,1),p={...base,level:2,bioelectricHorn:1};
+ assert.equal(call(a.state,1.02,{...base,bioelectricHorn:1}).weight,0);
+ const b=call(a.state,1.02,p),c=call(b.state,1.10,p);
+ assert.deepEqual(c.changed,['bioelectricHorn']);assert.ok(c.weight>.99);
+});

@@ -1,7 +1,9 @@
 import {sampleImpactAngles} from '../../impact.mjs';
+import {sampleLocomotionInertia} from './locomotion-inertia.mjs';
+import {DIRECT_CAST_IDS,directCast,validDirectRank,validDirectRelease} from './direct-mutations.mjs';
 // G08B1: read-only animation layers. All clocks and attack phases come from the host.
 // No Three.js, collision, damage, cooldown, projectile or gameplay state ownership.
-export const PLAYER_ATTACK_IDS=Object.freeze(['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone']);
+export const PLAYER_ATTACK_IDS=Object.freeze(['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone',...DIRECT_CAST_IDS]);
 const PHASES=Object.freeze(['anticipation','active','follow-through','recovery','interrupted']);
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:a));
 const smooth=t=>t*t*(3-2*t);
@@ -16,6 +18,8 @@ function readAttacks(input){
  if(!Array.isArray(input.attacks)||input.attacks.length>PLAYER_ATTACK_IDS.length)return Object.freeze(out);
  for(const a of input.attacks){
   if(!a||!validId(a.id)||!PLAYER_ATTACK_IDS.includes(a.weapon)||!PHASES.includes(a.phase)||!Number.isFinite(a.progress)||a.progress<0||a.progress>1||!Number.isFinite(ranks[a.weapon])||ranks[a.weapon]<=0)continue;
+  // Direct weapons require actual primary releases, never speculative legacy windup.
+  if(directCast(a.weapon)&&(!validDirectRank(ranks[a.weapon])||!validDirectRelease(a)))continue;
   // A4.1 actual cast snapshots are post-release, not speculative windups.
   if(a.releasedAt!==undefined&&(!Number.isFinite(a.releasedAt)||a.releasedAt<0||a.releasedAt>input.time||a.phase==='anticipation'))continue;
   // Reject the entire ambiguous snapshot rather than choose one conflicting attack.
@@ -37,18 +41,27 @@ function envelopes(a){
 }
 function weaponCues(attacks,heading){
  const out=zeroCues();
+ let meleeAim=null;
  const merge=(charge,release,c,r)=>{out[charge]=Math.max(out[charge],c);out[release]=Math.max(out[release],r);};
  for(const a of attacks){
   const [c,r]=envelopes(a);
   switch(a.weapon){
    case 'spit':merge('spitCharge','spitRelease',c,r);break;
    case 'slappy':case 'slobber':case 'handshake':
-    if(r>out.slapReach||c>out.slapCharge)out.slapWorldHeading=a.heading??heading;
+    // One shared arm channel: release outranks preparation, then strongest
+    // envelope, then newest accepted identity. A windup cannot redirect a live strike.
+    if(r>0||c>0){
+     const priority=r>0?2:1,weight=r>0?r:c;
+     if(!meleeAim||priority>meleeAim.priority||priority===meleeAim.priority&&(weight>meleeAim.weight||weight===meleeAim.weight&&a.id>meleeAim.id)){
+      meleeAim={priority,weight,id:a.id};out.slapWorldHeading=a.heading??heading;
+     }
+    }
     merge('slapCharge','slapReach',c,r);
     if(a.weapon==='handshake')merge('electricCharge','electricRelease',c,r);
     break;
    case 'bubble':case 'acid':case 'shock':merge('bubbleCharge','bubbleRelease',c,r);break;
    case 'wiring':merge('electricCharge','electricRelease',c,r);break;
+   default:if(directCast(a.weapon))out[a.weapon+'Release']=r;break;
   }
  }
  return out;
@@ -71,7 +84,21 @@ export function sampleAnimationDirector(previous,input={}){
  const old=reset?null:previous;
  // A paused shop can consume source weapons. Do not keep their previous pose alive.
  const held=input.paused&&old&&!terminal&&old.terminal===null?readAttacks({...input,attacks:old.pose.attacks}):null;
- if(held&&held.length===old.pose.attacks.length&&old.reduced===reduced)return {state:old,pose:old.pose};
+ if(held&&held.length===old.pose.attacks.length&&old.reduced===reduced){
+  // A committed rank change during pause may alter optional cue topology even
+  // when no attack is active. Preserve the held pose/clock, not stale keys.
+  const previousCues=old.pose.cues;
+  const changed=DIRECT_CAST_IDS.some(w=>Object.hasOwn(previousCues,w+'Release')!==validDirectRank(input.progression?.[w]));
+  if(!changed)return {state:old,pose:old.pose};
+  const cues={...previousCues};
+  for(const w of DIRECT_CAST_IDS){
+   const key=w+'Release';
+   if(validDirectRank(input.progression?.[w]))cues[key]??=0;
+   else delete cues[key];
+  }
+  const pose=Object.freeze({...old.pose,cues:Object.freeze(cues)});
+  return {state:Object.freeze({...old,pose}),pose};
+ }
  const dt=old?clamp(time-old.time,0,.1):0;
  const moving=!!input.gait?.moving&&!terminal;
  const attacks=terminal?Object.freeze([]):held??readAttacks(input);
@@ -87,14 +114,18 @@ export function sampleAnimationDirector(previous,input={}){
  const neutral=reduced||!!terminal;
  const gait=input.gait??{};
  const reaction=neutral?{pitch:0,roll:0}:sampleImpactAngles(hit,time,heading);
+ const inertia=sampleLocomotionInertia(old?.inertia,{time,gait,heading:input.heading,neutral,paused:input.paused,reset});
  const body=neutral?{y:0,pitch:0,roll:0}:{
   y:moving?clamp(input.bounce,-4,6):.45*Math.sin(time*2.4),
-  pitch:(moving?.035:0)+reaction.pitch,
-  roll:clamp((moving?clamp(input.gaitRoll,-.12,.12):0)+turn*.055+reaction.roll,-.22,.22)
+  pitch:(moving?.035:0)+reaction.pitch+inertia.pose.pitch,
+  roll:clamp((moving?clamp(input.gaitRoll,-.12,.12):0)+turn*.055+reaction.roll+inertia.pose.roll,-.22,.22)
  };
  const active=attacks.filter(a=>a.phase!=='interrupted');
  const primary=terminal??(hitWeight>0?'hit-react':(['active','anticipation','follow-through','recovery'].find(p=>active.some(a=>a.phase===p))??(moving?'locomotion':'idle')));
- const pose=Object.freeze({primary,attacks,body:Object.freeze(body),cues:Object.freeze(neutral?zeroCues():weaponCues(attacks,heading)),hitId:hitWeight>0?hit.id:null,hitWeight:neutral?0:hitWeight,moving,heading});
- const state=Object.freeze({time,heading,turn:neutral?0:turn,hit,terminal,reduced,pose});
+ const cues=neutral?zeroCues():weaponCues(attacks,heading);
+ // Preserve legacy cue shape for builds without installed direct weapons.
+ for(const w of DIRECT_CAST_IDS)if(validDirectRank(input.progression?.[w]))cues[w+'Release']??=0;
+ const pose=Object.freeze({primary,attacks,body:Object.freeze(body),cues:Object.freeze(cues),hitId:hitWeight>0?hit.id:null,hitWeight:neutral?0:hitWeight,moving,heading});
+ const state=Object.freeze({time,heading,turn:neutral?0:turn,hit,terminal,reduced,pose,...(inertia.state?{inertia:inertia.state}:{})});
  return {state,pose};
 }

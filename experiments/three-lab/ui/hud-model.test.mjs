@@ -12,3 +12,9 @@ test('identical HUD snapshot produces zero DOM writes and changed HP only writes
 test('G08 meters display only actual installed ranks and finite snapshots',()=>{const s=fixture();assert.equal(hudModel(s,rules).shield,null);assert.equal(hudModel(s,rules).charge,null);Object.assign(s.progression,{fortress:2,kinetic:1,neural:3});Object.assign(s,{shield:12,maxShield:30,kineticCharge:.65});const m=hudModel(s,rules);assert.equal(m.shield.value,12);assert.equal(m.shield.max,30);assert.equal(m.charge.value,65);assert.match(m.build,/Neural Venom 3/);s.shield=NaN;assert.equal(hudModel(s,rules).shield,null);});
 
 test('A2 shield is separate from fortress and labels actual equipped mutations',()=>{const s=fixture();Object.assign(s.progression,{membrane:2,fortress:1,tendril:3,bone:1,regeneration:2});Object.assign(s,{membraneShield:6,maxMembraneShield:12,shield:4,maxShield:24});const m=hudModel(s,rules);assert.equal(m.membrane.value,6);assert.equal(m.shield.value,4);assert.match(m.build,/Tendril Lash 3.*Bone Spikes 1/);assert.match(m.bonuses,/Reinforced Membrane 2.*Regeneration 2/);s.progression.membrane=0;assert.equal(hudModel(s,rules).membrane,null);});
+
+test('Acid Trail uses actual installed weapon rank and remains distinct from Acid Pop',()=>{const s=fixture();Object.assign(s.progression,{acidTrail:2,acid:1,activeSlots:4});assert.match(hudModel(s,rules).build,/Acid Pop 1 · Acid Trail 2/);});
+
+test('Parasite Seeds appears only when actually equipped, independently of Acid Trail',()=>{const s=fixture();assert.equal(hudModel(s,rules).build.includes('Parasite Seeds'),false);Object.assign(s.progression,{parasiteSeeds:1,acidTrail:2,activeSlots:4});assert.match(hudModel(s,rules).build,/Acid Trail 2 · Parasite Seeds 1/);});
+
+test('cosmetic-only HUD retains wallet and level but removes run spending affordance',()=>{assert.equal(hudModel(fixture(),{...rules,cosmeticOnlyGold:true}).economy,'Gold 15 · Level 2');});

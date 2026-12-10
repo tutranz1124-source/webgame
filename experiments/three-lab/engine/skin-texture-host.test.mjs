@@ -21,3 +21,12 @@ test('one map bank shared by original and hit materials, ownership exactly once'
 test('missing UV and disabled tier preserve original material without allocation',()=>{
  let n=0;for(const [size,geometries] of [[256,[geo(),{}]],[0,[geo()]]]){const h=createSkinTextureHost({size,geometries,factory:()=>{n++;}});const m={};assert.equal(h.apply(m),m);assert.equal(h.snapshot(m,geo()).mapped,false);h.dispose();}assert.equal(n,0);
 });
+
+test('read-only borrowing facade shares map identities without exposing disposal or mutable map descriptor',()=>{
+ const maps={map:{},normalMap:{},roughnessMap:{}};let disposed=0;
+ const h=createSkinTextureHost({size:256,geometries:[geo()],factory:()=>({size:256,materialParams:()=>maps,dispose:()=>disposed++})});
+ const borrow=h.borrowMaps();assert.ok(Object.isFrozen(borrow));assert.equal(borrow.dispose,undefined);assert.equal(borrow.materialParams().map,maps.map);
+ const copy=borrow.materialParams();copy.map={};assert.equal(borrow.materialParams().map,maps.map);
+ h.dispose();h.dispose();assert.equal(disposed,1);assert.equal(h.borrowMaps(),null);
+ assert.equal(createSkinTextureHost({size:0,geometries:[geo()]}).borrowMaps(),null);
+});

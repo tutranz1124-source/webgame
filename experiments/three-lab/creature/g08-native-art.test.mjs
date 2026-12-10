@@ -2,10 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {previewFixtures,seekFixture} from './preview-fixtures.mjs';
+import {previewFixtures,seekFixture,sampleFixture} from './preview-fixtures.mjs';
 import {createPreviewRig} from './preview-rig.mjs';
+import {createPreviewStaticMaterialBank,PREVIEW_COMMON_COLORS} from './preview-static-material.mjs';
+import {createPreviewStaticGeometryBank,STATIC_PREVIEW_KINDS} from './preview-static-geometry.mjs';
+import {createChitinBladeArt,chitinBladeTransform} from './chitin-blade-art.mjs';
+import {reviewSkinOptions} from './preview-review.mjs';
 import {createSkinTextureBank,createOrganSurfaceParams} from './skin-textures.mjs';
 import {createFloorSurface} from '../world/floor-surface.mjs';
+import {createAcidPoolArt} from '../world/acid-pool-art.mjs';
 import {createNeck,poseNeck} from './growth.mjs';
 import {createNeckUVGeometry,neckUVTopology} from './neck-uv.mjs';
 import {ART_THEME_IDS,createBiomeDressing} from '../world/biome-dressing.mjs';
@@ -35,7 +40,7 @@ function trackResources(){
   });
  },assertDisposed(label){assert.ok(resources.size>0,label+' resources observed');for(const record of resources.values())assert.equal(record.count,1,label+' resource disposed exactly once');}};
 }
-function options(f){return {adaptive:true,morphology:!!f.art&&!f.appendage,appendage:f.appendage,bossMetamorph:!!f.bossArt};}
+function options(f){return {adaptive:true,morphology:!!f.art&&!f.appendage,appendage:f.appendage,bossMetamorph:!!f.bossArt,chitinArt:!!f.chitinArt};}
 const fixtures=previewFixtures().filter(f=>f.art||f.bossArt||['swarm','armored','toxic','support'].includes(f.kind));
 test('actual Three.js gallery covers G08 anatomy, specializations and boss fixtures',()=>{
  assert.ok(fixtures.length>=78);
@@ -201,4 +206,215 @@ test('textured mutation necks borrow limb maps and retain valid UVs',()=>{
   });assert.ok(necks>0);
  }}finally{rig.dispose();bank.dispose();}
  assert.equal(scene.children.length,0);
+});
+
+test('native Acid Trail secretion gallery supports ranks and mixed Acid Pop without texture allocation',()=>{
+ const bank=createSkinTextureBank(THREE,256),scene=new THREE.Scene(),maps=bank.materialParams();
+ try{for(const id of ['g10-acidTrail-1','g10-acidTrail-3','g10-acidTrail-5','g10-acidTrail-mixed']){
+  const f=previewFixtures().find(f=>f.id===id),track=trackResources();assert.ok(f,id);
+  const rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{...options(f),skinTextures:bank,limbTextures:true,regionalTextures:true});
+  try{for(const [time,reduced] of [[0,false],[.3,false],[1,false],[.1,true]]){
+   rig.update(seekFixture(f,time,reduced),{reduced});track.inspect(rig.root,id);let acid=0;
+   rig.root.traverse(o=>{if(!o.isMesh||o.material.color.getHex()!==0xa2c54c)return;assert.equal(o.material.map,maps.map);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);acid++;});assert.ok(acid>0,id);
+  }}finally{rig.dispose();}track.assertDisposed(id);assert.equal(scene.children.length,0);
+ }}finally{bank.dispose();}
+});
+
+test('native Acid Trail pool art is one borrowed map on exact unit disk UVs',()=>{
+ const bank=createAcidPoolArt(THREE),g=new THREE.CircleGeometry(1,32),m=new THREE.MeshBasicMaterial({map:bank.map,transparent:true,opacity:.23,depthWrite:false});let disposed=0;bank.map.addEventListener('dispose',()=>disposed++);
+ try{assert.equal(g.attributes.uv.count,g.attributes.position.count);assert.equal(m.map,bank.map);assert.equal(m.opacity,.23);assert.equal(m.depthWrite,false);assert.equal(bank.map.image.data.length,65536);g.computeBoundingSphere();assert.ok(Math.abs(g.boundingSphere.radius-1)<1e-6);}
+ finally{g.dispose();m.dispose();assert.equal(disposed,0);bank.dispose();bank.dispose();}assert.equal(disposed,1);
+});
+
+test('native textured Acid Trail skin study preserves geometry, organ color and map identity',()=>{
+ const f=previewFixtures().find(f=>f.id==='g10-acidTrail-mixed'),bank=createSkinTextureBank(THREE,256),maps=bank.materialParams(),aScene=new THREE.Scene(),bScene=new THREE.Scene();
+ const opts={...options(f),skinTextures:bank,regionalTextures:true,limbTextures:true};
+ const a=createPreviewRig(THREE,mergeGeometries,aScene,'player',opts),b=createPreviewRig(THREE,mergeGeometries,bScene,'player',{...opts,...reviewSkinOptions({skin:'9859b8',bands:65,mottle:85})});
+ const collect=rig=>{rig.root.updateMatrixWorld(true);const out=[];rig.root.traverse(o=>{if(o.isMesh)out.push(o);});return out;};
+ try{for(const [time,reduced] of [[0,false],[.4,false],[1,false],[.1,true]]){
+  const sample=seekFixture(f,time,reduced);a.update(sample,{reduced});b.update(sample,{reduced});
+  const x=collect(a),y=collect(b);assert.equal(x.length,y.length);let changed=0,pigment=0,acid=0;
+  for(let i=0;i<x.length;i++){
+   const u=x[i],v=y[i];assert.deepEqual(u.matrixWorld.elements,v.matrixWorld.elements);assert.equal(u.visible,v.visible);
+   for(const key of Object.keys(u.geometry.attributes)){const old=u.geometry.attributes[key].array,next=v.geometry.attributes[key].array;if(key==='color'){if(old.some((w,j)=>w!==next[j]))pigment++;}else assert.deepEqual(old,next);}
+   const old=u.material.color.getHex(),next=v.material.color.getHex();
+   if(old===0x687d5d){assert.equal(next,0x9859b8);changed++;}else assert.equal(next,old);
+   if(old===0xa2c54c){acid++;assert.equal(v.material.map,maps.map);}
+   assert.equal(u.material.map,v.material.map);assert.equal(u.material.normalMap,v.material.normalMap);assert.equal(u.material.roughnessMap,v.material.roughnessMap);
+  }assert.ok(changed>0&&pigment>0&&acid>0);
+ }}finally{a.dispose();b.dispose();bank.dispose();}
+ assert.equal(aScene.children.length,0);assert.equal(bScene.children.length,0);
+});
+
+test('native Parasite Seeds gallery retains shared texture and finite rank geometry',()=>{
+ const bank=createSkinTextureBank(THREE,256),scene=new THREE.Scene(),maps=bank.materialParams();
+ try{for(const id of ['g10-parasiteSeeds-1','g10-parasiteSeeds-3','g10-parasiteSeeds-5','g10-parasiteSeeds-mixed']){
+  const f=previewFixtures().find(f=>f.id===id),track=trackResources();assert.ok(f,id);
+  const rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{...options(f),skinTextures:bank,regionalTextures:true,limbTextures:true});
+  try{for(const [time,reduced] of [[0,false],[.3,false],[1,false],[.1,true]]){
+   rig.update(seekFixture(f,time,reduced),{reduced});track.inspect(rig.root,id);let pods=0;
+   rig.root.traverse(o=>{if(!o.isMesh||o.material.color.getHex()!==0x9bbd67||!o.visible)return;if(o.material.map===maps.map){assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);pods++;}});assert.ok(pods>0,id);
+  }}finally{rig.dispose();}track.assertDisposed(id);assert.equal(scene.children.length,0);
+ }}finally{bank.dispose();}
+});
+
+test('native chitin art shares one closed blade geometry/material and borrowed PBR maps',()=>{
+ const bank=createSkinTextureBank(THREE,256),art=createChitinBladeArt(THREE,bank),maps=bank.materialParams(),g=art.geometry;
+ let geoDisposed=0,matDisposed=0,mapDisposed=0;g.addEventListener('dispose',()=>geoDisposed++);art.material.addEventListener('dispose',()=>matDisposed++);maps.map.addEventListener('dispose',()=>mapDisposed++);
+ try{assert.equal(art.material.map,maps.map);assert.equal(g.attributes.uv.count,g.attributes.position.count);assert.equal(g.attributes.color.count,g.attributes.position.count);
+  const p=g.attributes.position;for(let i=0;i<p.count;i++)assert.ok(Math.hypot(p.getX(i),p.getY(i),p.getZ(i))<=1);
+  assert.ok(g.attributes.normal.array.every(Number.isFinite));
+ }finally{art.dispose();art.dispose();assert.equal(mapDisposed,0);bank.dispose();}
+ assert.equal(geoDisposed,1);assert.equal(matDisposed,1);assert.equal(mapDisposed,1);
+});
+test('native chitin gallery uses exact synthetic blade centers, shared resources and bounded visibility',()=>{
+ const bank=createSkinTextureBank(THREE,256),scene=new THREE.Scene(),maps=bank.materialParams();
+ try{for(const id of ['g10-chitinBlades-1','g10-chitinBlades-3','g10-chitinBlades-5','g10-chitinBlades-mixed']){
+  const f=previewFixtures().find(x=>x.id===id),track=trackResources();assert.ok(f,id);
+  const rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{...options(f),skinTextures:bank,regionalTextures:true,limbTextures:true});
+  try{for(const [time,reduced,accents] of [[0,false,true],[.4,false,true],[1,true,true],[.1,false,false]]){
+   const sample=seekFixture(f,time,reduced);rig.update(sample,{reduced,accents});track.inspect(rig.root,id);
+   const blades=rig.root.children.filter(o=>o.isMesh&&o.material.normalScale.x===.42&&o.material.map===maps.map);
+   assert.equal(blades.length,4);assert.ok(blades.every(o=>o.geometry===blades[0].geometry&&o.material===blades[0].material));
+   assert.equal(blades.filter(o=>o.visible).length,accents?sample.chitinBladeReview.length:0);
+   if(accents)for(const row of sample.chitinBladeReview){const p=chitinBladeTransform(row),b=blades[row.id-1];assert.deepEqual(b.position.toArray(),p.position);assert.equal(b.rotation.y,p.yaw);assert.deepEqual(b.scale.toArray(),[27,27,27]);}
+  }}finally{rig.dispose();}track.assertDisposed(id);assert.equal(scene.children.length,0);
+ }}finally{bank.dispose();}
+});
+
+test('native Toxic Glands rank and four-weapon gallery keeps texture, materials and disposal bounded',()=>{
+ const bank=createSkinTextureBank(THREE,256),scene=new THREE.Scene(),maps=bank.materialParams();
+ try{for(const id of ['g10-toxicGlands-1','g10-toxicGlands-3','g10-toxicGlands-5','g10-toxicGlands-mixed']){
+  const f=previewFixtures().find(f=>f.id===id),track=trackResources();assert.ok(f,id);
+  const rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{...options(f),skinTextures:bank,regionalTextures:true,limbTextures:true});
+  try{for(const [time,reduced] of [[0,false],[.3,false],[1,false],[.1,true]]){
+   rig.update(seekFixture(f,time,reduced),{reduced});track.inspect(rig.root,id);let pods=0;
+   rig.root.traverse(o=>{if(!o.isMesh||o.material.color.getHex()!==0xa67cba||!o.visible)return;assert.equal(o.material.map,maps.map);assert.equal(o.material.normalScale.x,.24);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);pods++;});assert.ok(pods>0,id);
+  }}finally{rig.dispose();}track.assertDisposed(id);assert.equal(scene.children.length,0);
+ }}finally{bank.dispose();}
+});
+
+test('native Bioelectric Horn rank gallery borrows existing electric material maps and disposes resources',()=>{
+ const bank=createSkinTextureBank(THREE,256),scene=new THREE.Scene(),maps=bank.materialParams();
+ try{for(const id of ['g10-bioelectricHorn-1','g10-bioelectricHorn-3','g10-bioelectricHorn-5','g10-bioelectricHorn-mixed']){
+  const f=previewFixtures().find(f=>f.id===id),track=trackResources();assert.ok(f,id);
+  const rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{...options(f),skinTextures:bank,regionalTextures:true,limbTextures:true});
+  try{for(const [time,reduced] of [[0,false],[.3,false],[1,false],[.1,true]]){
+   rig.update(seekFixture(f,time,reduced),{reduced});track.inspect(rig.root,id);let horns=0;
+   rig.root.traverse(o=>{if(!o.isMesh||o.material.color.getHex()!==0x93d8e9||!o.visible)return;assert.equal(o.material.map,maps.map);assert.equal(o.material.normalScale.x,.32);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);horns++;});assert.ok(horns>0,id);
+  }}finally{rig.dispose();}track.assertDisposed(id);assert.equal(scene.children.length,0);
+ }}finally{bank.dispose();}
+});
+
+test('native mixed direct rank studies preserve finite meshes, shared maps and stable orbit slots through upgrades',()=>{
+ const rows=previewFixtures().filter(f=>f.directRankStudy);assert.equal(rows.length,5);
+ const bank=createSkinTextureBank(THREE,256),maps=bank.materialParams();let disposed=0;maps.map.addEventListener('dispose',()=>disposed++);
+ try{for(const f of rows){
+  const scene=new THREE.Scene(),track=trackResources(),rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{...options(f),skinTextures:bank,regionalTextures:true,limbTextures:true});
+  let previous=null,bladeGeometry=null;
+  try{for(const [time,reduced] of [[0,false],[.59,false],[.6,false],[.8,false],[1.39,false],[1.4,false],[1.6,false],[2,false],[2,false],[2,true],[.2,false]]){
+   const sample=sampleFixture(previous,f,time,reduced);previous=sample;rig.update(sample,{reduced});track.inspect(rig.root,f.id+'@'+time);
+   let mapped=0;rig.root.traverse(o=>{if(o.isMesh&&o.material.map){assert.equal(o.material.map,maps.map);assert.equal(o.material.normalMap,maps.normalMap);assert.equal(o.material.roughnessMap,maps.roughnessMap);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);mapped++;}});assert.ok(mapped>0);
+   if(f.chitinArt){const blades=rig.root.children.filter(o=>o.isMesh&&o.material.normalScale.x===.42&&o.material.map===maps.map);assert.equal(blades.length,4);assert.equal(blades.filter(o=>o.visible).length,sample.chitinBladeReview.length);assert.ok(blades.every(o=>o.geometry===blades[0].geometry));bladeGeometry??=blades[0].geometry;assert.equal(blades[0].geometry,bladeGeometry);}
+  }}finally{rig.dispose();rig.dispose();}track.assertDisposed(f.id);assert.equal(scene.children.length,0);assert.equal(disposed,0);
+ }}finally{bank.dispose();}assert.equal(disposed,1);
+});
+
+test('native crowd static geometry sharing preserves exact meshes and reduces unique geometry at 12/24/36 actors',()=>{
+ const bank=createPreviewStaticGeometryBank(THREE,mergeGeometries),owned=new Map(),texture=createSkinTextureBank(THREE,256);
+ const collect=root=>{root.updateMatrixWorld(true);const out=[];root.traverse(o=>{if(o.isMesh)out.push(o);});return out;};
+ try{
+  for(const count of [12,24,36]){
+   const sceneA=new THREE.Scene(),sceneB=new THREE.Scene(),as=[],bs=[],aSet=new Set(),bSet=new Set();
+   try{
+    for(let i=0;i<count-1;i++){
+     const kind=STATIC_PREVIEW_KINDS[i%4],f=previewFixtures().find(x=>x.kind===kind&&x.mode==='idle'),opts={adaptive:true,skinTextures:texture,limbTextures:true};
+     const a=createPreviewRig(THREE,mergeGeometries,sceneA,kind,opts);as.push(a);
+     const b=createPreviewRig(THREE,mergeGeometries,sceneB,kind,{...opts,staticGeometryBank:bank});bs.push(b);
+     for(const [time,projectedPixels] of [[0,100],[.4,30],[1,100]]){
+      const sample=seekFixture(f,time);a.update(sample,{allowLow:true,projectedPixels});b.update(sample,{allowLow:true,projectedPixels});
+      const x=collect(a.root),y=collect(b.root);assert.equal(x.length,y.length);
+      for(let j=0;j<x.length;j++){
+       const u=x[j],v=y[j];assert.equal(u.visible,v.visible);assert.deepEqual(u.matrixWorld.elements,v.matrixWorld.elements);
+       assert.equal(u.material.color.getHex(),v.material.color.getHex());assert.equal(u.material.map,v.material.map);
+       assert.deepEqual(Object.keys(u.geometry.attributes),Object.keys(v.geometry.attributes));
+       for(const k of Object.keys(u.geometry.attributes))assert.deepEqual(u.geometry.attributes[k].array,v.geometry.attributes[k].array);
+       assert.deepEqual(u.geometry.index?.array,v.geometry.index?.array);aSet.add(u.geometry);bSet.add(v.geometry);
+      }
+     }
+    }
+    assert.equal(bank.size,22);assert.equal(aSet.size-bSet.size,8*(count-1)-22);
+    for(const kind of STATIC_PREVIEW_KINDS)for(const part of ['ball','rod','core','teeth','socket','eye','pupil','lip']){
+     const g=bank.get(kind,part);if(!owned.has(g)){owned.set(g,0);g.addEventListener('dispose',()=>owned.set(g,owned.get(g)+1));}
+    }
+   }finally{for(const r of as)r.dispose();for(const r of bs)r.dispose();}
+   assert.equal(sceneA.children.length,0);assert.equal(sceneB.children.length,0);for(const count of owned.values())assert.equal(count,0);
+  }
+  assert.equal(owned.size,22);assert.throws(()=>bank.get('player','core'));assert.throws(()=>bank.get('enemy','unknown'));
+ }finally{bank.dispose();bank.dispose();texture.dispose();}
+ for(const count of owned.values())assert.equal(count,1);assert.equal(bank.size,0);assert.throws(()=>bank.get('enemy','core'));
+});
+
+test('native static material bank preserves exact enemy render parameters across tiers and crowd rebuilds',()=>{
+ for(const tier of [0,256,512]){
+  const texture=tier?createSkinTextureBank(THREE,tier):null,bank=createPreviewStaticMaterialBank(THREE,texture,!!texture),owned=new Map();
+  const maps=texture?.materialParams(),mapDisposals=[];if(maps)for(const map of Object.values(maps)){const row={count:0};map.addEventListener('dispose',()=>row.count++);mapDisposals.push(row);}
+  try{for(const count of [12,24,36]){
+   const sceneA=new THREE.Scene(),sceneB=new THREE.Scene(),as=[],bs=[],before=new Set(),after=new Set();
+   const collect=root=>{root.updateMatrixWorld(true);const out=[];root.traverse(o=>{if(o.isMesh)out.push(o);});return out;};
+   try{for(let i=0;i<count-1;i++){
+    const kind=STATIC_PREVIEW_KINDS[i%4],f=previewFixtures().find(x=>x.kind===kind&&x.mode==='idle'),opts={adaptive:true,skinTextures:texture,limbTextures:!!texture};
+    const a=createPreviewRig(THREE,mergeGeometries,sceneA,kind,opts);as.push(a);
+    const b=createPreviewRig(THREE,mergeGeometries,sceneB,kind,{...opts,staticMaterialBank:bank});bs.push(b);
+    for(const [time,projectedPixels] of [[0,100],[.4,30],[1,100]]){
+     const sample=seekFixture(f,time);a.update(sample,{allowLow:true,projectedPixels});b.update(sample,{allowLow:true,projectedPixels});
+     const x=collect(a.root),y=collect(b.root);assert.equal(x.length,y.length);
+     for(let j=0;j<x.length;j++){
+      const u=x[j],v=y[j];assert.equal(u.visible,v.visible);assert.deepEqual(u.matrixWorld.elements,v.matrixWorld.elements);
+      const am=u.material,bm=v.material;before.add(am);after.add(bm);
+      // Compare full serialized material configuration except generated identity.
+      const ap=am.toJSON(),bp=bm.toJSON();delete ap.uuid;delete bp.uuid;assert.deepEqual(ap,bp);
+      for(const k of ['map','normalMap','roughnessMap'])assert.equal(am[k],bm[k]);
+     }
+    }
+   }
+   assert.equal(bank.size,tier?20:16);assert.ok(before.size>after.size);assert.equal(after.size,tier?19:15);
+   for(const kind of STATIC_PREVIEW_KINDS)for(const role of ['skin','core','limb',...Object.keys(PREVIEW_COMMON_COLORS)]){
+    const mat=bank.get(kind,role);if(!owned.has(mat)){owned.set(mat,0);mat.addEventListener('dispose',()=>owned.set(mat,owned.get(mat)+1));}
+   }
+   }finally{for(const r of as)r.dispose();for(const r of bs)r.dispose();}
+   assert.equal(sceneA.children.length,0);assert.equal(sceneB.children.length,0);for(const count of owned.values())assert.equal(count,0);
+  }
+  assert.equal(owned.size,tier?20:16);
+  }finally{bank.dispose();bank.dispose();for(const row of mapDisposals)assert.equal(row.count,0);texture?.dispose();}
+  for(const count of owned.values())assert.equal(count,1);for(const row of mapDisposals)assert.equal(row.count,1);
+ }
+});
+
+test('native Serrated Tissue uses six bounded rank-three passive nodes and shared geometry/material ownership',()=>{
+ const scene=new THREE.Scene(),texture=createSkinTextureBank(THREE,256),track=trackResources(),rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{morphology:true,skinTextures:texture,regionalTextures:true,limbTextures:true});
+ const rows=previewFixtures().filter(f=>/^g10-serratedTissue-[123]$/.test(f.id));
+ assert.equal(rows.length,3);
+ try{
+  const collect=()=>{const found=[];rig.root.traverse(o=>{if(o.isMesh&&o.geometry.attributes.position&&o.material.color.getHex()===0xe4e2bd&&Math.abs(o.scale.x-.72)<1e-8&&Math.abs(o.scale.z-.95)<1e-8)found.push(o);});return found;};
+  let earlier=[];
+  for(let rank=1;rank<=3;rank++){
+   const f=rows.find(f=>f.progression.serratedTissue===rank);rig.update(seekFixture(f,rank*.7),{reduced:true});track.inspect(rig.root,f.id);
+   const nodes=collect();assert.equal(nodes.length,2*rank);assert.deepEqual(nodes.slice(0,earlier.length),earlier);assert.ok(nodes.every(o=>o.geometry===nodes[0].geometry&&o.material===nodes[0].material));earlier=nodes;
+  }
+  const base=previewFixtures().find(f=>f.id==='g08-slappy-3');rig.update(seekFixture(base,3),{reduced:true});assert.equal(collect().length,0);track.inspect(rig.root,'serrated removed');
+ }finally{rig.dispose();texture.dispose();}
+ track.assertDisposed('serrated');assert.equal(scene.children.length,0);
+});
+
+test('native preview applies accepted direct spring to real organ mesh and restores neutral at same time',()=>{
+ const f=previewFixtures().find(f=>f.id==='g10-acidTrail-5'),scene=new THREE.Scene(),rig=createPreviewRig(THREE,mergeGeometries,scene,'player',options(f)),track=trackResources();
+ try{
+  const sample=seekFixture(f,1),collect=()=>{const rows=[];rig.root.traverse(o=>{if(o.isMesh&&o.visible&&o.material.color.getHex()===0xa2c54c)rows.push(o);});return rows.sort((a,b)=>b.scale.length()-a.scale.length())[0];};
+  rig.update(sample);const core=collect();assert.ok(core);const neutral=core.scale.toArray(),geometry=core.geometry;
+  const x=1.035,y=.935,scale=[x,y,1/(x*y)],posed={...sample,visual:{...sample.visual,organMotion:{acidTrail:{strain:1,scale}}}};
+  rig.update(posed);assert.equal(collect(),core);assert.equal(core.geometry,geometry);for(let i=0;i<3;i++)assert.ok(Math.abs(core.scale.toArray()[i]-neutral[i]*scale[i])<1e-8);
+  track.inspect(rig.root,'spring');
+  rig.update(sample);assert.deepEqual(core.scale.toArray(),neutral);track.inspect(rig.root,'neutral');
+ }finally{rig.dispose();}track.assertDisposed('spring');assert.equal(scene.children.length,0);
 });

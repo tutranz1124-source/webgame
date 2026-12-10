@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Progression} from '../src/core/progression.ts';
-import {DEFAULT_AUTO_UPGRADE,validPolicy,chooseAutoXp,chooseAutoGold,upgradeScore,buildAwareUpgradeScore} from '../src/core/auto-upgrade.ts';
+import {DEFAULT_AUTO_UPGRADE,validPolicy,chooseAutoXp,chooseAutoGold,upgradeScore,buildAwareUpgradeScore,xpUpgradeScore,stationaryUpgradeBonus} from '../src/core/auto-upgrade.ts';
 const policy=(extra={})=>({...DEFAULT_AUTO_UPGRADE,xp:true,gold:true,reserveGold:20,maxGoldPerRun:100,...extra});
 const ctx=(progression=new Progression(true),hp=100,nearbyEnemies=0)=>({progression,hp,nearbyEnemies});
 const offer=(...ids)=>({id:1,level:2,choices:ids.map(id=>({id,name:id,description:''}))});
@@ -20,3 +20,29 @@ test('build-aware gold selection respects real quotes, reserve and run budget',(
 test('mutation focus is explicit, legal and neutral in critical HP or fusion-prep',()=>{const p=new Progression(true,true,true,true),c=ctx(p,100,0),q=offer('wiring','tendril','bone');assert.equal(validPolicy(policy({mutationFocus:'unknown'})),false);assert.equal(chooseAutoXp(q,c,policy()),'wiring');assert.equal(chooseAutoXp(q,c,policy({mutationFocus:'tendril'})),'tendril');assert.equal(chooseAutoXp(q,c,policy({mutationFocus:'bone'})),'bone');assert.equal(buildAwareUpgradeScore('bone',ctx(p,20),policy({mutationFocus:'bone'})),upgradeScore('bone',ctx(p,20),'balanced'));assert.equal(buildAwareUpgradeScore('bone',c,policy({mutationFocus:'bone',style:'fusion-prep'})),upgradeScore('bone',c,'fusion-prep'));assert.equal(chooseAutoXp(offer('wiring','fusion'),c,policy({mutationFocus:'bone'})),null);const s=offer('bone','wiring');s.choices[0].specializationOptions=[];assert.equal(chooseAutoXp(s,c,policy({mutationFocus:'bone'})),'wiring');});
 test('real XP rotation acquires chosen mutation at level four without free ranks',()=>{for(const focus of ['tendril','bone']){const p=new Progression(true,true,true,true),on=policy({mutationFocus:focus,buildAware:true});for(let i=0;i<3;i++){p.addXp(p.threshold);const q=p.offer,id=chooseAutoXp(q,ctx(p),on);assert.ok(q.choices.some(c=>c.id===id));assert.ok(p.accept(q.id,id));}assert.equal(p.level,4);assert.equal(p[focus],1);assert.equal(p[focus==='bone'?'tendril':'bone'],0);assert.equal(p.activeSlots,4);assert.equal(p.xp,0);}});
 test('mutation focus cannot purchase locked weapons or override a gold budget',()=>{const p=new Progression(true,true,true,true),on=policy({mutationFocus:'bone'});let q=p.shopQuotes();assert.equal(chooseAutoGold(q,ctx(p),on,20,0),null);assert.equal(chooseAutoGold(q,ctx(p),on,500,99),null);Object.assign(p,{slappy:1,bubble:1,wiring:1});q=p.shopQuotes();assert.ok(!q.some(q=>q.id==='bone'));assert.notEqual(chooseAutoGold(q,ctx(p),on,500,0)?.id,'bone');});
+
+test('defense-first XP preference is opt-in, bounded to early defensive ranks and installed melee',()=>{const p=new Progression(true,true,true,true),c=ctx(p,100,0),on=policy({defenseFirst:true,buildAware:true,mutationFocus:'bone'});assert.equal(validPolicy(policy({defenseFirst:'yes'})),false);assert.equal(xpUpgradeScore('membrane',c,on),buildAwareUpgradeScore('membrane',c,on));p.bone=2;assert.equal(xpUpgradeScore('membrane',c,on)-buildAwareUpgradeScore('membrane',c,on),36);assert.equal(xpUpgradeScore('regeneration',c,on)-buildAwareUpgradeScore('regeneration',c,on),32);assert.equal(xpUpgradeScore('health',c,on)-buildAwareUpgradeScore('health',c,on),24);Object.assign(p,{membrane:2,regeneration:2,health:2});for(const id of ['membrane','regeneration','health','bone'])assert.equal(xpUpgradeScore(id,c,on),buildAwareUpgradeScore(id,c,on));});
+test('defense-first selects only legal XP choices and preserves gold and manual confirmation',()=>{const p=new Progression(true,true,true,true),c=ctx(p,100,0),off=policy({buildAware:true,mutationFocus:'bone'}),on={...off,defenseFirst:true};p.bone=2;const q=offer('bone','membrane');assert.equal(chooseAutoXp(q,c,off),'bone');assert.equal(chooseAutoXp(q,c,on),'membrane');assert.equal(chooseAutoXp(offer('fusion','membrane'),c,on),null);const special=offer('membrane','bone');special.choices[0].specializationOptions=[];assert.equal(chooseAutoXp(special,c,on),'bone');assert.equal(chooseAutoXp(offer('spit'),c,on),'spit');const quotes=p.shopQuotes();assert.equal(chooseAutoGold(quotes,c,off,500,0),chooseAutoGold(quotes,c,on,500,0));assert.deepEqual(chooseAutoGold(p.shopQuotes(),c,off,500,0),chooseAutoGold(p.shopQuotes(),c,on,500,0));});
+
+test('Stationary-aware policy is explicit XP-only and preserves Gold scores',()=>{
+ const p=new Progression(true,true,true,true),c=ctx(p,100,0),off=policy(),on=policy({stationaryAware:true});
+ assert.equal(validPolicy(policy({stationaryAware:'yes'})),false);
+ assert.equal(stationaryUpgradeBonus('spit',c,off),0);
+ assert.equal(stationaryUpgradeBonus('spit',c,on),28);
+ assert.equal(xpUpgradeScore('spit',c,on)-xpUpgradeScore('spit',c,off),28);
+ assert.equal(buildAwareUpgradeScore('spit',c,on),buildAwareUpgradeScore('spit',c,off));
+ const q=p.shopQuotes();assert.equal(chooseAutoGold(q,c,on,500,0),chooseAutoGold(q,c,off,500,0));
+ assert.equal(stationaryUpgradeBonus('spit',c,policy({stationaryAware:true,style:'fusion-prep'})),0);
+});
+test('Stationary scoring values genuine interception, immediate ranged coverage and emergency recovery',()=>{
+ const p=new Progression(true,true,true,true),on=policy({stationaryAware:true}),c=ctx(p,100,0);
+ assert.equal(stationaryUpgradeBonus('bone',c,on),24);assert.equal(stationaryUpgradeBonus('parasiteSeeds',c,on),0);
+ p.spit=3;p.bone=2;assert.equal(stationaryUpgradeBonus('bioelectricHorn',c,on),0);assert.equal(stationaryUpgradeBonus('tendril',c,on),0);
+ assert.equal(chooseAutoXp(offer('speed','recover','spit'),ctx(p,10),on),'recover');
+});
+test('Stationary policy preserves legal choice and focus preference without bypassing confirmation',()=>{
+ const p=new Progression(true,true,true,true),c=ctx(p,100,0),on=policy({stationaryAware:true,mutationFocus:'chitinBlades'});
+ const q=offer('chitinBlades','slappy','speed'),before=JSON.stringify(q);assert.equal(chooseAutoXp(q,c,on),'chitinBlades');assert.equal(JSON.stringify(q),before);
+ assert.equal(chooseAutoXp(offer('fusion','spit'),c,on),null);
+ const branch=offer('bone','spit');branch.choices[0].specializationOptions=[];assert.equal(chooseAutoXp(branch,c,on),'spit');
+});

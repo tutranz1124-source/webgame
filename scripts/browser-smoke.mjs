@@ -22,9 +22,15 @@ async function balance(page){return page.evaluate(k=>JSON.parse(localStorage.get
 try{
  await ready();
  browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ const recoveryContext=await browser.newContext();const recovery=await recoveryContext.newPage();observe(recovery);
+ await recovery.addInitScript(()=>{localStorage.setItem('mutation-mayhem:profile','{"version":1,"revision":7,"gold":99}');localStorage.setItem('mutation-mayhem:run-archive','not-json');});
+ await recovery.goto(host+'/?archiveRecovery=1');await recovery.waitForFunction(()=>!!document.querySelector('#archive-recovery').dataset.exportStatus);
+ const recoveryState=await recovery.locator('#archive-recovery').getAttribute('data-export-status');assert.ok(['unsupported-core','corrupt'].includes(recoveryState));
+ assert.equal(await recovery.locator('canvas').count(),0);assert.equal(await recovery.locator('#archive-original').isVisible(),false);assert.equal(await recovery.locator('#archive-legacy').isVisible(),false);
+ assert.deepEqual(await recovery.evaluate(()=>[localStorage.getItem('mutation-mayhem:profile'),localStorage.getItem('mutation-mayhem:run-archive')]),['{"version":1,"revision":7,"gold":99}','not-json']);await recoveryContext.close();pass('read-only recovery mode avoids renderer and preserves invalid archive and wallet');
  const context=await browser.newContext({viewport:{width:1280,height:800}});
  const owner=await context.newPage();observe(owner);await seed(owner);owner.on('dialog',d=>d.accept());
- await owner.goto(host+'/?profile=1&g08=1');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-mutation-tray'),'true');const supportsLiveMutation=await owner.locator('#stage').getAttribute('data-live-mutation')==='true';pass('persistent boot with real WebGL canvas and default arena tray');
+ await owner.goto(host+'/?profile=1&g08=1');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-heavy-impact'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-mutation-tray'),'true');const supportsLiveMutation=await owner.locator('#stage').getAttribute('data-live-mutation')==='true';pass('persistent boot with real WebGL canvas and default arena tray');
  assert.ok(await owner.locator('canvas').count()===1);
  assert.ok(await owner.locator('#hp-meter').isVisible());assert.ok(await owner.locator('#xp-meter').isVisible());
  assert.match(await owner.locator('#build').innerText(),/Weapons 1\/4.*Spit Gland 1/);
@@ -34,15 +40,17 @@ try{
  await owner.locator('#auto').check();pass('authoritative HUD and keyboard manual takeover');
 
  await owner.locator('#laboratory > summary').click();await owner.waitForFunction(()=>document.querySelector('#fusion-guide').textContent.includes('Shock Bubbles'));await owner.locator('#discovery-filter').selectOption('discovered');await owner.waitForFunction(()=>document.querySelector('#fusion-guide').textContent.includes('No recipes match'));await owner.locator('#discovery-filter').selectOption('all');await owner.locator('.recipe-card').first().waitFor();const recipeCount=await owner.locator('.recipe-card').count();assert.ok(recipeCount>=4);assert.equal(await owner.locator('#discovery-count').innerText(),'0 / '+recipeCount+' recipes discovered');await owner.locator('#mutation-atlas-panel > summary').click();await owner.waitForFunction(()=>document.querySelector('#mutation-atlas').textContent.includes('Acid Pop'));assert.match(await owner.locator('#mutation-atlas').innerText(),/Thick Skin/);await owner.locator('#mutation-atlas-panel > summary').click();await owner.locator('#plan-shock').click();assert.equal(await owner.locator('#strategy').inputValue(),'fusion-prep');await owner.locator('#laboratory > summary').click();pass('mutation laboratory opens and closes');pass('discovery filters use journal and core catalog');
- await owner.locator('#shop').click();await owner.locator('#upgrade button').first().waitFor();
- const before=await balance(owner);
- const quote=owner.locator('#upgrade button').filter({hasText:'Spit Gland'}).first();
- assert.match(await quote.locator('.upgrade-meta').innerText(),/Gold upgrade.*Rank 1 → 2/);assert.ok(await owner.locator('.upgrade-heading').isVisible());assert.equal(await owner.locator('#shield-row').isVisible(),false);assert.equal(await owner.locator('#kinetic-charge-row').isVisible(),false);
- const label=await quote.locator('strong').innerText();const cost=Number(label.match(/(\d+) Gold/)[1]);
- await quote.click();
- await owner.waitForFunction(({key,revision})=>JSON.parse(localStorage.getItem(key)).revision>revision,{key,revision:before.revision});
- const after=await balance(owner);assert.equal(after.gold,before.gold-cost);assert.equal(after.revision,before.revision+1);pass('authoritative shop debit and durable revision');pass('structured upgrade cards and dormant G08 meters');
- await owner.locator('#shop').click();await owner.locator('#pause').click();
+ assert.equal(await owner.locator('#stage').getAttribute('data-cosmetic-only-gold'),'true');
+ assert.equal(await owner.locator('#shop').isVisible(),false);assert.equal(await owner.locator('#shop').isDisabled(),true);
+ assert.equal(await owner.locator('#auto-gold').isVisible(),false);assert.equal(await owner.locator('#auto-gold').isDisabled(),true);
+ assert.equal(await owner.locator('#reserve').isDisabled(),true);assert.equal(await owner.locator('#budget').isDisabled(),true);
+ const attempt=await owner.evaluate(k=>{const before=JSON.parse(localStorage.getItem(k));document.querySelector('#auto-gold').checked=true;document.querySelector('#shop').onclick();const after=JSON.parse(localStorage.getItem(k));return {before,after,overlay:document.querySelector('#upgrade').hidden};},key);
+ assert.deepEqual(attempt.after,attempt.before);assert.equal(attempt.overlay,true);
+ const after=await balance(owner);assert.ok(after.gold>=100);assert.match(await owner.locator('#build').innerText(),/Spit Gland 1/);
+ assert.equal(await owner.locator('#shield-row').isVisible(),false);assert.equal(await owner.locator('#kinetic-charge-row').isVisible(),false);
+ if(['refs/heads/integration/g08','refs/heads/dev/g08-integration-review'].includes(process.env.GITHUB_REF))assert.equal(await owner.locator('#stage').getAttribute('data-core-cosmetic-only-gold'),'true');
+ pass('ordinary run reserves Gold, blocks shop and auto-spend affordances, preserves wallet');
+ await owner.locator('#pause').click();
  await owner.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true'&&document.querySelector('#pause').textContent==='Resume');
  const paused=await owner.locator('#stage').evaluate(e=>({elapsed:e.dataset.simElapsed,frame:Number(e.dataset.profileFrame)}));assert.ok(Number.isFinite(Number(paused.elapsed))&&Number.isFinite(paused.frame));
  await owner.waitForFunction(frame=>Number(document.querySelector('#stage').dataset.profileFrame)>=frame+3,paused.frame);
@@ -150,9 +158,9 @@ try{
  await trayContext.close();pass('G09 inline fusion confirmation, stale callbacks, surplus XP and restart isolation');
  const g08Context=await browser.newContext({viewport:{width:1280,height:800}}),g08Page=await g08Context.newPage();observe(g08Page);
  g08Page.on('dialog',d=>d.accept());
- await g08Page.goto(host+'/?practice=1&g08=1&biome=containment&preset=g08-specialist&profile=1');await gameReady(g08Page);
+ await g08Page.goto(host+'/?practice=1&g08=1&legacyGold=1&biome=containment&preset=g08-specialist&profile=1');await gameReady(g08Page);
  const g08Active=await g08Page.locator('#stage').getAttribute('data-g08')==='true',textureAvailable=await g08Page.locator('#stage').getAttribute('data-skin-texture-supported')==='true',floorAvailable=await g08Page.locator('#stage').getAttribute('data-floor-surface-supported')==='true';
- if(process.env.GITHUB_REF==='refs/heads/integration/g08')assert.ok(g08Active,'integrated G08 must expose the real practice gate');
+ if(['refs/heads/integration/g08','refs/heads/dev/g08-integration-review'].includes(process.env.GITHUB_REF))assert.ok(g08Active,'integrated G08 must expose the real practice gate');
  if(g08Active){
   assert.equal(await g08Page.locator('#stage').getAttribute('data-biome'),'containment');
   assert.equal(await g08Page.locator('#preset').inputValue(),'g08-specialist');
@@ -193,6 +201,154 @@ try{
   await g08Page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-fortress&profile=1');await gameReady(g08Page);
   assert.match(await g08Page.locator('#build').innerText(),/Living Fortress 3/);assert.ok(await g08Page.locator('#shield-row').isVisible());
   await g08Page.waitForFunction(()=>Number(document.querySelector('#stage').dataset.fortressPulses)>0,{},{timeout:30000});await g08Page.screenshot({path:output+'/g08-fortress.png'});pass('G08 autonomous Fortress pulse rendered from actual receipt');
+  // New core gate: actual persistent pool snapshots, distinct from Acid Pop.
+  await g08Page.goto(host+'/?practice=1&g08=1&acidTrail=1&preset=acid-trail&profile=1');await gameReady(g08Page);
+  if(await g08Page.locator('#stage').getAttribute('data-acid-trail')==='true'){
+   assert.match(await g08Page.locator('#build').innerText(),/Acid Trail 1/);
+   await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.acidPools??'[]').length>0);
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
+   const held=await g08Page.locator('#stage').evaluate(el=>({pools:el.dataset.acidPools,corePools:el.dataset.coreAcidPools,time:el.dataset.simElapsed,frame:Number(el.dataset.profileFrame)}));
+   const pool=JSON.parse(held.pools)[0];assert.deepEqual(JSON.parse(held.pools),JSON.parse(held.corePools),'renderer must preserve actual core pool footprint after balance changes');assert.ok(pool.radius>0&&Number.isFinite(pool.radius));assert.ok(pool.damage>0&&Number.isFinite(pool.damage));assert.ok(Number.isFinite(pool.x)&&Number.isFinite(pool.y));
+   await g08Page.waitForFunction(f=>Number(document.querySelector('#stage').dataset.profileFrame)>f+2,held.frame);assert.equal(await g08Page.locator('#stage').getAttribute('data-acid-pools'),held.pools);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);
+   await g08Page.screenshot({path:output+'/g10-acid-trail.png'});await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.acidPools==='[]');pass('G10 Acid Trail actual pool snapshot, pause and new run cleanup');
+   if(await g08Page.locator('#stage').getAttribute('data-acid-pool-art-supported')==='true'){
+    await g08Page.goto(host+'/?practice=1&g08=1&acidTrail=1&acidPoolArt=1&preset=acid-trail&profile=1');await gameReady(g08Page);
+    await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.acidPools??'[]').length>0&&JSON.parse(document.querySelector('#stage').dataset.acidPoolArt??'{}').mapped===true);
+    const evidence=await g08Page.locator('#stage').evaluate(el=>({pools:JSON.parse(el.dataset.acidPools),core:JSON.parse(el.dataset.coreAcidPools),art:JSON.parse(el.dataset.acidPoolArt)}));assert.deepEqual(evidence.pools,evidence.core);assert.deepEqual(evidence.art,{mapped:true,textureCount:1,baseLevelBytes:65536});await g08Page.screenshot({path:output+'/g10-acid-trail-textured.png'});pass('G10 shared Acid Trail surface map preserves real pool geometry');
+   }
+   // Exercise the real XP transaction and rotation, never assign the rank directly.
+   await g08Page.goto(host+'/?practice=1&g08=1&acidTrail=1&acidTrailXpTest=1&profile=1');await gameReady(g08Page);
+   assert.equal(await g08Page.locator('#stage').getAttribute('data-live-mutation'),'true','Acid Trail integration must preserve shipped live mutation');
+   const xpChoices=g08Page.locator('#stage #upgrade .mutation-choices button');
+   for(const name of ['Spit Gland','Thick Skin']){const button=xpChoices.filter({hasText:name});await button.waitFor();assert.equal(await g08Page.locator('#stage').getAttribute('data-acid-trail-rank'),'0');await button.click();}
+   const trail=xpChoices.filter({hasText:'Acid Trail'});await trail.waitFor();assert.match(await trail.innerText(),/Weapon · XP only/);assert.match(await trail.innerText(),/Rank 0 → 1/);assert.equal(await g08Page.locator('#stage').getAttribute('data-acid-trail-rank'),'0');
+   const t=Number(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'));await g08Page.waitForFunction(t=>{const d=document.querySelector('#stage').dataset;return d.simPaused==='false'&&Number(d.simElapsed)>t+.2;},t);
+   await trail.click();await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset;return d.acidTrailRank==='1'&&JSON.parse(d.acidPools??'[]').length>0&&JSON.parse(d.acidTrailStats??'null')?.deposits>0;});
+   const poolPair=await g08Page.locator('#stage').evaluate(el=>[JSON.parse(el.dataset.acidPools),JSON.parse(el.dataset.coreAcidPools)]);assert.deepEqual(...poolPair);assert.match(await g08Page.locator('#economy').innerText(),/Gold 0 · Level 4/);assert.match(await g08Page.locator('#build').innerText(),/Acid Trail 1/);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-paused'),'false');await g08Page.screenshot({path:output+'/g10-acid-trail-xp.png'});pass('G10 real sequential XP offers acquire Acid Trail in live combat without Gold');
+  }
+  await g08Page.goto(host+'/?practice=1&g08=1&parasiteSeeds=1&parasiteTest=1&preset=parasite-seeds&profile=1');await gameReady(g08Page);
+  if(await g08Page.locator('#stage').getAttribute('data-parasite-seeds')==='true'){
+   assert.match(await g08Page.locator('#build').innerText(),/Parasite Seeds 1/);
+   await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.parasitePresentation??'{}').infections?.length>0);
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
+   const held=await g08Page.locator('#stage').evaluate(el=>({visual:JSON.parse(el.dataset.parasitePresentation),core:JSON.parse(el.dataset.coreParasiteSeeds),time:el.dataset.simElapsed,frame:Number(el.dataset.profileFrame)}));
+   assert.deepEqual(held.visual.infections,held.core.map(({id,targetId,x,y,born,detonatesAt,damage,generation})=>({id,targetId,x,y,born,detonatesAt,damage,generation})));
+   await g08Page.waitForFunction(f=>Number(document.querySelector('#stage').dataset.profileFrame)>f+2,held.frame);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);assert.deepEqual(JSON.parse(await g08Page.locator('#stage').getAttribute('data-parasite-presentation')),held.visual);
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset;return JSON.parse(d.parasiteStats??'null')?.detonations>0&&JSON.parse(d.parasitePresentation??'{}').releases?.length>0;});
+   await g08Page.screenshot({path:output+'/g10-parasite-seeds.png'});await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>{const d=JSON.parse(document.querySelector('#stage').dataset.parasitePresentation??'{}');return d.infections?.length===0&&d.releases?.length===0;});pass('G10 Parasite Seeds actual host tracking, pause, detonation receipt and restart cleanup');
+  }
+  await g08Page.goto(host+'/?practice=1&g08=1&chitinBlades=1&preset=chitin-blades&profile=1');await gameReady(g08Page);
+  if(await g08Page.locator('#stage').getAttribute('data-chitin-blades')==='true'){
+   assert.match(await g08Page.locator('#build').innerText(),/Chitin Blades 1/);
+   await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.chitinPresentation??'{}').blades?.length===2);
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
+   const held=await g08Page.locator('#stage').evaluate(el=>({visual:JSON.parse(el.dataset.chitinPresentation),core:JSON.parse(el.dataset.coreChitinBlades),time:el.dataset.simElapsed,frame:Number(el.dataset.profileFrame)}));
+   assert.deepEqual(held.visual.blades,held.core);
+   const artAvailable=await g08Page.locator('#stage').getAttribute('data-chitin-art-supported')==='true';
+   const art=JSON.parse(await g08Page.locator('#stage').getAttribute('data-chitin-art'));
+   assert.deepEqual(art,{mode:artAvailable?'crescent':'fallback',mapped:false,sharedGeometry:true,sharedMaterial:true,visibleBlades:2});
+   await g08Page.waitForFunction(f=>Number(document.querySelector('#stage').dataset.profileFrame)>f+2,held.frame);
+   assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);
+   assert.deepEqual(JSON.parse(await g08Page.locator('#stage').getAttribute('data-chitin-presentation')),held.visual);
+   await g08Page.screenshot({path:output+'/g10-chitin-blades.png'});
+   await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);
+   await g08Page.waitForFunction(()=>{const s=JSON.parse(document.querySelector('#stage').dataset.chitinPresentation??'{}');return s.blades?.length===0&&s.contacts?.length===0;});
+   pass('G10 Chitin Blades authoritative orbit, pause and restart cleanup');
+   if(artAvailable&&textureAvailable){
+    await g08Page.goto(host+'/?practice=1&g08=1&chitinBlades=1&preset=chitin-blades&profile=1&skinTexture=256');await gameReady(g08Page);
+    await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,a=JSON.parse(d.chitinArt??'{}');return a.mode==='crescent'&&a.mapped&&a.visibleBlades===2;});
+    const mapped=await g08Page.locator('#stage').evaluate(el=>({art:JSON.parse(el.dataset.chitinArt),skin:JSON.parse(el.dataset.skinTexture),core:JSON.parse(el.dataset.coreChitinBlades),visual:JSON.parse(el.dataset.chitinPresentation)}));
+    assert.equal(mapped.skin.textureCount,3);assert.equal(mapped.art.sharedGeometry,true);assert.equal(mapped.art.sharedMaterial,true);assert.deepEqual(mapped.visual.blades,mapped.core);
+    await g08Page.screenshot({path:output+'/g10-chitin-crescent-pbr.png'});
+    await g08Page.goto(host+'/?practice=1&g08=1&chitinBlades=1&preset=chitin-blades&profile=1&skinTexture=256&chitinArt=0');await gameReady(g08Page);
+    await g08Page.waitForFunction(()=>{const a=JSON.parse(document.querySelector('#stage').dataset.chitinArt??'{}');return a.mode==='fallback'&&!a.mapped&&a.visibleBlades===2;});
+    pass('G10 original Chitin crescent with borrowed PBR maps and fallback comparison');
+   }
+  }
+  await g08Page.goto(host+'/?practice=1&g08=1&toxicGlands=1&toxicCloud=1&toxicTest=1&preset=toxic-glands&profile=1');await gameReady(g08Page);
+  if(await g08Page.locator('#stage').getAttribute('data-toxic-glands')==='true'){
+   assert.match(await g08Page.locator('#build').innerText(),/Toxic Glands 1/);
+   await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.toxicPresentation??'{}').exposures?.length>0);
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
+   const held=await g08Page.locator('#stage').evaluate(el=>({visual:JSON.parse(el.dataset.toxicPresentation),core:JSON.parse(el.dataset.coreToxicExposures),time:el.dataset.simElapsed,frame:Number(el.dataset.profileFrame)}));
+   assert.deepEqual(held.visual.exposures,held.core);
+   await g08Page.waitForFunction(f=>Number(document.querySelector('#stage').dataset.profileFrame)>f+2,held.frame);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);
+   assert.deepEqual(JSON.parse(await g08Page.locator('#stage').getAttribute('data-toxic-presentation')),held.visual);
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset;return JSON.parse(d.toxicStats??'null')?.ticks>0;});
+   await g08Page.screenshot({path:output+'/g10-toxic-glands.png'});
+   await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);
+   await g08Page.waitForFunction(()=>{const s=JSON.parse(document.querySelector('#stage').dataset.toxicPresentation??'{}');return s.exposures?.length===0&&s.pulses?.length===0;});
+   pass('G10 Toxic Glands target exposure parity, pause, actual tick and restart cleanup');
+   assert.equal(await g08Page.locator('#stage').getAttribute('data-toxic-cloud-enabled'),'true');
+   await g08Page.locator('#combat-effects').selectOption('enhanced');await g08Page.locator('#preset').selectOption('toxic-glands');await gameReady(g08Page);
+   await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,c=JSON.parse(d.toxicCloud??'{}'),p=JSON.parse(d.toxicPresentation??'{}');return c.points>0&&c.points<=64&&c.points===16*p.pulses.length;});
+   await g08Page.screenshot({path:output+'/g11-toxic-cloud.png'});
+   await g08Page.locator('#reduced').check();await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.toxicCloud??'{}').points===0);
+   await g08Page.locator('#reduced').uncheck();await g08Page.locator('#combat-effects').selectOption('minimal');await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.toxicCloud??'{}').points===0);
+   await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);
+   pass('G11 accepted Toxic Glands cloud budget, reduced motion and minimal quality');
+  }
+  await g08Page.goto(host+'/?practice=1&g08=1&director=1&bioelectricHorn=1&hornArcs=1&hornTest=1&preset=bioelectric-horn&profile=1');await gameReady(g08Page);
+  if(await g08Page.locator('#stage').getAttribute('data-bioelectric-horn')==='true'){
+   assert.match(await g08Page.locator('#build').innerText(),/Bioelectric Horn 1/);
+   const castHandle=await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,casts=JSON.parse(d.hornPresentation??'[]'),stats=JSON.parse(d.hornStats??'null');return casts.length&&stats?.casts>0?{cast:casts.at(-1),stats}:false;});
+   const {cast,stats}=await castHandle.jsonValue();await castHandle.dispose();
+   assert.equal(cast.length,250);assert.equal(cast.halfWidth,22);assert.ok(cast.targets.length>0&&cast.targets.length<=3);assert.ok(stats.hits<=stats.casts*3);
+   assert.equal(new Set(cast.targets.map(t=>t.id)).size,cast.targets.length);
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
+   const held=await g08Page.locator('#stage').evaluate(el=>({visual:JSON.parse(el.dataset.hornPresentation),time:el.dataset.simElapsed,frame:Number(el.dataset.profileFrame)}));
+   await g08Page.waitForFunction(f=>Number(document.querySelector('#stage').dataset.profileFrame)>f+2,held.frame);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);
+   assert.deepEqual(JSON.parse(await g08Page.locator('#stage').getAttribute('data-horn-presentation')),held.visual);
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.hornPresentation??'[]').length>0);
+   await g08Page.screenshot({path:output+'/g10-bioelectric-horn.png'});
+   await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.hornPresentation??'[]').length===0);
+   pass('G10 Bioelectric Horn actual cast receipt, straight footprint, pause and restart');
+   assert.equal(await g08Page.locator('#stage').getAttribute('data-horn-arcs-enabled'),'true');
+   await g08Page.locator('#combat-effects').selectOption('enhanced');await g08Page.locator('#preset').selectOption('bioelectric-horn');await gameReady(g08Page);
+   await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,a=JSON.parse(d.hornArcs??'{}'),p=JSON.parse(d.hornPresentation??'[]');return a.segments>0&&a.segments<=144&&a.segments===36*p.length;});
+   await g08Page.screenshot({path:output+'/g11-horn-arcs.png'});
+   await g08Page.locator('#reduced').check();await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.hornArcs??'{}').segments===0);
+   await g08Page.locator('#reduced').uncheck();await g08Page.locator('#combat-effects').selectOption('minimal');await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.hornArcs??'{}').segments===0);
+   await g08Page.locator('#combat-effects').selectOption('standard');await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);
+   pass('G11 accepted straight electrical filaments, quality cap and reduced motion');
+   // Optional B/C spring contract: never manufacture a nonzero spring in D.
+   await g08Page.locator('#preset').selectOption('bioelectric-horn');await gameReady(g08Page);
+   const initialOrgan=await g08Page.locator('#stage').evaluate(el=>JSON.parse(el.dataset.organMotion??'{"channels":{},"layouts":[]}'));
+   if(Object.hasOwn(initialOrgan.channels,'bioelectricHorn')){
+    const handle=await g08Page.waitForFunction(()=>{const s=JSON.parse(document.querySelector('#stage').dataset.organMotion??'{}');return s.channels?.bioelectricHorn?.strain>0?s:false;});
+    const motion=await handle.jsonValue();await handle.dispose();const channel=motion.channels.bioelectricHorn;
+    assert.ok(channel.strain<=1);assert.ok(channel.scale.every(v=>v>=.9&&v<=1.12));assert.ok(Math.abs(channel.scale.reduce((a,b)=>a*b,1)-1)<1e-8);
+    assert.deepEqual(Object.keys(motion.channels),['bioelectricHorn']);assert.ok(motion.layouts.every(r=>r.id==='bioelectricHorn'&&r.coreScale.every(Number.isFinite)));
+    await g08Page.locator('#reduced').check();await g08Page.waitForFunction(()=>Object.keys(JSON.parse(document.querySelector('#stage').dataset.organMotion??'{}').channels??{}).length===0);
+    await g08Page.locator('#reduced').uncheck();
+    await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>Object.keys(JSON.parse(document.querySelector('#stage').dataset.organMotion??'{}').channels??{}).length===0);
+    pass('G11 actual B organ spring input, bounded strain, reduced-motion and rank-removal suppression');
+   }
+  }
+  await g08Page.goto(host+'/?practice=1&g08=1&serratedTissue=1&bleedTest=1&preset=serrated-tissue&profile=1');await gameReady(g08Page);
+  if(await g08Page.locator('#stage').getAttribute('data-serrated-tissue')==='true'){
+   assert.match(await g08Page.locator('#bonuses').innerText(),/Serrated Tissue 1/);assert.match(await g08Page.locator('#build').innerText(),/Weapons 1\/4.*Slappy Arm 3/);
+   await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.bleedPresentation??'{}').exposures?.length>0);
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
+   const held=await g08Page.locator('#stage').evaluate(el=>({visual:JSON.parse(el.dataset.bleedPresentation),core:JSON.parse(el.dataset.coreBleedExposures),time:el.dataset.simElapsed,frame:Number(el.dataset.profileFrame)}));assert.deepEqual(held.visual.exposures,held.core);
+   await g08Page.waitForFunction(f=>Number(document.querySelector('#stage').dataset.profileFrame)>f+2,held.frame);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);assert.deepEqual(JSON.parse(await g08Page.locator('#stage').getAttribute('data-bleed-presentation')),held.visual);
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>{const stats=JSON.parse(document.querySelector('#stage').dataset.bleedStats??'null');return stats?.ticks>0&&stats.hits>0;});
+   await g08Page.screenshot({path:output+'/g10-serrated-tissue.png'});
+   await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>{const s=JSON.parse(document.querySelector('#stage').dataset.bleedPresentation??'{}');return s.exposures?.length===0&&s.ticks?.length===0;});
+   pass('G10 Serrated Tissue passive slot, target status, actual HP tick, pause and restart');
+  }
+  await g08Page.goto(host+'/?practice=1&g08=1&adaptiveMembrane=1&adaptiveTest=1&preset=adaptive-membrane&profile=1');await gameReady(g08Page);
+  if(await g08Page.locator('#stage').getAttribute('data-adaptive-membrane')==='true'){
+   await g08Page.locator('#auto').uncheck();
+   assert.match(await g08Page.locator('#bonuses').innerText(),/Adaptive Membrane 3/);assert.equal(await g08Page.locator('#membrane-row').isVisible(),false);
+   await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,s=JSON.parse(d.adaptiveStats??'null');return s?.hits>0&&s.prevented>0;});
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
+   const held=await g08Page.locator('#stage').evaluate(el=>({visual:JSON.parse(el.dataset.adaptivePresentation),core:JSON.parse(el.dataset.coreAdaptation),time:el.dataset.simElapsed,frame:Number(el.dataset.profileFrame)}));assert.deepEqual(held.visual.learned,held.core);
+   await g08Page.waitForFunction(f=>Number(document.querySelector('#stage').dataset.profileFrame)>f+2,held.frame);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);assert.deepEqual(JSON.parse(await g08Page.locator('#stage').getAttribute('data-adaptive-presentation')),held.visual);
+   await g08Page.screenshot({path:output+'/g10-adaptive-membrane.png'});
+   await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>{const s=JSON.parse(document.querySelector('#stage').dataset.adaptivePresentation??'{}');return s.learned===null&&s.receipts?.length===0;});
+   pass('G10 Adaptive Membrane learned source, actual mitigation, pause and restart');
+  }
   // Runtime torso PBR maps, fixed quality per unsaved renderer lifetime.
   if(textureAvailable){
    const evidenceRows=[];
