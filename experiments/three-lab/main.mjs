@@ -10,6 +10,7 @@ import { autoPilot } from '../../src/core/auto-pilot.ts';
 import { openProfileHost } from './engine/profile-host.mjs';
 import { createRunHost } from './engine/run-host.mjs';
 import { createRunUI } from './ui/run-ui.mjs';
+import {mutationTrayEnabled} from './ui/mutation-tray.mjs';
 import {createPolishUI} from './ui/polish-ui.mjs';
 import {createRunJournal} from './engine/run-journal.mjs';
 import { createCombatAudio } from './audio/combat-audio.mjs';
@@ -301,7 +302,8 @@ function cancelBenchmark(reason){gameBenchmark?.cancel(reason);publishBenchmark(
 const activeCrowd=()=>crowdCount(params,g08.enabled,tacticalPractice,$('preset').value);
 function benchmarkConfig(){return {faceArt:creatureArt.faceEnabled,spineArt:creatureArt.spineEnabled,director:useDirector,rigidBatch:!!rigidBatch,crowd:activeCrowd(),preset:$('preset').value,width:viewportWidth,height:viewportHeight,windowWidth:window.innerWidth,windowHeight:window.innerHeight,dpr:adaptive.ratio,quality:resolution.mode,spatial:spatialEnabled,lod:detailLOD,effects:$('combat-effects').value,reduced:$('reduced').checked,camera:$('camera-mode').value,recoil:$('impact-camera').checked,damage:$('damage-feedback').checked,threat:$('threat-feedback').checked,sound:$('sound').checked,auto:$('auto').checked,policy:ui.policy(),three:THREE.REVISION,ecosystem,tacticalPractice,experimentalFusion,g08:g08.enabled,biome:g08.theme,damageMarks,directionalMarks};}
 const audio=createCombatAudio({enabled:()=>$('sound').checked,AudioContext:window.AudioContext||window.webkitAudioContext});
-const ui=createRunUI({document,getRun:()=>runHost,getProfile:()=>profile,restart,resetClock:()=>frameLoop.resetClock(),confirm:message=>{try{return window.confirm(message);}finally{frameLoop.resetClock();}},retry:retrySave,playSound:kind=>audio.cue(kind)});
+const mutationTray=mutationTrayEnabled(params);stage.dataset.mutationTray=String(mutationTray);
+const ui=createRunUI({document,mutationTray,getRun:()=>runHost,getProfile:()=>profile,restart,resetClock:()=>frameLoop.resetClock(),confirm:message=>{try{return window.confirm(message);}finally{frameLoop.resetClock();}},retry:retrySave,playSound:kind=>audio.cue(kind)});
 const projected=new THREE.Vector3();
 const polish=createPolishUI({document,stage,project:(x,y,z)=>projected.set(x,y,z).project(camera),getSim:()=>sim,getJournal:()=>journal,experimental:experimentalFusion,g08:g08.enabled,resetClock:()=>frameLoop.resetClock(),releaseInput:()=>resetInput()});
 function retrySave(){if(!profile?.active||!runHost)return false;if(sim.runPhase==='settlement')return runHost.retrySettlement();return profile.session.retryStorage?.()===true;}
@@ -334,6 +336,7 @@ function newSimulation(wallet){
   add(10001,120,0,tacticalHp('tank'),{tactical:newTactical('tank')});add(10002,165,55,tacticalHp('support'),{tactical:newTactical('support')});add(10003,-130,0,tacticalHp('controller'),{tactical:newTactical('controller')});add(10004,0,135,EXPLODER.hp,{exploder:newExploder()});add(10005,0,-150,SPLITTER.hp,{splitter:'parent'});
  }
  if(useDirector&&params.get('interceptionTest')==='1'&&!benchmarkMode&&$('preset').value==='g08-specialist'){s.spawnTimer=1000;s.hostileShots.push({id:90001,x:s.position.x+60,y:s.position.y,vx:-190,vy:0,life:1,damage:12});}
+ if(mutationTray&&params.get('mutationTrayTest')==='1'&&$('preset').value==='base'){s.spawnTimer=1000;s.pickups.push({id:91001,x:s.position.x,y:s.position.y,value:s.progression.threshold});}
  s.setPause('start',false);return s;
 }
 function resetScene(){
@@ -362,10 +365,10 @@ async function boot(){
 }
 
 const keys=new Set(),touch={x:0,y:0};let pointer=null,origin={x:0,y:0};
-window.addEventListener('keydown',e=>{const key=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'].includes(key)&&!['SELECT','INPUT','BUTTON','TEXTAREA'].includes(document.activeElement?.tagName)&&!document.activeElement?.isContentEditable&&ui.allowed()){if(e.ctrlKey||e.metaKey||e.altKey)return;$('auto').checked=false;keys.add(key);e.preventDefault();}});
+window.addEventListener('keydown',e=>{const key=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'].includes(key)&&(!['SELECT','INPUT','BUTTON','TEXTAREA'].includes(document.activeElement?.tagName)||(['w','a','s','d'].includes(key)&&document.activeElement?.closest?.('#upgrade[data-overlay="true"]')))&&!document.activeElement?.isContentEditable&&ui.allowed()){if(e.ctrlKey||e.metaKey||e.altKey)return;$('auto').checked=false;keys.add(key);e.preventDefault();}});
 function resetInput(){keys.clear();touch.x=touch.y=0;const id=pointer;pointer=null;if(id!==null&&stage.hasPointerCapture(id))stage.releasePointerCapture(id);}
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addEventListener('blur',resetInput);
-stage.addEventListener('pointerdown',e=>{if(pointer!==null||!sim||runHost.saveBlocked||sim.runResult)return;pointer=e.pointerId;origin={x:e.clientX,y:e.clientY};stage.setPointerCapture(pointer);$('auto').checked=false;});
+stage.addEventListener('pointerdown',e=>{if(e.target.closest?.('#upgrade')||pointer!==null||!sim||runHost.saveBlocked||sim.runResult)return;pointer=e.pointerId;origin={x:e.clientX,y:e.clientY};stage.setPointerCapture(pointer);$('auto').checked=false;});
 stage.addEventListener('pointermove',e=>{if(e.pointerId!==pointer)return;const x=(e.clientX-origin.x)/60,y=(e.clientY-origin.y)/60,d=Math.max(1,Math.hypot(x,y));touch.x=x/d;touch.y=y/d;});
 for(const name of ['pointerup','pointercancel','lostpointercapture'])stage.addEventListener(name,e=>{if(e.pointerId===pointer){pointer=null;touch.x=touch.y=0;}});
 function input(){if(!sim||sim.runResult||runHost.saveBlocked)return {x:0,y:0};if($('auto').checked)return autoPilot(sim);return {x:(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+touch.x,y:(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0)+touch.y};}

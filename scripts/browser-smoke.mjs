@@ -74,6 +74,18 @@ try{
  const reopened=await context.newPage();observe(reopened);await reopened.goto(host);await gameReady(reopened);assert.ok((await balance(reopened)).revision>=after.revision);assert.equal(await reopened.evaluate(()=>localStorage.getItem('mutation-mayhem:run-journal:v1')),journalBefore);pass('ownership released and wallet survives page close');
  const lab=await context.newPage();observe(lab);await lab.goto(host+'/experiments/three-lab/creature/preview.html');await lab.locator('#fixture option').first().waitFor({state:'attached'});await lab.waitForFunction(()=>document.querySelector('#metrics')?.textContent.trim().length>0);assert.equal(await lab.locator('#error').innerText(),'');assert.equal(await lab.locator('canvas').count(),1);await lab.screenshot({path:output+'/creature-lab.png'});await lab.close();pass('built isolated creature inspection lab');
  await context.close();
+ const trayContext=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true}),trayPage=await trayContext.newPage();observe(trayPage);
+ await trayPage.goto(host+'/?practice=1&mutationTray=1&mutationTrayTest=1&profile=1');await gameReady(trayPage);
+ await trayPage.locator('#stage #upgrade .mutation-choices button').first().waitFor();
+ const beforeTray=await trayPage.locator('#stage').boundingBox();
+ assert.ok(await trayPage.locator('#auto').isChecked());
+ await trayPage.locator('#mutation-tray-toggle').tap();assert.equal(await trayPage.locator('#upgrade').getAttribute('data-collapsed'),'true');assert.ok(await trayPage.locator('#auto').isChecked());
+ await trayPage.locator('#mutation-tray-toggle').tap();assert.equal(await trayPage.locator('#upgrade').getAttribute('data-collapsed'),'false');
+ const afterTray=await trayPage.locator('#stage').boundingBox();assert.deepEqual(afterTray,beforeTray);
+ const panelBounds=await trayPage.locator('#upgrade').boundingBox();assert.ok(panelBounds.y>=beforeTray.y&&panelBounds.y+panelBounds.height<=beforeTray.y+beforeTray.height+1);
+ await trayPage.screenshot({path:output+'/g09-mutation-tray-mobile.png'});
+ await trayPage.locator('#upgrade .mutation-choices button').first().tap();await trayPage.locator('#upgrade').waitFor({state:'hidden'});assert.ok(await trayPage.locator('#auto').isChecked());
+ await trayContext.close();pass('G09 bottom XP tray portrait touch, collapse/reopen, unchanged arena and real choice');
  const g08Context=await browser.newContext({viewport:{width:1280,height:800}}),g08Page=await g08Context.newPage();observe(g08Page);
  g08Page.on('dialog',d=>d.accept());
  await g08Page.goto(host+'/?practice=1&g08=1&biome=containment&preset=g08-specialist&profile=1');await gameReady(g08Page);
