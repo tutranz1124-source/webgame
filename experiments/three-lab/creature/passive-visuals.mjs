@@ -1,4 +1,6 @@
 import {surfaceFrame} from './appendage-art.mjs';
+import {anatomyProfile} from '../anatomy.mjs';
+const nominalCore=anatomyProfile('player').core.slice();
 // Passive details remain cosmetic. Body-local dorsal details and root-local
 // leg bands are attached to actual posed geometry, never gameplay hitboxes.
 const unit=v=>{const n=Math.hypot(...v);return n>1e-8?v.map(x=>x/n):[0,1,0];};
@@ -28,9 +30,13 @@ export function passiveLayout(body,surface,scale,center,legs=[],specializations=
  // these permanent ventral panels never depict an active shield or pulse.
  const adaptive=Number.isInteger(body.adaptivePanels)&&body.adaptivePanels>=1&&body.adaptivePanels<=3?body.adaptivePanels:0;
  const panelDirections=[[.26,-.66,.82],[.48,-.79,.42],[.36,-.93,.08]];
+ // Taper successive ventral rows; compact torso poses reduce footprints
+ // without moving roots or changing earlier rows on a passive rank upgrade.
+ const panelSizes=[[2.1,.95,2.35],[1.85,.85,2.05],[1.55,.75,1.75]];
+ const compact=Math.min(1,...scale.map((v,i)=>v/nominalCore[i]));
  for(let i=0;i<adaptive;i++)for(const side of [-1,1]){
   const d=panelDirections[i];
-  add('adaptive-'+i+'-'+(side<0?'left':'right'),'plate','adaptive',[d[0]*side,d[1],d[2]],[2.1,.95,2.35]);
+  add('adaptive-'+i+'-'+(side<0?'left':'right'),'plate','adaptive',[d[0]*side,d[1],d[2]],panelSizes[i].map(v=>v*compact));
  }
  for(let i=0;i<legs.length;i++){
   const [hip,knee,foot]=legs[i];if(!hip||!knee||!foot)continue;
