@@ -46,3 +46,27 @@ test('cosmetic-only policy does not disable earned XP fusions; legacy shop remai
  assert.equal(s.choose(offer.id,'fusion',true,fusion.fusion.recipe),true);assert.equal(s.progression.fusionHistory.length,1);assert.equal(wallet.balance,500);assert.equal(s.paused,false);
  const legacy=start();assert.equal(legacy.cosmeticOnlyGold,false);assert.ok(legacy.progression.shopQuotes().length>0);
 });
+
+test('pending live XP offer blocks unstable machine entry until mutation accepted',()=>{
+ const s=start();s.machinePhase='available';s.machineSite=Object.freeze({...s.position});
+ assert.equal(s.canOpenMachine,true);
+ pickup(s,s.progression.threshold);const offer=s.progression.offer;assert.ok(offer);
+ assert.equal(s.paused,false);assert.equal(s.canOpenMachine,false);assert.equal(s.openMachine(),false);
+ assert.equal(s.machineOpen,false);assert.equal(s.progression.offer,offer);
+ const t=s.elapsed;s.advance(1/60,{x:0,y:0});assert.ok(s.elapsed>t);
+ assert.equal(s.choose(offer.id,offer.choices[0].id),true);assert.equal(s.progression.offer,null);
+ assert.equal(s.canOpenMachine,true);assert.equal(s.openMachine(),true);assert.equal(s.machineOpen,true);
+ assert.equal(s.chooseUnstable('decline'),true);assert.equal(s.paused,false);
+});
+test('open unstable machine rejects XP mutations and automation without changing pending offer',()=>{
+ const s=start();s.machinePhase='available';s.machineSite=Object.freeze({...s.position});
+ assert.equal(s.openMachine(),true);assert.equal(s.paused,true);
+ // Inject an outstanding offer through the existing progression API to exercise stale host calls.
+ s.progression.addXp(s.progression.threshold);const o=s.progression.offer;assert.ok(o);
+ const level=s.progression.level,hp=s.hp,wallet=s.gold;
+ assert.equal(s.choose(o.id,o.choices[0].id),false);assert.equal(s.autoUpgrade(policy).kind,'blocked');
+ assert.equal(s.progression.offer,o);assert.equal(s.progression.level,level);assert.equal(s.hp,hp);assert.equal(s.gold,wallet);
+ assert.equal(s.machineOpen,true);assert.equal(s.paused,true);
+ assert.equal(s.chooseUnstable('decline'),true);assert.equal(s.paused,false);
+ assert.equal(s.choose(o.id,o.choices[0].id),true);assert.equal(s.progression.level,level+1);
+});
