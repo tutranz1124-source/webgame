@@ -70,6 +70,22 @@ try{
  const reopened=await context.newPage();observe(reopened);await reopened.goto(host);await gameReady(reopened);assert.ok((await balance(reopened)).revision>=after.revision);assert.equal(await reopened.evaluate(()=>localStorage.getItem('mutation-mayhem:run-journal:v1')),journalBefore);pass('ownership released and wallet survives page close');
  const lab=await context.newPage();observe(lab);await lab.goto(host+'/experiments/three-lab/creature/preview.html');await lab.locator('#fixture option').first().waitFor({state:'attached'});await lab.waitForFunction(()=>document.querySelector('#metrics')?.textContent.trim().length>0);assert.equal(await lab.locator('#error').innerText(),'');assert.equal(await lab.locator('canvas').count(),1);await lab.screenshot({path:output+'/creature-lab.png'});await lab.close();pass('built isolated creature inspection lab');
  await context.close();
+ // Same deterministic practice workload, fixed 1/60 simulation tick, sequential contexts.
+ // SwiftShader/CI is a reproducible diagnostic, not real desktop/mobile hardware.
+ const reports=[];
+ for(const dpr of [1,.75]){
+  const c=await browser.newContext({viewport:{width:1280,height:800},deviceScaleFactor:1,reducedMotion:'no-preference'}),page=await c.newPage();observe(page);
+  await page.goto(host+'/?practice=1&tactics=1&preset=tactical-test&benchmark=1&dpr='+dpr);
+  await page.waitForFunction(()=>['complete','cancelled'].includes(document.querySelector('#stage').dataset.benchmarkStatus),{},{timeout:120000});
+  const report=JSON.parse(await page.locator('#stage').getAttribute('data-benchmark'));
+  assert.equal(report.status,'complete',report.reason);assert.equal(report.validFrames,90);assert.equal(report.warmupCompleted,30);assert.equal(report.invalidFrames,0);assert.equal(report.config.dpr,dpr);assert.ok(report.metrics.maxActors>0);assert.ok(report.metrics.maxDrawCalls>0);
+  reports.push(report);await page.screenshot({path:output+'/benchmark-dpr-'+dpr+'.png'});await c.close();
+ }
+ assert.deepEqual(reports[0].final,reports[1].final,'render DPR must not change fixed-step gameplay');
+ const benchmarkEvidence={browser:browser.version(),backend:'ANGLE SwiftShader (software)',platform:process.platform,arch:process.arch,commit:process.env.GITHUB_SHA??null,reports};
+ await writeFile(output+'/g08-render-benchmark.json',JSON.stringify(benchmarkEvidence,null,2));
+ for(const r of reports)console.log('G08_BENCHMARK',JSON.stringify({config:r.config,metrics:r.metrics,final:r.final}));
+ pass('fixed-step practice render benchmark and DPR gameplay parity');
  assert.deepEqual(evidence.errors,[]);
 }finally{
  if(browser)await browser.close();
