@@ -32,13 +32,15 @@ function speciesAccent(e,pose,options){
  // Two continuous stages on the original death clock: loss of posture,
  // followed by a slower settled collapse. No second timer or extended lifetime.
  const buckle=smooth(u/s.early),settle=smooth((u-.22)/.78);
- const localX=Math.cos(options.heading)*e.dx-Math.sin(options.heading)*e.dy;
- const side=Math.abs(localX)>.05?Math.sign(localX):e.id%2?1:-1;
- // Limit original launch for bulkier silhouettes; never increase its reach.
  const n=Math.max(1,Math.hypot(e.dx,e.dy));
+ const localX=(Math.cos(options.heading)*e.dx-Math.sin(options.heading)*e.dy)/n;
+ const localZ=(Math.sin(options.heading)*e.dx+Math.cos(options.heading)*e.dy)/n;
+ // Continuous directional bias avoids a side flip around the forward axis.
+ const side=Math.max(-1,Math.min(1,localX));
+ // Limit original launch for bulkier silhouettes; never increase its reach.
  return {...pose,x:pose.x*s.travel/n,z:pose.z*s.travel/n,y:pose.y*s.lift,
   sx:pose.sx*(1+s.spread*settle),sy:pose.sy*(1-s.flatten*settle),sz:pose.sz*(1+s.spread*settle),
-  pitch:pose.pitch*s.rotation+s.pitch*buckle,roll:pose.roll*s.rotation+side*s.roll*settle,
+  pitch:pose.pitch*s.rotation+s.pitch*buckle*(1+.35*localZ),roll:pose.roll*s.rotation+side*s.roll*settle,
   curl:Math.max(pose.curl,buckle*.7)};
 }
 export function deathPose(e,t,options){
