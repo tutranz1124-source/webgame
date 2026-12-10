@@ -5,7 +5,11 @@ const PROFILES=Object.freeze({
  club:[.18,4,.16], sac:[.08,2,.08], 'lobed-sac':[.19,3,.10],
  'acid-sac':[.21,4,.09], resonator:[.23,5,.12], tip:[.12,3,.10], 'branched-tip':[.20,3,.12],
  ridge:[.20,4,.18], lobe:[.09,2,.10], plate:[.20,5,.12],
- node:[.08,3,.06], spur:[.20,3,.16], band:[.07,6,.04]
+ node:[.08,3,.06], spur:[.20,3,.16], band:[.07,6,.04],
+ 'crowned-gland':[.28,5,.17],'hammer-fist':[.15,4,.23],'mantled-sac':[.26,4,.16],
+ 'crowned-resonator':[.29,6,.19],'crowned-tip':[.28,5,.18],
+ 'neural-pod':[.15,2,.20],'neural-lobed':[.24,4,.18],'neural-crown':[.31,6,.22],
+ 'fortress-pod':[.12,5,.07],'fortress-lobed':[.21,6,.09],'fortress-crown':[.29,7,.12]
 });
 export const ORGAN_SHAPES=Object.freeze(Object.keys(PROFILES));
 export function organPoint(shape,x,y,z){

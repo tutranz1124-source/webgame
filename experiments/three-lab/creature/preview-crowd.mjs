@@ -17,7 +17,7 @@ export function createPreviewCrowd(primary,count,createRig){
  const dispose=()=>{if(disposed)return;disposed=true;const errors=[];for(const actor of actors)try{actor.rig.dispose();}catch(e){errors.push(e);}if(errors.length)throw new AggregateError(errors,'Crowd cleanup failed');};
  try{
   for(const [i,[x,z]] of crowdLayout(count).entries()){
-   const fixture=i===0?primary:idle[(i-1)%idle.length],rig=createRig(fixture.kind);
+   const fixture=i===0?primary:idle[(i-1)%idle.length],rig=createRig(fixture.kind,fixture);
    const actor={rig,fixture,x,z,sample:null};actors.push(actor);rig.root.position.set(x,0,z);
   }
  }catch(e){try{dispose();}catch(cleanup){throw new AggregateError([e,cleanup],'Crowd construction failed');}throw e;}

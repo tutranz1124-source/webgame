@@ -1,7 +1,8 @@
 // Deterministic, render-only torso sculpt. No random seeds or gameplay writes.
 import { sculptPoint } from '../anatomy.mjs';
+import {creatureMorphology,MORPH_KEYS,VISUAL_RANK_CAPS} from './morphology.mjs';
 
-const KEYS=['spit','slappy','bubble','wiring','shock','slobber','acid','speed','health','attack'];
+const KEYS=MORPH_KEYS;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const unit=(x,y,z)=>{const d=Math.hypot(x,y,z);return [x/d,y/d,z/d];};
 const regions=[
@@ -15,22 +16,28 @@ const regions=[
   ['shock',unit(-1,.15,-.65),.19,4],
   ['shock',unit(-.35,1,0),.10,5],
   ['shock',unit(.35,1,0),.07,5],
-  ['attack',unit(.2,.4,-1),.08,5]
+  ['attack',unit(.2,.4,-1),.08,5],
+  ['handshake',unit(1,.1,.1),.19,6],['neural',unit(1,.45,.1),.20,5],
+  ['kinetic',unit(1,.1,.1),.23,5],['fortress',unit(-1,.15,-.65),.28,4],
+  ['tendril',unit(1,.18,-.22),.19,5],['bone',unit(0,.48,-1),.16,4],
+  ['membrane',unit(0,-.15,-1),.08,3],['regeneration',unit(-.72,-.25,-.5),.07,5]
 ];
 
 // Pass the authoritative ranks (or morphology.ranks). Capture once per change.
 // Sampler uses unit-sphere inputs, as does the existing sculptPoint.
 export function createBodySurface(ranks) {
   if (!ranks||typeof ranks!=='object'||Array.isArray(ranks)) throw new TypeError('Expected ranks');
+  const valid=creatureMorphology(ranks).ranks;
   const r={};
   for(const k of KEYS) {
-    const v=ranks[k]===undefined?0:ranks[k],max=['speed','health','attack'].includes(k)?3:5;
+    const v=valid[k],max=VISUAL_RANK_CAPS[k];
     if(!Number.isInteger(v)||v<0||v>max) throw new RangeError('Invalid visual rank: '+k);
     r[k]=v/max;
   }
   if(r.shock&&(r.bubble||r.wiring)) throw new RangeError('Conflicting fusion snapshot');
   if(r.slobber&&(r.spit||r.slappy)) throw new RangeError('Conflicting Slobber snapshot');
   if(r.acid&&(r.spit||r.bubble||r.shock||r.slobber))throw new RangeError('Conflicting Acid snapshot');
+  r.retainedHealth=r.fortress>0?1:r.health;r.retainedSpeed=r.kinetic>0?1:r.speed;
   return surfaceFromWeights(r);
 }
 
@@ -39,7 +46,7 @@ export function createBodySurface(ranks) {
 function surfaceFromWeights(weights){
   const r=Object.freeze({...weights});
   const active=regions.filter(([k])=>r[k]>0).map(([k,dir,amp,power])=>[dir,amp*r[k],power]);
-  const key=KEYS.map(k=>r[k]).join(':');
+  const key=[...KEYS,'retainedHealth','retainedSpeed'].map(k=>r[k]).join(':');
   const sculpt=(x,y,z,kind)=>{
     const base=sculptPoint(x,y,z,kind);
     if(kind!=='player') return base;
@@ -49,7 +56,8 @@ function surfaceFromWeights(weights){
       bulge+=amp*weight**power;
     }
     // Passive shape bias only; uniform health scaling is handled by morphology.
-    const waist=.06*r.speed*(1-y*y),shell=.045*r.health*(x*x-z*z);
+    const retained=effectiveBodyTraits(r);
+    const waist=.06*retained.speed*(1-y*y),shell=.045*retained.health*(x*x-z*z);
     const f=1+clamp(bulge-waist+shell,-.08,.32);
     return base.map(v=>v*f);
   };
@@ -59,10 +67,15 @@ function surfaceFromWeights(weights){
 export function blendBodySurfaces(from,to,progress){
  if(!Number.isFinite(progress))throw new RangeError('Invalid surface progress');
  if(progress<=0)return from;if(progress>=1)return to;
- const weights={};for(const k of KEYS)weights[k]=from.weights[k]+(to.weights[k]-from.weights[k])*progress;
+ const weights={};for(const k of [...KEYS,'retainedHealth','retainedSpeed'])weights[k]=from.weights[k]+(to.weights[k]-from.weights[k])*progress;
  return surfaceFromWeights(weights);
 }
+// The passive is retained throughout source-to-fusion morph, regardless of
+// transferred weapon rank. Blend the effective traits, not result rank weights.
+export function effectiveBodyTraits(weights){
+ return {health:clamp(weights.retainedHealth??(weights.health||0),0,1),speed:clamp(weights.retainedSpeed??(weights.speed||0),0,1)};
+}
 export function bodyVisual(plan,surface){
- const h=surface.weights.health,s=surface.weights.speed;
+ const {health:h,speed:s}=effectiveBodyTraits(surface.weights);
  return {...plan.body,scale:[1+.18*h,1+.105*h,1+.18*h],legTaper:1-.18*s};
 }

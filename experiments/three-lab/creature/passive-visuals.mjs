@@ -1,15 +1,20 @@
+import {surfaceFrame} from './appendage-art.mjs';
 // Passive details remain cosmetic. Body-local dorsal details and root-local
 // leg bands are attached to actual posed geometry, never gameplay hitboxes.
 const unit=v=>{const n=Math.hypot(...v);return n>1e-8?v.map(x=>x/n):[0,1,0];};
-export function passiveLayout(body,surface,scale,center,legs=[]){
+export function passiveLayout(body,surface,scale,center,legs=[],specializations={}){
  const out=[];
  const add=(id,shape,material,d,dimensions)=>{
-  const dir=unit(d),p=surface.sculpt(...dir,'player').map((v,i)=>v*scale[i]+center[i]);
-  const axis=unit(dir.map((v,i)=>v/scale[i]));
+  const frame=surfaceFrame(surface.sculpt,d,scale,center),p=frame.root,axis=frame.normal;
   out.push({id,shape,material,parent:'body',position:p,axis,scale:dimensions});
  };
  for(let i=0;i<body.skinPlates;i++)add('plate-'+i,'plate','plate',[(i-1)*.40,.36+i*.13,-1],[3.7,1.3,3]);
  for(let i=0;i<body.nerveRidges;i++)add('nerve-'+i,'ridge','gland',[(i-1)*.38,-.38,-1],[1.5,.8,3.7]);
+ // Installed tissue, never an inferred active shield or heal.
+ const thick=specializations.membrane==='thick-membrane',quick=specializations.membrane==='quick-membrane';
+ for(let i=0;i<(body.membraneLayers??0);i++)add('membrane-'+i,'plate','bubble',[-.78+.12*i,-.20+(quick?.36:.27)*i,-.65],thick?[4.8,1.35,3.7]:quick?[3.5,.48,3.6]:[4.1,.75,3.2]);
+ const deep=specializations.regeneration==='deep-recovery',fast=specializations.regeneration==='fast-recovery';
+ for(let i=0;i<(body.regenNodes??0);i++)add('regen-'+i,'node','gland',[.74,-.42+(fast?.40:deep?.18:.23)*i,-.60],deep?[2.4,1.9,2.4]:fast?[1.3,.9,1.3]:[1.8,1.3,1.8]);
  for(let i=0;i<legs.length;i++){
   const [hip,knee,foot]=legs[i];if(!hip||!knee||!foot)continue;
   for(let j=0;j<body.legBands;j++){

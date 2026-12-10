@@ -13,9 +13,31 @@ const profiles={
  support:{seed:10,pear:-.22,lean:-.14,lobes:.12,belly:.15,roughness:.34,core:[10,19,11],jaw:[4,2.5,3]}
 };
 export function anatomyProfile(kind){return profiles[kind]||profiles.enemy;}
+// Soft sculpted muscle volumes; directions align with the existing body-local
+// sockets. No extra mesh or changed rig dimensions. Keep the surface continuous.
+const anatomyVolumes=Object.freeze({
+ player:[[.75,.30,.10,.16,5],[-.72,.26,.08,.12,5],[0,-.45,.80,.10,4],[0,.55,-.8,.13,5]],
+ enemy:[[.70,.25,0,.10,5],[-.70,.25,0,.09,5],[0,-.45,.8,.13,4]],
+ biter:[[.70,.15,.55,.18,5],[-.70,.15,.55,.18,5],[0,-.35,.9,.11,4]],
+ intern:[[0,.75,-.65,.15,5],[0,-.4,.85,.09,5]],
+ reject:[[.8,.4,0,.18,4],[-.8,.4,0,.18,4],[0,.75,-.65,.16,5]],
+ professor:[[.65,.6,0,.16,4],[-.65,.6,0,.13,4],[0,.9,-.4,.19,5]],
+ swarm:[[.6,0,-.8,.12,5],[-.6,0,-.8,.12,5]],
+ armored:[[.8,.35,-.4,.16,4],[-.8,.35,-.4,.16,4],[0,.75,-.65,.17,4]],
+ toxic:[[0,-.45,-.85,.18,4],[.7,.3,-.5,.12,5],[-.7,.3,-.5,.12,5]],
+ support:[[.6,.5,-.6,.14,5],[-.6,.5,-.6,.14,5],[0,.7,.65,.08,5]]
+});
+const volumes=Object.fromEntries(Object.entries(anatomyVolumes).map(([k,list])=>[k,list.map(([x,y,z,a,p])=>{const d=Math.hypot(x,y,z);return [x/d,y/d,z/d,a,p];})]));
+export function muscleRelief(x,y,z,kind){
+ let value=0;
+ for(const [dx,dy,dz,a,p] of (volumes[kind]||volumes.enemy))value+=a*Math.max(0,Math.min(1,(1+x*dx+y*dy+z*dz)*.5))**p;
+ // Recess the front cheeks around the existing eye/mouth plane.
+ const cheek=.055*Math.max(0,z)**4*Math.max(0,1-Math.abs(y-.22)*2)*Math.max(0,1-Math.abs(x)*1.8);
+ return Math.min(.22,value)-cheek;
+}
 export function sculptPoint(x,y,z,kind){
  const p=anatomyProfile(kind),angle=Math.atan2(z,x),belt=Math.max(0,1-y*y);
- const radius=1-p.pear*y+p.lobes*belt*Math.sin(angle*3+p.seed+y*2);
+ const radius=1-p.pear*y+p.lobes*belt*Math.sin(angle*3+p.seed+y*2)+muscleRelief(x,y,z,kind)*belt;
  return [x*radius+p.lean*y*y, y*(1+.035*Math.sin(angle*2+p.seed)*belt),z*radius+p.belly*Math.max(0,-y)*belt];
 }
 // Lathe profile for a unit-length tapered flesh segment; overlaps adjacent joints.
