@@ -42,8 +42,12 @@ try{
  await quote.click();
  await owner.waitForFunction(({key,revision})=>JSON.parse(localStorage.getItem(key)).revision>revision,{key,revision:before.revision});
  const after=await balance(owner);assert.equal(after.gold,before.gold-cost);assert.equal(after.revision,before.revision+1);pass('authoritative shop debit and durable revision');pass('structured upgrade cards and dormant G08 meters');
- await owner.locator('#shop').click();await owner.locator('#pause').click();await owner.waitForTimeout(300);
- const time=await owner.locator('#status').innerText();await owner.waitForTimeout(500);assert.equal((await owner.locator('#status').innerText()).match(/(\d+\.\d+)s/)[1],time.match(/(\d+\.\d+)s/)[1]);await owner.locator('#pause').click();pass('pause freezes simulation clock');
+ await owner.locator('#shop').click();await owner.locator('#pause').click();
+ await owner.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true'&&document.querySelector('#pause').textContent==='Resume');
+ const paused=await owner.locator('#stage').evaluate(e=>({elapsed:e.dataset.simElapsed,frame:Number(e.dataset.profileFrame)}));assert.ok(Number.isFinite(Number(paused.elapsed))&&Number.isFinite(paused.frame));
+ await owner.waitForFunction(frame=>Number(document.querySelector('#stage').dataset.profileFrame)>=frame+3,paused.frame);
+ assert.equal(await owner.locator('#stage').getAttribute('data-sim-elapsed'),paused.elapsed);assert.equal(await owner.locator('#stage').getAttribute('data-sim-paused'),'true');
+ await owner.locator('#pause').click();await owner.waitForFunction(elapsed=>document.querySelector('#stage').dataset.simPaused==='false'&&Number(document.querySelector('#stage').dataset.simElapsed)>elapsed,Number(paused.elapsed));pass('pause freezes simulation clock');
  const second=await context.newPage();observe(second);await second.goto(host);await second.locator('#boot-error').waitFor();assert.match(await second.locator('#boot-error').innerText(),/lock-busy/);pass('second same-origin tab denied profile ownership');
  await second.goto(host+'/?practice=1&fusion=1&profile=1&spatial=1&adaptive=1&targetfps=30');await gameReady(second);assert.match(await second.locator('#notice').innerText(),/Practice mode/);pass('practice isolated from persistent wallet');
  await owner.bringToFront();await owner.locator('#restart').click();await gameReady(owner);await owner.locator('#history summary').click();await owner.waitForFunction(()=>document.querySelector('#run-history').textContent.includes('abandoned'));await owner.locator('#history summary').click();const journalBefore=await owner.evaluate(()=>localStorage.getItem('mutation-mayhem:run-journal:v1'));assert.ok(journalBefore);await owner.close();await second.bringToFront();
