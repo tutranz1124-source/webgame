@@ -20,6 +20,10 @@ export function secretionGalleryFixtures(){
 export function seedGalleryFixtures(){
  return [1,3,5].map(rank=>({id:'g10-parasiteSeeds-'+rank,kind:'player',progression:{parasiteSeeds:rank},mode:'art-evolution',art:true,seedArt:true})).concat([{id:'g10-parasiteSeeds-mixed',kind:'player',progression:{parasiteSeeds:5,acidTrail:5,wiring:3,bone:3},mode:'art-evolution',art:true,seedArt:true,secretionArt:true}]);
 }
+// A7.3 orbit review uses explicit synthetic blade rows, never combat.
+export function chitinGalleryFixtures(){
+ return [1,3,5].map(rank=>({id:'g10-chitinBlades-'+rank,kind:'player',progression:{chitinBlades:rank},mode:'idle',art:true,chitinArt:true})).concat([{id:'g10-chitinBlades-mixed',kind:'player',progression:{chitinBlades:5,parasiteSeeds:3,acidTrail:3,bone:3},mode:'idle',art:true,chitinArt:true}]);
+}
 // Art-only descriptors are deliberately separate from the canonical rank map.
 export function appendageGalleryFixtures(){
  const rows=[];

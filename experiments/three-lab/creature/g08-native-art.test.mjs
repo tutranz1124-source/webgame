@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {previewFixtures,seekFixture} from './preview-fixtures.mjs';
 import {createPreviewRig} from './preview-rig.mjs';
+import {createChitinBladeArt,chitinBladeTransform} from './chitin-blade-art.mjs';
 import {reviewSkinOptions} from './preview-review.mjs';
 import {createSkinTextureBank,createOrganSurfaceParams} from './skin-textures.mjs';
 import {createFloorSurface} from '../world/floor-surface.mjs';
@@ -37,7 +38,7 @@ function trackResources(){
   });
  },assertDisposed(label){assert.ok(resources.size>0,label+' resources observed');for(const record of resources.values())assert.equal(record.count,1,label+' resource disposed exactly once');}};
 }
-function options(f){return {adaptive:true,morphology:!!f.art&&!f.appendage,appendage:f.appendage,bossMetamorph:!!f.bossArt};}
+function options(f){return {adaptive:true,morphology:!!f.art&&!f.appendage,appendage:f.appendage,bossMetamorph:!!f.bossArt,chitinArt:!!f.chitinArt};}
 const fixtures=previewFixtures().filter(f=>f.art||f.bossArt||['swarm','armored','toxic','support'].includes(f.kind));
 test('actual Three.js gallery covers G08 anatomy, specializations and boss fixtures',()=>{
  assert.ok(fixtures.length>=78);
@@ -251,6 +252,30 @@ test('native Parasite Seeds gallery retains shared texture and finite rank geome
   try{for(const [time,reduced] of [[0,false],[.3,false],[1,false],[.1,true]]){
    rig.update(seekFixture(f,time,reduced),{reduced});track.inspect(rig.root,id);let pods=0;
    rig.root.traverse(o=>{if(!o.isMesh||o.material.color.getHex()!==0x9bbd67||!o.visible)return;if(o.material.map===maps.map){assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);pods++;}});assert.ok(pods>0,id);
+  }}finally{rig.dispose();}track.assertDisposed(id);assert.equal(scene.children.length,0);
+ }}finally{bank.dispose();}
+});
+
+test('native chitin art shares one closed blade geometry/material and borrowed PBR maps',()=>{
+ const bank=createSkinTextureBank(THREE,256),art=createChitinBladeArt(THREE,bank),maps=bank.materialParams(),g=art.geometry;
+ let geoDisposed=0,matDisposed=0,mapDisposed=0;g.addEventListener('dispose',()=>geoDisposed++);art.material.addEventListener('dispose',()=>matDisposed++);maps.map.addEventListener('dispose',()=>mapDisposed++);
+ try{assert.equal(art.material.map,maps.map);assert.equal(g.attributes.uv.count,g.attributes.position.count);assert.equal(g.attributes.color.count,g.attributes.position.count);
+  const p=g.attributes.position;for(let i=0;i<p.count;i++)assert.ok(Math.hypot(p.getX(i),p.getY(i),p.getZ(i))<=1);
+  assert.ok(g.attributes.normal.array.every(Number.isFinite));
+ }finally{art.dispose();art.dispose();assert.equal(mapDisposed,0);bank.dispose();}
+ assert.equal(geoDisposed,1);assert.equal(matDisposed,1);assert.equal(mapDisposed,1);
+});
+test('native chitin gallery uses exact synthetic blade centers, shared resources and bounded visibility',()=>{
+ const bank=createSkinTextureBank(THREE,256),scene=new THREE.Scene(),maps=bank.materialParams();
+ try{for(const id of ['g10-chitinBlades-1','g10-chitinBlades-3','g10-chitinBlades-5','g10-chitinBlades-mixed']){
+  const f=previewFixtures().find(x=>x.id===id),track=trackResources();assert.ok(f,id);
+  const rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{...options(f),skinTextures:bank,regionalTextures:true,limbTextures:true});
+  try{for(const [time,reduced,accents] of [[0,false,true],[.4,false,true],[1,true,true],[.1,false,false]]){
+   const sample=seekFixture(f,time,reduced);rig.update(sample,{reduced,accents});track.inspect(rig.root,id);
+   const blades=rig.root.children.filter(o=>o.isMesh&&o.material.normalScale.x===.42&&o.material.map===maps.map);
+   assert.equal(blades.length,4);assert.ok(blades.every(o=>o.geometry===blades[0].geometry&&o.material===blades[0].material));
+   assert.equal(blades.filter(o=>o.visible).length,accents?sample.chitinBladeReview.length:0);
+   if(accents)for(const row of sample.chitinBladeReview){const p=chitinBladeTransform(row),b=blades[row.id-1];assert.deepEqual(b.position.toArray(),p.position);assert.equal(b.rotation.y,p.yaw);assert.deepEqual(b.scale.toArray(),[27,27,27]);}
   }}finally{rig.dispose();}track.assertDisposed(id);assert.equal(scene.children.length,0);
  }}finally{bank.dispose();}
 });
