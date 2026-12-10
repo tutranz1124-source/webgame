@@ -1,4 +1,5 @@
 // G03.B18–B20: read-only terminal, contact and boss presentation contracts.
+import {bossFormWeight} from './animation/boss-accent.mjs';
 export function sampleTerminalPose(previous,input={}){
  const {outcome,phase,reduced=false,reset=false}=input;
  // Only immutable victory receipt authorizes celebration, never boss HP or settlement alone.
@@ -19,7 +20,7 @@ export function sampleSweepContact(sweep,now){
  return {born:sweep.born,origin:[sweep.x,sweep.y],heading:Math.atan2(Math.cos(sweep.angle),Math.sin(sweep.angle)),age,contactEnvelope:Math.max(0,1-age/.055),sweepProgress:u};
 }
 
-export function sampleBossDetails(boss,act={},reduced=false){
+export function sampleBossDetails(boss,act={},reduced=false,metamorph=null){
  const active=!!boss&&[1,2,3].includes(boss.tier);
  if(!active)return {active:false,tier:0,cranialScale:1,crestScale:1,eyeOpen:1,tintStrength:0};
  // Locked attack tier, not current HP tier, controls active attack expression.
@@ -27,5 +28,6 @@ export function sampleBossDetails(boss,act={},reduced=false){
  const clamp=v=>Math.max(0,Math.min(1,Number.isFinite(v)?v:0));
  const wind=!reduced&&!act.emerging&&act.phase==='windup'?clamp(act.wind):0;
  const recovery=!reduced&&!act.emerging&&act.phase==='recovery'?clamp(act.recovery):0;
- return {active:true,tier,cranialScale:1+.045*(tier-1),crestScale:1+.16*(tier-1)+.15*wind*(attackTier-1),eyeOpen:1-.22*wind-.08*recovery,tintStrength:.13*(tier-1)};
+ const weight=bossFormWeight(tier,reduced?null:metamorph);
+ return {active:true,tier,cranialScale:1+.045*weight,crestScale:1+.16*weight+.15*wind*(attackTier-1),eyeOpen:1-.22*wind-.08*recovery,tintStrength:.13*weight};
 }
