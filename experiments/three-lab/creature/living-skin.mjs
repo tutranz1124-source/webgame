@@ -1,6 +1,7 @@
 import {creatureSurfaceTint} from './creature-presentation.mjs';
 import {creatureVariation} from './creature-details.mjs';
 import {facialPigment} from './species-face.mjs';
+import {enemyDorsalRelief} from '../anatomy.mjs';
 // Linear vertex color multiplier on original unit directions; no UV seams,
 // texture allocation, clock, shader patch or per-actor geometry.
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -22,8 +23,8 @@ export function livingSkinTint(x,y,z,kind='enemy',rank=0){
  const pores=Math.sin(23*x+17*z)*Math.sin(19*y-11*z);
  const weight=vein*(.025+.06*r)*(.5+.5*Math.max(0,-z));
  const {dorsal,belly,ridge}=dermalLayers(x,y,z,kind);
- const face=facialPigment(x,y,z,kind);
- return base.map((v,i)=>clamp(v+pores*.018-weight*[1,.55,.24][i]-dorsal*[.10,.07,.045][i]+belly*[.07,.055,.035][i]-ridge*.025-face.socket*[.075,.095,.065][i]+face.cheek*[.055,.04,.025][i]-face.mouth*[.045,.055,.04][i],.70,1));
+ const face=facialPigment(x,y,z,kind),seam=enemyDorsalRelief(x,y,z,kind);
+ return base.map((v,i)=>clamp(v+pores*.018-weight*[1,.55,.24][i]-dorsal*[.10,.07,.045][i]+belly*[.07,.055,.035][i]-ridge*.025-seam*.8-face.socket*[.075,.095,.065][i]+face.cheek*[.055,.04,.025][i]-face.mouth*[.045,.055,.04][i],.70,1));
 }
 export function applyLivingSkin(THREE,target,unit,kind,rank=0){
  const p=unit.attributes.position,q=target.attributes.position;

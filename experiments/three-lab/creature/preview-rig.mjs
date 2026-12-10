@@ -12,7 +12,7 @@ import {createPlayerMutationRig} from './player-mutation-rig.mjs';
 import {createOrganicMaterialBank} from './materials.mjs';
 import {createBossMetamorphRig} from './boss-metamorph.mjs';
 import {surfaceFrame,createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
-import {ornamentLayout} from './species-ornaments.mjs';
+import {ornamentLayout,sculptOrnamentGeometry} from './species-ornaments.mjs';
 // Preview-only rig, independent of main.mjs, gameplay state and renderer host.
 export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,appendage=null,bossMetamorph=false}={}){
  const cleanup=[],root=new THREE.Group(),body=new THREE.Group();
@@ -55,7 +55,9 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  const mutation=organicBank?own(createPlayerMutationRig({THREE,actor,unitGeometry:ball,baseGeometry:coreGeo,bank:organicBank,bodyDuration:.45,torsoMaterial:()=>coreMat})):null;
  const concept=player&&appendage?own(createAppendageArtRig({THREE,parent:body,skinMaterial:skin,boneMaterial:ivory,form:appendage.form,createLimb:(parent,material,count)=>createOrganicLimb(THREE,parent,material,count)})):null;
  const bossArt=kind==='professor'&&bossMetamorph?own(createBossMetamorphRig({THREE,parent:body,geometry:ball,materials:{armor:ivory,organ:glandMat,core:electricMat}})):null;
- const ornaments=(bossArt?[]:ornamentLayout(kind)).map(()=>orb(body,kind==='toxic'?gutMat:kind==='support'?electricMat:kind==='armored'?ivory:skin));
+ const ornamentParts=bossArt?[]:ornamentLayout(kind);
+ const ornamentGeo=ornamentParts.length?sculptOrnamentGeometry(own(new THREE.SphereGeometry(1,16,12)),kind):null;
+ const ornaments=ornamentParts.map(()=>mesh(ornamentGeo,kind==='toxic'?gutMat:kind==='support'?electricMat:kind==='armored'?ivory:skin,body));
  const attachment=player&&!mutation?own(createMutationAttachmentRig(actor,(p,count)=>createOrganicLimb(THREE,p,skin,count,6))):null;
  const details=own(createCreatureDetailRig(kind,body,(p,key)=>orb(p,key.startsWith('scar')?scarMat:key.startsWith('gland')?glandMat:key.startsWith('gut')?gutMat:key.startsWith('antenna')?electricMat:skin)));
  const synergy=player&&!mutation?own(createOrganicLimb(THREE,body,electricMat,3,6)):null;
