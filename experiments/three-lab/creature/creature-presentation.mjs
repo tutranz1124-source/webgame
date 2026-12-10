@@ -1,5 +1,6 @@
 import {playerAttackPose} from './player-attack-pose.mjs';
 import {sampleAnimationDirector} from './animation/director.mjs';
+import {sampleFusionResponse} from './animation/fusion-response.mjs';
 import {sampleCombatStyle,applyCombatStyle} from './animation/combat-styles.mjs';
 import {playerDeathPose,deathArmPose} from './player-death-pose.mjs';
 import {fusionPose} from './fusion-pose.mjs';
@@ -32,7 +33,9 @@ export function samplePlayerPresentation(previous,input={}){
  // Opt-in authoritative snapshots. The G07 caller remains on its unchanged legacy path.
  const director=input.animation?sampleAnimationDirector(old?.director,{time:input.time,heading,progression,gait:input.gait,bounce:input.bounce,gaitRoll:input.gaitRoll,runPhase:input.runPhase,runOutcome:input.runOutcome,reduced,defeated,reset,attacks:input.animation.attacks,hit:input.animation.hit,paused:input.animation.paused}):null;
  const cues=director?director.pose.cues:legacyCues;
- let attack=playerAttackPose(progression,cues,heading,reduced,quiet);
+ // Separate opt-in: receipt-only A1 hosts need not enable continuous B1 snapshots.
+ const fusionResponse=input.fusionResponse?sampleFusionResponse(old?.fusionResponse,{time:input.time,heading,progression,runPhase:input.runPhase,reduced,defeated,reset,receipts:input.fusionResponse.receipts,kineticCharge:input.fusionResponse.kineticCharge,shield:input.fusionResponse.shield,maxShield:input.fusionResponse.maxShield}):null;
+ let attack=playerAttackPose(progression,cues,heading,reduced,quiet,fusionResponse?.pose);
  const death=playerDeathPose(old?.death?.state,{defeated,dt:input.dt,reduced,heading,fatalImpact:input.fatalImpact,reset});
  // A frozen simulation clock must not strand a fused organ mid-morph after defeat.
  const fusion=fusionPose(old?.fusion,{time:input.time,shock:attack.gut.acid?0:progression.shock,charge:attack.shockCharge,release:attack.shockRelease,reduced:reduced||quiet,reset});
@@ -71,7 +74,7 @@ export function samplePlayerPresentation(previous,input={}){
  attack.gland.scale=attachment.glandScale;
  const acidMorph=sampleAcidMorph(old?.acidMorph,{attack,glandPosition,time:input.time,reduced,quiet,reset});
  attack.gut.scale=acidMorph.gutScale;
- return {state:{...(director?{director:director.state}:{}),death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,terminal:terminal.state,acidMorph:acidMorph.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},...(director?{animation:director.pose,combatStyle}:{}),heading,attack,death,fusion,body,arms,glandPosition,attachment,secondary,terminal,acidMorph};
+ return {state:{...(director?{director:director.state}:{}),...(fusionResponse?{fusionResponse:fusionResponse.state}:{}),death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,terminal:terminal.state,acidMorph:acidMorph.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},...(director?{animation:director.pose,combatStyle}:{}),...(fusionResponse?{fusionResponse:fusionResponse.pose}:{}),heading,attack,death,fusion,body,arms,glandPosition,attachment,secondary,terminal,acidMorph};
 }
 
 export function creatureSurfaceTint(x,y,z,kind='enemy'){
