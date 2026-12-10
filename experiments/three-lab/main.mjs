@@ -29,6 +29,7 @@ import {deathPose,deathEvents,corpseEvictions} from './death.mjs';
 import {createFrameLoop,createFrameMetrics} from './engine/frame-loop.mjs';
 import {createSphereBatch} from './engine/sphere-batch.mjs';
 import {createBurstEffects} from './engine/burst-effects.mjs';
+import {createCombatFeedback,impactColor} from './engine/combat-feedback.mjs';
 import {createCreaturePool} from './engine/creature-pool.mjs';
 import {createCreatureVisibility} from './engine/spatial-visibility.mjs';
 import {resolutionConfig,createAdaptiveResolution} from './engine/adaptive-resolution.mjs';
@@ -197,8 +198,9 @@ const playerMutation=createPlayerMutationRig({THREE,actor:player,unitGeometry:ba
 const creaturePool=createCreaturePool({scene,create:makeCreature,
  onReuse:actor=>runCreatureCleanup([()=>actor.limbRig.reset(),()=>actor.detailRig?.reset(),()=>{actor.detail='high';actor.genetics=null;actor.enemyTransition=null;}],'Creature reuse failed'),onDiscard:actor=>runCreatureCleanup([()=>actor.limbRig.dispose(),()=>actor.detailRig?.dispose()],'Creature discard failed')});
 const deathRingGeo=new THREE.RingGeometry(.82,1,32),deathRingMat=new THREE.MeshBasicMaterial({color:0xd0b58e,transparent:true,opacity:.5,depthWrite:false,side:THREE.DoubleSide});
-let impacts=[],impactGroups=new Map();const latestHits=new Map();const particles=new THREE.InstancedMesh(ball,new THREE.MeshBasicMaterial({color:0xd4bf8a}),MAX_IMPACTS*6);particles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);particles.frustumCulled=false;particles.count=0;scene.add(particles);const particleTransform=new THREE.Object3D();
-function updateImpacts(reduced){const events=sim.drainImpacts();polish.push(events);const impact=events.find(e=>e.target===-1)||events.at(-1);if(impact)audio.cue(impact.target===-1?'hurt':impact.kind);queueDeaths(events,reduced);impacts=activeImpacts(impacts,events,sim.elapsed);impactGroups=indexImpactsByTarget(impacts);latestHits.clear();let count=0;for(const event of impacts){latestHits.set(event.target,event);if(reduced)continue;for(let i=0;i<6;i++){const p=impactParticle(event,i,sim.elapsed);particleTransform.position.set(p.x,p.y,p.z);particleTransform.scale.setScalar(p.size);particleTransform.updateMatrix();particles.setMatrixAt(count++,particleTransform.matrix);}}particles.count=count;particles.instanceMatrix.needsUpdate=true;}
+const combatFeedback=createCombatFeedback(),impactCamera=params.get('impactCamera')==='1',impactTint=new THREE.Color();
+let impacts=[],impactGroups=new Map();const latestHits=new Map();const particles=new THREE.InstancedMesh(ball,new THREE.MeshBasicMaterial({color:0xffffff}),MAX_IMPACTS*6);particles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);particles.frustumCulled=false;particles.count=0;particles.setColorAt(0,impactTint.setHex(0xd4bf8a));particles.instanceColor.setUsage(THREE.DynamicDrawUsage);scene.add(particles);const particleTransform=new THREE.Object3D();
+function updateImpacts(reduced,rewards){const {events,cue}=combatFeedback.consume(sim.drainImpacts(),sim.elapsed,rewards);polish.push(events);if(cue)audio.cue(cue);queueDeaths(events,reduced);impacts=activeImpacts(impacts,events,sim.elapsed);impactGroups=indexImpactsByTarget(impacts);latestHits.clear();let count=0;for(const event of impacts){latestHits.set(event.target,event);if(reduced)continue;impactTint.setHex(impactColor(event));for(let i=0;i<6;i++){const p=impactParticle(event,i,sim.elapsed);particleTransform.position.set(p.x,p.y,p.z);particleTransform.scale.setScalar(p.size);particleTransform.updateMatrix();particles.setColorAt(count,impactTint);particles.setMatrixAt(count++,particleTransform.matrix);}}particles.count=count;particles.instanceMatrix.needsUpdate=true;if(count)particles.instanceColor.needsUpdate=true;}
 function hitFor(id,heading,reduced){const events=impactGroups.get(id);return events?.length?combineImpactPoses(events,sim.elapsed,heading,reduced):null;}
 const shotMat=mat(0xadd96b,.32),hostileMat=mat(0xf19677,.45),coinMat=mat(0x70cae5,.32);
 const batch=(material,height,size,initialCapacity,geometry=ball)=>createSphereBatch({THREE,scene,geometry,material,height,size,initialCapacity});
@@ -289,7 +291,7 @@ function newSimulation(wallet){
 }
 function resetScene(){
  polish.reset();burstEffects.clear();clearMap(actors);for(const id of corpses.keys())removeCorpse(id);for(const itemBatch of itemBatches)itemBatch.clear();
- impacts=[];impactGroups.clear();latestHits.clear();particles.count=0;heading=0;cameraState=null;player.gait=null;player.feet=null;player.presentationState=null;player.limbRig.reset();playerMutation.reset();paused=false;resetInput();
+ combatFeedback.reset();impacts=[];impactGroups.clear();latestHits.clear();particles.count=0;heading=0;cameraState=null;player.gait=null;player.feet=null;player.presentationState=null;player.limbRig.reset();playerMutation.reset();paused=false;resetInput();
  $('pause').textContent='Pause';frameMetrics.reset();adaptive.resetEvidence();frames=9;frameLoop.resetClock();ui.refresh(true);frameLoop.start();
 }
 function restart(){
@@ -335,9 +337,9 @@ $('reduced').checked=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let viewportWidth=0,viewportHeight=0;
 function resize(){const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);if(w===viewportWidth&&h===viewportHeight)return;viewportWidth=w;viewportHeight=h;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();adaptive.resetEvidence();frameMetrics.reset();}
 const frameLoop=createFrameLoop({request:fn=>requestAnimationFrame(fn),cancel:id=>cancelAnimationFrame(id),step:frame,onError:error=>{status.textContent='Renderer stopped · Restart to retry';console.error(error);}});
-function onVisibility(){frameLoop.setBlocked('hidden',document.hidden);resetInput();frameMetrics.reset();adaptive.resetEvidence();frames=9;if(document.hidden)audio.suspend();else if($('sound').checked)void audio.unlock();}
+function onVisibility(){frameLoop.setBlocked('hidden',document.hidden);resetInput();frameMetrics.reset();adaptive.resetEvidence();frames=9;if(document.hidden){combatFeedback.clearCamera();audio.suspend();}else if($('sound').checked)void audio.unlock();}
 document.addEventListener('visibilitychange',onVisibility);onVisibility();
-renderer.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();frameLoop.setBlocked('context',true);resetInput();frameMetrics.reset();adaptive.resetEvidence();status.textContent='WebGL context lost · Waiting for recovery';});
+renderer.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();frameLoop.setBlocked('context',true);combatFeedback.clearCamera();resetInput();frameMetrics.reset();adaptive.resetEvidence();status.textContent='WebGL context lost · Waiting for recovery';});
 renderer.domElement.addEventListener('webglcontextrestored',()=>{frames=9;frameLoop.setBlocked('context',false);});
 const observer=new ResizeObserver(resize);observer.observe(stage);resize();
 // Release the profile first; a cleanup exception must never retain write ownership.
@@ -359,11 +361,12 @@ window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();
 void boot().catch(error=>{status.textContent='Startup failed';console.error(error);if(profile?.ok)void profile.close().catch(console.error);});
 function frame(_now,dt,frameMs){
  if(profiling)frameMetrics.record(frameMs);
- const move=input(),oldX=sim.position.x,oldY=sim.position.y,oldGold=sim.gold,oldKills=sim.kills;const result=runHost.tick(dt,move,ui.policy());if(result.kind==='xp'||result.kind==='gold')ui.feedback('Auto upgrade: '+result.id);if(sim.kills>oldKills)audio.cue('kill');else if(sim.gold>oldGold)audio.cue('gold');
- cameraState=sampleCamera(cameraState,cameraFraming(viewportWidth,viewportHeight,$('camera-mode').value),dt,$('reduced').checked);
+ const move=input(),oldX=sim.position.x,oldY=sim.position.y,oldGold=sim.gold,oldKills=sim.kills;const result=runHost.tick(dt,move,ui.policy());if(result.kind==='xp'||result.kind==='gold')ui.feedback('Auto upgrade: '+result.id);const reduced=$('reduced').checked;updateImpacts(reduced,{killed:sim.kills>oldKills,collected:sim.gold>oldGold});
+ cameraState=sampleCamera(cameraState,cameraFraming(viewportWidth,viewportHeight,$('camera-mode').value),dt,reduced);
  if(Math.abs(camera.fov-cameraState.fov)>1e-4){camera.fov=cameraState.fov;camera.updateProjectionMatrix();}
- camera.position.set(sim.position.x,410*cameraState.distance,sim.position.y+385*cameraState.distance);camera.lookAt(sim.position.x,cameraState.targetY,sim.position.y);spatial.updateCamera(camera);
- const exp=sim.playerExpression,reduced=$('reduced').checked,w=weaponPose(sim,exp,reduced,rules);updateImpacts(reduced);player.gait=gaitSample(player.gait,sim.position.x,sim.position.y,sim.elapsed,'player',reduced);const moving=player.gait.moving;
+ const kick=combatFeedback.cameraOffset(sim.elapsed,{enabled:impactCamera,reduced,paused:sim.paused,terminal:!!sim.runResult});
+ camera.position.set(sim.position.x+kick.x,410*cameraState.distance,sim.position.y+385*cameraState.distance+kick.z);camera.lookAt(sim.position.x+kick.x,cameraState.targetY,sim.position.y+kick.z);spatial.updateCamera(camera);
+ const exp=sim.playerExpression,w=weaponPose(sim,exp,reduced,rules);player.gait=gaitSample(player.gait,sim.position.x,sim.position.y,sim.elapsed,'player',reduced);const moving=player.gait.moving;
  if(exp.aiming&&Math.hypot(exp.aimX,exp.aimY)>.01)heading=Math.atan2(exp.aimX,exp.aimY);else if(Math.hypot(sim.position.x-oldX,sim.position.y-oldY)>.001)heading=Math.atan2(sim.position.x-oldX,sim.position.y-oldY);
  // Three.js uses world X/Z; the Canvas sweep vector is projected, so use the actual world angle.
  if(sim.sweep){const u=Math.max(0,Math.min(1,(sim.elapsed-sim.sweep.born)/.18)),a=sim.sweep.angle+(2*u*u*(3-2*u)-1)*Math.PI/3;w.slapWorldHeading=Math.atan2(Math.cos(a),Math.sin(a));}else w.slapWorldHeading=heading;
