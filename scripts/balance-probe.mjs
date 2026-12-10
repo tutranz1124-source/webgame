@@ -27,10 +27,11 @@ const g08Cases=[
 ];
 // Matched pairs preserve every starting field other than movement and ID.
 const matchedCases=g08Cases.flatMap(c=>{const {id,idle,...fixture}=c;const name=id.replace(/-(idle|auto)$/,'');return [false,true].map(idle=>({...fixture,id:name+(idle?'-matched-idle':'-matched-auto'),pair:name,idle}));});
+const survivalCases=matchedCases.filter(c=>c.idle).map(c=>({...c,id:c.pair+'-survival-idle',style:'survival'}));
 const args=process.argv.slice(2);
 const seconds=args[0]===undefined?720:Number(args[0]);
 if(!Number.isInteger(seconds)||seconds<1||seconds>1800||args.length>2)throw new Error('Usage: node --experimental-strip-types scripts/balance-probe.mjs [seconds 1..1800] [scenario-id]');
-const selected=args[1]==='g08-matched'?matchedCases:args[1]==='g08'?g08Cases:args[1]?[...cases,...g08Cases,...matchedCases].filter(c=>c.id===args[1]):cases;
+const selected=args[1]==='g08-survival'?survivalCases:args[1]==='g08-matched'?matchedCases:args[1]==='g08'?g08Cases:args[1]?[...cases,...g08Cases,...matchedCases,...survivalCases].filter(c=>c.id===args[1]):cases;
 if(!selected.length)throw new Error('Unknown scenario: '+args[1]);
 
 function run(c){
@@ -43,6 +44,7 @@ function run(c){
   if(c.unstable){assert.ok(sim.progression.applyUnstable(c.unstable));sim.hp=sim.progression.maxHp;}
   const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:c.autoGold,style:c.style};
   const checkpoints=[];
+  const upgrades={};const recordUpgrade=id=>{if(id)upgrades[id]=(upgrades[id]??0)+1;};
   const defense={fortressPulses:0,fortressBreaks:0,fortressAbsorbed:0,membraneAbsorbed:0};let firstKillAt=null,firstLevelAt=null;
   let maxEnemies=0,maxThreat=0,damageTaken=0,minHpRatio=1,reason='sample-limit',lastCheckpoint=-1,steps=0;
   const snapshot=()=>{const s=sim.runStats,p=sim.progression;return {elapsed:Math.round(s.elapsed*1000)/1000,phase:sim.runPhase,hp:sim.hp,maxHp:p.maxHp,kills:s.kills,level:s.level,xpCollected:s.xpCollected,...(c.g08?{xpEconomy:sim.xpEconomy}:{}),goldCollected:s.goldCollected,goldSpent:s.goldSpent,goldPending:s.goldPending,wallet:s.walletBalance,autoGoldSpent:s.autoGoldSpent,boss:sim.bossEncounter,build:{spit:p.spit,slappy:p.slappy,bubble:p.bubble,wiring:p.wiring,shock:p.shock,slobber:p.slobber,...(c.g08?{acid:p.acid,handshake:p.handshake,neural:p.neural,kinetic:p.kinetic,fortress:p.fortress,tendril:p.tendril,bone:p.bone,membrane:p.membrane,regeneration:p.regeneration,...(c.specialization?{specializations:p.specializations}:{})}:{}),attack:p.attack,speed:p.speed,health:p.health,unstable:p.unstableId}};};
@@ -70,7 +72,8 @@ function run(c){
     if(offer?.choices.some(q=>q.id==='fusion')){
       const choice=c.confirmFusion?offer.choices.find(q=>q.id==='fusion'):offer.choices.find(q=>q.id!=='fusion');
       assert.ok(choice&&sim.choose(offer.id,choice.id,choice.id==='fusion'),'explicit harness fusion policy');
-    }else sim.autoUpgrade(policy);
+      recordUpgrade(choice.id);
+    }else{const decision=sim.autoUpgrade(policy);if(decision.kind==='xp'||decision.kind==='gold')recordUpgrade(decision.id);}
     if(sim.paused&&!sim.progression.offer){if(sim.runPhase==='settlement')continue;throw new Error('Unexpected pause: '+c.id);}
     sim.advance(STEP,c.idle?{x:0,y:0}:autoPilot(sim));
     if(c.g08){for(const cue of sim.drainFusionCues()){if(cue.weapon!=='fortress')continue;if(cue.phase==='pulse')defense.fortressPulses++;if(cue.phase==='break')defense.fortressBreaks++;if(cue.phase==='absorb')defense.fortressAbsorbed+=cue.absorbed??0;}for(const cue of sim.drainEvolutionCues())if(cue.weapon==='membrane'&&cue.phase==='absorb')defense.membraneAbsorbed+=cue.absorbed??0;assert.ok(sim.shield>=0&&sim.shield<=sim.maxShield&&sim.membraneShield>=0&&sim.membraneShield<=sim.maxMembraneShield);}
@@ -82,6 +85,9 @@ function run(c){
   }
   if(sim.runResult)reason=sim.runResult.outcome;
   check();
-  return {id:c.id,fixture:c,reason,hostSteps:steps,damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),checkpoints,...(c.g08?{defense,firstKillAt,firstLevelAt}:{})};
+  const damage=sim.damageReport,t=damage.total;
+  assert.ok(Math.abs(t.incoming-t.membrane-t.fortress-t.hp-t.overkill)<1e-6,'incoming damage conservation');
+  assert.ok(Math.abs(t.hp-damageTaken)<1e-6,'damage ledger matches player impacts');
+  return {id:c.id,fixture:c,reason,hostSteps:steps,damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),checkpoints,...(c.g08?{defense,firstKillAt,firstLevelAt,damage,upgrades}:{})};
 }
 console.log(JSON.stringify({schema:1,simulationSecondsLimit:seconds,scenarios:selected.map(run)},null,2));

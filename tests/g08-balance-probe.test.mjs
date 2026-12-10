@@ -16,7 +16,7 @@ function validate(seconds,group,expected){
   if(x.reason==='sample-limit')assert.ok(x.final.elapsed>=seconds-1e-6,x.id+' simulation stalled before sample limit');
   assert.ok(Number.isFinite(x.final.hp)&&x.final.hp>=0&&x.final.hp<=x.final.maxHp);
   assert.ok(x.maxEnemies<=36);
-  console.log('G08_PROBE '+JSON.stringify({id:x.id,outcome:x.reason,elapsed:x.final.elapsed,hp:x.final.hp,maxHp:x.final.maxHp,kills:x.final.kills,level:x.final.level,damageTaken:x.damageTaken,maxEnemies:x.maxEnemies,goldSpent:x.final.goldSpent,build:x.final.build,defense:x.defense,xpEconomy:x.final.xpEconomy,firstKillAt:x.firstKillAt,firstLevelAt:x.firstLevelAt}));
+  console.log('G08_PROBE '+JSON.stringify({id:x.id,outcome:x.reason,elapsed:x.final.elapsed,hp:x.final.hp,maxHp:x.final.maxHp,kills:x.final.kills,level:x.final.level,damageTaken:x.damageTaken,maxEnemies:x.maxEnemies,goldSpent:x.final.goldSpent,build:x.final.build,defense:x.defense,xpEconomy:x.final.xpEconomy,damage:x.damage&&{total:x.damage.total,sources:Object.fromEntries(Object.entries(x.damage.sources).filter(([,v])=>v.hits>0)),firstHitAt:x.damage.firstHitAt,lastHit:x.damage.lastHit},upgrades:x.upgrades,firstKillAt:x.firstKillAt,firstLevelAt:x.firstLevelAt}));
  }
  if(group==='g08-matched'){
   const neural=result.scenarios.find(x=>x.id==='g08-neural-matched-idle');assert.ok(neural.final.level>1&&neural.final.xpCollected>=4,'stationary ranged progression must collect earned XP');
@@ -26,3 +26,5 @@ function validate(seconds,group,expected){
 }
 test('G07 seven baseline scenarios repeat deterministically for 180 simulated seconds', {timeout:250000},()=>validate(180,undefined,7));
 test('G08 seven matched idle/auto pairs repeat deterministically to 720 seconds or terminal state', {timeout:250000},()=>validate(720,'g08-matched',14));
+
+test('G08 stationary survival policy comparison repeats all seven starting builds', {timeout:250000},()=>validate(720,'g08-survival',7));
