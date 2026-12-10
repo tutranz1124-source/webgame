@@ -1,6 +1,6 @@
 // G08B1: read-only animation layers. All clocks and attack phases come from the host.
 // No Three.js, collision, damage, cooldown, projectile or gameplay state ownership.
-const WEAPONS=Object.freeze(['spit','slappy','bubble','wiring','shock','slobber','acid','handshake']);
+export const PLAYER_ATTACK_IDS=Object.freeze(['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone']);
 const PHASES=Object.freeze(['anticipation','active','follow-through','recovery','interrupted']);
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:a));
 const smooth=t=>t*t*(3-2*t);
@@ -12,18 +12,23 @@ const terminalPhase=input=>input.defeated||input.runPhase==='defeat'?'defeat':in
 // Explicit snapshots only. No synthetic phase, hit or event ID from timers or poses.
 function readAttacks(input){
  const ranks=input.progression??{},seen=new Set(),weapons=new Set(),out=[];
- if(!Array.isArray(input.attacks)||input.attacks.length>WEAPONS.length)return Object.freeze(out);
+ if(!Array.isArray(input.attacks)||input.attacks.length>PLAYER_ATTACK_IDS.length)return Object.freeze(out);
  for(const a of input.attacks){
-  if(!a||!validId(a.id)||!WEAPONS.includes(a.weapon)||!PHASES.includes(a.phase)||!Number.isFinite(a.progress)||a.progress<0||a.progress>1||!Number.isFinite(ranks[a.weapon])||ranks[a.weapon]<=0)continue;
+  if(!a||!validId(a.id)||!PLAYER_ATTACK_IDS.includes(a.weapon)||!PHASES.includes(a.phase)||!Number.isFinite(a.progress)||a.progress<0||a.progress>1||!Number.isFinite(ranks[a.weapon])||ranks[a.weapon]<=0)continue;
+  // A4.1 actual cast snapshots are post-release, not speculative windups.
+  if(a.releasedAt!==undefined&&(!Number.isFinite(a.releasedAt)||a.releasedAt<0||a.releasedAt>input.time||a.phase==='anticipation'))continue;
   // Reject the entire ambiguous snapshot rather than choose one conflicting attack.
   if(seen.has(a.id)||weapons.has(a.weapon))return Object.freeze([]);
   seen.add(a.id);weapons.add(a.weapon);
-  out.push(Object.freeze({id:a.id,weapon:a.weapon,phase:a.phase,progress:a.progress,heading:Number.isFinite(a.heading)?a.heading:null}));
+  out.push(Object.freeze({id:a.id,weapon:a.weapon,phase:a.phase,progress:a.progress,heading:Number.isFinite(a.heading)?a.heading:null,...(a.releasedAt===undefined?{}:{releasedAt:a.releasedAt})}));
  }
  return Object.freeze(out.sort((a,b)=>a.id-b.id));
 }
 function envelopes(a){
  const u=smooth(a.progress);
+ // A4.1 active is only the accepted release step. Do not play windup late,
+ // or revive motion in cooldown recovery after the bounded visual window.
+ if(a.releasedAt!==undefined)return [0,a.phase==='active'?1:a.phase==='follow-through'?1-u:0];
  if(a.phase==='anticipation')return [u,0];
  if(a.phase==='active')return [0,1-.25*u];
  if(a.phase==='follow-through')return [0,.75*(1-u)];
@@ -50,7 +55,9 @@ function weaponCues(attacks,heading){
 
 /**
  * input.time: simulation seconds; input.heading: world heading (+Z forward, radians).
- * input.attacks: accepted current snapshots {id,weapon,phase,progress,heading?}.
+ * input.attacks: A4.1 accepted snapshots {id,weapon,phase,progress,heading?,releasedAt}.
+ * Legacy fixtures without releasedAt retain explicit anticipation/phase behavior.
+ * New G08 weapon IDs retain identity only; their pose is owned by receipt samplers.
  * input.hit: optional actual player ImpactEvent {id,target:-1,born,amount,dx,dy}.
  * Terminal posture remains owned by existing death/victory samplers.
  * state is per actor/run, reset on restart; do not share between actors.
