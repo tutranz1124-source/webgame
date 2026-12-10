@@ -10,6 +10,23 @@ export function enemyPersonality(kind,act={},gait={},reduced=false){
  const out={bodyY:0,pitch:0,roll:0,core:[1,1,1],jaw:[1,1,1],armSpread:0,armLift:0,armForward:0,armSwing:0,handScale:1,tension:0};
  if(reduced||kind==='player'||act.emerging)return out;
  switch(kind){
+ case 'swarm':
+  out.bodyY=lift*.20;out.pitch=.09*Math.abs(stride);out.roll=.10*stride;
+  out.core=[1+.045*Math.abs(stride),1-.055*Math.abs(stride),1+.025*Math.abs(stride)];
+  out.armSwing=4*stride;out.armLift=2*Math.abs(stride);out.tension=.3*Math.abs(stride);break;
+ case 'armored':
+  out.bodyY=lift*.025-1.2*wind;out.roll=.025*stride;out.pitch=-.06*wind;
+  out.core=[1+.07*wind,1-.045*wind,1+.04*wind];out.armSpread=2.5+2*wind;
+  out.armSwing=1.2*stride;out.handScale=1.08;out.tension=.25+.5*wind;break;
+ case 'toxic':
+  out.bodyY=lift*.06-1.4*wind;out.pitch=-.10*wind+.08*recovery;out.roll=.045*stride*(1-wind);
+  out.core=[1+.10*wind,1+.08*wind,1+.10*wind];out.jaw=[1,1+.16*wind,1];
+  out.armSpread=2.5*wind;out.armLift=2*wind;out.armSwing=2*stride*(1-wind);out.tension=.7*wind;break;
+ case 'support':
+  // Upright, restrained movement; no inferred heal cast or invented healing event.
+  out.bodyY=lift*.08;out.pitch=-.035*Math.abs(stride);out.roll=.035*stride;
+  out.core=[1-.025*Math.abs(stride),1+.035*Math.abs(stride),1];
+  out.armSpread=-1;out.armSwing=2*stride;out.armLift=1;break;
  case 'exploder':
   // Panic Button: swollen stationary windup; no renderer-owned explosion.
   out.bodyY=-2*wind;out.pitch=-.12*wind;out.core=[1+.28*wind,1+.18*wind,1+.28*wind];out.jaw=[1+.12*wind,1+.32*wind,1];out.armSpread=3*wind;out.armLift=4*wind;out.tension=wind;break;

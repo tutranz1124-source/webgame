@@ -33,7 +33,7 @@ try{
  await owner.keyboard.press('w');assert.equal(await owner.locator('#auto').isChecked(),false);
  await owner.locator('#auto').check();pass('authoritative HUD and keyboard manual takeover');
 
- await owner.locator('#laboratory summary').click();await owner.waitForFunction(()=>document.querySelector('#fusion-guide').textContent.includes('Shock Bubbles'));await owner.locator('#plan-shock').click();assert.equal(await owner.locator('#strategy').inputValue(),'fusion-prep');await owner.locator('#laboratory summary').click();pass('mutation laboratory opens and closes');
+ await owner.locator('#laboratory > summary').click();await owner.waitForFunction(()=>document.querySelector('#fusion-guide').textContent.includes('Shock Bubbles'));await owner.locator('#mutation-atlas-panel > summary').click();await owner.waitForFunction(()=>document.querySelector('#mutation-atlas').textContent.includes('Acid Pop'));assert.match(await owner.locator('#mutation-atlas').innerText(),/Thick Skin/);await owner.locator('#mutation-atlas-panel > summary').click();await owner.locator('#plan-shock').click();assert.equal(await owner.locator('#strategy').inputValue(),'fusion-prep');await owner.locator('#laboratory > summary').click();pass('mutation laboratory opens and closes');
  await owner.locator('#shop').click();await owner.locator('#upgrade button').first().waitFor();
  const before=await balance(owner);
  const quote=owner.locator('#upgrade button').filter({hasText:'Spit Gland'}).first();

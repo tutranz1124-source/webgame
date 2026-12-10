@@ -1,0 +1,2 @@
+# G07 limb cache compatibility correction
+CI run 48320259134 failed two existing angular-cache tests because the engine candidate uses an `angles` descriptor while the validated creature baseline uses `cosines` and `sines`. Restore the validated topology and sampler exactly; transplant only the identical-anchor update skip. The cache regression now removes both actual trig buffers to exercise legacy fallback. No existing assertion weakened. Native rerun pending.
