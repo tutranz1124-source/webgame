@@ -240,7 +240,7 @@ export class VisualCombat extends Foundation {
   get defeated(): boolean { return this.hp <= 0; }
   protected override onStep(dt: number): void {
     if (this.defeated) return;
-    if(this.progression.kinetic>0)this.kineticChargeValue=kineticStep(this.kineticChargeValue,Math.hypot(this.position.x-this.previousStepPosition.x,this.position.y-this.previousStepPosition.y),this.movementSpeed*dt,dt);
+    if(this.progression.kinetic>0)this.kineticChargeValue=kineticStep(this.kineticChargeValue,Math.hypot(this.position.x-this.previousStepPosition.x,this.position.y-this.previousStepPosition.y),this.previousStepMaxDistance,dt);
     if(this.progression.fortress>0)this.shieldState=shieldStep(this.shieldState,this.progression.fortress,dt);
     this.spawnTimer -= dt;
     this.fireTimer = Math.max(0, this.fireTimer - dt*this.progression.attackFactor);
