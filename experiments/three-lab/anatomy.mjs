@@ -52,6 +52,24 @@ const silhouetteProfiles=Object.freeze({
 });
 const smooth01=v=>{const t=Math.max(0,Math.min(1,v));return t*t*(3-2*t);};
 const bell=(y,center,width)=>Math.exp(-(((y-center)/width)**2));
+// Dorsal surface grooves distinguish existing enemy roles without new meshes.
+// A smooth rear-only mask preserves the face, poles, and lateral test plane.
+export function enemyDorsalRelief(x,y,z,kind){
+ const mask=smooth01((-z-.45)/.45)*Math.max(0,1-y*y);
+ if(mask===0)return 0;
+ const wave=v=>(.5+.5*Math.cos(v))**3;
+ let groove=0;
+ switch(kind){
+  case 'biter':groove=.065*wave(12*y+5*Math.abs(x));break;
+  case 'intern':groove=.045*wave(14*x);break;
+  case 'reject':groove=.065*wave(9*y+6*x);break;
+  case 'swarm':groove=.08*wave(20*y);break;
+  case 'armored':groove=.075*Math.max(wave(12*y),wave(10*x));break;
+  case 'toxic':groove=.06*wave(10*x+4*Math.sin(8*y));break;
+  case 'support':groove=.055*wave(13*x-7*y);break;
+ }
+ return mask*groove;
+}
 export function sculptPoint(x,y,z,kind){
  const p=sculptPointG08(x,y,z,kind);
  const [rib,waist,pelvis,arch,flank]=silhouetteProfiles[kind]||silhouetteProfiles.enemy;
@@ -60,7 +78,8 @@ export function sculptPoint(x,y,z,kind){
  const shoulder=bell(y,.46,.32),mid=bell(y,-.02,.28),hips=bell(y,-.49,.29);
  const width=(rib*shoulder-waist*mid+pelvis*hips)*side*belt;
  const depth=(arch*bell(y,.36,.48)*back+flank*hips*side)*belt;
- return [p[0]*(1+width),p[1],p[2]*(1+depth)];
+ const relief=enemyDorsalRelief(x,y,z,kind);
+ return [p[0]*(1+width),p[1],p[2]*(1+depth)*(1-relief)];
 }
 // Lathe profile for a unit-length tapered flesh segment; overlaps adjacent joints.
 export function limbProfile(t){

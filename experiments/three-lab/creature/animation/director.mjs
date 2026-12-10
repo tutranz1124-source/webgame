@@ -1,3 +1,4 @@
+import {sampleImpactAngles} from '../../impact.mjs';
 // G08B1: read-only animation layers. All clocks and attack phases come from the host.
 // No Three.js, collision, damage, cooldown, projectile or gameplay state ownership.
 export const PLAYER_ATTACK_IDS=Object.freeze(['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone']);
@@ -76,8 +77,8 @@ export function sampleAnimationDirector(previous,input={}){
  const attacks=terminal?Object.freeze([]):held??readAttacks(input);
  let hit=terminal?null:old?.hit??null;
  const incoming=input.hit;
- if(!terminal&&incoming&&validId(incoming.id)&&incoming.target===-1&&Number.isFinite(incoming.born)&&incoming.born<=time&&time-incoming.born<.22&&Number.isFinite(incoming.amount)&&incoming.amount>0&&(!hit||incoming.id>hit.id)){
-  hit=Object.freeze({id:incoming.id,born:incoming.born,amount:incoming.amount,dx:Number.isFinite(incoming.dx)?incoming.dx:0,dy:Number.isFinite(incoming.dy)?incoming.dy:0});
+ if(!terminal&&incoming&&validId(incoming.id)&&incoming.target===-1&&Number.isFinite(incoming.born)&&incoming.born>=0&&incoming.born<=time&&time-incoming.born<.22&&Number.isFinite(incoming.amount)&&incoming.amount>0&&Number.isFinite(incoming.dx)&&Number.isFinite(incoming.dy)&&(!hit||incoming.id>hit.id)){
+  hit=Object.freeze({id:incoming.id,born:incoming.born,amount:incoming.amount,dx:incoming.dx,dy:incoming.dy,kind:incoming.kind});
  }
  const hitWeight=hit?clamp(1-(time-hit.born)/.22):0;
  // Only cosmetic base motion blends. Attack phase/release is never delayed or synthesized.
@@ -85,10 +86,11 @@ export function sampleAnimationDirector(previous,input={}){
  const turn=old&&dt===0?old.turn:old?old.turn+(turnTarget-old.turn)*Math.min(1,dt*12):0;
  const neutral=reduced||!!terminal;
  const gait=input.gait??{};
+ const reaction=neutral?{pitch:0,roll:0}:sampleImpactAngles(hit,time,heading);
  const body=neutral?{y:0,pitch:0,roll:0}:{
   y:moving?clamp(input.bounce,-4,6):.45*Math.sin(time*2.4),
-  pitch:moving?.035:0,
-  roll:clamp((moving?clamp(input.gaitRoll,-.12,.12):0)+turn*.055+hitWeight*.10*(hit?clamp(hit.dx,-1,1):0),-.22,.22)
+  pitch:(moving?.035:0)+reaction.pitch,
+  roll:clamp((moving?clamp(input.gaitRoll,-.12,.12):0)+turn*.055+reaction.roll,-.22,.22)
  };
  const active=attacks.filter(a=>a.phase!=='interrupted');
  const primary=terminal??(hitWeight>0?'hit-react':(['active','anticipation','follow-through','recovery'].find(p=>active.some(a=>a.phase===p))??(moving?'locomotion':'idle')));

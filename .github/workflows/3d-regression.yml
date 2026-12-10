@@ -132,16 +132,16 @@ jobs:
           git diff --exit-code -- package.json package-lock.json
 
       - name: Export approved Pages build
-        if: github.event_name == 'push' && github.ref == 'refs/heads/integration/g07-unified'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/integration/g08' && startsWith(github.event.head_commit.message, 'G08: stage user-authorized Pages test')
         uses: actions/upload-artifact@v4
         with:
-          name: g07-pages-dist
+          name: g08-pages-dist
           path: dist/
           if-no-files-found: error
           retention-days: 7
 
   stage-pages:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/integration/g07-unified'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/integration/g08' && startsWith(github.event.head_commit.message, 'G08: stage user-authorized Pages test')
     needs: native
     runs-on: ubuntu-24.04
     permissions:
@@ -149,13 +149,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: g07-pages-dist
+          name: g08-pages-dist
           path: site
       - name: Stage tested static build
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          OLD_PAGES: '4ec13c892ece66b85927f6d190776b0f26820dd7cf5c8cc0f2d5258eee71e81e'
+          OLD_PAGES: 'a0946e4f363beae1123cb84a768cac927272f3fa60d9fb5b9f60de74200b8668'
         run: |
           set -eu
           test -f site/index.html
@@ -166,13 +166,13 @@ jobs:
           git -c protocol.version=2 fetch --no-tags --depth=1 origin refs/heads/gh-pages
           test "$(git rev-parse FETCH_HEAD)" = "$OLD_PAGES"
           touch .nojekyll
-          printf 'G07 test build\nSource: %s\nCI run: %s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > VERSION.txt
+          printf 'G08 test build\nSource: %s\nCI run: %s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > VERSION.txt
           git add -A
           tree=$(git write-tree)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          commit=$(printf 'deploy: G07 tested preview %s\n' "$GITHUB_SHA" | git commit-tree "$tree" -p "$OLD_PAGES")
+          commit=$(printf 'deploy: G08 tested preview %s\n' "$GITHUB_SHA" | git commit-tree "$tree" -p "$OLD_PAGES")
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
-          git -c "http.extraheader=AUTHORIZATION: basic $auth" push origin "$commit:refs/heads/release/g07-pages-preview"
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" push origin "$commit:refs/heads/release/g08-pages-preview"
           echo "Staged $commit"
