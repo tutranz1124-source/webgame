@@ -3,8 +3,8 @@ import {AttackPresentation,worldHeading,type PlayerAttackWeapon,type EnemyAttack
 import {selectIntercept,type InterceptReceipt,type CounterplayWeapon} from './projectile-counterplay.ts';
 import {IncomingDamageLedger,type DamageSource} from './incoming-damage.ts';
 import {XP_RULES,xpMagnetRadius,xpAttractionSpeed} from './xp-loot.ts';
-import {specializedRegeneration,specializedWeapon,type SpecializationId} from './specialization.ts';
-import {EVOLUTION_CATALOG,evolutionDamage,selectEvolutionAttack,membraneCapacity,membraneStep,membraneHit,regenerationStep,type EvolutionWeapon} from './evolution.ts';
+import {specializedRegeneration,type SpecializationId} from './specialization.ts';
+import {EVOLUTION_CATALOG,evolutionDamage,evolutionFootprint,evolutionTargetDamage,selectEvolutionAttack,membraneCapacity,membraneStep,membraneHit,regenerationStep,type EvolutionWeapon,type EvolutionCapstone} from './evolution.ts';
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
 import {VARIANT_RULES,selectVariant,toxicStep,supportTarget,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
@@ -33,10 +33,10 @@ export type Arc = {points:Vec[];born:number};
 export type Sweep = Vec & {angle:number;born:number;radius?:number};
 export type ImpactKind = 'contact'|'spit'|'slap'|'bubble'|'electric'|'charge'|'blast'|'hostile';
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
-export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean}>;
+export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
 export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
-export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number}>[]}>;
+export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;capstone?:EvolutionCapstone;innerRadius?:number;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number}>[]}>;
 export class VisualCombat extends Foundation {
   private readonly attackPresentation=new AttackPresentation();
   private playerRelease(weapon:PlayerAttackWeapon,cooldown:number,window:number,angle?:number):void{
@@ -104,14 +104,15 @@ export class VisualCombat extends Foundation {
     for(const id of ['tendril','bone'] as const){
       const rank=this.progression[id],branch=this.progression.specializationFor(id),damage=evolutionDamage(id,rank,branch);
       if(!damage||(id==='tendril'?this.tendrilTimer:this.boneTimer)>0)continue;
-      let attack=selectEvolutionAttack(id,this.position,this.enemies,this.elapsed,branch);
-      if(!attack&&this.projectileCounterplayEnabled){const radius=specializedWeapon(id,branch).radius,halfAngle=id==='bone'?Math.PI:EVOLUTION_CATALOG.tendril.halfAngle,shot=selectIntercept(this.position,this.hostileShots,radius,halfAngle);if(shot)attack={radius,halfAngle,angle:id==='bone'?0:Math.atan2(shot.y-this.position.y,shot.x-this.position.x),targets:[]};}
+      const footprint=evolutionFootprint(id,rank,branch,this.progression.capstonesEnabled);
+      let attack=selectEvolutionAttack(id,this.position,this.enemies,this.elapsed,branch,rank,this.progression.capstonesEnabled);
+      if(!attack&&this.projectileCounterplayEnabled){const {radius,halfAngle}=footprint,shot=selectIntercept(this.position,this.hostileShots,radius,halfAngle);if(shot)attack={radius,halfAngle,angle:id==='bone'?0:Math.atan2(shot.y-this.position.y,shot.x-this.position.x),targets:[]};}
       if(!attack)continue;
       if(id==='tendril')this.tendrilTimer=EVOLUTION_CATALOG.tendril.interval;else this.boneTimer=EVOLUTION_CATALOG.bone.interval;
-      const targets=attack.targets.map(e=>{const before=e.hp;this.hit(e,damage,this.position,id==='tendril'?'slap':'bubble');return Object.freeze({id:e.id,x:e.x,y:e.y,hpDamage:before-Math.max(0,e.hp)});});
+      const targets=attack.targets.map(e=>{const before=e.hp;this.hit(e,evolutionTargetDamage(damage,footprint,Math.hypot(e.x-this.position.x,e.y-this.position.y)),this.position,id==='tendril'?'slap':'bubble');return Object.freeze({id:e.id,x:e.x,y:e.y,hpDamage:before-Math.max(0,e.hp)});});
       this.playerRelease(id,EVOLUTION_CATALOG[id].interval,id==='tendril'?.28:.38,attack.angle);
       const intercepted=this.interceptProjectile(id,attack.radius,attack.halfAngle,attack.angle);
-      this.evolutionCue({...this.position,weapon:id,phase:'release',angle:attack.angle,radius:attack.radius,halfAngle:attack.halfAngle,...(intercepted?{intercepted}:{}),...(branch?{specialization:branch}:{}),targets:Object.freeze(targets)});
+      this.evolutionCue({...this.position,weapon:id,phase:'release',angle:attack.angle,radius:attack.radius,halfAngle:attack.halfAngle,...(footprint.capstone?{capstone:footprint.capstone,...(footprint.capstone==='spike-ring'?{innerRadius:footprint.innerRadius}:{})}:{}),...(intercepted?{intercepted}:{}),...(branch?{specialization:branch}:{}),targets:Object.freeze(targets)});
     }
   }
   private fusionCues:FusionCombatCue[]=[];
@@ -145,7 +146,7 @@ export class VisualCombat extends Foundation {
   private zones:ControlZone[]=[];
   get controlZones():readonly ControlZone[]{return Object.freeze([...this.zones]);}
   private activeEnemy(e:Enemy):boolean{return e.hp>0&&(e.emergesAt??0)<=this.elapsed;}
-  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.extendedXpAttraction=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.projectileCounterplayEnabled=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.ecosystem=Object.freeze({...ecosystem});this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.extendedXpAttraction=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.projectileCounterplayEnabled=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.ecosystem=Object.freeze({...ecosystem});this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled,ecosystem.evolutionCapstones===true);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   private readonly lifecycle=new RunLifecycle();

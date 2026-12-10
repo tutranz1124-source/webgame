@@ -19,18 +19,30 @@ const bounded=(n:number,max:number)=>Number.isFinite(n)?Math.min(max,Math.max(0,
 const rank=(n:number,max:number)=>Number.isInteger(n)&&n>=1&&n<=max?n:0;
 export function validEvolutionRanks(r:EvolutionRanks):boolean{return EVOLUTION_IDS.every(id=>{const n=r[id]===undefined?0:r[id]!;return Number.isInteger(n)&&n>=0&&n<=EVOLUTION_CATALOG[id].maxRank;});}
 export function evolutionDamage(id:EvolutionWeapon,level:number,choice?:SpecializationId):number{const r=rank(level,5),rule=EVOLUTION_CATALOG[id];return r?(rule.damage+(r-1)*rule.rankDamage)*specializedWeapon(id,choice).damageFactor:0;}
+export type EvolutionCapstone='wide-lash'|'spike-ring';
+export const CAPSTONE_RULES=Object.freeze({tendrilHalfAngle:Math.PI/4,tendrilExtraTargets:1,boneRadiusFactor:1.35,boneOuterDamageFactor:.5});
+/** One authoritative footprint for targeting, receipts and upgrade descriptions. */
+export function evolutionFootprint(id:EvolutionWeapon,level:number,choice?:SpecializationId,capstones=false){
+ const rule=specializedWeapon(id,choice),enabled=capstones===true&&level===5;
+ const capstone:EvolutionCapstone|undefined=enabled?(id==='tendril'?'wide-lash':'spike-ring'):undefined;
+ return Object.freeze({radius:capstone==='spike-ring'?rule.radius*CAPSTONE_RULES.boneRadiusFactor:rule.radius,innerRadius:rule.radius,halfAngle:id==='bone'?Math.PI:capstone==='wide-lash'?CAPSTONE_RULES.tendrilHalfAngle:EVOLUTION_CATALOG.tendril.halfAngle,targets:rule.targets+(capstone==='wide-lash'?CAPSTONE_RULES.tendrilExtraTargets:0),capstone});
+}
+export function evolutionTargetDamage(damage:number,footprint:ReturnType<typeof evolutionFootprint>,distance:number):number{
+ if(!Number.isFinite(damage)||damage<=0||!Number.isFinite(distance)||distance<0||distance>footprint.radius)return 0;
+ return footprint.capstone==='spike-ring'&&distance>footprint.innerRadius?damage*CAPSTONE_RULES.boneOuterDamageFactor:damage;
+}
 /** Targeting is deterministic; one hit attempt per target, no pull, no recursive proc. */
-export function selectEvolutionAttack<T extends Target>(id:EvolutionWeapon,origin:Point,enemies:readonly T[],elapsed:number,choice?:SpecializationId){
- const rule=specializedWeapon(id,choice);
+export function selectEvolutionAttack<T extends Target>(id:EvolutionWeapon,origin:Point,enemies:readonly T[],elapsed:number,choice?:SpecializationId,level=0,capstones=false){
+ const rule=evolutionFootprint(id,level,choice,capstones);
  if(![origin.x,origin.y,elapsed].every(Number.isFinite))return null;
  const eligible=enemies.filter(e=>e.hp>0&&(e.emergesAt??0)<=elapsed&&Number.isFinite(e.x)&&Number.isFinite(e.y)&&Math.hypot(e.x-origin.x,e.y-origin.y)<=rule.radius)
   .map(e=>({enemy:e,distance:Math.hypot(e.x-origin.x,e.y-origin.y)})).sort((a,b)=>a.distance-b.distance||a.enemy.id-b.enemy.id);
  if(!eligible.length)return null;
  const angle=Math.atan2(eligible[0].enemy.y-origin.y,eligible[0].enemy.x-origin.x);
- const candidates=id==='bone'?eligible:eligible.filter(({enemy,distance})=>distance===0||((enemy.x-origin.x)*Math.cos(angle)+(enemy.y-origin.y)*Math.sin(angle))>=distance*Math.cos(EVOLUTION_CATALOG.tendril.halfAngle)-1e-9);
+ const candidates=id==='bone'?eligible:eligible.filter(({enemy,distance})=>distance===0||((enemy.x-origin.x)*Math.cos(angle)+(enemy.y-origin.y)*Math.sin(angle))>=distance*Math.cos(rule.halfAngle)-1e-9);
  const seen=new Set<number>(),targets:T[]=[];
  for(const {enemy} of candidates){if(seen.has(enemy.id))continue;seen.add(enemy.id);targets.push(enemy);if(id==='tendril'&&targets.length>=rule.targets)break;}
- return {angle:id==='bone'?0:angle,radius:rule.radius,halfAngle:id==='bone'?Math.PI:EVOLUTION_CATALOG.tendril.halfAngle,targets};
+ return {angle:id==='bone'?0:angle,radius:rule.radius,halfAngle:rule.halfAngle,targets};
 }
 export function membraneCapacity(level:number,choice?:SpecializationId):number{const r=rank(level,3),m=EVOLUTION_CATALOG.membrane;return r?m.capacity+(r-1)*m.rankCapacity+specializedMembrane(choice).capacityBonus:0;}
 export function membraneStep(state:MembraneState,level:number,dt:number,choice?:SpecializationId):MembraneState{
