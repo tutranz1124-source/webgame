@@ -43,13 +43,16 @@ export function createSkinTextureBank(THREE,size=256){
 // Region-specific detail strength over the same shared map set. These are
 // surface treatments, not new texture atlases or cosmetic entitlements.
 // Only sphere-derived organs and UV-bearing bone/plate geometry may use them.
-const ORGAN_NORMAL_STRENGTH=Object.freeze({gland:.18,bubble:.08,acid:.22,toxic:.24,adaptive:.12,charged:.28,electric:.32,ivory:.55,plate:.72});
+// Tangent-space U/V relief: wet sacs stay smooth; fibrous glands and
+// adaptive membranes emphasize V, while mineralized plates and conductors
+// emphasize U. This is directional normal strength, not BRDF anisotropy.
+const ORGAN_NORMAL_STRENGTH=Object.freeze({gland:[.18,.26],bubble:[.08,.08],acid:[.22,.30],toxic:[.24,.16],adaptive:[.12,.30],charged:[.28,.16],electric:[.32,.14],ivory:[.55,.38],plate:[.72,.45]});
 export function createOrganSurfaceParams(THREE,bank){
  if(!bank)return null;
  const maps=bank.materialParams();
  return tag=>{
   if(!Object.hasOwn(ORGAN_NORMAL_STRENGTH,tag))return {};
-  const strength=ORGAN_NORMAL_STRENGTH[tag];
-  return {...maps,normalScale:new THREE.Vector2(strength,strength)};
+  const [u,v]=ORGAN_NORMAL_STRENGTH[tag];
+  return {...maps,normalScale:new THREE.Vector2(u,v)};
  };
 }

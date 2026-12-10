@@ -145,7 +145,10 @@ test('regional PBR uses only UV-bearing meshes and one borrowed map set through 
      assert.equal(o.material.map,params.map);assert.equal(o.material.normalMap,params.normalMap);assert.equal(o.material.roughnessMap,params.roughnessMap);
      assert.ok(o.geometry.attributes.uv,id+' UV');assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);
      assert.ok(o.geometry.attributes.uv.array.every(Number.isFinite));
-     strengths.add(o.material.normalScale.x);inspected++;
+     const direction={'.18':.26,'.08':.08,'.22':.30,'.32':.14,'.55':.38,'.72':.45};
+     const u=o.material.normalScale.x,key=String(u).replace(/^0\./,'.');
+     if(Object.hasOwn(direction,key))assert.equal(o.material.normalScale.y,direction[key],id+' regional tangent strength');
+     strengths.add(u);inspected++;
     });
    }}finally{rig.dispose();}
   }
@@ -289,7 +292,7 @@ test('native Toxic Glands rank and four-weapon gallery keeps texture, materials 
   const rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{...options(f),skinTextures:bank,regionalTextures:true,limbTextures:true});
   try{for(const [time,reduced] of [[0,false],[.3,false],[1,false],[.1,true]]){
    rig.update(seekFixture(f,time,reduced),{reduced});track.inspect(rig.root,id);let pods=0;
-   rig.root.traverse(o=>{if(!o.isMesh||o.material.color.getHex()!==0xa67cba||!o.visible)return;assert.equal(o.material.map,maps.map);assert.equal(o.material.normalScale.x,.24);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);pods++;});assert.ok(pods>0,id);
+   rig.root.traverse(o=>{if(!o.isMesh||o.material.color.getHex()!==0xa67cba||!o.visible)return;assert.equal(o.material.map,maps.map);assert.equal(o.material.normalScale.x,.24);assert.equal(o.material.normalScale.y,.16);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);pods++;});assert.ok(pods>0,id);
   }}finally{rig.dispose();}track.assertDisposed(id);assert.equal(scene.children.length,0);
  }}finally{bank.dispose();}
 });
@@ -301,7 +304,7 @@ test('native Bioelectric Horn rank gallery borrows existing electric material ma
   const rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{...options(f),skinTextures:bank,regionalTextures:true,limbTextures:true});
   try{for(const [time,reduced] of [[0,false],[.3,false],[1,false],[.1,true]]){
    rig.update(seekFixture(f,time,reduced),{reduced});track.inspect(rig.root,id);let horns=0;
-   rig.root.traverse(o=>{if(!o.isMesh||o.material.color.getHex()!==0x93d8e9||!o.visible)return;assert.equal(o.material.map,maps.map);assert.equal(o.material.normalScale.x,.32);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);horns++;});assert.ok(horns>0,id);
+   rig.root.traverse(o=>{if(!o.isMesh||o.material.color.getHex()!==0x93d8e9||!o.visible)return;assert.equal(o.material.map,maps.map);assert.equal(o.material.normalScale.x,.32);assert.equal(o.material.normalScale.y,.14);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);horns++;});assert.ok(horns>0,id);
   }}finally{rig.dispose();}track.assertDisposed(id);assert.equal(scene.children.length,0);
  }}finally{bank.dispose();}
 });
@@ -428,7 +431,7 @@ test('native Adaptive Membrane rank panels retain mesh identity and shared PBR m
   for(let rank=1;rank<=3;rank++){
    const f=fixtures.find(f=>f.id==='g11-adaptiveMembrane-'+rank);assert.ok(f);rig.update(seekFixture(f,rank*.7,true),{reduced:true});track.inspect(rig.root,f.id);
    const nodes=panels();assert.equal(nodes.length,2*rank);for(let i=0;i<earlier.length;i++)assert.equal(nodes[i],earlier[i]);
-   for(const o of nodes){assert.equal(o.geometry,nodes[0].geometry);assert.equal(o.material,nodes[0].material);assert.equal(o.material.map,maps.map);assert.equal(o.material.normalScale.x,.12);assert.equal(o.material.emissiveIntensity,0);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);}
+   for(const o of nodes){assert.equal(o.geometry,nodes[0].geometry);assert.equal(o.material,nodes[0].material);assert.equal(o.material.map,maps.map);assert.equal(o.material.normalScale.x,.12);assert.equal(o.material.normalScale.y,.30);assert.equal(o.material.emissiveIntensity,0);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);}
    earlier=nodes;
   }
   const base=fixtures.find(f=>f.id==='g08-base');rig.update(seekFixture(base,3,true),{reduced:true});assert.equal(panels().length,0);track.inspect(rig.root,'adaptive removed');
