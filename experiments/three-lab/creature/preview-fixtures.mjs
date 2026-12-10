@@ -44,7 +44,7 @@ export function sampleFixture(previous,fixture,time,reduced=false){
   const p=samplePlayerPresentation(old?.visual?.state,{progression,time:(defeated||won)? .6:t,dt,heading:0,reduced,defeated,runPhase:won?'victory':defeated?'defeat':'running',runOutcome:won?'victory':defeated?'defeat':undefined,cues:attack?{spitCharge:q,spitRelease:1-q,slapCharge:q,slapReach:1-q,slapWorldHeading:.8,bubbleCharge:q,bubbleRelease:1-q,electricCharge:q,electricRelease:1-q}:{},fatalImpact:defeated?{target:-1,dead:true,dx:1,dy:0}:null});
   const coreScale=anatomyProfile('player').core.map((v,i)=>v*p.attack.core[i]);
   const growth=sampleDetailGrowth(old?.growth?.state,sampleCreatureDetails({kind:'player',id:7,coreScale,progression,visual:p,hp:defeated?0:100,maxHp:100}),t,reduced);
-  return {id:fixture.id,time:t,kind:fixture.kind,progression,visual:p,coreScale,growth,artCues:fixture.art?galleryArtCues(t,reduced):null,synergy:fusionSynergy(p,progression,reduced)};
+  return {id:fixture.id,time:t,kind:fixture.kind,progression,visual:p,coreScale,growth,artCues:fixture.art?galleryArtCues(t,reduced,fixture.fortressCue):null,synergy:fusionSynergy(p,progression,reduced)};
  }
  const kind=fixture.mode==='exploder'?'exploder':fixture.kind==='professor'?'reject':fixture.kind;
  const phase=fixture.mode==='idle'?'approach':['reactor','inspection','exploder'].includes(fixture.mode)?'windup':fixture.mode;
