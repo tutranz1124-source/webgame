@@ -12,6 +12,7 @@ const PROFILES=Object.freeze({
  'secretion-pod':[.18,3,.12], 'secretion-lobed':[.27,5,.14], 'secretion-crown':[.32,7,.18],
  'seed-husk':[.19,3,.25], 'seed-cluster':[.29,4,.27], 'seed-crown':[.34,6,.30],
  'toxic-vent':[.22,4,.10], 'toxic-cluster':[.32,6,.12], 'toxic-crown':[.38,8,.16],
+ 'horn-tapered':[.12,3,.06], 'horn-ribbed':[.24,5,.08], 'horn-crowned':[.32,7,.10],
  'fortress-pod':[.12,5,.07],'fortress-lobed':[.21,6,.09],'fortress-crown':[.29,7,.12]
 });
 export const ORGAN_SHAPES=Object.freeze(Object.keys(PROFILES));
@@ -24,7 +25,9 @@ export function organPointG08(shape,x,y,z){
  const groove=depth*belt*(.5+.5*Math.cos(lobes*angle+1.5*y));
  const f=Math.max(.55,1-groove-taper*(1-y)*.5);
  // Keep the poles distinct; local +Y is the distal organ axis.
- return [x*f,y*f,z*f];
+ // The horn narrows toward its distal tip, without moving the axial pole.
+ const horn=shape.startsWith('horn-')?(.80-.35*y):1;
+ return [x*f*Math.min(1,horn),y*f,z*f*Math.min(1,horn)];
 }
 // Broad proximal tissue makes neck-to-organ junction less pinched while
 // respecting the max-axis clearance sphere. Detail meshes and IK fists
@@ -37,6 +40,7 @@ const proximalRelief=Object.freeze({
  'secretion-pod':.12,'secretion-lobed':.14,'secretion-crown':.15,
  'seed-husk':.10,'seed-cluster':.12,'seed-crown':.14,
  'toxic-vent':.10,'toxic-cluster':.12,'toxic-crown':.14,
+ 'horn-tapered':.08,'horn-ribbed':.10,'horn-crowned':.12,
  'fortress-pod':.08,'fortress-lobed':.10,'fortress-crown':.12,
  tip:.06,'branched-tip':.08,'crowned-tip':.09
 });

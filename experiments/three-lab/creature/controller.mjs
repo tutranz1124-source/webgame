@@ -18,6 +18,7 @@ function freezeTree(o) {
   return o;
 }
 function cuesFor(organ,w,fused) {
+  if(organ.id==='bioelectricHorn')return [0,clamp(w.bioelectricHornRelease)];
   if(organ.id==='toxicGlands')return [0,clamp(w.toxicGlandsRelease)];
   if(organ.id==='parasiteSeeds')return [0,clamp(w.parasiteSeedsRelease)];
   if(organ.id==='acidTrail')return [0,clamp(w.acidTrailRelease)];

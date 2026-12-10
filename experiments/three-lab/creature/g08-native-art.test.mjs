@@ -291,3 +291,15 @@ test('native Toxic Glands rank and four-weapon gallery keeps texture, materials 
   }}finally{rig.dispose();}track.assertDisposed(id);assert.equal(scene.children.length,0);
  }}finally{bank.dispose();}
 });
+
+test('native Bioelectric Horn rank gallery borrows existing electric material maps and disposes resources',()=>{
+ const bank=createSkinTextureBank(THREE,256),scene=new THREE.Scene(),maps=bank.materialParams();
+ try{for(const id of ['g10-bioelectricHorn-1','g10-bioelectricHorn-3','g10-bioelectricHorn-5','g10-bioelectricHorn-mixed']){
+  const f=previewFixtures().find(f=>f.id===id),track=trackResources();assert.ok(f,id);
+  const rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{...options(f),skinTextures:bank,regionalTextures:true,limbTextures:true});
+  try{for(const [time,reduced] of [[0,false],[.3,false],[1,false],[.1,true]]){
+   rig.update(seekFixture(f,time,reduced),{reduced});track.inspect(rig.root,id);let horns=0;
+   rig.root.traverse(o=>{if(!o.isMesh||o.material.color.getHex()!==0x93d8e9||!o.visible)return;assert.equal(o.material.map,maps.map);assert.equal(o.material.normalScale.x,.32);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);horns++;});assert.ok(horns>0,id);
+  }}finally{rig.dispose();}track.assertDisposed(id);assert.equal(scene.children.length,0);
+ }}finally{bank.dispose();}
+});

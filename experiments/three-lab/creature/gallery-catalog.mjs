@@ -28,6 +28,10 @@ export function chitinGalleryFixtures(){
 export function toxicGalleryFixtures(){
  return [1,3,5].map(rank=>({id:'g10-toxicGlands-'+rank,kind:'player',progression:{toxicGlands:rank},mode:'art-evolution',art:true,toxicArt:true})).concat([{id:'g10-toxicGlands-mixed',kind:'player',progression:{toxicGlands:5,acidTrail:5,parasiteSeeds:3,chitinBlades:3},mode:'art-evolution',art:true,toxicArt:true,seedArt:true,secretionArt:true,chitinArt:true}]);
 }
+// A7.5 art-only horn rank reference; no simulated discharge.
+export function hornGalleryFixtures(){
+ return [1,3,5].map(rank=>({id:'g10-bioelectricHorn-'+rank,kind:'player',progression:{bioelectricHorn:rank},mode:'art-evolution',art:true,hornArt:true})).concat([{id:'g10-bioelectricHorn-mixed',kind:'player',progression:{bioelectricHorn:5,toxicGlands:5,parasiteSeeds:3,acidTrail:3},mode:'art-evolution',art:true,hornArt:true,toxicArt:true,seedArt:true,secretionArt:true}]);
+}
 // Art-only descriptors are deliberately separate from the canonical rank map.
 export function appendageGalleryFixtures(){
  const rows=[];
