@@ -25,18 +25,54 @@ export function bossMetamorphLayout(state,{sampleSurface,bossPose,reduced=false}
  };
  for(const side of [-1,1]){
   const label=side<0?'left':'right';
-  add('plate-'+label,'armor',[side*(.43+.35*open),.55-.12*open,-.8],[5.4-1.2*open,2.6+open,6+1.5*open],.3);
-  add('sac-'+label,'organ',[side*.38,.62,-.9],[3.6*open,(3+2*open)*open*crest,3.9*open],.5,open>.015);
+  add('plate-'+label,'armor',[side*(.58+.24*open),.66-.16*open,-.8],[6.1-1.1*open,2.7+open,6.6+1.4*open],.3);
+  add('sac-'+label,'organ',[side*.40,.78,-.85],[3.6*open,(3.6+1.5*open)*open*crest,3.9*open],.5,open>.015);
  }
- add('dorsal-core','core',[0,.34,-1],[5*open,2.5*open,5*open],.5,open>.015);
+ add('dorsal-core','core',[0,.40,-1],[5*open,2.8*open,5*open],.5,open>.015);
  return out;
+}
+// Original procedural boss surface profiles. The +Y axis points outward
+// from the posed torso. Keep all vertices inside the supplied unit sphere;
+// no larger collision proxy or additional organ/telegraph is implied.
+export const BOSS_PARTS=Object.freeze(['armor','organ','core']);
+export function bossPartPoint(part,x,y,z){
+ if(!BOSS_PARTS.includes(part))throw new RangeError('Unknown boss part');
+ const belt=Math.max(0,1-y*y),a=Math.atan2(z,x);
+ if(part==='armor'){
+  // Fluted shield, narrowing toward the outside tip, with a central ridge.
+  const taper=1-.18*Math.max(0,y),groove=1-.10*belt*(.5+.5*Math.cos(4*a))**2;
+  return [x*taper*groove,y,z*groove*(1-.11*Math.max(0,y))];
+ }
+ if(part==='organ'){
+  // Longitudinal sacs with a narrow outward tip and three recessed channels.
+  const f=(1-.20*Math.max(0,y))*(1-.13*belt*(.5+.5*Math.cos(3*a+1.5*y))**2);
+  return [x*f,y,z*f];
+ }
+ // Lobed dorsal reactor: a compact flattened core with six radial grooves.
+ const f=1-.15*belt*(.5+.5*Math.cos(6*a))**2;
+ return [x*f,y*.88,z*f];
+}
+// Owner supplies the same existing unit sphere. Clone once per part, never
+// mutate/dispose the shared input or allocate geometry during pose updates.
+export function createBossPartGeometryBank(unit){
+ const cache=new Map();let disposed=false;
+ return {get(part){
+  if(disposed)throw Error('Boss geometry bank disposed');
+  if(!BOSS_PARTS.includes(part))throw new RangeError('Unknown boss part');
+  if(!cache.has(part)){
+   const g=unit.clone();
+   try{const p=g.attributes.position;for(let i=0;i<p.count;i++)p.setXYZ(i,...bossPartPoint(part,p.getX(i),p.getY(i),p.getZ(i)));p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();cache.set(part,g);}
+   catch(e){g.dispose();throw e;}
+  }
+  return cache.get(part);
+ },get size(){return cache.size;},dispose(){if(disposed)return;disposed=true;for(const g of cache.values())g.dispose();cache.clear();}};
 }
 // Caller owns shared mesh geometry/materials; the rig owns exactly five nodes.
 // No per-frame allocations of GPU resources. D may replace old boss ornaments.
-export function createBossMetamorphRig({THREE,parent,geometry,materials}){
+export function createBossMetamorphRig({THREE,parent,geometry,materials,partGeometry}){
  const nodes=new Map(),up=new THREE.Vector3(0,1,0),axis=new THREE.Vector3();let disposed=false;
  const tags=['armor','armor','organ','organ','core'];
- try{for(let i=0;i<BOSS_ART_SLOTS.length;i++){const id=BOSS_ART_SLOTS[i],node=new THREE.Mesh(geometry,materials[tags[i]]);node.visible=false;nodes.set(id,node);parent.add(node);}}
+ try{for(let i=0;i<BOSS_ART_SLOTS.length;i++){const id=BOSS_ART_SLOTS[i],node=new THREE.Mesh(partGeometry?.get(tags[i])??geometry,materials[tags[i]]);node.visible=false;nodes.set(id,node);parent.add(node);}}
  catch(e){for(const n of nodes.values())parent.remove(n);throw e;}
  function clear(){for(const n of nodes.values())n.visible=false;}
  return {update(state,options={}){
