@@ -27,7 +27,7 @@ test('Spit, Bubble and Wiring have distinct authored post-contact recovery beats
  assert.ok(wiring.arms[0][1]>0&&wiring.body.pitch<0);
  assert.equal(new Set([spit,bubble,wiring].map(v=>JSON.stringify(v))).size,3);
 });
-test('all eight accepted styles remain continuous, bounded and neutral at recovery',()=>{
+test('all accepted styles remain continuous, bounded and neutral at recovery',()=>{
  for(const w of COMBAT_STYLE_IDS){
   let prev=style([attack(w)]);
   for(let i=0;i<=240;i++){
@@ -76,4 +76,22 @@ test('player composition accepts optional Homeostasis telemetry without inventin
  assert.ok(b.evolutionResponse.homeostasisRecovery.weight>0);assert.deepEqual(a.animation.cues,b.animation.cues);
  assert.deepEqual(b.combatStyle.stance,{brace:0,weightShift:0});
  assert.equal(samplePlayerPresentation(a.state,{...next,animation:{attacks:[],paused:true}}).evolutionResponse.homeostasisRecovery,undefined);
+});
+
+test('Acid Trail secretion crouch and rebound do not animate Acid Pop organs or invent melee reach',()=>{
+ const a=style([attack('acidTrail')]),b=style([attack('acidTrail','follow-through',.46)]);
+ assert.ok(a.body.y<0&&a.body.pitch<0&&b.body.y>0&&b.body.pitch>0);
+ assert.equal(a.gland,1);assert.equal(a.gut,1);assert.equal(a.jaw,1);
+ assert.equal(a.arms[0][0],0);assert.equal(a.arms[1][2],0);
+ assert.deepEqual(style([{...attack('acidTrail'),releasedAt:undefined}]),style());
+ assert.notDeepEqual(a,style([attack('acid')]));
+});
+test('actual player presentation routes accepted Acid Trail cue to C without changing Acid Pop or arm roots',()=>{
+ const input={time:2,heading:0,progression:{acidTrail:1,acid:1,level:2},animation:{attacks:[attack('acidTrail')]},dt:1/60};
+ const p=samplePlayerPresentation(null,input),q=samplePlayerPresentation(null,{...input,animation:{attacks:[]}});
+ assert.equal(p.animation.cues.acidTrailRelease,1);assert.equal(p.animation.cues.bubbleRelease,0);
+ assert.deepEqual(p.attack.gut,q.attack.gut);
+ assert.deepEqual(p.arms.map(a=>a.start),q.arms.map(a=>a.start));
+ assert.ok(p.body.y<q.body.y);
+ const reduced=samplePlayerPresentation(null,{...input,reduced:true});assert.equal(reduced.animation.cues.acidTrailRelease,0);
 });

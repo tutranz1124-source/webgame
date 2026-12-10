@@ -10,7 +10,9 @@ const PROFILES=Object.freeze({
  shock:profile([-1.2,-.075,.025,0,1.4,.85,.05,.075,.18],[.55,.10,-.045,0,2,.85,.12,-.075,-.16],[.1,.025,.02,0,.4,.2,.01,.015,.04]),
  slobber:profile([-1.35,-.06,-.12,-4,3,.95,.03,.05,.10],[.25,.11,.12,6,-.8,1,.08,-.035,-.08],[-.55,.055,.055,3,-1.4,.45,.02,.01,.04]),
  acid:profile([-.55,-.05,.015,0,.6,.55,.03,.035,.12],[.35,.14,-.025,0,-.7,.75,.13,-.045,-.15],[0,.015,0,0,0,.1,.015,0,.02]),
- handshake:profile([-1,-.045,-.08,-2,3.5,.85,.03,.045,0],[.4,.085,.11,4,2.5,1,.10,-.035,0],[-.15,.025,-.025,1,.7,.3,.02,0,0])
+ handshake:profile([-1,-.045,-.08,-2,3.5,.85,.03,.045,0],[.4,.085,.11,4,2.5,1,.10,-.035,0],[-.15,.025,-.025,1,.7,.3,.02,0,0]),
+ // Rear secretion: crouch and counterlean; no jaw, gut or melee duplication.
+ acidTrail:profile([0,0,0,0,0,0,0,0,0],[-.55,-.095,.035,0,.25,.55,0,-.035,0],[.15,.04,-.012,0,0,.20,0,.025,0])
 });
 export const COMBAT_STYLE_IDS=Object.freeze(Object.keys(PROFILES));
 // G10: authored recovery beats on the actual post-release phase.
@@ -24,13 +26,15 @@ const BEATS=Object.freeze({
  shock:Object.freeze({at:.42}),
  slobber:Object.freeze({at:.52,sweep:.56}),
  acid:Object.freeze({at:.4}),
- handshake:Object.freeze({at:.35,sweep:.45})
+ handshake:Object.freeze({at:.35,sweep:.45}),
+ acidTrail:Object.freeze({at:.46})
 });
 const ZERO=Object.freeze(Array(9).fill(0));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:0));
 const mix=(a,b,t)=>{const u=clamp(t,0,1),s=u*u*(3-2*u);return a.map((v,i)=>v+(b[i]-v)*s);};
 function sampleClip(a){
  if(!a||!Object.hasOwn(PROFILES,a.weapon)||!Number.isFinite(a.progress)||a.progress<0||a.progress>1)return ZERO;
+ if(a.weapon==='acidTrail'&&a.releasedAt===undefined)return ZERO;
  const [wind,contact,settle]=PROFILES[a.weapon],u=a.progress;
  if(a.releasedAt!==undefined){
   if(!Number.isFinite(a.releasedAt)||a.releasedAt<0)return ZERO;

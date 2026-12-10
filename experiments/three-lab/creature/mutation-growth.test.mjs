@@ -84,3 +84,11 @@ test('live sequential upgrade composition preserves scale continuity and accepte
  assert.equal(d.animation.primary,'active');assert.deepEqual(d.mutationGrowth.changed,['spit','slappy']);
  assert.ok(d.arms.every(a=>[...a.start,...a.middle,...a.end].every(Number.isFinite)));
 });
+
+test('committed Acid Trail acquisition triggers existing growth pulse, pending or rank-only edits do not',()=>{
+ const a=call(null,1),p={...base,level:2,acidTrail:1};
+ assert.equal(call(a.state,1.02,{...base,acidTrail:1}).weight,0);
+ const b=call(a.state,1.02,p),c=call(b.state,1.10,p);
+ assert.deepEqual(c.changed,['acidTrail']);assert.ok(c.weight>.99);
+ assert.equal(call(c.state,1.11,{...p,acidTrail:0}).weight,0);
+});

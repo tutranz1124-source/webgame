@@ -12,3 +12,29 @@ test('pause freezes cosmetic state; resume uses actual phase and reset clears st
 test('hit reacts only to an actual recent player impact and duplicate ID does not restart',()=>{const hit={id:8,target:-1,born:1,amount:12,dx:1,dy:0};const a=sample(null,input({hit}));assert.equal(a.pose.primary,'hit-react');assert.equal(a.pose.hitWeight,1);const b=sample(a.state,input({time:1.11,hit}));assert.ok(b.pose.hitWeight<.51);const c=sample(b.state,input({time:1.23,hit}));assert.equal(c.pose.hitId,null);for(const h of [{...hit,target:5},{...hit,born:2},{...hit,amount:0}])assert.equal(sample(null,input({hit:h})).pose.hitId,null);});
 test('defeat and confirmed victory override all attacks even when paused; reduced motion retains phase identity',()=>{const a=sample(null,input({attacks:[attack(1,'spit')]}));for(const terminal of [{defeated:true},{runPhase:'victory',runOutcome:'victory'},{runPhase:'settlement'}]){const r=sample(a.state,input({...terminal,paused:true,attacks:[attack(1,'spit')]}));assert.equal(r.pose.cues.spitRelease,0);assert.equal(r.pose.attacks.length,0);assert.deepEqual(r.pose.body,{y:0,pitch:0,roll:0});}const r=sample(a.state,input({reduced:true,attacks:[attack(1,'spit')]}));assert.equal(r.pose.primary,'active');assert.equal(r.pose.attacks[0].id,1);assert.equal(r.pose.cues.spitRelease,0);});
 test('same-time samples preserve turning and never age impact or attack phase',()=>{const a=sample(null,input());const b=sample(a.state,input({time:1.05,heading:Math.PI-.01}));const c=sample(b.state,input({time:1.05,heading:Math.PI-.01}));assert.deepEqual(c,b);const d=sample(b.state,input({time:1.1,heading:-Math.PI+.01}));assert.ok(Math.abs(d.state.turn)<1);});
+
+test('Acid Trail accepts only an installed real deposit; independent of Acid Pop and other release cues',()=>{
+ const progression={acidTrail:1,acid:1};
+ const a={id:20,weapon:'acidTrail',phase:'active',progress:0,releasedAt:1};
+ const frame={progression,attacks:[a]};
+ const p=sample(null,input(frame)).pose;
+ assert.equal(p.cues.acidTrailRelease,1);assert.equal(p.cues.bubbleRelease,0);assert.equal(p.cues.spitRelease,0);assert.equal(p.attacks[0].heading,null);
+ const mixed=sample(null,input({progression,attacks:[a,attack(21,'acid')]})).pose;
+ assert.equal(mixed.cues.acidTrailRelease,1);assert.equal(mixed.cues.bubbleRelease,1);
+ for(const bad of [{...a,releasedAt:undefined},{...a,releasedAt:2},{...a,phase:'anticipation'},{...a,progress:NaN}]){
+  const q=sample(null,input({progression,attacks:[bad]})).pose;assert.equal(q.cues.acidTrailRelease,0);assert.equal(q.attacks.length,0);
+ }
+ for(const rank of [0,-1,1.5,6,NaN])assert.equal(sample(null,input({progression:{acidTrail:rank},attacks:[a]})).pose.attacks.length,0);
+ assert.equal(sample(null,input()).pose.cues.acidTrailRelease,undefined);
+});
+test('Acid Trail uses actual post-release decay and clears through pause removal, reduced motion and terminal',()=>{
+ const progression={acidTrail:3},a={id:1,weapon:'acidTrail',phase:'active',progress:0,releasedAt:1};
+ const start=sample(null,input({progression,attacks:[a]}));
+ const paused=sample(start.state,input({progression,paused:true,attacks:[]}));assert.equal(paused.state,start.state);
+ const later=sample(start.state,input({time:1.15,progression,attacks:[{...a,phase:'follow-through',progress:.5}]}));
+ assert.equal(later.pose.cues.acidTrailRelease,.5);
+ for(const extra of [{reduced:true},{defeated:true},{runPhase:'victory'},{runPhase:'settlement'}])assert.equal(sample(later.state,input({time:1.15,progression,attacks:[a],...extra})).pose.cues.acidTrailRelease,0);
+ const retired=sample(later.state,input({time:1.15,progression:{},paused:true,attacks:[a]}));assert.equal(retired.pose.attacks.length,0);assert.equal(retired.pose.cues.acidTrailRelease,undefined);
+ assert.equal(sample(later.state,input({time:1.31,progression,attacks:[{...a,phase:'recovery',progress:.2}]})).pose.cues.acidTrailRelease,0);
+ assert.equal(sample(later.state,input({time:0,progression,reset:true,attacks:[]})).pose.cues.acidTrailRelease,0);
+});
