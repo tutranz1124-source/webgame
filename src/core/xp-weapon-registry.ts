@@ -1,0 +1,40 @@
+import {HORN_RULES,hornStats} from './bioelectric-horn.ts';
+import {TOXIC_GLAND_RULES,toxicStats} from './toxic-glands.ts';
+import {CHITIN_RULES,chitinStats} from './chitin-blades.ts';
+import {PARASITE_RULES,parasiteDamage} from './parasite-seeds.ts';
+import {ACID_TRAIL_RULES,acidTrailStats} from './acid-trail.ts';
+
+// Canonical metadata for the XP-only direct-weapon expansion. Combat timing remains in each weapon module.
+export const XP_WEAPON_IDS=Object.freeze(['acidTrail','parasiteSeeds','chitinBlades','toxicGlands','bioelectricHorn'] as const);
+export type XpWeaponId=typeof XP_WEAPON_IDS[number];
+export type XpWeaponRanks=Readonly<Partial<Record<XpWeaponId,number>>>;
+export type XpWeaponGates=Readonly<Partial<Record<`${XpWeaponId}Enabled`,boolean>>>;
+export const XP_WEAPON_CATALOG=Object.freeze({
+ acidTrail:Object.freeze({name:ACID_TRAIL_RULES.name,maxRank:ACID_TRAIL_RULES.maxRank,rangeKind:'melee',baseScore:34,pressureScore:3,description:(rank:number)=>{const next=rank+1,s=acidTrailStats(next);return `Rank ${rank} → ${next}: persistent pools · ${s.damage} damage every ${ACID_TRAIL_RULES.tickInterval}s · radius ${s.radius} · lasts ${ACID_TRAIL_RULES.lifetime}s · overlapping pools do not stack · XP only.`;}}),
+ parasiteSeeds:Object.freeze({name:PARASITE_RULES.name,maxRank:PARASITE_RULES.maxRank,rangeKind:'ranged',baseScore:40,pressureScore:2,description:(rank:number)=>{const next=rank+1;return `Rank ${rank} → ${next}: attach to a nearby enemy · ${parasiteDamage(next)} damage after ${PARASITE_RULES.delay}s · may infect one nearby enemy for 60% damage · no further spread · XP only.`;}}),
+ chitinBlades:Object.freeze({name:CHITIN_RULES.name,maxRank:CHITIN_RULES.maxRank,rangeKind:'melee',baseScore:38,pressureScore:3,description:(rank:number)=>{const next=rank+1,s=chitinStats(next);return `Rank ${rank} → ${next}: ${s.count} orbiting blades · ${s.damage} contact damage · orbit radius ${s.radius} · shared ${CHITIN_RULES.contactCooldown}s per-enemy hit cooldown · XP only.`;}}),
+ toxicGlands:Object.freeze({name:TOXIC_GLAND_RULES.name,maxRank:TOXIC_GLAND_RULES.maxRank,rangeKind:'melee',baseScore:37,pressureScore:4,description:(rank:number)=>{const next=rank+1,s=toxicStats(next);return `Rank ${rank} → ${next}: cloud radius ${s.radius} · three poison ticks of ${s.damage} damage every .6s · maximum 12 poisoned enemies · no stacking or refresh while poisoned · XP only.`;}}),
+ bioelectricHorn:Object.freeze({name:HORN_RULES.name,maxRank:HORN_RULES.maxRank,rangeKind:'ranged',baseScore:40,pressureScore:2,description:(rank:number)=>{const next=rank+1,s=hornStats(next);return `Rank ${rank} → ${next}: directional electrical discharge · ${s.damage} damage per target · length ${s.length} · up to three targets in one line · XP only.`;}})
+});
+export const isXpWeaponId=(id:unknown):id is XpWeaponId=>typeof id==='string'&&Object.hasOwn(XP_WEAPON_CATALOG,id);
+export const xpWeaponEnabled=(state:XpWeaponGates,id:XpWeaponId):boolean=>state[`${id}Enabled`]===true;
+export const enabledXpWeaponIds=(state:XpWeaponGates):XpWeaponId[]=>XP_WEAPON_IDS.filter(id=>xpWeaponEnabled(state,id));
+export function validXpWeaponRanks(state:Readonly<Record<string,unknown>>):boolean{
+ return XP_WEAPON_IDS.every(id=>{const n=state[id];return n===undefined||(typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=XP_WEAPON_CATALOG[id].maxRank);});
+}
+export function presentXpWeaponRanks(state:XpWeaponRanks):Partial<Record<XpWeaponId,number>>{
+ const out:Partial<Record<XpWeaponId,number>>={};
+ for(const id of XP_WEAPON_IDS){const rank=state[id];if(rank!==undefined)out[id]=rank;}
+ return out;
+}
+export function enabledXpWeaponRanks(state:XpWeaponRanks&XpWeaponGates):Partial<Record<XpWeaponId,number>>{
+ const out:Partial<Record<XpWeaponId,number>>={};
+ for(const id of enabledXpWeaponIds(state)){const rank=state[id];if(rank!==undefined)out[id]=rank;}
+ return out;
+}
+export function xpWeaponScore(id:XpWeaponId,rank:number,pressure:number):number{
+ const q=XP_WEAPON_CATALOG[id];return q.baseScore+pressure*q.pressureScore-rank*4;
+}
+export function hasXpWeaponKind(state:XpWeaponRanks,kind:'melee'|'ranged'):boolean{
+ return XP_WEAPON_IDS.some(id=>XP_WEAPON_CATALOG[id].rangeKind===kind&&(state[id]??0)>0);
+}
