@@ -1,7 +1,7 @@
 import {createCombatFeedback,edgeThreat,milestoneKey,fusionGuide} from './game-polish.mjs';
 import {mutationAtlas,atlasText} from './mutation-atlas.mjs';
 import {FUSION_CATALOG,resolveFusion} from '../../../src/core/fusion.ts';
-const names={spit:'Spit Gland',slappy:'Slappy Arm',bubble:'Bubble Gut',wiring:'Bad Wiring',shock:'Shock Bubbles',slobber:'Slobber Slapper',acid:'Acid Pop',handshake:'Shocking Handshake'};
+import {mutationName} from './upgrade-card.mjs';
 const messages={machine:'Unstable Mutation Machine available','boss-emerging':'Professor Blunder is emerging','boss:1':'Professor Blunder has arrived','boss:2':'Boss phase II','boss:3':'Boss phase III',aftermath:'Boss cleared · finish remaining threats',settlement:'Secure your remaining Gold','result:victory':'Victory','result:defeat':'Experiment terminated','result:abandoned':'Run abandoned'};
 export function createPolishUI({document,stage,project,getSim,getJournal,experimental=false,resetClock,releaseInput}){
  const $=id=>document.getElementById(id),feedback=createCombatFeedback(24),layer=$('combat-overlay'),threat=$('edge-threat'),banner=$('milestone'),laboratory=$('laboratory'),history=$('history');
@@ -41,7 +41,7 @@ export function createPolishUI({document,stage,project,getSim,getJournal,experim
    if(laboratory.open){
     const guide=fusionGuide(sim.progression,FUSION_CATALOG,resolveFusion,experimental);
     const discoveries=getJournal()?.discoveries()??[];
-    const text=guide.map(r=>r.name+' · '+r.status+(discoveries.includes(r.recipe)?' · Discovered':'')+'\n'+r.ranks.map(x=>names[x.id]+' '+x.rank+'/3').join(' + ')+(r.preview?' → Rank '+r.preview.result.rank+' · slots '+r.preview.slotsBefore+' → '+r.preview.slotsAfter:r.resultRank?' · Equipped rank '+r.resultRank:'')).join('\n\n');
+    const text=guide.map(r=>r.name+' · '+r.status+(discoveries.includes(r.recipe)?' · Discovered':'')+'\n'+r.ranks.map(x=>mutationName(x.id)+' '+x.rank+'/3').join(' + ')+(r.preview?' → Rank '+r.preview.result.rank+' · slots '+r.preview.slotsBefore+' → '+r.preview.slotsAfter:r.resultRank?' · Equipped rank '+r.resultRank:'')).join('\n\n');
     if(text!==lastGuide){put($('fusion-guide'),'textContent',text);lastGuide=text;}
     if($('mutation-atlas-panel').open){const atlas=atlasText(mutationAtlas(sim.progression,FUSION_CATALOG,experimental));if(atlas!==lastAtlas){put($('mutation-atlas'),'textContent',atlas);lastAtlas=atlas;}}
    }

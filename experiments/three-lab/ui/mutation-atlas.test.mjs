@@ -9,3 +9,5 @@ test('atlas shows accepted rank, consumed sources, and experimental gating witho
 test('only catalog entries are displayed; preview-only recipes are not presented as gameplay',()=>{
  const rows=mutationAtlas({},catalog,true);assert.equal(rows.find(x=>x.id==='slobber').status,'Not equipped');assert.ok(!rows.some(x=>x.id==='acid'||x.id==='neural'));
 });
+
+test('G08 catalog remains integration pending in legacy practice',()=>{const r={inputs:['slappy','speed'],result:'kinetic',name:'Kinetic Slam',experimental:true,g08:true};assert.equal(mutationAtlas({},[r],true).find(x=>x.id==='kinetic').status,'Integration pending');assert.equal(mutationAtlas({},[r],true,true).find(x=>x.id==='kinetic').status,'Not equipped');});

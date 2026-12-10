@@ -37,10 +37,11 @@ try{
  await owner.locator('#shop').click();await owner.locator('#upgrade button').first().waitFor();
  const before=await balance(owner);
  const quote=owner.locator('#upgrade button').filter({hasText:'Spit Gland'}).first();
+ assert.match(await quote.locator('.upgrade-meta').innerText(),/Gold upgrade.*Rank 1 → 2/);assert.ok(await owner.locator('.upgrade-heading').isVisible());assert.equal(await owner.locator('#shield-row').isVisible(),false);assert.equal(await owner.locator('#kinetic-charge-row').isVisible(),false);
  const label=await quote.locator('strong').innerText();const cost=Number(label.match(/(\d+) Gold/)[1]);
  await quote.click();
  await owner.waitForFunction(({key,revision})=>JSON.parse(localStorage.getItem(key)).revision>revision,{key,revision:before.revision});
- const after=await balance(owner);assert.equal(after.gold,before.gold-cost);assert.equal(after.revision,before.revision+1);pass('authoritative shop debit and durable revision');
+ const after=await balance(owner);assert.equal(after.gold,before.gold-cost);assert.equal(after.revision,before.revision+1);pass('authoritative shop debit and durable revision');pass('structured upgrade cards and dormant G08 meters');
  await owner.locator('#shop').click();await owner.locator('#pause').click();await owner.waitForTimeout(300);
  const time=await owner.locator('#status').innerText();await owner.waitForTimeout(500);assert.equal((await owner.locator('#status').innerText()).match(/(\d+\.\d+)s/)[1],time.match(/(\d+\.\d+)s/)[1]);await owner.locator('#pause').click();pass('pause freezes simulation clock');
  const second=await context.newPage();observe(second);await second.goto(host);await second.locator('#boot-error').waitFor();assert.match(await second.locator('#boot-error').innerText(),/lock-busy/);pass('second same-origin tab denied profile ownership');

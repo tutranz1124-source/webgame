@@ -1,3 +1,4 @@
+import {recipeEnabled} from './upgrade-card.mjs';
 // Read-only encyclopedia: status is not purchase/upgrade eligibility.
 const base=[
  ['spit','Spit Gland','weapon',5,'A ranged secretion organ.'],
@@ -8,7 +9,7 @@ const base=[
  ['speed','Spring Legs','passive',3,'Tapered legs and increased movement speed.'],
  ['attack','Hyper Nerves','passive',3,'Nerve ridges and faster attacks.']
 ];
-export function mutationAtlas(progression,catalog=[],experimental=false){
+export function mutationAtlas(progression,catalog=[],experimental=false,g08=false){
  const owned=new Map(),rank=id=>Number.isInteger(progression?.[id])&&progression[id]>=0?progression[id]:0;
  for(const recipe of catalog)if(rank(recipe.result)>0)for(const source of recipe.inputs)owned.set(source,recipe.name);
  const rows=base.map(([id,name,type,cap,description])=>{
@@ -19,8 +20,8 @@ export function mutationAtlas(progression,catalog=[],experimental=false){
  for(const recipe of catalog){
   const value=rank(recipe.result);
   rows.push({id:recipe.result,name:recipe.name,type:'fusion',rank:value,cap:5,
-   description:'Consumes '+recipe.inputs.map(id=>names[id]||id).join(' + ')+'.',
-   status:recipe.experimental&&!experimental&&!value?'Practice only':value>=5?'Max rank':value?'Equipped':'Not equipped'});
+   description:'Consumes '+recipe.inputs.map(id=>names[id]||id).join(' + ')+'.'+(recipe.description?' '+recipe.description:''),
+   status:!recipeEnabled(recipe,experimental,g08)&&!value?(recipe.g08?'Integration pending':'Practice only'):value>=5?'Max rank':value?'Equipped':'Not equipped'});
  }
  return rows;
 }
