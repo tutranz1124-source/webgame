@@ -10,7 +10,7 @@ import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
 import {VARIANT_RULES,selectVariant,toxicStep,supportTarget,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
 import {EXPLODER,newExploder,SPLITTER,reservedActorCount,splitPositions,SYNERGY_RULES,wiringHitDamage,type ExploderState,type SplitterKind} from './ecosystem.ts';
 import {CONTROLLER_RULES,TACTICAL_SPAWN,newTactical,chooseTactical,tacticalHp,tankDamage,supportGrant,absorbShield,lockControlZone,controlSpeedFactor,type TacticalState,type AllyShield,type ControlZone} from './tactical-enemies.ts';
-import {kineticStep,kineticAttack,kineticTargetDamage,shieldCapacity,shieldStep,shieldHit,fortressPulse} from './passive-fusions.mjs';
+import {kineticStep,kineticAttack,kineticTargetDamage,shieldCapacity,shieldStep,shieldHit,fortressPulse,bastionPulseReady} from './passive-fusions.mjs';
 import type { FusionPreview,FusionResult } from './fusion.ts';
 import type { ShopQuote } from './evolution-shop.ts';
 import { RunLifecycle, canSettleVictory, type RunPhase, type RunResult, type RunOutcome, type RunStats, type SettlementGate } from './run-lifecycle.ts';
@@ -35,7 +35,7 @@ export type ImpactKind = 'contact'|'spit'|'slap'|'bubble'|'electric'|'charge'|'b
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
 export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
-export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';capstone?:'execution-relay'|'momentum-shockwave';innerRadius?:number;phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
+export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';capstone?:'execution-relay'|'momentum-shockwave'|'bastion-pulse';innerRadius?:number;phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
 export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;capstone?:EvolutionCapstone;innerRadius?:number;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number}>[]}>;
 export class VisualCombat extends Foundation {
   private readonly attackPresentation=new AttackPresentation();
@@ -85,15 +85,22 @@ export class VisualCombat extends Foundation {
   readonly projectileCounterplayEnabled:boolean;
   private readonly interceptedCounts:Record<CounterplayWeapon,number>={kinetic:0,tendril:0,bone:0};
   get projectileInterceptions(){return Object.freeze({...this.interceptedCounts});}
-  private interceptProjectile(weapon:CounterplayWeapon,radius:number,halfAngle:number,angle:number):InterceptReceipt|undefined{
+  private consumeIntercept(radius:number,halfAngle:number,angle:number):InterceptReceipt|undefined{
     if(!this.projectileCounterplayEnabled)return undefined;
     const shot=selectIntercept(this.position,this.hostileShots,radius,halfAngle,angle);
     if(!shot)return undefined;
     // Consume the actual shot, before another cast can choose it. No rewards or damage event.
     const index=this.hostileShots.indexOf(shot);if(index<0)return undefined;
-    this.hostileShots.splice(index,1);this.interceptedCounts[weapon]++;
+    this.hostileShots.splice(index,1);
     return Object.freeze({projectileId:shot.id,x:shot.x,y:shot.y});
   }
+  private interceptProjectile(weapon:CounterplayWeapon,radius:number,halfAngle:number,angle:number):InterceptReceipt|undefined{
+    const receipt=this.consumeIntercept(radius,halfAngle,angle);
+    if(receipt)this.interceptedCounts[weapon]++;
+    return receipt;
+  }
+  private bastionInterceptedCount=0;
+  get bastionInterceptions():number{return this.bastionInterceptedCount;}
   private tendrilTimer=0;
   private boneTimer=0;
   private membraneState={value:0,delay:0};
@@ -127,10 +134,12 @@ export class VisualCombat extends Foundation {
     const pulse=fortressPulse(this.progression.fortress);
     if(!pulse.damage)return;
     const targets=this.enemies.filter(e=>this.activeEnemy(e)&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=pulse.radius);
-    if(!targets.length)return;
+    const intercepted=bastionPulseReady(this.progression.fortress,this.shield,this.progression.fusionCapstonesEnabled)?this.consumeIntercept(pulse.radius,Math.PI,0):undefined;
+    if(!targets.length&&!intercepted)return;
+    if(intercepted)this.bastionInterceptedCount++;
     this.fortressTimer=pulse.interval;
     this.playerRelease('fortress',pulse.interval,.28);
-    this.cue({...this.position,weapon:'fortress',phase:'pulse',radius:pulse.radius});
+    this.cue({...this.position,weapon:'fortress',phase:'pulse',radius:pulse.radius,...(intercepted?{capstone:'bastion-pulse' as const,intercepted}:{})});
     for(const e of targets)this.hit(e,pulse.damage,this.position,'bubble');
   }
   get kineticCharge():number{return this.kineticChargeValue;}

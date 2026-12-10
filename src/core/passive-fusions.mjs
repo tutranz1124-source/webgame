@@ -29,6 +29,12 @@ export function shieldHit(state,level,damage){
  return {state:{value:remaining,delay:incoming>0&&cap>0?FORTRESS_RULES.rechargeDelay:bound(state.delay,FORTRESS_RULES.rechargeDelay)},absorbed,damage:incoming-absorbed,burst:value>0&&remaining===0&&incoming>0?{radius:FORTRESS_RULES.radius,damage:FORTRESS_RULES.damage+(level-1)*FORTRESS_RULES.rankDamage}:null};
 }
 
+export const BASTION_PULSE_RULES=Object.freeze({minimumShieldFraction:.75});
+/** Only the existing pulse may intercept, never a shield break or a new timer. */
+export function bastionPulseReady(level,shield,capstones=false){
+ const capacity=shieldCapacity(level);
+ return capstones===true&&level===5&&Number.isFinite(shield)&&shield>=capacity*BASTION_PULSE_RULES.minimumShieldFraction;
+}
 /** Slow autonomous pulse is independent of shield state, not a synthetic shield break. */
 export function fortressPulse(level){
  const r=rank(level);
