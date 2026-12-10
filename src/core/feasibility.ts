@@ -11,6 +11,7 @@ export function normalize(v: Vec): Vec {
 export class Foundation {
   position: Vec = { x: 600, y: 600 };
   elapsed = 0;
+  protected previousStepPosition:Vec={...this.position};
   private remainder = 0;
   private reasons = new Set<string>(['start']);
   get paused(): boolean { return this.reasons.size > 0; }
@@ -28,6 +29,7 @@ export class Foundation {
     while (this.remainder + 1e-9 >= STEP) {
       this.remainder -= STEP;
       this.elapsed += STEP;
+      this.previousStepPosition={...this.position};
       this.position.x = Math.max(RADIUS, Math.min(WORLD - RADIUS, this.position.x + v.x * this.movementSpeed * STEP));
       this.position.y = Math.max(RADIUS, Math.min(WORLD - RADIUS, this.position.y + v.y * this.movementSpeed * STEP));
       this.onStep(STEP);
