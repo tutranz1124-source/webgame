@@ -24,6 +24,14 @@ export function passiveLayout(body,surface,scale,center,legs=[],specializations=
   const d=serrationDirections[i];
   add('serrated-'+i+'-'+(side<0?'left':'right'),'spur','ivory',[d[0]*side,d[1],d[2]],[.72,1.45+.18*i,.95]);
  }
+ // A7.8 installed tissue only. Learning and mitigation are core state;
+ // these permanent ventral panels never depict an active shield or pulse.
+ const adaptive=Number.isInteger(body.adaptivePanels)&&body.adaptivePanels>=1&&body.adaptivePanels<=3?body.adaptivePanels:0;
+ const panelDirections=[[.26,-.66,.82],[.48,-.79,.42],[.36,-.93,.08]];
+ for(let i=0;i<adaptive;i++)for(const side of [-1,1]){
+  const d=panelDirections[i];
+  add('adaptive-'+i+'-'+(side<0?'left':'right'),'plate','adaptive',[d[0]*side,d[1],d[2]],[2.1,.95,2.35]);
+ }
  for(let i=0;i<legs.length;i++){
   const [hip,knee,foot]=legs[i];if(!hip||!knee||!foot)continue;
   for(let j=0;j<body.legBands;j++){

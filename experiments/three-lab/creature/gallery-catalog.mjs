@@ -52,6 +52,10 @@ export function directStudyProgression(progression,time){
 export function serratedGalleryFixtures(){
  return [1,2,3].map(rank=>({id:'g10-serratedTissue-'+rank,kind:'player',progression:{slappy:3,serratedTissue:rank},mode:'idle',art:true})).concat([{id:'g10-serratedTissue-mixed',kind:'player',progression:{chitinBlades:5,acidTrail:3,parasiteSeeds:3,toxicGlands:3,serratedTissue:3},mode:'idle',art:true,chitinArt:true,secretionArt:true,seedArt:true,toxicArt:true}]);
 }
+// A7.8 static installed membrane panels. No simulated incoming damage.
+export function adaptiveGalleryFixtures(){
+ return [1,2,3].map(rank=>({id:'g11-adaptiveMembrane-'+rank,kind:'player',progression:{adaptiveMembrane:rank},mode:'idle',art:true})).concat([{id:'g11-adaptiveMembrane-mixed',kind:'player',progression:{fortress:3,acidTrail:3,bioelectricHorn:3,chitinBlades:3,adaptiveMembrane:3,membrane:3,regeneration:3,serratedTissue:3},mode:'idle',art:true,chitinArt:true,secretionArt:true,hornArt:true}]);
+}
 // Art-only descriptors are deliberately separate from the canonical rank map.
 export function appendageGalleryFixtures(){
  const rows=[];

@@ -6,6 +6,7 @@ const RECIPES = Object.freeze({
   bubble:[0x71c4ac,.24,0x286d55,.035,.18],
   acid:[0xa2c54c,.33,0x638528,.05,.32],
   toxic:[0xa67cba,.39,0x714387,.035,.24],
+  adaptive:[0xc4a477,.38,0,0,0],
   charged:[0x5ba5a4,.25,0x49c6d6,.12,.65],
   electric:[0x93d8e9,.28,0x78d8f0,.18,.75],
   ivory:[0xe4e2bd,.36,0,0,0],

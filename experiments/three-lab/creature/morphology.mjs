@@ -1,6 +1,6 @@
 // Render-only anatomy recipes. Ranks are read from authoritative progression.
 const WEAPONS = ['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','acidTrail','parasiteSeeds','toxicGlands','bioelectricHorn'];
-const PASSIVES = ['speed','health','attack','membrane','regeneration','serratedTissue'];
+const PASSIVES = ['speed','health','attack','membrane','regeneration','serratedTissue','adaptiveMembrane'];
 export const VISUAL_RANK_CAPS=Object.freeze(Object.fromEntries([...WEAPONS.map(id=>[id,5]),...PASSIVES.map(id=>[id,3])]));
 export const MORPH_KEYS = Object.freeze([...WEAPONS,...PASSIVES]);
 
@@ -138,7 +138,7 @@ export function creatureMorphology(progression) {
   }
   const health=ranks.fortress?3:ranks.health,speed=ranks.kinetic?3:ranks.speed,attack=ranks.attack;
   const appendages=[...(ranks.tendril?[{id:'tendril',form:'tendril',rank:ranks.tendril}]:[]),...(ranks.bone?[{id:'bone',form:'spines',rank:ranks.bone}]:[])];
-  return {ranks,organs,appendages,body:{scale:[1+.06*health,1+.035*health,1+.06*health],skinPlates:health,legTaper:1-.06*speed,legBands:speed,nerveRidges:attack,membraneLayers:ranks.membrane,regenNodes:ranks.regeneration,...(ranks.serratedTissue?{serratedRidges:ranks.serratedTissue}:{})}};
+  return {ranks,organs,appendages,body:{scale:[1+.06*health,1+.035*health,1+.06*health],skinPlates:health,legTaper:1-.06*speed,legBands:speed,nerveRidges:attack,membraneLayers:ranks.membrane,regenNodes:ranks.regeneration,...(ranks.serratedTissue?{serratedRidges:ranks.serratedTissue}:{}),...(ranks.adaptiveMembrane?{adaptivePanels:ranks.adaptiveMembrane}:{})}};
 }
 
 // Stable identity allows the renderer to retain nodes between rank upgrades.
