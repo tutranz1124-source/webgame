@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {previewFixtures,seekFixture,sampleFixture} from './preview-fixtures.mjs';
 import {createPreviewRig} from './preview-rig.mjs';
+import {createPreviewStaticMaterialBank,PREVIEW_COMMON_COLORS} from './preview-static-material.mjs';
 import {createPreviewStaticGeometryBank,STATIC_PREVIEW_KINDS} from './preview-static-geometry.mjs';
 import {createChitinBladeArt,chitinBladeTransform} from './chitin-blade-art.mjs';
 import {reviewSkinOptions} from './preview-review.mjs';
@@ -352,4 +353,40 @@ test('native crowd static geometry sharing preserves exact meshes and reduces un
   assert.equal(owned.size,22);assert.throws(()=>bank.get('player','core'));assert.throws(()=>bank.get('enemy','unknown'));
  }finally{bank.dispose();bank.dispose();texture.dispose();}
  for(const count of owned.values())assert.equal(count,1);assert.equal(bank.size,0);assert.throws(()=>bank.get('enemy','core'));
+});
+
+test('native static material bank preserves exact enemy render parameters across tiers and crowd rebuilds',()=>{
+ for(const tier of [0,256,512]){
+  const texture=tier?createSkinTextureBank(THREE,tier):null,bank=createPreviewStaticMaterialBank(THREE,texture,!!texture),owned=new Map();
+  const maps=texture?.materialParams(),mapDisposals=[];if(maps)for(const map of Object.values(maps)){const row={count:0};map.addEventListener('dispose',()=>row.count++);mapDisposals.push(row);}
+  try{for(const count of [12,24,36]){
+   const sceneA=new THREE.Scene(),sceneB=new THREE.Scene(),as=[],bs=[],before=new Set(),after=new Set();
+   const collect=root=>{root.updateMatrixWorld(true);const out=[];root.traverse(o=>{if(o.isMesh)out.push(o);});return out;};
+   try{for(let i=0;i<count-1;i++){
+    const kind=STATIC_PREVIEW_KINDS[i%4],f=previewFixtures().find(x=>x.kind===kind&&x.mode==='idle'),opts={adaptive:true,skinTextures:texture,limbTextures:!!texture};
+    const a=createPreviewRig(THREE,mergeGeometries,sceneA,kind,opts);as.push(a);
+    const b=createPreviewRig(THREE,mergeGeometries,sceneB,kind,{...opts,staticMaterialBank:bank});bs.push(b);
+    for(const [time,projectedPixels] of [[0,100],[.4,30],[1,100]]){
+     const sample=seekFixture(f,time);a.update(sample,{allowLow:true,projectedPixels});b.update(sample,{allowLow:true,projectedPixels});
+     const x=collect(a.root),y=collect(b.root);assert.equal(x.length,y.length);
+     for(let j=0;j<x.length;j++){
+      const u=x[j],v=y[j];assert.equal(u.visible,v.visible);assert.deepEqual(u.matrixWorld.elements,v.matrixWorld.elements);
+      const am=u.material,bm=v.material;before.add(am);after.add(bm);
+      // Compare full serialized material configuration except generated identity.
+      const ap=am.toJSON(),bp=bm.toJSON();delete ap.uuid;delete bp.uuid;assert.deepEqual(ap,bp);
+      for(const k of ['map','normalMap','roughnessMap'])assert.equal(am[k],bm[k]);
+     }
+    }
+   }
+   assert.equal(bank.size,tier?20:16);assert.ok(before.size>after.size);assert.equal(after.size,tier?19:15);
+   for(const kind of STATIC_PREVIEW_KINDS)for(const role of ['skin','core','limb',...Object.keys(PREVIEW_COMMON_COLORS)]){
+    const mat=bank.get(kind,role);if(!owned.has(mat)){owned.set(mat,0);mat.addEventListener('dispose',()=>owned.set(mat,owned.get(mat)+1));}
+   }
+   }finally{for(const r of as)r.dispose();for(const r of bs)r.dispose();}
+   assert.equal(sceneA.children.length,0);assert.equal(sceneB.children.length,0);for(const count of owned.values())assert.equal(count,0);
+  }
+  assert.equal(owned.size,tier?20:16);
+  }finally{bank.dispose();bank.dispose();for(const row of mapDisposals)assert.equal(row.count,0);texture?.dispose();}
+  for(const count of owned.values())assert.equal(count,1);for(const row of mapDisposals)assert.equal(row.count,1);
+ }
 });
