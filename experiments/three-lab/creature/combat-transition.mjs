@@ -1,4 +1,5 @@
 import {enemyPersonality} from './enemy-personality.mjs';
+import {applyEnemyChoreography} from './animation/enemy-choreography.mjs';
 // G03.B11 — bounded cosmetic transitions; no authoritative phase or clock changes.
 export function mixPose(from,to,weight){
  const mix=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)?a+(b-a)*weight:b;
@@ -20,7 +21,7 @@ export function sampleEnemyTransition(previous,input={}){
  let from=null,start=time,duration=0;
  if(!bypass){
   if(previous.key!==key){
-   from=previous.pose;start=time;
+   from=previous.basePose??previous.pose;start=time;
    // A tell must not be delayed significantly by a cosmetic crossfade.
    duration=phase==='charge'?.055:phase==='windup'?.075:.12;
   }else if(previous.from&&time<previous.start+previous.duration){
@@ -29,8 +30,11 @@ export function sampleEnemyTransition(previous,input={}){
  }
  const u=duration?Math.max(0,Math.min(1,(time-start)/duration)):1;
  const weight=u*u*(3-2*u);
- const pose=from?mixPose(from,target,weight):target;
- return {pose,state:{kind,key,time,pose,from:u<1?from:null,start,duration,bypass:!!(reduced||act.emerging)}};
+ const basePose=from?mixPose(from,target,weight):target;
+ // Apply accepted accents after the legacy crossfade so an ended or replaced
+ // receipt cannot leak its accent into another attack or approach phase.
+ const pose=applyEnemyChoreography(basePose,{kind,act,time,reduced});
+ return {pose,state:{kind,key,time,pose,...(pose!==basePose?{basePose}:{}),from:u<1?from:null,start,duration,bypass:!!(reduced||act.emerging)}};
 }
 
 export function blendDeathEntry(origin,body,arms,elapsed){
