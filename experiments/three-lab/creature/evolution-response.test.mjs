@@ -88,3 +88,47 @@ test('Fracture supports accepted Spike Ring geometry without altering inner radi
  assert.deepEqual(p.boneGeometry,q.boneGeometry);assert.equal(p.boneGeometry.innerRadius,30);
  assert.deepEqual(p.cues,q.cues);assert.equal(p.fractureBurst.weight,1);
 });
+
+const home=(old,time,total,lastStep,extra={})=>run(old,{time,progression:{membrane:2,regeneration:2},homeostasisRecovery:{total,lastStep},...extra});
+test('Homeostasis follows only new cumulative restoration, never held shield or initial snapshot',()=>{
+ const a=home(null,2,10,.02),b=home(a.state,2.02,10.02,.02),c=home(b.state,2.04,10.02,0);
+ assert.equal(a.pose.homeostasisRecovery,undefined);assert.ok(b.pose.homeostasisRecovery.weight>0);
+ assert.ok(Math.abs(b.pose.homeostasisRecovery.restored-.02)<1e-9);
+ assert.equal(b.pose.cues.membraneAbsorb,0);assert.equal(b.pose.cues.boneRelease,0);
+ assert.ok(b.pose.body.y>0);assert.equal(c.pose.homeostasisRecovery,undefined);
+ assert.deepEqual(c.pose.body,a.pose.body);assert.equal(b.pose.membraneRatio,a.pose.membraneRatio);
+});
+test('Homeostasis render repeats and batched core steps preserve a single actual delta',()=>{
+ const a=home(null,2,0,0),b=home(a.state,2.04,.04,0);
+ assert.equal(b.pose.homeostasisRecovery.restored,.04);
+ assert.deepEqual(home(b.state,2.04,.04,0).pose,b.pose);
+ const inconsistent=home(b.state,2.04,.05,.01);
+ assert.equal(inconsistent.pose.homeostasisRecovery,undefined);
+ assert.equal(home(inconsistent.state,2.06,.05,0).pose.homeostasisRecovery,undefined);
+ assert.ok(Object.isFrozen(b.pose.homeostasisRecovery)&&Object.isFrozen(b.state.homeostasis));
+});
+test('Homeostasis suppresses pause, resume catchup, reduced motion, terminal, rewind, reset and long gaps',()=>{
+ const a=home(null,2,0,0),b=home(a.state,2.02,.02,.02);
+ for(const extra of [{paused:true},{reduced:true},{defeated:true},{runPhase:'victory'},{progression:{membrane:1,regeneration:2}}]){
+  const q=home(b.state,2.04,.04,.02,extra);assert.equal(q.pose.homeostasisRecovery,undefined);
+  assert.equal(home(q.state,2.06,.06,.02).pose.homeostasisRecovery,undefined);
+ }
+ const reset=home(b.state,2.04,.04,.02,{reset:true});
+ assert.equal(reset.pose.homeostasisRecovery,undefined);
+ assert.ok(home(reset.state,2.06,.06,.02).pose.homeostasisRecovery.weight>0);
+ for(const [time,total] of [[2.5,1],[1,0],[2.04,.01]])assert.equal(home(b.state,time,total,0).pose.homeostasisRecovery,undefined);
+});
+test('Homeostasis invalid telemetry and missing ranks fail safe without affecting ordinary membrane cues',()=>{
+ const a=home(null,2,1,0);
+ for(const extra of [{homeostasisRecovery:{total:NaN,lastStep:0}},{homeostasisRecovery:{total:2,lastStep:3}},{homeostasisRecovery:null},{shield:-1},{maxShield:0},{progression:{membrane:2,regeneration:1}},{progression:{membrane:2,regeneration:2.5}}]){
+  assert.equal(home(a.state,2.02,2,.02,extra).pose.homeostasisRecovery,undefined);
+ }
+ const p=home(a.state,2.02,1.02,.02,{receipts:[{...m,born:2.02}]});
+ assert.equal(p.pose.cues.membraneAbsorb,1);assert.ok(p.pose.homeostasisRecovery.weight>0);
+ assert.ok(p.pose.body.y>=-1.5&&Math.abs(p.pose.body.pitch)<=.18);
+});
+test('Homeostasis intensity is bounded and independent of frame subdivision at steady recovery rate',()=>{
+ const a=home(null,2,0,0),b=home(a.state,2.02,.02,.02),c=home(a.state,2.04,.04,.02);
+ assert.ok(Math.abs(b.pose.homeostasisRecovery.weight-c.pose.homeostasisRecovery.weight)<1e-9);
+ assert.equal(home(a.state,2.02,10,.02).pose.homeostasisRecovery.weight,1);
+});
