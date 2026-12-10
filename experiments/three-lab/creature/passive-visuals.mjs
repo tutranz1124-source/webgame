@@ -15,6 +15,15 @@ export function passiveLayout(body,surface,scale,center,legs=[],specializations=
  for(let i=0;i<(body.membraneLayers??0);i++)add('membrane-'+i,'plate','bubble',[-.78+.12*i,-.20+(quick?.36:.27)*i,-.65],thick?[4.8,1.35,3.7]:quick?[3.5,.48,3.6]:[4.1,.75,3.2]);
  const deep=specializations.regeneration==='deep-recovery',fast=specializations.regeneration==='fast-recovery';
  for(let i=0;i<(body.regenNodes??0);i++)add('regen-'+i,'node','gland',[.74,-.42+(fast?.40:deep?.18:.23)*i,-.60],deep?[2.4,1.9,2.4]:fast?[1.3,.9,1.3]:[1.8,1.3,1.8]);
+ // A7.7 installed tissue only: short paired ventrolateral ridges rather
+ // than another melee organ, orbit blade, dorsal Bone spike or bleed marker.
+ // Keep positions of earlier pairs on upgrade; use existing posed surface.
+ const serrated=Number.isInteger(body.serratedRidges)&&body.serratedRidges>=1&&body.serratedRidges<=3?body.serratedRidges:0;
+ const serrationDirections=[[.96,-.46,.36],[1,-.43,-.04],[.92,-.42,-.44]];
+ for(let i=0;i<serrated;i++)for(const side of [-1,1]){
+  const d=serrationDirections[i];
+  add('serrated-'+i+'-'+(side<0?'left':'right'),'spur','ivory',[d[0]*side,d[1],d[2]],[.72,1.45+.18*i,.95]);
+ }
  for(let i=0;i<legs.length;i++){
   const [hip,knee,foot]=legs[i];if(!hip||!knee||!foot)continue;
   for(let j=0;j<body.legBands;j++){

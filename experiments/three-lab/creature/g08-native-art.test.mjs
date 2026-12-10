@@ -390,3 +390,19 @@ test('native static material bank preserves exact enemy render parameters across
   for(const count of owned.values())assert.equal(count,1);for(const row of mapDisposals)assert.equal(row.count,1);
  }
 });
+
+test('native Serrated Tissue uses six bounded rank-three passive nodes and shared geometry/material ownership',()=>{
+ const scene=new THREE.Scene(),texture=createSkinTextureBank(THREE,256),track=trackResources(),rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{morphology:true,skinTextures:texture,regionalTextures:true,limbTextures:true});
+ const rows=previewFixtures().filter(f=>/^g10-serratedTissue-[123]$/.test(f.id));
+ assert.equal(rows.length,3);
+ try{
+  const collect=()=>{const found=[];rig.root.traverse(o=>{if(o.isMesh&&o.geometry.attributes.position&&o.material.color.getHex()===0xe4e2bd&&Math.abs(o.scale.x-.72)<1e-8&&Math.abs(o.scale.z-.95)<1e-8)found.push(o);});return found;};
+  let earlier=[];
+  for(let rank=1;rank<=3;rank++){
+   const f=rows.find(f=>f.progression.serratedTissue===rank);rig.update(seekFixture(f,rank*.7),{reduced:true});track.inspect(rig.root,f.id);
+   const nodes=collect();assert.equal(nodes.length,2*rank);assert.deepEqual(nodes.slice(0,earlier.length),earlier);assert.ok(nodes.every(o=>o.geometry===nodes[0].geometry&&o.material===nodes[0].material));earlier=nodes;
+  }
+  const base=previewFixtures().find(f=>f.id==='g08-slappy-3');rig.update(seekFixture(base,3),{reduced:true});assert.equal(collect().length,0);track.inspect(rig.root,'serrated removed');
+ }finally{rig.dispose();texture.dispose();}
+ track.assertDisposed('serrated');assert.equal(scene.children.length,0);
+});

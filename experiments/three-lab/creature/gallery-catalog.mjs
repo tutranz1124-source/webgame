@@ -47,6 +47,11 @@ export function directStudyProgression(progression,time){
  const rank=time<.6?1:time<1.4?3:5;
  return Object.fromEntries(Object.keys(progression).map(id=>[id,rank]));
 }
+// A7.7 passive rank study. Melee weapon present as required for acquisition;
+ // no synthetic bleed, extra attack or currency.
+export function serratedGalleryFixtures(){
+ return [1,2,3].map(rank=>({id:'g10-serratedTissue-'+rank,kind:'player',progression:{slappy:3,serratedTissue:rank},mode:'idle',art:true})).concat([{id:'g10-serratedTissue-mixed',kind:'player',progression:{chitinBlades:5,acidTrail:3,parasiteSeeds:3,toxicGlands:3,serratedTissue:3},mode:'idle',art:true,chitinArt:true,secretionArt:true,seedArt:true,toxicArt:true}]);
+}
 // Art-only descriptors are deliberately separate from the canonical rank map.
 export function appendageGalleryFixtures(){
  const rows=[];
