@@ -132,6 +132,9 @@ export function createCreatureController({growthDuration=.65,bodyDuration=0}={})
     for(const organ of current.organs){
       const node=nodes.get(organ.id);
       const [charge,release]=reduced?[0,0]:cuesFor(organ,weapon,fusionResponse?.cues??{});
+      // B6 pulse is a distinct accepted cosmetic receipt, not shield break.
+      // Keep the existing vertical break response and add only bounded lateral swell.
+      const fortressPulse=!reduced&&organ.id==='fortress-gut'?clamp(fusionResponse?.cues?.fortressPulse):0;
       const shock=organ.id.startsWith('shock-'),external=shock&&Number.isFinite(shockProgress);
       const old=migrations.get(organ.id),acid=organ.id==='acid-gut'&&Number.isFinite(acidMorph?.progress),morph=old&&(organ.id==='slobber-gland'||(shock&&fusion?.fused)||acid);
       const k=morph?(reduced?1:smooth(organ.id==='slobber-gland'?attachment.progress:acid?acidMorph.progress:fusion.progress)):1;
@@ -139,7 +142,7 @@ export function createCreatureController({growthDuration=.65,bodyDuration=0}={})
       if(g>=1)node.complete=true;
       const flex=release-charge*.45,size=organ.neckSize;
       const pulse=1+charge*.12+release*.08;
-      const rawScale=organ.id==='slobber-gland'?attachment.glandScale.slice():organ.scale.map((v,i)=>v*Math.sqrt(g)*(i===1?pulse:1+charge*.06));
+      const rawScale=organ.id==='slobber-gland'?attachment.glandScale.slice():organ.scale.map((v,i)=>v*Math.sqrt(g)*(i===1?pulse:1+charge*.06+fortressPulse*.10));
       const scale=morph?mix(old.scale,rawScale,k):rawScale;
       const allowed=organ.id==='slobber-gland'?['hand1']:[];
       let target=null,externalShift=0;
@@ -160,13 +163,13 @@ export function createCreatureController({growthDuration=.65,bodyDuration=0}={})
       }
       const length=target?.length,prev=node.last,dirty=!prev||prev.g!==g||prev.flex!==flex||prev.size!==size||prev.length!==length;
       if(dirty){poseNeck(node.neck,organ.neck,{growth:g,flex,size,straightLength:length});node.last={g,flex,size,length};}
-      if(dirty||node.charge!==charge||node.release!==release)geometryChanged=true;
-      node.charge=charge;node.release=release;
+      if(dirty||node.charge!==charge||node.release!==release||node.fortressPulse!==fortressPulse)geometryChanged=true;
+      node.charge=charge;node.release=release;node.fortressPulse=fortressPulse;
       const frame=target?.frame??frameFor(organ.socket,coreScale,center);
       if(target)geometryChanged=true;
       if(organ.id==='shock-gut')gutCenter=toBody(frame,node.neck.tip);
       if(morph&&k>=1)migrations.delete(organ.id);
-      const materialCues={charge:Math.max(charge,release),hit,reduced};
+      const materialCues={charge:Math.max(charge,release,fortressPulse),hit,reduced};
       const transition=shapeTransitions.get(organ.id),shapeProgress=transition?growthProgress(elapsed,transition.born,.32,reduced):1;
       if(shapeProgress>=1)shapeTransitions.delete(organ.id);
       const shapeMorph=morph&&k<1?{from:old.shape,progress:k}:transition&&shapeProgress<1?{from:transition.from,progress:shapeProgress}:null;

@@ -35,10 +35,32 @@ export function muscleRelief(x,y,z,kind){
  const cheek=.055*Math.max(0,z)**4*Math.max(0,1-Math.abs(y-.22)*2)*Math.max(0,1-Math.abs(x)*1.8);
  return Math.min(.22,value)-cheek;
 }
-export function sculptPoint(x,y,z,kind){
+// Frozen G08 shape reference for before/after comparison.
+export function sculptPointG08(x,y,z,kind){
  const p=anatomyProfile(kind),angle=Math.atan2(z,x),belt=Math.max(0,1-y*y);
  const radius=1-p.pear*y+p.lobes*belt*Math.sin(angle*3+p.seed+y*2)+muscleRelief(x,y,z,kind)*belt;
  return [x*radius+p.lean*y*y, y*(1+.035*Math.sin(angle*2+p.seed)*belt),z*radius+p.belly*Math.max(0,-y)*belt];
+}
+// Continuous anatomical volumes instead of attached spheres. +Z is the face.
+// Tuple: upper rib width, waist taper, pelvic width, dorsal arch, lower flank.
+const silhouetteProfiles=Object.freeze({
+ player:[.20,.13,.13,.19,.08],enemy:[.12,.08,.14,.12,.10],
+ biter:[.26,.11,.07,.12,.04],intern:[.08,.15,.07,.17,.03],
+ reject:[.25,.07,.19,.21,.13],professor:[.24,.16,.11,.26,.08],
+ swarm:[.09,.14,.07,.21,.03],armored:[.28,.06,.22,.24,.10],
+ toxic:[.08,.04,.23,.21,.16],support:[.15,.19,.06,.24,.04]
+});
+const smooth01=v=>{const t=Math.max(0,Math.min(1,v));return t*t*(3-2*t);};
+const bell=(y,center,width)=>Math.exp(-(((y-center)/width)**2));
+export function sculptPoint(x,y,z,kind){
+ const p=sculptPointG08(x,y,z,kind);
+ const [rib,waist,pelvis,arch,flank]=silhouetteProfiles[kind]||silhouetteProfiles.enemy;
+ // Fade out deformation at fixed player face plane and poles; retain rig scale.
+ const side=1-smooth01((z-.02)/.43),belt=Math.max(0,1-y*y),back=smooth01((-z-.05)/.65);
+ const shoulder=bell(y,.46,.32),mid=bell(y,-.02,.28),hips=bell(y,-.49,.29);
+ const width=(rib*shoulder-waist*mid+pelvis*hips)*side*belt;
+ const depth=(arch*bell(y,.36,.48)*back+flank*hips*side)*belt;
+ return [p[0]*(1+width),p[1],p[2]*(1+depth)];
 }
 // Lathe profile for a unit-length tapered flesh segment; overlaps adjacent joints.
 export function limbProfile(t){

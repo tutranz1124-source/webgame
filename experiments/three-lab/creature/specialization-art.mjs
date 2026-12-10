@@ -36,3 +36,16 @@ export function acceptedTendrilPose(neutral,{samplePose,response,heading=0,reduc
  for(let i=1;i<5;i++)if(Math.abs(dist(posed[i],posed[i-1])-dist(neutral[i],neutral[i-1]))>1e-5)return neutral;
  return posed;
 }
+
+// B8 optional helper. A release may change cosmetic length/radius only.
+export function acceptedSpinePose(neutral,{samplePose,response,reduced=false}={}){
+ if(reduced||typeof samplePose!=='function'||!response)return neutral;
+ const posed=samplePose(neutral,response,reduced);
+ if(!Array.isArray(posed)||posed.length!==neutral.length)return neutral;
+ const same=(a,b)=>Array.isArray(a)&&a.length===3&&a.every((v,i)=>Number.isFinite(v)&&Math.abs(v-b[i])<=1e-7);
+ for(let i=0;i<neutral.length;i++){
+  const p=posed[i],n=neutral[i];
+  if(!p||p.id!==n.id||!same(p.root,n.root)||!same(p.axis,n.axis)||!Number.isFinite(p.length)||!Number.isFinite(p.radius)||p.length<n.length*.8||p.length>n.length*1.2||p.radius<n.radius*.8||p.radius>n.radius*1.2)return neutral;
+ }
+ return posed;
+}

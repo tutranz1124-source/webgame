@@ -20,6 +20,14 @@ export function limbRadiusProfile(profile,u,base){
  if(profile==='muscle')return base*(1+.24*Math.sin(Math.PI*t)**2);
  return base;
 }
+// Separate upper/lower muscle groups, with a quieter joint silhouette.
+// Render-only. Explicit tendril/muscle profiles keep their existing geometry.
+export function limbAnatomyFactor(type,u){
+ const t=Math.max(0,Math.min(1,u)),bell=(c,w)=>Math.exp(-(((t-c)/w)**2));
+ if(type==='leg')return 1+.19*bell(.22,.20)-.09*bell(.50,.11)+.16*bell(.73,.16);
+ if(type==='arm')return 1+.22*bell(.23,.21)-.10*bell(.49,.12)+.12*bell(.72,.19);
+ return 1;
+}
 export function sampleOrganicLimb(topology,points,options={},positions=new Float32Array(topology.rings*topology.sides*3),normals=new Float32Array(positions.length)){
  const {rings,sides,pointCount}=topology;
  const cosines=topology.cosines??Array.from({length:sides},(_,j)=>Math.cos(j*2*Math.PI/sides));
@@ -56,7 +64,8 @@ export function sampleOrganicLimb(topology,points,options={},positions=new Float
   const b=unit(cross(t,n),[0,0,1]);lastT=t;
   const u=length>1e-8?lengths[i]/length:i/(rings-1);
   const base=limbRadiusProfile(options.profile,u,leg?2.35-1.05*u:3.05-.95*u);
-  const joint=i%3===2?1.14:1;
+  const anatomical=options.profile===undefined&&(options.type==='arm'||options.type==='leg');
+  const joint=(i%3===2?(anatomical?1.04:1.14):1)*(anatomical?limbAnatomyFactor(options.type,u):1);
   const radius=(i===0||i===rings-1)?0:base*kindScale*radiusScale*joint*(1+.14*tension*Math.sin(Math.PI*u))/Math.sqrt(stretch);
   for(let j=0;j<sides;j++){
    const cos=cosines[j],sin=sines[j],idx=(i*sides+j)*3;
