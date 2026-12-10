@@ -1,3 +1,4 @@
+import {waveSnapshot,waveRole} from './encounter-waves.ts';
 import {AttackPresentation,worldHeading,type PlayerAttackWeapon,type EnemyAttackSnapshot} from './attack-presentation.ts';
 import {selectIntercept,type InterceptReceipt,type CounterplayWeapon} from './projectile-counterplay.ts';
 import {IncomingDamageLedger,type DamageSource} from './incoming-damage.ts';
@@ -32,7 +33,7 @@ export type Arc = {points:Vec[];born:number};
 export type Sweep = Vec & {angle:number;born:number;radius?:number};
 export type ImpactKind = 'contact'|'spit'|'slap'|'bubble'|'electric'|'charge'|'blast'|'hostile';
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
-export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean}>;
+export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
 export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
 export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number}>[]}>;
@@ -323,6 +324,9 @@ export class VisualCombat extends Foundation {
   private hurtTimer = 0;
   private spawnIndex = 0;
   private spawned = 0;
+  private waveCursor=0;
+  get encounterWavesEnabled():boolean{return this.ecosystem.encounterWaves===true;}
+  get encounterWave(){return this.encounterWavesEnabled?waveSnapshot(this.elapsed,this.bossSpawned,this.bossCleared):null;}
   private eliteSpawned = false;
   private bossSpawned=false;
   private bossCleared=false;
@@ -372,7 +376,7 @@ export class VisualCombat extends Foundation {
     this.hurtTimer = Math.max(0, this.hurtTimer - dt);
     this.zones=this.zones.filter(z=>z.endsAt>this.elapsed&&this.enemies.some(e=>e.id===z.sourceId&&e.hp>0));
     if (this.spawnTimer <= 0) {
-      this.spawnTimer = this.bossSpawned?BOSS_RULES.addInterval:encounterBand(this.elapsed).interval;
+      this.spawnTimer = this.bossSpawned?BOSS_RULES.addInterval:(this.encounterWave?.interval??encounterBand(this.elapsed).interval);
       if (!this.bossCleared&&bossSpawnAllowed(reservedActorCount(this.enemies))) this.spawn();
     }
     // Snapshot positions before steering so earlier actors do not move later actors' obstacles.
@@ -711,7 +715,7 @@ export class VisualCombat extends Foundation {
   }
   private spawn(): void {
     if(this.bossCleared)return;
-    const band=encounterBand(this.elapsed),threat=this.threat;
+    const originalBand=encounterBand(this.elapsed),wave=this.encounterWave,band=wave?{...originalBand,threat:wave.threat}:originalBand,threat=this.threat;
     const bossDue=!this.bossSpawned&&this.elapsed>=BOSS_RULES.appearAt;
     const eliteDue=!bossDue&&!this.bossSpawned&&!this.eliteSpawned&&this.elapsed>=ELITE.appearAt;
     // Boss uses a separate threat allocation, but never exceeds the global actor cap.
@@ -722,12 +726,14 @@ export class VisualCombat extends Foundation {
     const chargers=this.enemies.filter(e=>e.hp>0&&e.charger).length;
     const shooters=this.enemies.filter(e=>e.hp>0&&e.shooter).length;
     const ordinary=!bossDue&&!this.bossSpawned&&!eliteDue;
-    const tactical=ordinary&&this.ecosystem.tactics&&threat+TACTICAL_SPAWN.threat<=band.threat?chooseTactical(this.spawned,this.elapsed,this.enemies):null;
-    const exploder=ordinary&&!tactical&&this.ecosystem.exploders&&this.elapsed>=EXPLODER.appearAt&&this.enemies.filter(e=>e.hp>0&&e.exploder).length<EXPLODER.cap&&threat+3<=band.threat&&this.spawned%7===0;
-    const splitter=ordinary&&!tactical&&!exploder&&this.ecosystem.splitters&&this.elapsed>=SPLITTER.appearAt&&this.enemies.filter(e=>e.hp>0&&e.splitter==='parent').length<SPLITTER.cap&&reservedActorCount(this.enemies)+SPLITTER.children<=36&&threat+SPLITTER.threat<=band.threat&&this.spawned%11===0;
-    const shooter=ordinary&&!tactical&&!exploder&&!splitter&&shooters<band.shooters&&threat+3<=band.threat&&this.spawned%5===0;
-    const charger=ordinary&&!tactical&&!exploder&&!splitter&&!shooter&&chargers<band.chargers&&threat+3<=band.threat&&this.spawned%band.every===0;
-    const variant=this.experimentalEncounters&&ordinary&&!tactical&&!exploder&&!splitter&&!shooter&&!charger?selectVariant(this.elapsed,this.spawned,band.threat-threat,this.enemies):null;
+    const specialAllowed=!wave||wave.phase!=='breather';
+    const selectedRole=wave?waveRole(wave,this.waveCursor,threat,chargers,shooters):null;
+    const tactical=ordinary&&specialAllowed&&this.ecosystem.tactics&&threat+TACTICAL_SPAWN.threat<=band.threat?chooseTactical(this.spawned,this.elapsed,this.enemies):null;
+    const exploder=ordinary&&specialAllowed&&!tactical&&this.ecosystem.exploders&&this.elapsed>=EXPLODER.appearAt&&this.enemies.filter(e=>e.hp>0&&e.exploder).length<EXPLODER.cap&&threat+3<=band.threat&&this.spawned%7===0;
+    const splitter=ordinary&&specialAllowed&&!tactical&&!exploder&&this.ecosystem.splitters&&this.elapsed>=SPLITTER.appearAt&&this.enemies.filter(e=>e.hp>0&&e.splitter==='parent').length<SPLITTER.cap&&reservedActorCount(this.enemies)+SPLITTER.children<=36&&threat+SPLITTER.threat<=band.threat&&this.spawned%11===0;
+    const shooter=ordinary&&!tactical&&!exploder&&!splitter&&shooters<band.shooters&&threat+3<=band.threat&&(selectedRole===null?this.spawned%5===0:selectedRole==='shooter');
+    const charger=ordinary&&!tactical&&!exploder&&!splitter&&!shooter&&chargers<band.chargers&&threat+3<=band.threat&&(selectedRole===null?this.spawned%band.every===0:selectedRole==='charger');
+    const variant=this.experimentalEncounters&&ordinary&&specialAllowed&&!tactical&&!exploder&&!splitter&&!shooter&&!charger?selectVariant(this.elapsed,this.spawned,band.threat-threat,this.enemies):null;
     // Deterministic bounded anchor search; no queued backlog.
     for (let i=0;i<16;i++) {
       const a = (this.spawnIndex++ % 16) * Math.PI/8;
@@ -738,7 +744,7 @@ export class VisualCombat extends Foundation {
       this.enemies.push({id:this.nextId++,x,y,hp:bossDue?BOSS_RULES.hp:eliteDue?ELITE.hp:tactical?tacticalHp(tactical):exploder?EXPLODER.hp:splitter?SPLITTER.hp:shooter?SHOOTER.hp:charger?CHARGER.hp:variant?VARIANT_RULES[variant].hp:20,emergesAt:this.elapsed+SPAWN_WARNING,...(bossDue?{elite:newElite(),boss:newBoss()}:eliteDue?{elite:newElite()}:tactical?{tactical:newTactical(tactical)}:exploder?{exploder:newExploder()}:splitter?{splitter:'parent' as const}:shooter?{shooter:newShooter()}:charger?{charger:newCharger()}:variant?{variant}:{})});
       if(bossDue)this.bossSpawned=true;
       if(eliteDue)this.eliteSpawned=true;
-      this.spawned++;
+      this.spawned++;if(wave&&ordinary&&wave.phase==='pressure')this.waveCursor++;
       return;
     }
   }

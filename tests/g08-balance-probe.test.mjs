@@ -16,7 +16,7 @@ function validate(seconds,group,expected){
   if(x.reason==='sample-limit')assert.ok(x.final.elapsed>=seconds-1e-6,x.id+' simulation stalled before sample limit');
   assert.ok(Number.isFinite(x.final.hp)&&x.final.hp>=0&&x.final.hp<=x.final.maxHp);
   assert.ok(x.maxEnemies<=36);
-  console.log('G08_PROBE '+JSON.stringify({id:x.id,outcome:x.reason,elapsed:x.final.elapsed,hp:x.final.hp,maxHp:x.final.maxHp,kills:x.final.kills,level:x.final.level,damageTaken:x.damageTaken,maxEnemies:x.maxEnemies,goldSpent:x.final.goldSpent,build:x.final.build,defense:x.defense,xpEconomy:x.final.xpEconomy,damage:x.damage&&{total:x.damage.total,sources:Object.fromEntries(Object.entries(x.damage.sources).filter(([,v])=>v.hits>0)),firstHitAt:x.damage.firstHitAt,lastHit:x.damage.lastHit},upgrades:x.upgrades,interceptions:x.interceptions,bossPatterns:x.bossPatterns,terminalActors:x.terminalActors,terminalPhase:x.terminalPhase,terminalBoss:x.terminalBoss,firstKillAt:x.firstKillAt,firstLevelAt:x.firstLevelAt}));
+  console.log('G08_PROBE '+JSON.stringify({id:x.id,outcome:x.reason,elapsed:x.final.elapsed,hp:x.final.hp,maxHp:x.final.maxHp,kills:x.final.kills,level:x.final.level,damageTaken:x.damageTaken,maxEnemies:x.maxEnemies,goldSpent:x.final.goldSpent,build:x.final.build,defense:x.defense,xpEconomy:x.final.xpEconomy,damage:x.damage&&{total:x.damage.total,sources:Object.fromEntries(Object.entries(x.damage.sources).filter(([,v])=>v.hits>0)),firstHitAt:x.damage.firstHitAt,lastHit:x.damage.lastHit},upgrades:x.upgrades,interceptions:x.interceptions,bossPatterns:x.bossPatterns,wavePhases:x.wavePhases,terminalActors:x.terminalActors,terminalPhase:x.terminalPhase,terminalBoss:x.terminalBoss,firstKillAt:x.firstKillAt,firstLevelAt:x.firstLevelAt}));
  }
  if(group==='g08-boss'){const dual=result.scenarios.find(x=>x.id==='g08-dual-defense-boss-idle');assert.notEqual(dual.reason,'sample-limit','advanced boss must not indefinitely stall stationary dual defense');}
  if(group==='g08-matched'){
@@ -32,3 +32,5 @@ test('G08 seven matched idle/auto pairs repeat deterministically to 720 seconds 
 test('G08 stationary survival policy comparison repeats all seven starting builds', {timeout:250000},()=>validate(720,'g08-survival',7));
 
 test('G08 advanced boss opt-in matched builds repeat deterministically', {timeout:250000},()=>validate(720,'g08-boss',14));
+
+test('G08 authored wave pacing matched idle/auto fixtures repeat deterministically', {timeout:250000},()=>validate(720,'g08-wave',14));
