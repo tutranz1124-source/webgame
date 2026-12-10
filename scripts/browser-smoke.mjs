@@ -193,6 +193,21 @@ try{
   await g08Page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-fortress&profile=1');await gameReady(g08Page);
   assert.match(await g08Page.locator('#build').innerText(),/Living Fortress 3/);assert.ok(await g08Page.locator('#shield-row').isVisible());
   await g08Page.waitForFunction(()=>Number(document.querySelector('#stage').dataset.fortressPulses)>0,{},{timeout:30000});await g08Page.screenshot({path:output+'/g08-fortress.png'});pass('G08 autonomous Fortress pulse rendered from actual receipt');
+  // Runtime torso PBR maps, fixed quality per unsaved renderer lifetime.
+  if(await g08Page.locator('#stage').getAttribute('data-skin-texture-supported')==='true'){
+   const evidenceRows=[];
+   for(const size of [0,256,512]){
+    await g08Page.goto(host+'/?practice=1&g08=1&director=1&profile=1&skinTexture='+size);await gameReady(g08Page);
+    await g08Page.waitForFunction(size=>{const a=JSON.parse(document.querySelector('#stage').dataset.skinTexture??'{}');return a.size===size&&a.mapped===(size>0)&&a.rendererTextures>=(size?3:0);},size);
+    await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
+    const art=JSON.parse(await g08Page.locator('#stage').getAttribute('data-skin-texture'));assert.equal(art.textureCount,size?3:0);assert.equal(art.baseLevelBytes,3*size*size*4);
+    const viewport=await g08Page.locator('#stage').boundingBox();if(evidenceRows.length)assert.deepEqual(viewport,evidenceRows[0].viewport);
+    await g08Page.screenshot({path:output+'/g10-torso-'+size+'.png'});evidenceRows.push({size,art,viewport});
+    await g08Page.locator('#restart').click();await gameReady(g08Page);await g08Page.waitForFunction(size=>{const a=JSON.parse(document.querySelector('#stage').dataset.skinTexture??'{}');return a.size===size&&a.mapped===(size>0);},size);
+    const after=JSON.parse(await g08Page.locator('#stage').getAttribute('data-skin-texture'));assert.equal(after.textureCount,art.textureCount);assert.equal(after.baseMaterials,art.baseMaterials);
+   }
+   await writeFile(output+'/g10-torso-textures.json',JSON.stringify(evidenceRows,null,2));pass('G10 real torso PBR maps at off/256/512, shared bank and restart stability');
+  }
   await g08Page.goto(host+'/?practice=1&g08=1&biome=containment&preset=boss&profile=1');await gameReady(g08Page);
   await g08Page.waitForFunction(()=>Number(document.querySelector('#stage').dataset.bossArtTier)>=1&&Number(document.querySelector('#stage').dataset.bossArtSlots)>=2,{},{timeout:30000});
   const slots=Number(await g08Page.locator('#stage').getAttribute('data-boss-art-slots'));assert.ok(slots>=2&&slots<=5);await g08Page.screenshot({path:output+'/g08-boss.png'});pass('G08 live boss metamorph rig uses accepted tier');
