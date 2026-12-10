@@ -288,7 +288,7 @@ try{
    await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);
    pass('G11 accepted Toxic Glands cloud budget, reduced motion and minimal quality');
   }
-  await g08Page.goto(host+'/?practice=1&g08=1&director=1&bioelectricHorn=1&hornTest=1&preset=bioelectric-horn&profile=1');await gameReady(g08Page);
+  await g08Page.goto(host+'/?practice=1&g08=1&director=1&bioelectricHorn=1&hornArcs=1&hornTest=1&preset=bioelectric-horn&profile=1');await gameReady(g08Page);
   if(await g08Page.locator('#stage').getAttribute('data-bioelectric-horn')==='true'){
    assert.match(await g08Page.locator('#build').innerText(),/Bioelectric Horn 1/);
    const castHandle=await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,casts=JSON.parse(d.hornPresentation??'[]'),stats=JSON.parse(d.hornStats??'null');return casts.length&&stats?.casts>0?{cast:casts.at(-1),stats}:false;});
@@ -303,6 +303,14 @@ try{
    await g08Page.screenshot({path:output+'/g10-bioelectric-horn.png'});
    await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.hornPresentation??'[]').length===0);
    pass('G10 Bioelectric Horn actual cast receipt, straight footprint, pause and restart');
+   assert.equal(await g08Page.locator('#stage').getAttribute('data-horn-arcs-enabled'),'true');
+   await g08Page.locator('#combat-effects').selectOption('enhanced');await g08Page.locator('#preset').selectOption('bioelectric-horn');await gameReady(g08Page);
+   await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,a=JSON.parse(d.hornArcs??'{}'),p=JSON.parse(d.hornPresentation??'[]');return a.segments>0&&a.segments<=144&&a.segments===36*p.length;});
+   await g08Page.screenshot({path:output+'/g11-horn-arcs.png'});
+   await g08Page.locator('#reduced').check();await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.hornArcs??'{}').segments===0);
+   await g08Page.locator('#reduced').uncheck();await g08Page.locator('#combat-effects').selectOption('minimal');await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.hornArcs??'{}').segments===0);
+   await g08Page.locator('#combat-effects').selectOption('standard');await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);
+   pass('G11 accepted straight electrical filaments, quality cap and reduced motion');
    // Optional B/C spring contract: never manufacture a nonzero spring in D.
    await g08Page.locator('#preset').selectOption('bioelectric-horn');await gameReady(g08Page);
    const initialOrgan=await g08Page.locator('#stage').evaluate(el=>JSON.parse(el.dataset.organMotion??'{"channels":{},"layouts":[]}'));
