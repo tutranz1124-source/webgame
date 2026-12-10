@@ -7,7 +7,7 @@ import {createAdaptiveOrganicLimb,selectCreatureDetail} from './detail-feedback.
 import {createMutationAttachmentRig} from './mutation-attachment.mjs';
 import {applyFusionPose} from './fusion-pose.mjs';
 import {createCreatureDetailRig} from './creature-details.mjs';
-import {livingSkinTint} from './living-skin.mjs';
+import {createPreviewCoreGeometry,STATIC_PREVIEW_KINDS} from './preview-static-geometry.mjs';
 import {createPlayerSkinPattern} from './skin-pattern.mjs';
 import {createPlayerMutationRig} from './player-mutation-rig.mjs';
 import {createOrganicMaterialBank,normalizePlayerSkinColor} from './materials.mjs';
@@ -17,7 +17,7 @@ import {createBossMetamorphRig,createBossPartGeometryBank} from './boss-metamorp
 import {surfaceFrame,createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
 import {ornamentLayout,sculptOrnamentGeometry} from './species-ornaments.mjs';
 // Preview-only rig, independent of main.mjs, gameplay state and renderer host.
-export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false}={}){
+export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null}={}){
  const cleanup=[],root=new THREE.Group(),body=new THREE.Group();
  root.add(body);scene.add(root);
  cleanup.push(()=>scene.remove(root));
@@ -34,20 +34,16 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  const limbMaterial=base=>{if(!limbMaps)return base;if(!limbVariants.has(base)){const variant=own(base.clone());Object.assign(variant,limbMaps,{normalScale:new THREE.Vector2(.20,.20)});limbVariants.set(base,variant);}return limbVariants.get(base);};
  const mappedLimb=(parent,material,count,sides=8)=>createOrganicLimb(THREE,parent,limbMaterial(material),count,sides,{uv:!!limbMaps});
  const ivory=mat(0xe4e2bd),pupil=mat(0x191d20),mouthMat=mat(0x34212c),glandMat=mat(0x9bbd67),gutMat=mat(0x71c4ac),acidMat=mat(0xc5b85a),electricMat=mat(0x93d8e9),scarMat=mat(0x473739);
- const ball=own(new THREE.SphereGeometry(1,16,12)),rodGeo=own(new THREE.CylinderGeometry(1,1,1,6)),coreGeo=own(new THREE.SphereGeometry(1,28,20));
- const attr=coreGeo.attributes.position,colors=new Float32Array(attr.count*3);
- for(let i=0;i<attr.count;i++){
-  const x=attr.getX(i),y=attr.getY(i),z=attr.getZ(i);
-  colors.set(livingSkinTint(x,y,z,kind,0,pattern),i*3);attr.setXYZ(i,...sculptPoint(x,y,z,kind));
- }
- attr.needsUpdate=true;coreGeo.setAttribute('color',new THREE.BufferAttribute(colors,3));coreGeo.computeVertexNormals();coreGeo.computeBoundingSphere();
+ const shared=STATIC_PREVIEW_KINDS.includes(kind)?staticGeometryBank:null;
+ const staticPart=(part,create)=>shared?shared.get(kind,part):own(create());
+ const ball=staticPart('ball',()=>new THREE.SphereGeometry(1,16,12)),rodGeo=staticPart('rod',()=>new THREE.CylinderGeometry(1,1,1,6)),coreGeo=staticPart('core',()=>createPreviewCoreGeometry(THREE,kind,pattern));
  const mesh=(g,m,p)=>{const o=new THREE.Mesh(g,m);p.add(o);return o;};
  const orb=(p,m,x=0,y=0,z=0,sx=1,sy=sx,sz=sx)=>{const o=mesh(ball,m,p);o.position.set(x,y,z);o.scale.set(sx,sy,sz);return o;};
  const core=mesh(coreGeo,coreMat,body);core.position.set(0,24,0);
- const faceBank=own(createFaceGeometryBank(THREE));
+ const faceBank=shared??own(createFaceGeometryBank(THREE));
  const jaw=orb(body,mouthMat),lip=orb(body,skin),eyeRigs=[],eyeSockets=[];
  lip.geometry=faceBank.get(kind,'lip');
- mesh(own(createSpeciesTeeth(THREE,mergeGeometries,kind)),ivory,jaw);
+ mesh(staticPart('teeth',()=>createSpeciesTeeth(THREE,mergeGeometries,kind)),ivory,jaw);
  for(const [,,r] of (kind==='player'&&morphology?[[0,0,4.5],[0,0,3.5]]:faceLayout(kind).eyes)){
   const socket=orb(body,skin,0,0,0,r*1.22,r*1.18,r*.86);socket.geometry=faceBank.get(kind,'socket');eyeSockets.push(socket);
   const eye=new THREE.Group();body.add(eye);const white=orb(eye,ivory,0,0,0,r,r,r*.85),iris=orb(eye,pupil,0,0,r*.75,r*.38,r*.5,r*.30);white.geometry=faceBank.get(kind,'eye');iris.geometry=faceBank.get(kind,'pupil');eyeRigs.push(eye);

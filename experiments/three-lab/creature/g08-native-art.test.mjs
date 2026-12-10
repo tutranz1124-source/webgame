@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {previewFixtures,seekFixture,sampleFixture} from './preview-fixtures.mjs';
 import {createPreviewRig} from './preview-rig.mjs';
+import {createPreviewStaticGeometryBank,STATIC_PREVIEW_KINDS} from './preview-static-geometry.mjs';
 import {createChitinBladeArt,chitinBladeTransform} from './chitin-blade-art.mjs';
 import {reviewSkinOptions} from './preview-review.mjs';
 import {createSkinTextureBank,createOrganSurfaceParams} from './skin-textures.mjs';
@@ -316,4 +317,39 @@ test('native mixed direct rank studies preserve finite meshes, shared maps and s
    if(f.chitinArt){const blades=rig.root.children.filter(o=>o.isMesh&&o.material.normalScale.x===.42&&o.material.map===maps.map);assert.equal(blades.length,4);assert.equal(blades.filter(o=>o.visible).length,sample.chitinBladeReview.length);assert.ok(blades.every(o=>o.geometry===blades[0].geometry));bladeGeometry??=blades[0].geometry;assert.equal(blades[0].geometry,bladeGeometry);}
   }}finally{rig.dispose();rig.dispose();}track.assertDisposed(f.id);assert.equal(scene.children.length,0);assert.equal(disposed,0);
  }}finally{bank.dispose();}assert.equal(disposed,1);
+});
+
+test('native crowd static geometry sharing preserves exact meshes and reduces unique geometry at 12/24/36 actors',()=>{
+ const bank=createPreviewStaticGeometryBank(THREE,mergeGeometries),owned=new Map(),texture=createSkinTextureBank(THREE,256);
+ const collect=root=>{root.updateMatrixWorld(true);const out=[];root.traverse(o=>{if(o.isMesh)out.push(o);});return out;};
+ try{
+  for(const count of [12,24,36]){
+   const sceneA=new THREE.Scene(),sceneB=new THREE.Scene(),as=[],bs=[],aSet=new Set(),bSet=new Set();
+   try{
+    for(let i=0;i<count-1;i++){
+     const kind=STATIC_PREVIEW_KINDS[i%4],f=previewFixtures().find(x=>x.kind===kind&&x.mode==='idle'),opts={adaptive:true,skinTextures:texture,limbTextures:true};
+     const a=createPreviewRig(THREE,mergeGeometries,sceneA,kind,opts);as.push(a);
+     const b=createPreviewRig(THREE,mergeGeometries,sceneB,kind,{...opts,staticGeometryBank:bank});bs.push(b);
+     for(const [time,projectedPixels] of [[0,100],[.4,30],[1,100]]){
+      const sample=seekFixture(f,time);a.update(sample,{allowLow:true,projectedPixels});b.update(sample,{allowLow:true,projectedPixels});
+      const x=collect(a.root),y=collect(b.root);assert.equal(x.length,y.length);
+      for(let j=0;j<x.length;j++){
+       const u=x[j],v=y[j];assert.equal(u.visible,v.visible);assert.deepEqual(u.matrixWorld.elements,v.matrixWorld.elements);
+       assert.equal(u.material.color.getHex(),v.material.color.getHex());assert.equal(u.material.map,v.material.map);
+       assert.deepEqual(Object.keys(u.geometry.attributes),Object.keys(v.geometry.attributes));
+       for(const k of Object.keys(u.geometry.attributes))assert.deepEqual(u.geometry.attributes[k].array,v.geometry.attributes[k].array);
+       assert.deepEqual(u.geometry.index?.array,v.geometry.index?.array);aSet.add(u.geometry);bSet.add(v.geometry);
+      }
+     }
+    }
+    assert.equal(bank.size,22);assert.equal(aSet.size-bSet.size,8*(count-1)-22);
+    for(const kind of STATIC_PREVIEW_KINDS)for(const part of ['ball','rod','core','teeth','socket','eye','pupil','lip']){
+     const g=bank.get(kind,part);if(!owned.has(g)){owned.set(g,0);g.addEventListener('dispose',()=>owned.set(g,owned.get(g)+1));}
+    }
+   }finally{for(const r of as)r.dispose();for(const r of bs)r.dispose();}
+   assert.equal(sceneA.children.length,0);assert.equal(sceneB.children.length,0);for(const count of owned.values())assert.equal(count,0);
+  }
+  assert.equal(owned.size,22);assert.throws(()=>bank.get('player','core'));assert.throws(()=>bank.get('enemy','unknown'));
+ }finally{bank.dispose();bank.dispose();texture.dispose();}
+ for(const count of owned.values())assert.equal(count,1);assert.equal(bank.size,0);assert.throws(()=>bank.get('enemy','core'));
 });
