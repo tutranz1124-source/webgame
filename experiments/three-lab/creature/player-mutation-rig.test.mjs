@@ -7,7 +7,9 @@ class Group{constructor(){this.children=[];this.position=new Vec();this.scale=ne
 class Attribute{constructor(array,size){this.array=array;this.itemSize=size;this.count=array.length/size;}setUsage(){return this;}getX(i){return this.array[i*3];}getY(i){return this.array[i*3+1];}getZ(i){return this.array[i*3+2];}setXYZ(i,...v){this.array.set(v,i*3);}}
 class Geometry{constructor(){this.attributes={};this.disposals=0;this.updates=0;}setAttribute(k,v){this.attributes[k]=v;}setIndex(v){this.index=v;}computeVertexNormals(){this.updates++;}computeBoundingSphere(){}dispose(){this.disposals++;}clone(){const g=new Geometry();g.setAttribute('position',new Attribute(this.attributes.position.array.slice(),3));return g;}}
 class Mesh extends Group{constructor(g,m){super();this.geometry=g;this.material=m;}}
-const THREE={Group,Mesh,BufferGeometry:Geometry,BufferAttribute:Attribute,Vector3:Vec,Matrix4:class{makeBasis(){return this;}},DynamicDrawUsage:1};
+class Instances extends Mesh{constructor(g,m,n){super(g,m);this.capacity=n;this.count=n;this.instanceMatrix={};this.disposals=0;}setMatrixAt(i){assert.ok(i<this.capacity);}computeBoundingSphere(){}dispose(){this.disposals++;}}
+class Transform extends Group{updateMatrix(){this.matrix={};}}
+const THREE={Group,Mesh,InstancedMesh:Instances,ConeGeometry:Geometry,Object3D:Transform,BufferGeometry:Geometry,BufferAttribute:Attribute,Vector3:Vec,Matrix4:class{makeBasis(){return this;}},DynamicDrawUsage:1};
 function fixture(){
  const base=new Geometry(),unit=new Geometry();unit.setAttribute('position',new Attribute(new Float32Array([1,0,0,0,1,0]),3));
  const m=()=>new Mesh(unit,{}),actor={root:new Group(),body:new Group(),core:new Mesh(base,{}),lip:m(),gland:m(),gut:m(),antennae:[[m(),m()],[m(),m()]],legs:[[m(),m()]],arms:[[m(),m(),m(),m()],[m(),m(),m(),m()]]};
@@ -50,3 +52,5 @@ test('semantic shapes swap by rank; passive nodes attach and reset without dispo
  rig.reset();assert.equal(actor.root.children.length,0);assert.equal(actor.body.children.length,0);assert.equal(shape.disposals,0);
  rig.dispose();assert.equal(shape.disposals,1);assert.equal(unit.disposals,0);
 });
+
+test('A2 appendages reuse owned geometry across upgrades and dispose on removal/reset',()=>{const {rig,actor,unit}=fixture();rig.sync({tendril:1,bone:1,membrane:1,regeneration:1},0);pose(rig,0);const spine=actor.body.children.find(n=>n instanceof Instances),tendril=actor.body.children.find(n=>n.geometry?.attributes.normal);assert.ok(spine&&tendril);assert.equal(spine.count,3);assert.equal(actor.body.children.length,4);const tg=tendril.geometry,sg=spine.geometry;rig.sync({tendril:5,bone:5,membrane:3,regeneration:3},1);pose(rig,1);assert.equal(spine.count,9);assert.ok(actor.body.children.includes(tendril));assert.equal(tendril.geometry,tg);assert.equal(actor.body.children.length,8);rig.sync({tendril:5},2);pose(rig,2);assert.equal(spine.disposals,1);assert.equal(sg.disposals,1);assert.equal(actor.body.children.length,1);rig.reset();assert.equal(tg.disposals,1);assert.equal(actor.body.children.length,0);rig.dispose();rig.dispose();assert.equal(unit.disposals,0);});
