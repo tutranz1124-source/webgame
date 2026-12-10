@@ -41,13 +41,21 @@ function envelopes(a){
 }
 function weaponCues(attacks,heading){
  const out=zeroCues();
+ let meleeAim=null;
  const merge=(charge,release,c,r)=>{out[charge]=Math.max(out[charge],c);out[release]=Math.max(out[release],r);};
  for(const a of attacks){
   const [c,r]=envelopes(a);
   switch(a.weapon){
    case 'spit':merge('spitCharge','spitRelease',c,r);break;
    case 'slappy':case 'slobber':case 'handshake':
-    if(r>out.slapReach||c>out.slapCharge)out.slapWorldHeading=a.heading??heading;
+    // One shared arm channel: release outranks preparation, then strongest
+    // envelope, then newest accepted identity. A windup cannot redirect a live strike.
+    if(r>0||c>0){
+     const priority=r>0?2:1,weight=r>0?r:c;
+     if(!meleeAim||priority>meleeAim.priority||priority===meleeAim.priority&&(weight>meleeAim.weight||weight===meleeAim.weight&&a.id>meleeAim.id)){
+      meleeAim={priority,weight,id:a.id};out.slapWorldHeading=a.heading??heading;
+     }
+    }
     merge('slapCharge','slapReach',c,r);
     if(a.weapon==='handshake')merge('electricCharge','electricRelease',c,r);
     break;

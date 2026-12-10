@@ -136,3 +136,19 @@ test('observed locomotion adds bounded directional lean without changing accepte
  assert.equal(sample(b.state,{...frame,paused:true}).state,b.state);
  assert.deepEqual(sample(b.state,{...frame,reduced:true}).pose.body,{y:0,pitch:0,roll:0});
 });
+
+test('simultaneous melee aim follows actual release rather than another windup',()=>{
+ const release=attack(1,'slappy','active',0,.25),wind=attack(2,'handshake','anticipation',1,2);
+ const p=sample(null,input({attacks:[release,wind]})).pose;
+ assert.equal(p.cues.slapWorldHeading,.25);assert.equal(p.cues.slapReach,1);assert.equal(p.cues.slapCharge,1);
+ assert.deepEqual(p,sample(null,input({attacks:[wind,release]})).pose);
+});
+test('equal melee releases choose newest identity and clear on interruption',()=>{
+ const old={...attack(4,'slappy','active',0,.2),releasedAt:1};
+ const fresh={...attack(5,'handshake','active',0,1.2),releasedAt:1};
+ const a=sample(null,input({attacks:[fresh,old]}));assert.equal(a.pose.cues.slapWorldHeading,1.2);
+ const b=sample(a.state,input({attacks:[old,{...fresh,phase:'interrupted'}]}));
+ assert.equal(b.pose.cues.slapWorldHeading,.2);
+ const c=sample(b.state,input({attacks:[{...old,phase:'interrupted'}]}));
+ assert.equal(c.pose.cues.slapWorldHeading,0);assert.equal(c.pose.cues.slapReach,0);
+});
