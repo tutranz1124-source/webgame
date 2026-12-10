@@ -1,3 +1,4 @@
+import {ADAPTIVE_RULES,adaptDamage,type Adaptation} from './adaptive-membrane.ts';
 import {SERRATED_RULES,serratedDamage,newBleedExposure,advanceBleedExposure,type BleedExposure} from './serrated-tissue.ts';
 import {HORN_RULES,selectHornDischarge} from './bioelectric-horn.ts';
 import {TOXIC_GLAND_RULES,toxicStats,toxicTargets,newPoisonExposure,advancePoisonExposure,type PoisonExposure} from './toxic-glands.ts';
@@ -39,7 +40,7 @@ export type Arc = {points:Vec[];born:number};
 export type Sweep = Vec & {angle:number;born:number;radius?:number};
 export type ImpactKind = 'contact'|'spit'|'slap'|'bubble'|'electric'|'charge'|'blast'|'hostile';
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
-export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean;acidTrail?:boolean;parasiteSeeds?:boolean;chitinBlades?:boolean;toxicGlands?:boolean;bioelectricHorn?:boolean;serratedTissue?:boolean}>;
+export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean;acidTrail?:boolean;parasiteSeeds?:boolean;chitinBlades?:boolean;toxicGlands?:boolean;bioelectricHorn?:boolean;serratedTissue?:boolean;adaptiveMembrane?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
 export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';capstone?:'execution-relay'|'momentum-shockwave'|'bastion-pulse';innerRadius?:number;phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
 export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;capstone?:EvolutionCapstone;innerRadius?:number;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number;synergy?:'fracture-burst'}>[]}>;
@@ -352,12 +353,22 @@ export class VisualCombat extends Foundation {
   private zones:ControlZone[]=[];
   get controlZones():readonly ControlZone[]{return Object.freeze([...this.zones]);}
   private activeEnemy(e:Enemy):boolean{return e.hp>0&&(e.emergesAt??0)<=this.elapsed;}
-  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.extendedXpAttraction=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.projectileCounterplayEnabled=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.ecosystem=Object.freeze({...ecosystem});this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled,ecosystem.evolutionCapstones===true,ecosystem.fusionCapstones===true,ecosystem.acidTrail===true,ecosystem.parasiteSeeds===true,ecosystem.chitinBlades===true,ecosystem.toxicGlands===true,ecosystem.bioelectricHorn===true,ecosystem.serratedTissue===true);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.extendedXpAttraction=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.projectileCounterplayEnabled=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.ecosystem=Object.freeze({...ecosystem});this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled,ecosystem.evolutionCapstones===true,ecosystem.fusionCapstones===true,ecosystem.acidTrail===true,ecosystem.parasiteSeeds===true,ecosystem.chitinBlades===true,ecosystem.toxicGlands===true,ecosystem.bioelectricHorn===true,ecosystem.serratedTissue===true,ecosystem.adaptiveMembrane===true);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   private readonly lifecycle=new RunLifecycle();
   private runGoldCollected=0;
   private runGoldSpent=0;
+  private adaptation:Adaptation|null=null;
+  private adaptivePrevented=0;
+  private adaptiveHits=0;
+  private adaptiveCues:Readonly<Vec&{id:number;born:number;source:DamageSource;prevented:number}>[]=[];
+  get adaptiveMembraneStats(){return Object.freeze({hits:this.adaptiveHits,prevented:this.adaptivePrevented});}
+  get adaptiveMembraneSnapshot(){
+    const s=this.adaptation;
+    return this.progression.adaptiveMembraneEnabled&&this.progression.adaptiveMembrane>0&&s&&!this.defeated&&!this.runResult&&!this.lifecycle.settlementReady&&this.elapsed>=s.at&&this.elapsed-s.at<=ADAPTIVE_RULES.window?Object.freeze({...s,expiresAt:s.at+ADAPTIVE_RULES.window}):null;
+  }
+  drainAdaptiveCues(){const cues=this.adaptiveCues;this.adaptiveCues=[];return cues;}
   private readonly incomingDamage=new IncomingDamageLedger();
   get damageReport(){return this.incomingDamage.snapshot();}
   private runXpCollected=0;
@@ -692,7 +703,8 @@ export class VisualCombat extends Foundation {
   }
   private hurtPlayer(damage:number,source:Vec=this.position,kind:ImpactKind='contact',damageSource:DamageSource='unknown'):void {
     if(this.hurtTimer>0||this.defeated||!Number.isFinite(damage)||damage<=0)return;
-    const incoming=damage;let membraneAbsorbed=0;
+    const incoming=damage;let membraneAbsorbed=0,adaptivePrevented=0;
+    if(this.progression.adaptiveMembraneEnabled&&this.progression.adaptiveMembrane>0){const a=adaptDamage(this.adaptation,damageSource,this.elapsed,damage,this.progression.adaptiveMembrane);this.adaptation=a.state;damage=a.damage;adaptivePrevented=a.prevented;if(a.prevented>0){this.adaptivePrevented+=a.prevented;const id=++this.adaptiveHits;if(this.adaptiveCues.length>=128)this.adaptiveCues.shift();this.adaptiveCues.push(Object.freeze({id,born:this.elapsed,...this.position,source:damageSource,prevented:a.prevented}));}}
     if(this.progression.evolutionEnabled){
       if(damage>0)this.lastAcceptedHitAt=this.elapsed;
       const m=membraneHit(this.membraneState,this.progression.membrane,damage,this.progression.specializationFor('membrane'));this.membraneState=m.state;damage=m.damage;membraneAbsorbed=m.absorbed;
@@ -701,7 +713,7 @@ export class VisualCombat extends Foundation {
     const result=this.progression.fortress>0?shieldHit(this.shieldState,this.progression.fortress,damage):null;
     if(result){this.shieldState=this.progression.evolutionEnabled&&this.lastAcceptedHitAt===this.elapsed?{...result.state,delay:5}:result.state;damage=result.damage;if(result.absorbed>0)this.cue({...this.position,weapon:'fortress',phase:'absorb',absorbed:result.absorbed});}
     const before=this.hp;this.hp=Math.max(0,this.hp-damage);this.hurtTimer=.75;
-    this.incomingDamage.record(damageSource,this.elapsed,incoming,membraneAbsorbed,result?.absorbed??0,before-this.hp,this.defeated);
+    this.incomingDamage.record(damageSource,this.elapsed,incoming,membraneAbsorbed,result?.absorbed??0,before-this.hp,this.defeated,adaptivePrevented);
     this.recordImpact(-1,this.position,source,before-this.hp,this.hp<=0,kind,'player');
     if(this.defeated){this.setPause('defeat',true);this.finishRun('defeat');return;}
     if(result?.burst){this.fortressTimer=fortressPulse(this.progression.fortress).interval;this.playerRelease('fortress',this.fortressTimer,.28);const {radius,damage}=result.burst;this.cue({...this.position,weapon:'fortress',phase:'break',radius});for(const e of this.enemies)if(this.activeEnemy(e)&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=radius)this.hit(e,damage,this.position,'bubble');}
