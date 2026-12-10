@@ -88,3 +88,40 @@ export function openRunArchive(storage:ProfileStorage,key=ARCHIVE_KEY):ArchiveOp
  });
  return {ok:true,session};
 }
+
+// Exact discovery allowlist from the pre-expansion integration archive reader (eecb1bd).
+export const LEGACY_DISCOVERY_IDS=Object.freeze(['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane','regeneration','speed','health','absolute_unit','badly_overcharged','shock-bubbles','slobber-slapper','acid-pop','shocking-handshake','neural-venom','kinetic-slam','living-fortress','normal','special','elite','boss'] as const);
+const legacyDiscovery=(id:DiscoveryId):boolean=>(LEGACY_DISCOVERY_IDS as readonly string[]).includes(id);
+export type LegacyArchiveRollback=Readonly<
+ {ok:true;originalRaw:string;legacyRaw:string;omittedDiscoveries:readonly DiscoveryId[];affectedEntries:number}
+ |{ok:false;reason:'unavailable'|'missing'|'corrupt'|'unsupported-version'|'active-run'}
+>;
+/** Read-only export. The caller must preserve originalRaw, hold exclusive profile ownership
+ * and compare the live raw value before any explicit restore. Never writes storage or wallet.
+ * This projection is lossy for the legacy reader; restoring originalRaw later would also
+ * discard any newer legacy-era runs. No automatic forward merge is implied.
+ */
+export function prepareLegacyArchiveRollback(storage:ProfileStorage,key=ARCHIVE_KEY):LegacyArchiveRollback {
+ let raw:string|null;
+ try{raw=storage.getItem(key);}catch{return Object.freeze({ok:false,reason:'unavailable'});}
+ if(raw===null)return Object.freeze({ok:false,reason:'missing'});
+ if(raw.length>ARCHIVE_MAX_BYTES)return Object.freeze({ok:false,reason:'corrupt'});
+ let parsed:unknown;
+ try{parsed=JSON.parse(raw);}catch{return Object.freeze({ok:false,reason:'corrupt'});}
+ if(obj(parsed)&&nat(parsed.version)&&parsed.version!==1)return Object.freeze({ok:false,reason:'unsupported-version'});
+ if(!valid(parsed))return Object.freeze({ok:false,reason:'corrupt'});
+ if(parsed.activeId!==null||parsed.pending)return Object.freeze({ok:false,reason:'active-run'});
+ const archive=freeze(parsed),omitted=new Set<DiscoveryId>();
+ for(const id of archive.discoveries)if(!legacyDiscovery(id))omitted.add(id);
+ let affectedEntries=0;
+ const entries=archive.entries.map(e=>{
+   const discoveries=e.discoveries.filter(id=>{if(legacyDiscovery(id))return true;omitted.add(id);return false;});
+   const build=Object.fromEntries(RANK_IDS.map(id=>[id,e.build[id]??0])) as ArchiveBuild;
+   if(discoveries.length!==e.discoveries.length||Object.keys(e.build).some(id=>!(RANK_IDS as readonly string[]).includes(id)))affectedEntries++;
+   return Object.freeze({...e,build:Object.freeze(build),discoveries:Object.freeze(discoveries)});
+ });
+ const projected=Object.freeze({...archive,entries:Object.freeze(entries),discoveries:Object.freeze(archive.discoveries.filter(legacyDiscovery))});
+ const legacyRaw=JSON.stringify(projected);
+ if(!valid(projected)||legacyRaw.length>ARCHIVE_MAX_BYTES)return Object.freeze({ok:false,reason:'corrupt'});
+ return Object.freeze({ok:true,originalRaw:raw,legacyRaw,omittedDiscoveries:Object.freeze([...omitted]),affectedEntries});
+}
