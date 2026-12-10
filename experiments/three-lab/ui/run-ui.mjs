@@ -5,6 +5,7 @@ import {BOSS_RULES} from '../../../src/core/boss-director.ts';
 import {MAX_ACTIVE_WEAPONS,FUSION_CATALOG} from '../../../src/core/fusion.ts';
 import {hudModel,renderHud,writeChanged} from './hud-model.mjs';
 import {upgradeCard} from './upgrade-card.mjs';
+import {specializationCards,chooseUpgrade,buyUpgrade} from './specialization-ui.mjs';
 import {strategySummary} from './discovery-model.mjs';
 const HUD_RULES={bossAt:BOSS_RULES.appearAt,machineAt:MACHINE_RULES.appearAt,maxSlots:MAX_ACTIVE_WEAPONS};
 export function createRunUI({document, getRun, getProfile, restart, resetClock, confirm, retry, playSound}){
@@ -42,10 +43,10 @@ export function createRunUI({document, getRun, getProfile, restart, resetClock, 
     const options=choice.id==='fusion'&&offer.fusionOptions?.length?offer.fusionOptions:[choice.fusion];
     for(const f of options){
      const card=upgradeCard(choice,s.progression,FUSION_CATALOG,f);
-     panel.append(makeButton(card.title,card.description,()=>{if(!allowed()||current()!==s||s.progression.offer!==offer||!confirmFusion(choice,card))return;action(x=>x.choose(offer.id,choice.id,true,f?.recipe));},false,card));
+     for(const option of specializationCards(choice,card)){const c=option.card;panel.append(makeButton(c.title,c.description,()=>{if(!allowed()||current()!==s||s.progression.offer!==offer||!confirmFusion(choice,c)||option.id!==undefined&&!confirm(c.confirmation))return;action(x=>chooseUpgrade(x,offer,choice,f?.recipe,option.id));},false,c));}
     }
    }
-   if(quotes)for(const quote of quotes){const card=upgradeCard(quote,s.progression,FUSION_CATALOG);panel.append(makeButton(card.title,card.description,()=>{if(!allowed()||current()!==s||!s.shopOffers.includes(quote))return;if(!confirm(card.confirmation+' Spend '+quote.cost+' Gold? Upgrade is run-local; no refund on restart.'))return;action(x=>x.buyShopUpgrade(quote,true));},quote.cost>s.gold,card));}
+   if(quotes)for(const quote of quotes){const card=upgradeCard(quote,s.progression,FUSION_CATALOG);for(const option of specializationCards(quote,card)){const c=option.card;panel.append(makeButton(c.title,c.description,()=>{if(!allowed()||current()!==s||!s.shopOffers.includes(quote))return;if(!confirm(c.confirmation+' Spend '+quote.cost+' Gold? Upgrade is run-local; no refund on restart.'))return;action(x=>buyUpgrade(x,quote,option.id));},quote.cost>s.gold,c));}}
    if(machine){for(const [id,opt] of Object.entries(UNSTABLE_OPTIONS))panel.append(makeButton(opt.name,opt.gain+' / '+opt.cost,()=>{if(current()===s&&s.machineOpen)action(x=>x.chooseUnstable(id));}));panel.append(makeButton('Decline','Consume machine without mutation',()=>{if(current()===s&&s.machineOpen)action(x=>x.chooseUnstable('decline'));}));}
   }
   if(s.runResult!==lastResult||force){const el=$('result');el.hidden=!s.runResult;if(s.runResult){const r=s.runResult;el.textContent=r.outcome.toUpperCase()+' · '+r.elapsed.toFixed(1)+'s · '+r.kills+' kills · Level '+r.level+'\nXP collected '+r.xpCollected+' / pending '+r.xpPending+' · Gold collected '+r.goldCollected+' · Spent '+r.goldSpent+' (auto '+r.autoGoldSpent+')\nWallet '+r.walletBalance+' · '+(r.outcome==='victory'?'Remaining Gold settled':'Uncollected Gold forfeited: '+r.goldPending)+' · Boss '+(r.bossCleared?'cleared':'not cleared');if(!force)playSound?.(r.outcome);}}

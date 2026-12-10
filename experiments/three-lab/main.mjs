@@ -33,6 +33,7 @@ import {createBurstEffects} from './engine/burst-effects.mjs';
 import {createCombatFeedback,impactColor} from './engine/combat-feedback.mjs';
 import {createCombatStreaks,effectBudget} from './engine/combat-streaks.mjs';
 import {createFusionHost,sweepScale} from './engine/fusion-host.mjs';
+import {createEvolutionHost,createEvolutionEffects} from './engine/evolution-host.mjs';
 import {createCreaturePool} from './engine/creature-pool.mjs';
 import {createCreatureVisibility} from './engine/spatial-visibility.mjs';
 import {resolutionConfig,createAdaptiveResolution} from './engine/adaptive-resolution.mjs';
@@ -132,7 +133,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
  const genes=o.genetics.profile;const plan=isPlayer?playerMutation.sync(p,t,reduced||defeated||['settlement','victory','abandoned','defeat'].includes(sim.runPhase)):null;
  const quiet=isPlayer&&(defeated||['settlement','victory','abandoned','defeat'].includes(sim.runPhase));if(quiet)hit=null;
  if(isPlayer){
-  visual=samplePlayerPresentation(o.presentationState,{progression:p,cues:w,heading,time:t,dt,reduced,defeated,fatalImpact,bounce,gaitRoll,hitTilt:hit?.tilt||0,id,gait,runPhase:sim.runPhase,runOutcome:sim.runResult?.outcome,fusionResponse:fusionHost.response(sim)});
+  visual=samplePlayerPresentation(o.presentationState,{progression:p,cues:w,heading,time:t,dt,reduced,defeated,fatalImpact,bounce,gaitRoll,hitTilt:hit?.tilt||0,id,gait,runPhase:sim.runPhase,runOutcome:sim.runResult?.outcome,fusionResponse:fusionHost.response(sim),evolutionResponse:evolutionHost.response(sim)});
   o.presentationState=visual.state;heading=visual.heading;
  }else{
   const transition=sampleEnemyTransition(o.enemyTransition,{kind:ROLE_KEYS.includes(o.visualKind)?o.visualKind:o.kind,act,gait:gait||{},time:t,reduced});
@@ -162,7 +163,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
  const accentPulse=roleAccentScale(o.visualKind,act,reduced);for(const a of o.accents){a.node.position.set(...point(a.d));a.node.scale.set(...a.scale.map(v=>v*accentPulse));}
  if(o.mark){const m=directionalMark(latestHits.get(isPlayer?-1:id),t,heading,reduced,quiet);o.mark.visible=!!m;if(m){o.mark.position.set(...point(m.direction));o.mark.scale.set(...m.scale);o.mark.rotation.set(0,Math.atan2(m.direction[0],m.direction[2]),0);}}
  o.body.updateMatrix();const legAnchors=[];
- o.feet=stepFeet(o.feet,{x:o.root.position.x,z:o.root.position.z,heading,scale:bulk,t,count:o.legs.length,speed:p.speed||0,reduced:reduced||defeated,world:WORLD});
+ o.feet=stepFeet(o.feet,{x:o.root.position.x,z:o.root.position.z,heading,scale:bulk,t,count:o.legs.length,speed:p.speed||0,reduced:reduced||defeated,world:WORLD,stance:visual?.combatStyle?.stance});
  for(let i=0;i<o.legs.length;i++){
   const side=i%2?-1:1,row=Math.floor(i/2),z=5-row*8;
   const d=shift('hip'+(row===0?'Front':'Rear')+(side<0?'Left':'Right'));hipScratch.set(side*6+d[0],17+d[1],z+d[2]).applyMatrix4(o.body.matrix);
@@ -188,7 +189,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
  if(visual){
   const bounds=o.eyeRigs.map((eye,i)=>({id:'eye'+i,center:eye.position.toArray(),radius:i?4.5:5.5}));bounds.push({id:'jaw',center:o.jaw.position.toArray(),radius:Math.max(...o.jaw.scale.toArray())});
   for(let i=0;i<2;i++){const hand=o.arms[i][3];bounds.push({id:'hand'+i,center:hand.position.toArray(),radius:Math.max(...hand.scale.toArray())});}
-  playerMutation.pose({elapsed:t,weapon:quiet?{}:w,hit:hit?.flash||0,reduced:reduced||quiet,protectedBounds:bounds,legAnchors,shockProgress:visual.fusion.progress,attachment:visual.attachment,fusion:visual.fusion,acidMorph:visual.acidMorph});
+  playerMutation.pose({elapsed:t,weapon:quiet?{}:w,hit:hit?.flash||0,reduced:reduced||quiet,protectedBounds:bounds,legAnchors,shockProgress:visual.fusion.progress,attachment:visual.attachment,fusion:visual.fusion,acidMorph:visual.acidMorph,fusionResponse:visual.fusionResponse,evolutionResponse:visual.evolutionResponse,actorHeading:heading});
   for(const limb of [...o.limbRig.legs,...o.limbRig.arms])limb.mesh.material=playerSkin.get('player','skin',{hit:hit?.flash||0});
  }
  if(o.detailRig)o.detailRig.update(sampleCreatureDetails({kind:o.visualKind,id,coreScale:o.core.scale.toArray(),hp:damageMarks?health?.hp:undefined,maxHp:damageMarks?health?.maxHp:undefined,bossDetail}));
@@ -201,7 +202,7 @@ const playerMutation=createPlayerMutationRig({THREE,actor:player,unitGeometry:ba
 const creaturePool=createCreaturePool({scene,create:makeCreature,
  onReuse:actor=>runCreatureCleanup([()=>actor.limbRig.reset(),()=>actor.detailRig?.reset(),()=>{actor.detail='high';actor.genetics=null;actor.enemyTransition=null;}],'Creature reuse failed'),onDiscard:actor=>runCreatureCleanup([()=>actor.limbRig.dispose(),()=>actor.detailRig?.dispose()],'Creature discard failed')});
 const deathRingGeo=new THREE.RingGeometry(.82,1,32),deathRingMat=new THREE.MeshBasicMaterial({color:0xd0b58e,transparent:true,opacity:.5,depthWrite:false,side:THREE.DoubleSide});
-const combatFeedback=createCombatFeedback(),fusionHost=createFusionHost(),impactTint=new THREE.Color();
+const combatFeedback=createCombatFeedback(),fusionHost=createFusionHost(),evolutionHost=createEvolutionHost(),impactTint=new THREE.Color();
 $('impact-camera').checked=params.get('impactCamera')==='1';
 let impacts=[],impactGroups=new Map();const latestHits=new Map();const particles=new THREE.InstancedMesh(ball,new THREE.MeshBasicMaterial({color:0xffffff}),MAX_IMPACTS*6);particles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);particles.frustumCulled=false;particles.count=0;particles.setColorAt(0,impactTint.setHex(0xd4bf8a));particles.instanceColor.setUsage(THREE.DynamicDrawUsage);scene.add(particles);const particleTransform=new THREE.Object3D();
 function updateImpacts(reduced,rewards,budget){const {events,cue}=combatFeedback.consume(sim.drainImpacts(),sim.elapsed,rewards);polish.push(events);if(cue)audio.cue(cue);queueDeaths(events,reduced);impacts=activeImpacts(impacts,events,sim.elapsed);impactGroups=indexImpactsByTarget(impacts);latestHits.clear();let count=0;for(const event of impacts){latestHits.set(event.target,event);if(!budget.particles)continue;impactTint.setHex(impactColor(event));for(let i=0;i<budget.particles;i++){const p=impactParticle(event,i,sim.elapsed);particleTransform.position.set(p.x,p.y,p.z);particleTransform.scale.setScalar(p.size);particleTransform.updateMatrix();particles.setColorAt(count,impactTint);particles.setMatrixAt(count++,particleTransform.matrix);}}particles.count=count;particles.instanceMatrix.needsUpdate=true;if(count)particles.instanceColor.needsUpdate=true;}
@@ -226,7 +227,7 @@ const roleVisuals={
 const roleItems=Object.fromEntries(Object.keys(roleVisuals).map(k=>[k,[]]));
 const roleBatches=Object.fromEntries(Object.entries(roleVisuals).map(([k,v])=>[k,batch(v.material,48,4,8,v.geometry)]));
 const itemBatches=[shotBatch,hostileBatch,bubbleBatch,pickupBatch,goldBatch,...Object.values(roleBatches)];
-const burstEffects=createBurstEffects({THREE,scene}),combatStreaks=createCombatStreaks({THREE,scene});
+const burstEffects=createBurstEffects({THREE,scene}),combatStreaks=createCombatStreaks({THREE,scene}),evolutionEffects=createEvolutionEffects({THREE,scene});
 const machineMarker=mesh(new THREE.CylinderGeometry(22,28,32,8),mat(0x8b76a5,.45),scene);machineMarker.visible=false;
 const machineRing=mesh(new THREE.RingGeometry(86,90,40),new THREE.MeshBasicMaterial({color:0xd9a8ef,transparent:true,opacity:.45,side:THREE.DoubleSide}),scene);machineRing.rotation.x=-Math.PI/2;machineRing.visible=false;
 function removeActor(o){spatial.consumeStale(o);creaturePool.release(o);}
@@ -299,8 +300,8 @@ function newSimulation(wallet){
 }
 function resetScene(){
  cancelBenchmark('restart');gameBenchmark=null;delete stage.dataset.benchmark;delete stage.dataset.benchmarkStatus;
- polish.reset();burstEffects.clear();combatStreaks.clear();clearMap(actors);for(const id of corpses.keys())removeCorpse(id);for(const itemBatch of itemBatches)itemBatch.clear();
- combatFeedback.reset();fusionHost.reset();impacts=[];impactGroups.clear();latestHits.clear();particles.count=0;heading=0;cameraState=null;player.gait=null;player.feet=null;player.presentationState=null;player.limbRig.reset();playerMutation.reset();paused=false;resetInput();
+ polish.reset();burstEffects.clear();combatStreaks.clear();evolutionEffects.clear();clearMap(actors);for(const id of corpses.keys())removeCorpse(id);for(const itemBatch of itemBatches)itemBatch.clear();
+ combatFeedback.reset();fusionHost.reset();evolutionHost.reset();impacts=[];impactGroups.clear();latestHits.clear();particles.count=0;heading=0;cameraState=null;player.gait=null;player.feet=null;player.presentationState=null;player.limbRig.reset();playerMutation.reset();paused=false;resetInput();
  $('pause').textContent='Pause';frameMetrics.reset();adaptive.resetEvidence();frames=9;frameLoop.resetClock();ui.refresh(true);frameLoop.start();
 }
 function restart(){
@@ -360,7 +361,7 @@ function teardown(){
  const safely=fn=>{try{fn();}catch(error){console.error(error);}};
  safely(()=>audio.dispose());safely(()=>clearMap(actors));safely(()=>{for(const id of corpses.keys())removeCorpse(id);});
  safely(()=>creaturePool.drainIdle());safely(()=>playerMutation.dispose());safely(()=>player.limbRig.dispose());
- safely(()=>arenaDetails.dispose());safely(()=>burstEffects.dispose());safely(()=>combatStreaks.dispose());
+ safely(()=>arenaDetails.dispose());safely(()=>burstEffects.dispose());safely(()=>combatStreaks.dispose());safely(()=>evolutionEffects.dispose());
  const geometries=new Set([ball,flat,rod,xpGeo,goldGeo,...Object.values(roleVisuals).map(v=>v.geometry),deathRingGeo,warnPlane,...Object.values(cores),...Object.values(teethByKind)]),materials=new Set([shotMat,hostileMat,coinMat,goldMat,...Object.values(roleVisuals).map(v=>v.material),ivory,pupil,mouthMat,organMat,bubbleMat,electricMat,shadowMat,warnMat,spawnMat,controlMat,deathRingMat,...Object.values(mats),...Object.values(coreMats),...Object.values(flashMats),playerFlashSkin]);
  scene.traverse(node=>{if(node.geometry)geometries.add(node.geometry);if(node.material)for(const m of Array.isArray(node.material)?node.material:[node.material])materials.add(m);});
  for(const batch of itemBatches)safely(()=>batch.dispose());safely(()=>particles.dispose());
@@ -378,7 +379,7 @@ function frame(_now,dt,frameMs){
  if(measuring)dt=frameMs>0?BENCHMARK_STEP:0;
  const mark=measuring?()=>performance.now():()=>0,begin=mark();
  if(profiling)frameMetrics.record(frameMs);
- const move=input(),oldX=sim.position.x,oldY=sim.position.y,oldGold=sim.gold,oldKills=sim.kills;const result=runHost.tick(dt,move,ui.policy());if(result.kind==='xp'||result.kind==='gold')ui.feedback('Auto upgrade: '+result.id);const reduced=$('reduced').checked,budget=effectBudget($('combat-effects').value,reduced);updateImpacts(reduced,{killed:sim.kills>oldKills,collected:sim.gold>oldGold},budget);fusionHost.sample(sim);
+ const move=input(),oldX=sim.position.x,oldY=sim.position.y,oldGold=sim.gold,oldKills=sim.kills;const result=runHost.tick(dt,move,ui.policy());if(result.kind==='xp'||result.kind==='gold')ui.feedback('Auto upgrade: '+result.id);const reduced=$('reduced').checked,budget=effectBudget($('combat-effects').value,reduced);updateImpacts(reduced,{killed:sim.kills>oldKills,collected:sim.gold>oldGold},budget);fusionHost.sample(sim);evolutionHost.sample(sim);
  const simulationEnd=mark();
  cameraState=sampleCamera(cameraState,cameraFraming(viewportWidth,viewportHeight,$('camera-mode').value),dt,reduced);
  if(Math.abs(camera.fov-cameraState.fov)>1e-4){camera.fov=cameraState.fov;camera.updateProjectionMatrix();}
@@ -402,6 +403,7 @@ function frame(_now,dt,frameMs){
  const machine=sim.machinePosition;machineMarker.visible=machineRing.visible=!!machine&&!sim.runResult;if(machine){machineMarker.position.set(machine.x,16,machine.y);machineRing.position.set(machine.x,.6,machine.y);}
  const streakCount=combatStreaks.sync({shots:sim.shots,hostileShots:sim.hostileShots,bubbles:sim.bubbles,impacts,elapsed:sim.elapsed,limit:sim.runResult?0:budget.streaks});
  burstEffects.sync(sim.runResult?[]:fusionHost.bursts(sim.bursts),sim.elapsed,reduced);
+ evolutionEffects.sync(sim.runResult?[]:evolutionHost.releases(),reduced||!budget.streaks);
  sweep.visible=!!sim.sweep&&!sim.runResult;if(sweep.visible){sweep.position.set(sim.sweep.x,.4,sim.sweep.y);const scale=sweepScale(sim.sweep);sweep.scale.set(scale,scale,1);sweep.rotation.set(-Math.PI/2,0,-sim.sweep.angle);sweep.material.opacity=reduced||!budget.streaks?.55:.55+.23*Math.max(0,1-(sim.elapsed-sim.sweep.born)/.18);}
  const points=sim.arc?.points||sim.bursts.find(b=>b.chain?.length>1)?.chain||[];const count=Math.min(32,points.length);for(let i=0;i<count;i++){arcPositions[i*3]=points[i].x;arcPositions[i*3+1]=16;arcPositions[i*3+2]=points[i].y;}arcGeo.attributes.position.needsUpdate=true;arcGeo.setDrawRange(0,count);electricArc.visible=count>1&&!sim.runResult;
  const nextRatio=adaptive.sample(frameMs,!sim.paused&&!sim.runResult&&!runHost.saveBlocked);if(nextRatio!==null){renderer.setPixelRatio(nextRatio);frameMetrics.reset();frames=9;}
