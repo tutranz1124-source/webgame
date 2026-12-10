@@ -15,7 +15,7 @@ export function dermalLayers(x,y,z,kind='enemy'){
  const ridge=(.5+.5*Math.cos(11*y+4*x+seed+1.5*Math.sin(z*5)))*Math.max(0,-z);
  return {dorsal,belly,ridge};
 }
-export function livingSkinTint(x,y,z,kind='enemy',rank=0){
+export function livingSkinTint(x,y,z,kind='enemy',rank=0,pattern=null){
  const base=creatureSurfaceTint(x,y,z,kind);
  if(![x,y,z].every(Number.isFinite))return base;
  const r=clamp(Number.isFinite(rank)?rank:0,0,5)/5;
@@ -24,14 +24,17 @@ export function livingSkinTint(x,y,z,kind='enemy',rank=0){
  const weight=vein*(.025+.06*r)*(.5+.5*Math.max(0,-z));
  const {dorsal,belly,ridge}=dermalLayers(x,y,z,kind);
  const face=facialPigment(x,y,z,kind),seam=enemyDorsalRelief(x,y,z,kind);
- return base.map((v,i)=>clamp(v+pores*.018-weight*[1,.55,.24][i]-dorsal*[.10,.07,.045][i]+belly*[.07,.055,.035][i]-ridge*.025-seam*.8-face.socket*[.075,.095,.065][i]+face.cheek*[.055,.04,.025][i]-face.mouth*[.045,.055,.04][i],.70,1));
+ const tint=base.map((v,i)=>clamp(v+pores*.018-weight*[1,.55,.24][i]-dorsal*[.10,.07,.045][i]+belly*[.07,.055,.035][i]-ridge*.025-seam*.8-face.socket*[.075,.095,.065][i]+face.cheek*[.055,.04,.025][i]-face.mouth*[.045,.055,.04][i],.70,1));
+ // Only the explicitly supplied, player-local art sampler can affect pigment.
+ if(kind!=='player'||!pattern)return tint;
+ const factor=clamp(pattern(x,y,z),.8,1);return tint.map(v=>v*factor);
 }
-export function applyLivingSkin(THREE,target,unit,kind,rank=0){
+export function applyLivingSkin(THREE,target,unit,kind,rank=0,pattern=null){
  const p=unit.attributes.position,q=target.attributes.position;
  if(p.count!==q.count)throw new RangeError('Skin topology mismatch');
  const existing=target.attributes.color;
  const colors=existing?.count===p.count?existing.array:new Float32Array(p.count*3);
- for(let i=0;i<p.count;i++)colors.set(livingSkinTint(p.getX(i),p.getY(i),p.getZ(i),kind,rank),i*3);
+ for(let i=0;i<p.count;i++)colors.set(livingSkinTint(p.getX(i),p.getY(i),p.getZ(i),kind,rank,pattern),i*3);
  if(existing?.array===colors)existing.needsUpdate=true;else target.setAttribute('color',new THREE.BufferAttribute(colors,3));
  return target;
 }
