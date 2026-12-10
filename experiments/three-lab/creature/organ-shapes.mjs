@@ -44,7 +44,7 @@ const proximalRelief=Object.freeze({
  'fortress-pod':.08,'fortress-lobed':.10,'fortress-crown':.12,
  tip:.06,'branched-tip':.08,'crowned-tip':.09
 });
-export function organPoint(shape,x,y,z){
+function proximalPoint(shape,x,y,z){
  const p=organPointG08(shape,x,y,z),amp=Object.hasOwn(proximalRelief,shape)?proximalRelief[shape]:0;
  if(!amp||y>=0||y<=-1)return p;
  const w=Math.sin(Math.PI*(-y))**2;
@@ -52,6 +52,22 @@ export function organPoint(shape,x,y,z){
  const cap=Math.sqrt(Math.max(0,1-p[1]*p[1]));
  const factor=lateral>1e-12?Math.min(1+amp*w,Math.max(1,cap/lateral)):1;
  return [p[0]*factor,p[1],p[2]*factor];
+}
+// Distal cross-sections distinguish the four direct organ families without
+// enlarging the established clearance sphere or moving the axial poles.
+// U-shaped nozzle: flattened depth; seed husk: narrow width; toxic vent:
+// both axes contract; horn: blade-like depth. Only the distal half changes.
+const distalProfiles=Object.freeze({
+ 'secretion-pod':[.04,.24],'secretion-lobed':[.05,.28],'secretion-crown':[.06,.32],
+ 'seed-husk':[.24,.04],'seed-cluster':[.28,.05],'seed-crown':[.32,.06],
+ 'toxic-vent':[.16,.16],'toxic-cluster':[.20,.20],'toxic-crown':[.24,.24],
+ 'horn-tapered':[.08,.26],'horn-ribbed':[.10,.30],'horn-crowned':[.12,.34]
+});
+export function organPoint(shape,x,y,z){
+ const p=proximalPoint(shape,x,y,z);
+ if(y<=0||y>=1||!Object.hasOwn(distalProfiles,shape))return p;
+ const [u,v]=distalProfiles[shape],w=Math.sin(Math.PI*y)**2;
+ return [p[0]*(1-u*w),p[1],p[2]*(1-v*w)];
 }
 export function createOrganGeometryBank(unit){
  if(!unit||typeof unit.clone!=='function')throw new TypeError('Unit geometry required');
