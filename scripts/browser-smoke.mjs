@@ -20,6 +20,25 @@ function observe(page){page.on('pageerror',e=>evidence.errors.push(e.message));p
 async function gameReady(page){try{await page.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('HP ')&&!document.querySelector('#restart').disabled,{},{timeout:30000});}catch(e){const state=await page.evaluate(()=>({status:document.querySelector('#status')?.textContent,bootError:document.querySelector('#boot-error')?.textContent,stage:{...document.querySelector('#stage')?.dataset}})).catch(()=>null);console.error('GAME_BOOT_FAILURE',JSON.stringify({url:page.url(),state,errors:evidence.errors.slice(-12)}));throw e;}}
 async function requiredGate(page,name){const actual=await page.locator('#stage').getAttribute('data-'+name)==='true';if(integrated)assert.equal(actual,true,'Required integrated gate missing: '+name);return actual;}
 async function openSettings(page){const details=page.locator('#advanced-settings');if(!await details.evaluate(el=>el.open))await details.locator('summary').click();}
+async function adaptiveSurface(page,count,mapped){
+ const handle=await page.waitForFunction(({count,mapped})=>{
+  const d=document.querySelector('#stage')?.dataset;if(!d?.organSurface)return false;
+  const surface=JSON.parse(d.organSurface),rows=surface.regions.filter(r=>r.tag==='adaptive');
+  return surface.enabled===mapped&&rows.reduce((n,r)=>n+r.count,0)===count?{surface,rows,skin:JSON.parse(d.skinTexture)}:false;
+ },{count,mapped});
+ const actual=await handle.jsonValue();await handle.dispose();
+ assert.equal(actual.rows.reduce((n,r)=>n+r.count,0),count);
+ assert.equal(actual.skin.textureCount,mapped?3:0);
+ for(const row of actual.rows){
+  assert.equal(row.uv,true);assert.equal(row.mapped,mapped);assert.equal(row.expectedMapped,mapped);
+  if(mapped){
+   assert.deepEqual(row.normal,row.expectedNormal);
+   // C2 isotropic recipe and C4 directional successor are both supported.
+   assert.equal(row.normal[0],.12);assert.ok([.12,.30].includes(row.normal[1]));
+  }
+ }
+ return actual;
+}
 async function seed(page){await page.addInitScript(({key})=>{if(localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify({version:1,revision:0,gold:100}));},{key});}
 async function balance(page){return page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);}
 try{
@@ -399,9 +418,24 @@ try{
    await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
    const held=await g08Page.locator('#stage').evaluate(el=>({visual:JSON.parse(el.dataset.adaptivePresentation),core:JSON.parse(el.dataset.coreAdaptation),time:el.dataset.simElapsed,frame:Number(el.dataset.profileFrame)}));assert.deepEqual(held.visual.learned,held.core);
    await g08Page.waitForFunction(f=>Number(document.querySelector('#stage').dataset.profileFrame)>f+2,held.frame);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);assert.deepEqual(JSON.parse(await g08Page.locator('#stage').getAttribute('data-adaptive-presentation')),held.visual);
+   if(integrated)await adaptiveSurface(g08Page,6,false);
    await g08Page.screenshot({path:output+'/g10-adaptive-membrane.png'});
    await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>{const s=JSON.parse(document.querySelector('#stage').dataset.adaptivePresentation??'{}');return s.learned===null&&s.receipts?.length===0;});
+   if(integrated)await adaptiveSurface(g08Page,0,false);
    pass('G10 Adaptive Membrane learned source, actual mitigation, pause and restart');
+   if(integrated){
+    // Geometry/material evidence is independent of mitigation receipts.
+    await g08Page.goto(host+'/?practice=1&g08=1&director=1&adaptiveMembrane=1&preset=adaptive-membrane&profile=1&skinTexture=256');await gameReady(g08Page);
+    await requiredGate(g08Page,'organ-surface-enabled');
+    const full=await adaptiveSurface(g08Page,6,true);
+    await g08Page.screenshot({path:output+'/g11-adaptive-regional-pbr.png'});
+    await openSettings(g08Page);await g08Page.locator('#reduced').check();
+    const reduced=await adaptiveSurface(g08Page,6,true);
+    await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);
+    const reset=await adaptiveSurface(g08Page,0,true);
+    await writeFile(output+'/g11-adaptive-regional-pbr.json',JSON.stringify({full,reduced,reset},null,2));
+    pass('G11 Adaptive Membrane six visible UV-mapped panels, shared maps, reduced motion and restart removal');
+   }
   }
   // Runtime torso PBR maps, fixed quality per unsaved renderer lifetime.
   if(textureAvailable){
