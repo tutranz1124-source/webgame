@@ -13,6 +13,19 @@ const PROFILES=Object.freeze({
  handshake:profile([-1,-.045,-.08,-2,3.5,.85,.03,.045,0],[.4,.085,.11,4,2.5,1,.10,-.035,0],[-.15,.025,-.025,1,.7,.3,.02,0,0])
 });
 export const COMBAT_STYLE_IDS=Object.freeze(Object.keys(PROFILES));
+// G10: authored recovery beats on the actual post-release phase.
+// Each fraction is normalized to core's existing follow-through window.
+// No extra attack, anticipation or timer. Legacy explicit clips stay intact.
+const BEATS=Object.freeze({
+ spit:Object.freeze({at:.36,settle:Object.freeze([-.18,-.035,0,0,.25,.2,.025,.025,.035])}),
+ slappy:Object.freeze({at:.48,sweep:.72}),
+ bubble:Object.freeze({at:.48,settle:Object.freeze([-.3,-.025,0,0,.35,.3,0,.025,.055])}),
+ wiring:Object.freeze({at:.28,settle:Object.freeze([-.12,-.025,.018,0,.55,.32,.015,.015,0])}),
+ shock:Object.freeze({at:.42}),
+ slobber:Object.freeze({at:.52,sweep:.56}),
+ acid:Object.freeze({at:.4}),
+ handshake:Object.freeze({at:.35,sweep:.45})
+});
 const ZERO=Object.freeze(Array(9).fill(0));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:0));
 const mix=(a,b,t)=>{const u=clamp(t,0,1),s=u*u*(3-2*u);return a.map((v,i)=>v+(b[i]-v)*s);};
@@ -22,7 +35,10 @@ function sampleClip(a){
  if(a.releasedAt!==undefined){
   if(!Number.isFinite(a.releasedAt)||a.releasedAt<0)return ZERO;
   if(a.phase==='active')return contact;
-  if(a.phase==='follow-through')return mix(contact,ZERO,u);
+  if(a.phase==='follow-through'){
+   const beat=BEATS[a.weapon],rest=beat.settle??settle;
+   return u<=beat.at?mix(contact,rest,u/beat.at):mix(rest,ZERO,(u-beat.at)/(1-beat.at));
+  }
   return ZERO;
  }
  switch(a.phase){
@@ -40,10 +56,20 @@ export function sampleCombatStyle(attacks=[],heading=0,neutral=false){
  const list=!neutral&&Array.isArray(attacks)&&attacks.length<=PLAYER_ATTACK_IDS.length?attacks:[];
  for(const a of list){
   const v=sampleClip(a);if(v===ZERO)continue;
-  for(let i=0;i<sum.length;i++)sum[i]+=v[i];
   const angle=Number.isFinite(a.heading)&&Number.isFinite(heading)?a.heading-heading:0;
   const melee=['slappy','slobber','handshake'].includes(a.weapon);
-  if(melee){arm[0]+=Math.sin(angle)*v[3];arm[1]+=v[4];arm[2]+=Math.cos(angle)*v[3];counter[0]-=Math.sin(angle)*v[3]*.25;counter[1]+=v[5]*.65;counter[2]-=Math.cos(angle)*v[3]*.25;}
+  const postRelease=a.releasedAt!==undefined;
+  for(let i=0;i<sum.length;i++)sum[i]+=v[i];
+  // Body weight follows the accepted cast direction, not a fixed right lean.
+  // The additive hand accent follows a small cross-body arc after contact.
+  // Base arm reach and all hit geometry still belong to the existing layers.
+  let reachAngle=angle;
+  if(melee&&postRelease){
+   sum[2]+=v[2]*(Math.sin(angle)-1);
+   sum[1]+=v[2]*.35*Math.cos(angle);
+   if(a.phase==='follow-through')reachAngle-=BEATS[a.weapon].sweep*Math.sin(Math.PI*a.progress)**2;
+  }
+  if(melee){arm[0]+=Math.sin(reachAngle)*v[3];arm[1]+=v[4];arm[2]+=Math.cos(reachAngle)*v[3];counter[0]-=Math.sin(reachAngle)*v[3]*.25;counter[1]+=v[5]*.65;counter[2]-=Math.cos(reachAngle)*v[3]*.25;}
   else{arm[1]+=v[4]*.5;counter[1]+=v[4]*.5;}
   if(a.weapon==='spit'||a.weapon==='slobber')organGland+=v[8];
   if(['bubble','shock','acid'].includes(a.weapon))organGut+=v[8];

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {previewFixtures,seekFixture} from './preview-fixtures.mjs';
 import {createPreviewRig} from './preview-rig.mjs';
+import {createSkinTextureBank,createOrganSurfaceParams} from './skin-textures.mjs';
 import {ART_THEME_IDS,createBiomeDressing} from '../world/biome-dressing.mjs';
 
 // Actual Three.js CPU scene graph and geometry; no WebGL context or FPS claim.
@@ -104,4 +105,45 @@ test('player torso pattern changes only vertex color across mutation, rewind and
   assert.ok(changed>0,id+' pattern visible in vertex colors');
  }}finally{a.dispose();b.dispose();}
  aTrack.assertDisposed('default pattern');bTrack.assertDisposed('custom pattern');
+});
+
+test('actual Three torso PBR maps are shared across creatures and remain valid through morph',()=>{
+ const bank=createSkinTextureBank(THREE,256),params=bank.materialParams(),scene=new THREE.Scene(),disposals=new Map(Object.values(params).map(tex=>[tex,0]));
+ for(const tex of disposals.keys())tex.addEventListener('dispose',()=>disposals.set(tex,disposals.get(tex)+1));
+ assert.equal(params.map.colorSpace,THREE.SRGBColorSpace);assert.equal(params.normalMap.colorSpace,THREE.NoColorSpace);assert.equal(params.roughnessMap.colorSpace,THREE.NoColorSpace);
+ const a=createPreviewRig(THREE,mergeGeometries,scene,'player',{morphology:true,skinTextures:bank}),b=createPreviewRig(THREE,mergeGeometries,scene,'enemy',{skinTextures:bank});
+ try{
+  for(const id of ['g08-spit-1','g08-spit-5','g08-fortress-3']){
+   a.update(seekFixture(previewFixtures().find(f=>f.id===id),1));b.update(seekFixture(previewFixtures().find(f=>f.id==='enemy-idle'),1));
+   for(const rig of [a,b]){let textured=0;rig.root.traverse(o=>{if(o.isMesh&&o.material.map){textured++;assert.equal(o.material.map,params.map);assert.equal(o.material.normalMap,params.normalMap);assert.equal(o.material.roughnessMap,params.roughnessMap);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);assert.ok(o.geometry.attributes.uv.array.every(Number.isFinite));}});assert.equal(textured,1);}
+  }
+ }finally{a.dispose();b.dispose();for(const count of disposals.values())assert.equal(count,0);bank.dispose();bank.dispose();}
+ for(const count of disposals.values())assert.equal(count,1);assert.equal(scene.children.length,0);
+});
+
+test('regional PBR uses only UV-bearing meshes and one borrowed map set through mutation poses',()=>{
+ const bank=createSkinTextureBank(THREE,256),params=bank.materialParams(),scene=new THREE.Scene(),counts=new Map(Object.values(params).map(tex=>[tex,0]));
+ for(const tex of counts.keys())tex.addEventListener('dispose',()=>counts.set(tex,counts.get(tex)+1));
+ const ids=['g08-spit-5','g08-bubble-5','g08-wiring-5','g08-acid-5','g08-fortress-3','g08-bone-5','g08-tendril-5'];
+ const strengths=new Set();let inspected=0;
+ try{
+  for(const id of ids){
+   const f=previewFixtures().find(f=>f.id===id);assert.ok(f,id);
+   const rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{...options(f),skinTextures:bank,regionalTextures:true});
+   try{for(const time of [0,.3,1]){
+    rig.update(seekFixture(f,time));
+    rig.root.traverse(o=>{
+     if(!o.isMesh||!o.material.map)return;
+     assert.equal(o.material.map,params.map);assert.equal(o.material.normalMap,params.normalMap);assert.equal(o.material.roughnessMap,params.roughnessMap);
+     assert.ok(o.geometry.attributes.uv,id+' UV');assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);
+     assert.ok(o.geometry.attributes.uv.array.every(Number.isFinite));
+     strengths.add(o.material.normalScale.x);inspected++;
+    });
+   }}finally{rig.dispose();}
+  }
+  assert.ok(inspected>ids.length*3);
+  assert.ok(strengths.has(.45)&&strengths.has(.18)&&strengths.has(.08)&&strengths.has(.55));
+  for(const count of counts.values())assert.equal(count,0);
+ }finally{bank.dispose();bank.dispose();}
+ assert.equal(scene.children.length,0);for(const count of counts.values())assert.equal(count,1);
 });

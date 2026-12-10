@@ -16,7 +16,7 @@ async function ready(){
  throw Error('Preview unavailable');
 }
 function observe(page){page.on('pageerror',e=>evidence.errors.push(e.message));page.on('console',m=>{if(m.type()==='error')evidence.errors.push(m.text());});}
-async function gameReady(page){await page.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('HP ')&&!document.querySelector('#restart').disabled,{},{timeout:30000});}
+async function gameReady(page){try{await page.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('HP ')&&!document.querySelector('#restart').disabled,{},{timeout:30000});}catch(e){const state=await page.evaluate(()=>({status:document.querySelector('#status')?.textContent,bootError:document.querySelector('#boot-error')?.textContent,stage:{...document.querySelector('#stage')?.dataset}})).catch(()=>null);console.error('GAME_BOOT_FAILURE',JSON.stringify({url:page.url(),state,errors:evidence.errors.slice(-12)}));throw e;}}
 async function seed(page){await page.addInitScript(({key})=>{if(localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify({version:1,revision:0,gold:100}));},{key});}
 async function balance(page){return page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);}
 try{
@@ -24,7 +24,7 @@ try{
  browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  const context=await browser.newContext({viewport:{width:1280,height:800}});
  const owner=await context.newPage();observe(owner);await seed(owner);owner.on('dialog',d=>d.accept());
- await owner.goto(host+'/?profile=1&g08=1');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');pass('persistent boot with real WebGL canvas');
+ await owner.goto(host+'/?profile=1&g08=1');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-mutation-tray'),'true');const supportsLiveMutation=await owner.locator('#stage').getAttribute('data-live-mutation')==='true';pass('persistent boot with real WebGL canvas and default arena tray');
  assert.ok(await owner.locator('canvas').count()===1);
  assert.ok(await owner.locator('#hp-meter').isVisible());assert.ok(await owner.locator('#xp-meter').isVisible());
  assert.match(await owner.locator('#build').innerText(),/Weapons 1\/4.*Spit Gland 1/);
@@ -112,7 +112,8 @@ try{
  await trayPage.locator('#stage #upgrade .mutation-choices button').first().waitFor();
  const beforeTray=await trayPage.locator('#stage').boundingBox();
  const openTime=Number(await trayPage.locator('#stage').getAttribute('data-sim-elapsed'));
- await trayPage.waitForFunction(t=>document.querySelector('#stage').dataset.simPaused==='false'&&Number(document.querySelector('#stage').dataset.simElapsed)>t+.2,openTime);
+ if(supportsLiveMutation)await trayPage.waitForFunction(t=>document.querySelector('#stage').dataset.simPaused==='false'&&Number(document.querySelector('#stage').dataset.simElapsed)>t+.2,openTime);
+ else assert.equal(await trayPage.locator('#stage').getAttribute('data-sim-paused'),'true');
  assert.ok(await trayPage.locator('#stage #upgrade').isVisible(),'offer remains while simulation advances');
  assert.ok(await trayPage.locator('#auto').isChecked());
  await trayPage.locator('#mutation-tray-toggle').tap();assert.equal(await trayPage.locator('#upgrade').getAttribute('data-collapsed'),'true');assert.ok(await trayPage.locator('#auto').isChecked());
@@ -121,10 +122,12 @@ try{
  const panelBounds=await trayPage.locator('#upgrade').boundingBox();assert.ok(panelBounds.y>=beforeTray.y&&panelBounds.y+panelBounds.height<=beforeTray.y+beforeTray.height+1);
  await trayPage.screenshot({path:output+'/g09-mutation-tray-mobile.png'});
  await trayPage.locator('#upgrade .mutation-choices button').first().tap();await trayPage.locator('#upgrade').waitFor({state:'hidden'});assert.ok(await trayPage.locator('#auto').isChecked());
- pass('G09 default bottom XP tray portrait touch, live clock, collapse/reopen, unchanged arena and real choice');
+ pass('G09 default bottom XP tray portrait touch, '+(supportsLiveMutation?'live clock':'legacy core pause fallback')+', collapse/reopen, unchanged arena and real choice');
  const desktopTray=await trayContext.newPage();await desktopTray.setViewportSize({width:1280,height:800});observe(desktopTray);await desktopTray.goto(host+'/?practice=1&g08=1&mutationTrayTest=1&profile=1');await gameReady(desktopTray);await desktopTray.locator('#stage #upgrade .mutation-choices button').first().waitFor();
- assert.equal(await desktopTray.locator('#stage').getAttribute('data-mutation-tray'),'true');const desktopTime=Number(await desktopTray.locator('#stage').getAttribute('data-sim-elapsed'));await desktopTray.waitForFunction(t=>Number(document.querySelector('#stage').dataset.simElapsed)>t+.2,desktopTime);
- await desktopTray.locator('#advanced-settings > summary').click();await desktopTray.locator('#pause-on-level-up').check();await desktopTray.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');await desktopTray.locator('#pause').click();await desktopTray.locator('#pause-on-level-up').uncheck();await desktopTray.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');await desktopTray.locator('#pause').click();await desktopTray.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='false');await desktopTray.locator('#advanced-settings > summary').click();await desktopTray.screenshot({path:output+'/g09-live-mutation-desktop.png'});await desktopTray.close();pass('G09 default desktop arena overlay, live selection and independent manual pause');
+ assert.equal(await desktopTray.locator('#stage').getAttribute('data-mutation-tray'),'true');
+ if(await desktopTray.locator('#stage').getAttribute('data-g08')==='true')assert.equal(supportsLiveMutation,true,'integrated core must retain published live-mutation contract');
+ if(supportsLiveMutation){const desktopTime=Number(await desktopTray.locator('#stage').getAttribute('data-sim-elapsed'));await desktopTray.waitForFunction(t=>Number(document.querySelector('#stage').dataset.simElapsed)>t+.2,desktopTime);
+ await desktopTray.locator('#advanced-settings > summary').click();await desktopTray.locator('#pause-on-level-up').check();await desktopTray.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');await desktopTray.locator('#pause').click();await desktopTray.locator('#pause-on-level-up').uncheck();await desktopTray.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');await desktopTray.locator('#pause').click();await desktopTray.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='false');await desktopTray.locator('#advanced-settings > summary').click();await desktopTray.screenshot({path:output+'/g09-live-mutation-desktop.png'});pass('G09 default desktop arena overlay, live selection and independent manual pause');}else{assert.equal(await desktopTray.locator('#pause-on-level-up').isDisabled(),true);assert.equal(await desktopTray.locator('#stage').getAttribute('data-sim-paused'),'true');pass('G09 isolated legacy core retains honest pause fallback');}await desktopTray.close();
  await trayPage.goto(host+'/?practice=1&mutationTray=1&mutationTrayTest=fusion&profile=1');await gameReady(trayPage);
  const fusionCard=trayPage.locator('#upgrade .mutation-choices button').filter({hasText:'Shock Bubbles'});
  await fusionCard.waitFor();let dialogCount=0;trayPage.on('dialog',async d=>{dialogCount++;await d.accept();});
@@ -148,7 +151,7 @@ try{
  const g08Context=await browser.newContext({viewport:{width:1280,height:800}}),g08Page=await g08Context.newPage();observe(g08Page);
  g08Page.on('dialog',d=>d.accept());
  await g08Page.goto(host+'/?practice=1&g08=1&biome=containment&preset=g08-specialist&profile=1');await gameReady(g08Page);
- const g08Active=await g08Page.locator('#stage').getAttribute('data-g08')==='true';
+ const g08Active=await g08Page.locator('#stage').getAttribute('data-g08')==='true',textureAvailable=await g08Page.locator('#stage').getAttribute('data-skin-texture-supported')==='true';
  if(process.env.GITHUB_REF==='refs/heads/integration/g08')assert.ok(g08Active,'integrated G08 must expose the real practice gate');
  if(g08Active){
   assert.equal(await g08Page.locator('#stage').getAttribute('data-biome'),'containment');
@@ -190,6 +193,26 @@ try{
   await g08Page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-fortress&profile=1');await gameReady(g08Page);
   assert.match(await g08Page.locator('#build').innerText(),/Living Fortress 3/);assert.ok(await g08Page.locator('#shield-row').isVisible());
   await g08Page.waitForFunction(()=>Number(document.querySelector('#stage').dataset.fortressPulses)>0,{},{timeout:30000});await g08Page.screenshot({path:output+'/g08-fortress.png'});pass('G08 autonomous Fortress pulse rendered from actual receipt');
+  // Runtime torso PBR maps, fixed quality per unsaved renderer lifetime.
+  if(textureAvailable){
+   const evidenceRows=[];
+   for(const size of [0,256,512]){
+    await g08Page.goto(host+'/?practice=1&g08=1&director=1&profile=1&skinTexture='+size);await gameReady(g08Page);
+    await g08Page.waitForFunction(size=>{const a=JSON.parse(document.querySelector('#stage').dataset.skinTexture??'{}');return a.size===size&&a.mapped===(size>0)&&a.rendererTextures>=(size?3:0);},size);
+    await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
+    const art=JSON.parse(await g08Page.locator('#stage').getAttribute('data-skin-texture'));assert.equal(art.textureCount,size?3:0);assert.equal(art.baseLevelBytes,3*size*size*4);
+    const viewport=await g08Page.locator('#stage').boundingBox();if(evidenceRows.length)assert.deepEqual(viewport,evidenceRows[0].viewport);
+    await g08Page.screenshot({path:output+'/g10-torso-'+size+'.png'});evidenceRows.push({size,art,viewport});
+    await g08Page.locator('#restart').click();await gameReady(g08Page);await g08Page.waitForFunction(size=>{const a=JSON.parse(document.querySelector('#stage').dataset.skinTexture??'{}');return a.size===size&&a.mapped===(size>0);},size);
+    const after=JSON.parse(await g08Page.locator('#stage').getAttribute('data-skin-texture'));assert.equal(after.textureCount,art.textureCount);assert.equal(after.baseMaterials,art.baseMaterials);
+   }
+   await writeFile(output+'/g10-torso-textures.json',JSON.stringify(evidenceRows,null,2));
+   // Actual installed multi-mutation morphology, not just the unmutated base torso.
+   await g08Page.goto(host+'/?practice=1&g08=1&director=1&profile=1&skinTexture=256&preset=g08-arsenal');await gameReady(g08Page);
+   await g08Page.waitForFunction(()=>{const a=JSON.parse(document.querySelector('#stage').dataset.skinTexture??'{}');return a.size===256&&a.mapped&&a.textureCount===3;});
+   assert.match(await g08Page.locator('#build').innerText(),/Tendril.*2/);await g08Page.screenshot({path:output+'/g10-textured-arsenal.png'});
+   pass('G10 real torso PBR maps at off/256/512, shared bank, restart and mixed mutation morphology');
+  }
   await g08Page.goto(host+'/?practice=1&g08=1&biome=containment&preset=boss&profile=1');await gameReady(g08Page);
   await g08Page.waitForFunction(()=>Number(document.querySelector('#stage').dataset.bossArtTier)>=1&&Number(document.querySelector('#stage').dataset.bossArtSlots)>=2,{},{timeout:30000});
   const slots=Number(await g08Page.locator('#stage').getAttribute('data-boss-art-slots'));assert.ok(slots>=2&&slots<=5);await g08Page.screenshot({path:output+'/g08-boss.png'});pass('G08 live boss metamorph rig uses accepted tier');
@@ -261,7 +284,28 @@ try{
  await page.waitForFunction(()=>['complete','cancelled'].includes(document.querySelector('#stage').dataset.benchmarkStatus),{},{timeout:180000});
  const r=JSON.parse(await page.locator('#stage').getAttribute('data-benchmark'));await writeFile(output+'/crowd-36-rigid.json',JSON.stringify(r,null,2));
  const control=crowdReports.find(r=>r.config.crowd===36&&!r.config.lod&&!r.config.spatial);assert.equal(r.status,'complete',r.reason);assert.equal(r.validFrames,45);assert.equal(r.config.rigidBatch,true);assert.ok(r.metrics.maxRigidParts>r.metrics.maxRigidDraws);assert.ok(r.metrics.maxDrawCalls<control.metrics.maxDrawCalls);assert.deepEqual(r.final,control.final);crowdReports.push(r);await page.screenshot({path:output+'/crowd-36-rigid.png'});await c.close();pass('G08 rigid batching lowers draw calls with identical gameplay');
- await writeFile(output+'/g08-crowd-benchmark.json',JSON.stringify({...benchmarkEvidence,reports:crowdReports},null,2));for(const r of crowdReports)console.log('G08_CROWD',JSON.stringify({config:r.config,metrics:r.metrics}));pass('G08 12/24/36 actor crowd benchmark and gameplay parity');}
+ await writeFile(output+'/g08-crowd-benchmark.json',JSON.stringify({...benchmarkEvidence,reports:crowdReports},null,2));for(const r of crowdReports)console.log('G08_CROWD',JSON.stringify({config:r.config,metrics:r.metrics}));pass('G08 12/24/36 actor crowd benchmark and gameplay parity');
+ if(textureAvailable){
+  const textureReports=[];
+  for(const n of [12,24,36]){
+   const control=crowdReports.find(r=>r.config.crowd===n&&!r.config.lod&&!r.config.spatial&&!r.config.rigidBatch);assert.ok(control);assert.equal(control.config.skinTexture,0);textureReports.push(control);
+   for(const size of [256,512]){
+    const c=await browser.newContext({viewport:{width:1280,height:800},deviceScaleFactor:1,reducedMotion:'no-preference'}),page=await c.newPage();observe(page);
+    try{
+     await page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-arsenal&benchmark=1&dpr=0.75&crowd='+n+'&skinTexture='+size);await gameReady(page);
+     await page.waitForFunction(()=>['complete','cancelled'].includes(document.querySelector('#stage').dataset.benchmarkStatus),{},{timeout:180000});
+     const r=JSON.parse(await page.locator('#stage').getAttribute('data-benchmark'));await writeFile(output+'/texture-crowd-'+n+'-'+size+'.json',JSON.stringify(r,null,2));
+     assert.equal(r.status,'complete',JSON.stringify({reason:r.reason,changedKeys:r.changedKeys}));assert.equal(r.validFrames,45);assert.equal(r.warmupCompleted,15);assert.equal(r.invalidFrames,0);assert.equal(r.config.skinTexture,size);
+     assert.deepEqual({...r.config,skinTexture:0},control.config,'only texture quality may vary');assert.deepEqual(r.final,control.final,'texture quality must not affect gameplay');
+     assert.equal(r.metrics.maxDrawCalls,control.metrics.maxDrawCalls);assert.equal(r.metrics.maxTriangles,control.metrics.maxTriangles);assert.equal(r.metrics.maxTextures,control.metrics.maxTextures+3);
+     textureReports.push(r);await page.screenshot({path:output+'/texture-crowd-'+n+'-'+size+'.png'});
+    }finally{await c.close();}
+   }
+  }
+  await writeFile(output+'/g10-texture-benchmark.json',JSON.stringify({...benchmarkEvidence,reports:textureReports},null,2));
+  for(const r of textureReports)console.log('G10_TEXTURE_CROWD',JSON.stringify({config:r.config,metrics:r.metrics,final:r.final}));pass('G10 matched 12/24/36 actor texture tiers, draw topology and fixed-step gameplay parity');
+ }
+}
  assert.deepEqual(evidence.errors,[]);
 }finally{
  if(browser)await browser.close();

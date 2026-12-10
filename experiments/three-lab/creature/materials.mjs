@@ -37,14 +37,18 @@ export function organicMaterialSpec(kind,tag,{charge=0,hit=0,reduced=false}={},p
 
 // Inject THREE.MeshStandardMaterial from the installed renderer. Every material
 // is bank-owned; consumers must not mutate or dispose the returned instances.
-export function createOrganicMaterialBank(MeshStandardMaterial,{playerSkinColor}={}) {
+export function createOrganicMaterialBank(MeshStandardMaterial,{playerSkinColor,organSurfaceParams=null}={}) {
   if(typeof MeshStandardMaterial!=='function') throw new TypeError('Material constructor required');
   const color=normalizePlayerSkinColor(playerSkinColor),cache=new Map(); let disposed=false;
   return Object.freeze({
     get(kind,tag,cues) {
       if(disposed) throw new Error('Material bank disposed');
       const {key,params}=organicMaterialSpec(kind,tag,cues,color);
-      if(!cache.has(key)) cache.set(key,new MeshStandardMaterial(params));
+      if(!cache.has(key)){
+        const surface=tag==='skin'||tag==='pupil'||tag==='mouth'||!organSurfaceParams?null:organSurfaceParams(tag);
+        const extension=surface?.map?{map:surface.map,normalMap:surface.normalMap,roughnessMap:surface.roughnessMap,normalScale:surface.normalScale}:{};
+        cache.set(key,new MeshStandardMaterial({...params,...extension}));
+      }
       return cache.get(key);
     },
     get size(){return cache.size;},
