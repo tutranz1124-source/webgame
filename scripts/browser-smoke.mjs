@@ -193,6 +193,17 @@ try{
   await g08Page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-fortress&profile=1');await gameReady(g08Page);
   assert.match(await g08Page.locator('#build').innerText(),/Living Fortress 3/);assert.ok(await g08Page.locator('#shield-row').isVisible());
   await g08Page.waitForFunction(()=>Number(document.querySelector('#stage').dataset.fortressPulses)>0,{},{timeout:30000});await g08Page.screenshot({path:output+'/g08-fortress.png'});pass('G08 autonomous Fortress pulse rendered from actual receipt');
+  // New core gate: actual persistent pool snapshots, distinct from Acid Pop.
+  await g08Page.goto(host+'/?practice=1&g08=1&acidTrail=1&preset=acid-trail&profile=1');await gameReady(g08Page);
+  if(await g08Page.locator('#stage').getAttribute('data-acid-trail')==='true'){
+   assert.match(await g08Page.locator('#build').innerText(),/Acid Trail 1/);
+   await g08Page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.acidPools??'[]').length>0);
+   await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
+   const held=await g08Page.locator('#stage').evaluate(el=>({pools:el.dataset.acidPools,time:el.dataset.simElapsed,frame:Number(el.dataset.profileFrame)}));
+   const pool=JSON.parse(held.pools)[0];assert.equal(pool.radius,64);assert.equal(pool.damage,5);assert.ok(Number.isFinite(pool.x)&&Number.isFinite(pool.y));
+   await g08Page.waitForFunction(f=>Number(document.querySelector('#stage').dataset.profileFrame)>f+2,held.frame);assert.equal(await g08Page.locator('#stage').getAttribute('data-acid-pools'),held.pools);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);
+   await g08Page.screenshot({path:output+'/g10-acid-trail.png'});await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.acidPools==='[]');pass('G10 Acid Trail actual pool snapshot, pause and new run cleanup');
+  }
   // Runtime torso PBR maps, fixed quality per unsaved renderer lifetime.
   if(textureAvailable){
    const evidenceRows=[];
