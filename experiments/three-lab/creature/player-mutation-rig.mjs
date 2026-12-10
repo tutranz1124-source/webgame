@@ -68,9 +68,9 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
   const details=new THREE.Group();group.add(details);
   const n={group,geometry,neck,core,mappedNeck,details,parts:new Map(),arm,morph:createShapeMorph(unitGeometry,geometryBank)};nodes.set(o.id,n);return n;
  }
- function pose({elapsed,weapon,fusionResponse,evolutionResponse,sampleTendrilPose,sampleSpinePose,actorHeading=0,hit,reduced,protectedBounds,legAnchors=[],shockProgress,attachment,fusion,acidMorph}){
+ function pose({elapsed,weapon,organMotion,fusionResponse,evolutionResponse,sampleTendrilPose,sampleSpinePose,actorHeading=0,hit,reduced,protectedBounds,legAnchors=[],shockProgress,attachment,fusion,acidMorph}){
   if(disposed)throw new Error('Mutation rig disposed');
-  const p=controller.pose({elapsed,coreScale:actor.core.scale.toArray(),center:actor.core.position.toArray(),weapon,fusionResponse,hit,reduced,protectedBounds,shockProgress,attachment,fusion,acidMorph});
+  const p=controller.pose({elapsed,coreScale:actor.core.scale.toArray(),center:actor.core.position.toArray(),weapon,organMotion,fusionResponse,hit,reduced,protectedBounds,shockProgress,attachment,fusion,acidMorph});
   const skinMat=bank.get('player','skin',{hit,reduced});
   actor.core.material=torsoMaterial?torsoMaterial(skinMat):skinMat;actor.lip.material=skinMat;
   for(const m of actor.eyeSockets||[])m.material=skinMat;

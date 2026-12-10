@@ -406,3 +406,15 @@ test('native Serrated Tissue uses six bounded rank-three passive nodes and share
  }finally{rig.dispose();texture.dispose();}
  track.assertDisposed('serrated');assert.equal(scene.children.length,0);
 });
+
+test('native preview applies accepted direct spring to real organ mesh and restores neutral at same time',()=>{
+ const f=previewFixtures().find(f=>f.id==='g10-acidTrail-5'),scene=new THREE.Scene(),rig=createPreviewRig(THREE,mergeGeometries,scene,'player',options(f)),track=trackResources();
+ try{
+  const sample=seekFixture(f,1),collect=()=>{const rows=[];rig.root.traverse(o=>{if(o.isMesh&&o.visible&&o.material.color.getHex()===0xa2c54c)rows.push(o);});return rows.sort((a,b)=>b.scale.length()-a.scale.length())[0];};
+  rig.update(sample);const core=collect();assert.ok(core);const neutral=core.scale.toArray(),geometry=core.geometry;
+  const x=1.035,y=.935,scale=[x,y,1/(x*y)],posed={...sample,visual:{...sample.visual,organMotion:{acidTrail:{strain:1,scale}}}};
+  rig.update(posed);assert.equal(collect(),core);assert.equal(core.geometry,geometry);for(let i=0;i<3;i++)assert.ok(Math.abs(core.scale.toArray()[i]-neutral[i]*scale[i])<1e-8);
+  track.inspect(rig.root,'spring');
+  rig.update(sample);assert.deepEqual(core.scale.toArray(),neutral);track.inspect(rig.root,'neutral');
+ }finally{rig.dispose();}track.assertDisposed('spring');assert.equal(scene.children.length,0);
+});
