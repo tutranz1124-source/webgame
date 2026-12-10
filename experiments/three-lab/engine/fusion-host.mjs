@@ -1,8 +1,9 @@
+import {validInterception} from './interception-effects.mjs';
 // G08A1 optional host seam. No attack timeline, new hit, or replay of existing arc/sweep.
 const phases=Object.freeze({neural:['release','impact'],kinetic:['release'],fortress:['absorb','break','pulse']});
 const finite=(...xs)=>xs.every(Number.isFinite);
 function valid(e,t){
- if(!e||typeof e.weapon!=='string'||!Object.hasOwn(phases,e.weapon)||!phases[e.weapon].includes(e.phase)||!Number.isSafeInteger(e.id)||e.id<1||!finite(e.x,e.y,e.born)||e.born<0||e.born>t+1e-7)return false;
+ if(!e||!validInterception(e)||typeof e.weapon!=='string'||!Object.hasOwn(phases,e.weapon)||!phases[e.weapon].includes(e.phase)||!Number.isSafeInteger(e.id)||e.id<1||!finite(e.x,e.y,e.born)||e.born<0||e.born>t+1e-7)return false;
  if(e.weapon==='neural')return Number.isSafeInteger(e.projectileId)&&e.projectileId>=0&&(e.phase==='release'?finite(e.angle):Array.isArray(e.points)&&e.points.length<=128&&e.points.every(p=>p&&finite(p.x,p.y)));
  if(e.weapon==='kinetic')return finite(e.angle,e.radius,e.charge)&&e.radius>0&&e.charge>=0&&e.charge<=1;
  return e.phase==='absorb'?finite(e.absorbed)&&e.absorbed>0:finite(e.radius)&&e.radius>0;

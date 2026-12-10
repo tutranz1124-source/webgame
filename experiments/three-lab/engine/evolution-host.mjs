@@ -1,12 +1,13 @@
+import {validInterception} from './interception-effects.mjs';
 // Independent A2/A3 receipt channel, presentation only.
 const caps={tendril:{'':3,'long-tendril':2,'forked-tendril':5},bone:{'':36,'dense-spikes':36,'expanding-spikes':36}};
 const finite=(...a)=>a.every(Number.isFinite);
 export function validEvolutionReceipt(e,t){
- if(!e||!Number.isSafeInteger(e.id)||e.id<1||!finite(e.born,e.x,e.y,t)||e.born<0||e.born>t+1e-7)return false;
+ if(!e||!validInterception(e)||!Number.isSafeInteger(e.id)||e.id<1||!finite(e.born,e.x,e.y,t)||e.born<0||e.born>t+1e-7)return false;
  if(e.weapon==='membrane')return e.phase==='absorb'&&finite(e.absorbed)&&e.absorbed>0;
  if(typeof e.weapon!=='string'||!Object.hasOwn(caps,e.weapon)||e.phase!=='release'||!finite(e.angle,e.radius,e.halfAngle)||e.radius<=0||e.halfAngle<=0||e.halfAngle>Math.PI)return false;
  const limit=caps[e.weapon][e.specialization??''];
- return Number.isInteger(limit)&&Array.isArray(e.targets)&&e.targets.length<=limit&&e.targets.every(p=>p&&Number.isSafeInteger(p.id)&&finite(p.x,p.y,p.hpDamage)&&p.hpDamage>=0)&&new Set(e.targets.map(p=>p.id)).size===e.targets.length;
+ return Number.isInteger(limit)&&Array.isArray(e.targets)&&e.targets.length<=limit&&(e.targets.length>0||!!e.intercepted)&&e.targets.every(p=>p&&Number.isSafeInteger(p.id)&&finite(p.x,p.y,p.hpDamage)&&p.hpDamage>=0)&&new Set(e.targets.map(p=>p.id)).size===e.targets.length;
 }
 export function createEvolutionHost(){
  let watermark=0,receipts=[],active=[],invalid=0;
