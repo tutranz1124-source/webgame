@@ -236,6 +236,9 @@ try{
    await g08Page.locator('#pause').click();await g08Page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');
    const held=await g08Page.locator('#stage').evaluate(el=>({visual:JSON.parse(el.dataset.chitinPresentation),core:JSON.parse(el.dataset.coreChitinBlades),time:el.dataset.simElapsed,frame:Number(el.dataset.profileFrame)}));
    assert.deepEqual(held.visual.blades,held.core);
+   const artAvailable=await g08Page.locator('#stage').getAttribute('data-chitin-art-supported')==='true';
+   const art=JSON.parse(await g08Page.locator('#stage').getAttribute('data-chitin-art'));
+   assert.deepEqual(art,{mode:artAvailable?'crescent':'fallback',mapped:false,sharedGeometry:true,sharedMaterial:true,visibleBlades:2});
    await g08Page.waitForFunction(f=>Number(document.querySelector('#stage').dataset.profileFrame)>f+2,held.frame);
    assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-elapsed'),held.time);
    assert.deepEqual(JSON.parse(await g08Page.locator('#stage').getAttribute('data-chitin-presentation')),held.visual);
@@ -243,6 +246,16 @@ try{
    await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);
    await g08Page.waitForFunction(()=>{const s=JSON.parse(document.querySelector('#stage').dataset.chitinPresentation??'{}');return s.blades?.length===0&&s.contacts?.length===0;});
    pass('G10 Chitin Blades authoritative orbit, pause and restart cleanup');
+   if(artAvailable&&textureAvailable){
+    await g08Page.goto(host+'/?practice=1&g08=1&chitinBlades=1&preset=chitin-blades&profile=1&skinTexture=256');await gameReady(g08Page);
+    await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,a=JSON.parse(d.chitinArt??'{}');return a.mode==='crescent'&&a.mapped&&a.visibleBlades===2;});
+    const mapped=await g08Page.locator('#stage').evaluate(el=>({art:JSON.parse(el.dataset.chitinArt),skin:JSON.parse(el.dataset.skinTexture),core:JSON.parse(el.dataset.coreChitinBlades),visual:JSON.parse(el.dataset.chitinPresentation)}));
+    assert.equal(mapped.skin.textureCount,3);assert.equal(mapped.art.sharedGeometry,true);assert.equal(mapped.art.sharedMaterial,true);assert.deepEqual(mapped.visual.blades,mapped.core);
+    await g08Page.screenshot({path:output+'/g10-chitin-crescent-pbr.png'});
+    await g08Page.goto(host+'/?practice=1&g08=1&chitinBlades=1&preset=chitin-blades&profile=1&skinTexture=256&chitinArt=0');await gameReady(g08Page);
+    await g08Page.waitForFunction(()=>{const a=JSON.parse(document.querySelector('#stage').dataset.chitinArt??'{}');return a.mode==='fallback'&&!a.mapped&&a.visibleBlades===2;});
+    pass('G10 original Chitin crescent with borrowed PBR maps and fallback comparison');
+   }
   }
   // Runtime torso PBR maps, fixed quality per unsaved renderer lifetime.
   if(textureAvailable){

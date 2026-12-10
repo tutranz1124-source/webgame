@@ -39,10 +39,13 @@ export function createChitinReader(contract){
   contacts=contacts.slice(-FX_CAP);
  },snapshot(){return {blades:blades.map(r=>({...r})),contacts:contacts.map(r=>({...r}))};}};
 }
-export function createChitinHost({THREE,scene,enabled,contract}){
+export function createChitinHost({THREE,scene,enabled,contract,artFactory=null,artTransform=null,skinTextures=null}){
  const reader=createChitinReader(contract),nodes=[];let disposed=false;
- const bladeGeo=enabled?new THREE.ConeGeometry(9,32,4):null,contactGeo=enabled?new THREE.RingGeometry(.72,1,20):null;
- const bladeMat=enabled?new THREE.MeshStandardMaterial({color:0xe4d7aa,roughness:.52,metalness:0}):null;
+ // C owns the original crescent geometry/material; this host owns one bank lifetime.
+ const art=enabled&&typeof artFactory==='function'&&typeof artTransform==='function'?artFactory(THREE,skinTextures):null;
+ const bladeGeo=art?.geometry??(enabled?new THREE.ConeGeometry(9,32,4):null),contactGeo=enabled?new THREE.RingGeometry(.72,1,20):null;
+ const bladeMat=art?.material??(enabled?new THREE.MeshStandardMaterial({color:0xe4d7aa,roughness:.52,metalness:0}):null);
+ const borrowed=skinTextures?.materialParams();
  const contactMat=enabled?new THREE.MeshBasicMaterial({color:0xf5ce8a,transparent:true,opacity:.8,depthWrite:false}):null;
  function pool(n,g,m){return Array.from({length:n},()=>{const o=new THREE.Mesh(g,m);o.visible=false;scene.add(o);nodes.push(o);return o;});}
  const bladeNodes=enabled?pool(CAP,bladeGeo,bladeMat):[],contactNodes=enabled?pool(FX_CAP,contactGeo,contactMat):[];
@@ -51,7 +54,7 @@ export function createChitinHost({THREE,scene,enabled,contract}){
   if(!enabled||disposed)return;
   reader.sample(sim);hide();const s=reader.snapshot();
   // Tangent is derived from the accepted angle, never advanced by render time.
-  for(const r of s.blades){const n=bladeNodes[r.id-1];n.position.set(r.x,15,r.y);n.rotation.set(Math.PI/2,-r.angle,0,'YXZ');n.visible=true;}
+  for(const r of s.blades){const n=bladeNodes[r.id-1];if(art){const t=artTransform(r);n.position.set(...t.position);n.rotation.set(0,t.yaw,0);n.scale.set(t.scale,t.scale,t.scale);}else{n.position.set(r.x,15,r.y);n.rotation.set(Math.PI/2,-r.angle,0,'YXZ');}n.visible=true;}
   for(const [i,r] of s.contacts.entries()){const n=contactNodes[i],age=(sim.elapsed-r.born)/FX_TIME,radius=reduced?12:10+age*8;n.position.set(r.x,.56,r.y);n.rotation.set(-Math.PI/2,0,0);n.scale.set(radius,radius,1);n.visible=!reduced||age<.5;}
- },snapshot:reader.snapshot,clear(){reader.clear();hide();},dispose(){if(disposed)return;disposed=true;reader.clear();for(const n of nodes)scene.remove(n);for(const r of [bladeGeo,contactGeo,bladeMat,contactMat])r?.dispose();}};
+ },snapshot:reader.snapshot,artSnapshot(){return {mode:!enabled||disposed?'off':art?'crescent':'fallback',mapped:!!(art&&!disposed&&borrowed&&bladeMat.map===borrowed.map&&bladeMat.normalMap===borrowed.normalMap&&bladeMat.roughnessMap===borrowed.roughnessMap),sharedGeometry:!!(enabled&&!disposed&&bladeNodes.every(n=>n.geometry===bladeGeo)),sharedMaterial:!!(enabled&&!disposed&&bladeNodes.every(n=>n.material===bladeMat)),visibleBlades:disposed?0:bladeNodes.filter(n=>n.visible).length};},clear(){reader.clear();hide();},dispose(){if(disposed)return;disposed=true;reader.clear();for(const n of nodes)scene.remove(n);if(art)art.dispose();else{bladeGeo?.dispose();bladeMat?.dispose();}contactGeo?.dispose();contactMat?.dispose();}};
 }
