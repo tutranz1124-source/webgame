@@ -25,11 +25,11 @@ export function humanoidMaskPigment(x,y,z){
  const crest=bell(x,0,.23)*bell(y,.57,.40);
  return {shadow:Math.min(1,f*f*orb*.88),ventral:Math.min(1,f*f*(.73*cheek+.55*crest)),ridge:Math.min(1,f*f*bell(y,.43,.12)*bell(Math.abs(x),.44,.30)*.62)};
 }
-export function createHumanoidMaskGeometry(THREE,unit){
+export function createHumanoidMaskGeometry(THREE,unit,palette=HUMANOID_PALETTE){
  const g=unit.clone();
  try{
   const p=g.attributes.position,colors=new Float32Array(p.count*3);
-  const skin=new THREE.Color(HUMANOID_PALETTE.skin),shadow=new THREE.Color(HUMANOID_PALETTE.shadow),ventral=new THREE.Color(HUMANOID_PALETTE.ventral),ridge=new THREE.Color(HUMANOID_PALETTE.armor);
+  const skin=new THREE.Color(palette.skin),shadow=new THREE.Color(palette.shadow),ventral=new THREE.Color(palette.ventral),ridge=new THREE.Color(palette.armor);
   const color=new THREE.Color();
   for(let i=0;i<p.count;i++){
    const x=p.getX(i),y=p.getY(i),z=p.getZ(i),q=humanoidMaskPigment(x,y,z);

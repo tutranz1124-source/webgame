@@ -79,10 +79,10 @@ export function humanoidVentralWeight(x,y,z){
  const width=.50+.20*torsoBell(y,.40,.37)-.13*torsoBell(y,-.35,.27);
  return smoothstep(.08,.64,z)*(1-smoothstep(width-.10,width+.06,Math.abs(x)))*smoothstep(-.82,-.48,y)*(1-smoothstep(.76,.96,y));
 }
-export function applyHumanoidTorsoPigment(THREE,target,unit){
+export function applyHumanoidTorsoPigment(THREE,target,unit,palette=HUMANOID_PALETTE){
  const p=unit.attributes.position,c=target.attributes.color;
  if(!c||p.count!==c.count)throw RangeError('Humanoid pigment topology mismatch');
- const skin=new THREE.Color(HUMANOID_PALETTE.skin),ventral=new THREE.Color(HUMANOID_PALETTE.ventral);
+ const skin=new THREE.Color(palette.skin),ventral=new THREE.Color(palette.ventral);
  for(let i=0;i<p.count;i++){
   const w=humanoidVentralWeight(p.getX(i),p.getY(i),p.getZ(i));
   c.setXYZ(i,c.getX(i)*(skin.r+(ventral.r-skin.r)*w),c.getY(i)*(skin.g+(ventral.g-skin.g)*w),c.getZ(i)*(skin.b+(ventral.b-skin.b)*w));
