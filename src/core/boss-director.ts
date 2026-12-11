@@ -21,6 +21,12 @@ export function bossSpawnAllowed(liveCount:number):boolean{return liveCount<36;}
 /** Boss has separate allocation; existing enemies are never removed to meet the add cap. */
 export function canSpawnBossAdd(addThreat:number):boolean{return addThreat+1<=BOSS_RULES.addThreat;}
 
+// Provisional phase-dependent HP damage factor, never immunity.
+export const BOSS_ARMOR_EXPERIMENT='g14-boss-phase-armor-v1' as const;
+export const BOSS_PHASE_DAMAGE_FACTORS=Object.freeze({approach:.4,windup:.75,recovery:1});
+export function bossPhaseDamageFactor(phase:unknown):number{
+ return typeof phase==='string'&&Object.hasOwn(BOSS_PHASE_DAMAGE_FACTORS,phase)?BOSS_PHASE_DAMAGE_FACTORS[phase as keyof typeof BOSS_PHASE_DAMAGE_FACTORS]:1;
+}
 export const BOSS_CADENCE_EXPERIMENT='g14-boss-cadence-v1' as const;
 export const BOSS_RECOVERY_FACTORS=Object.freeze({1:1,2:.8,3:.65});
 export type BossPatternKind='slam'|'reactor'|'inspection';

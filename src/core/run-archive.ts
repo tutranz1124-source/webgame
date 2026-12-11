@@ -67,7 +67,7 @@ export function summarizeRun(id:number,r:RunReport):ArchiveEntry|null {
  // Experimental balance runs must not contribute to durable records, unlocks
  // or achievements. The host must route them through non-persistent practice.
  // Reject unknown experiment markers too; never silently strip the identity.
- if(r.experiment!==undefined||r.difficultyExperiment!==undefined||r.bossExperiment!==undefined)return null;
+ if(r.experiment!==undefined||r.difficultyExperiment!==undefined||r.bossExperiment!==undefined||r.bossArmorExperiment!==undefined)return null;
  const d=new Set<DiscoveryId>();
  for(const key of ['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane','regeneration',...XP_WEAPON_IDS,'serratedTissue','adaptiveMembrane'] as const)if((r.build[key]??0)>0)d.add(key);
  for(const f of r.build.fusionHistory){d.add(f.recipe);for(const input of f.inputs)d.add(input.id);}
