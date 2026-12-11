@@ -44,3 +44,11 @@ test('native shape studies retain premium index, color and UV buffers at unchang
   }finally{b.dispose();}
  }}finally{a.dispose();}
 });
+
+test('asymmetric study has a continuous sagittal seam even with base lean',()=>{
+ for(let i=1;i<80;i++)for(const sign of [-1,1])for(const eps of [1e-6,1e-5,1e-4]){
+  const y=i/40-1,z=sign*Math.sqrt(1-y*y-eps*eps);
+  const a=heroFormPoint(-eps,y,z,'player','asymmetric'),b=heroFormPoint(eps,y,z,'player','asymmetric');
+  assert.ok(Math.hypot(...a.map((v,k)=>v-b[k]))<=eps*8,'sagittal seam '+y+' '+sign);
+ }
+});

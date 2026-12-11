@@ -117,8 +117,12 @@ export function heroFormPoint(x,y,z,kind='player',form='classic'){
    w=.16*upper-.17*waist+.06*hip;
    d=back*(.13*upper-.07*waist+.025*hip);break;
   case 'asymmetric':
-   w=(x>=0?.15:.025)*upper-.20*waist+(x<0?.10:-.07)*hip;
-   d=back*((x>=0?.11:.025)*upper-.10*waist);break;
+   // Blend across the sagittal plane: base lean means p[0] is not zero
+   // at x=0, and a hard sign branch also jumps on the dorsal surface.
+   {const side=smooth01((x+.25)/.50);
+    w=(.025+.125*side)*upper-.20*waist+(.10-.17*side)*hip;
+    d=back*((.025+.085*side)*upper-.10*waist);}
+   break;
  }
  const q=[p[0]*(1+mask*w),p[1],p[2]*(1+mask*d)];
  // Bound lateral expansion relative to the pre-existing hero radial envelope.
