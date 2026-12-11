@@ -58,6 +58,10 @@ export type SpineCue=Readonly<Vec & {id:number;projectileId:number;attackId:numb
 export type PistonStrikeCue=Readonly<Vec & {id:number;attackId:number;rank:number;born:number;angle:number;range:number;target:Readonly<Vec&{id:number;hpDamage:number;impactId:number|null}>}>;
 export type HornDischargeCue=Readonly<Vec & {id:number;attackId:number;rank:number;born:number;angle:number;length:number;halfWidth:number;targets:readonly Readonly<Vec&{id:number;hpDamage:number;impactId:number|null}>[]}>;
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
+/** Last completed simulation step; y is renderer world z, never camera-space. */
+export type ActorMotionSnapshot=Readonly<Vec & {actorId:number;sampledAt:number;vx:number;vy:number;speed:number}>;
+/** Accepted ordinary contact, not an anticipatory windup or a second damage event. */
+export type EnemyContactReceipt=Readonly<Vec & {id:number;actorId:number;targetId:-1;born:number;target:Readonly<Vec>;heading:number|null;hpDamage:number;impactId:number|null;fatal:boolean}>;
 export type EcosystemOptions=Readonly<{difficulty?:DifficultyId;battlefield?:BattlefieldId;bridgeSize?:BridgeSize;bridgeOpeningPacing?:boolean;seed?:number;pistonFist?:boolean;returningSpine?:boolean;bubbleBalance?:boolean;sporeMortar?:boolean;reactiveCarapace?:boolean;selectableStartersOnly?:boolean;starterWeapon?:StarterWeaponId;exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean;acidTrail?:boolean;parasiteSeeds?:boolean;chitinBlades?:boolean;toxicGlands?:boolean;bioelectricHorn?:boolean;serratedTissue?:boolean;adaptiveMembrane?:boolean;pauseOnLevelUp?:boolean;cosmeticOnlyGold?:boolean;settleDefeatGold?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
 export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';capstone?:'execution-relay'|'momentum-shockwave'|'bastion-pulse';innerRadius?:number;phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
@@ -65,6 +69,29 @@ export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionW
 export class VisualCombat extends Foundation {
   private readonly attackPresentation=new AttackPresentation();
   private readonly mutationJournal=new MutationReceiptJournal();
+  private readonly enemyStepOrigins=new Map<number,Readonly<Vec>>();
+  private contactSequence=0;
+  private readonly contactEvents:EnemyContactReceipt[]=[];
+  private motion(actorId:number,p:Readonly<Vec>,origin:Readonly<Vec>):ActorMotionSnapshot{
+    const vx=(p.x-origin.x)/STEP,vy=(p.y-origin.y)/STEP;
+    return Object.freeze({actorId,x:p.x,y:p.y,sampledAt:this.elapsed,vx,vy,speed:Math.hypot(vx,vy)});
+  }
+  /** Freeze at the last simulated step while paused; consumers stop their pose clock too. */
+  get playerMotionSnapshot():ActorMotionSnapshot{return this.motion(-1,this.position,this.previousStepPosition);}
+  get enemyMotionSnapshots():readonly ActorMotionSnapshot[]{
+    return Object.freeze(this.enemies.filter(e=>this.activeEnemy(e)).map(e=>this.motion(e.id,e,this.enemyStepOrigins.get(e.id)??e)).sort((a,b)=>a.actorId-b.actorId));
+  }
+  /** Independent, non-destructive bounded history. IDs are run-local and not impact IDs. */
+  enemyContactReceipts(afterId=0):readonly EnemyContactReceipt[]{
+    return Object.freeze(this.contactEvents.filter(c=>c.id>afterId));
+  }
+  private recordEnemyContact(attacker:Enemy,hpDamage:number,impactId:number|null):void{
+    const dx=this.position.x-attacker.x,dy=this.position.y-attacker.y;
+    if(this.contactEvents.length>=128)this.contactEvents.shift();
+    this.contactEvents.push(Object.freeze({id:++this.contactSequence,actorId:attacker.id,targetId:-1,born:this.elapsed,
+      x:attacker.x,y:attacker.y,target:Object.freeze({...this.position}),heading:Math.hypot(dx,dy)>1e-8?worldHeading(dx,dy):null,
+      hpDamage,impactId,fatal:this.defeated}));
+  }
   /** Accepted XP transactions only. Presentation readers maintain independent cursors. */
   mutationReceipts(afterId=0):MutationReceiptWindow{return this.mutationJournal.read(afterId);}
   private playerRelease(weapon:PlayerAttackWeapon,cooldown:number,window:number,angle?:number):number{
@@ -877,6 +904,8 @@ export class VisualCombat extends Foundation {
     }
     // Snapshot positions before steering so earlier actors do not move later actors' obstacles.
     const crowd=this.enemies.filter(e=>e.hp>0&&(e.emergesAt??0)<=this.elapsed).map(e=>this.crowdEnemy(e));
+    this.enemyStepOrigins.clear();
+    for(const e of crowd)this.enemyStepOrigins.set(e.id,{x:e.x,y:e.y});
     for (const e of this.enemies) {
       if(e.hp<=0||(e.emergesAt??0)>this.elapsed)continue;
       if(e.shield&&e.shield.expiresAt<=this.elapsed)delete e.shield;
@@ -996,6 +1025,7 @@ export class VisualCombat extends Foundation {
     if(hpDamage>0)this.reportDamage[kind]=(this.reportDamage[kind]??0)+hpDamage;
     this.incomingDamage.record(damageSource,this.elapsed,incoming,membraneAbsorbed,result?.absorbed??0,hpDamage,this.defeated,adaptivePrevented);
     const incomingImpactId=this.recordImpact(-1,this.position,source,before-this.hp,this.hp<=0,kind,'player')??null;
+    if(attacker&&kind==='contact')this.recordEnemyContact(attacker,hpDamage,incomingImpactId);
     if(this.defeated){this.setPause('defeat',true);this.finishDefeat();return;}
     if(result?.burst){this.fortressTimer=fortressPulse(this.progression.fortress).interval;this.playerRelease('fortress',this.fortressTimer,.28);const {radius,damage}=result.burst;this.cue({...this.position,weapon:'fortress',phase:'break',radius});for(const e of this.enemies)if(this.activeEnemy(e)&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=radius)this.hit(e,damage,this.position,'bubble','fortress');}
     this.retaliateCarapace(attacker,damageSource,hpDamage,incomingImpactId);
