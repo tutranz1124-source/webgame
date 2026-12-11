@@ -15,6 +15,26 @@ export function pistonArtPoint(x,y,z,rank){
  const ribs=.07*t*belt*(.5+.5*Math.cos(12*y+3*x));
  return [x*(width+ribs),y*(1.22+.30*t),z*(depth+ribs)*(1-.14*front*belt)];
 }
+// Optional G14C23 forged gauntlet. Preserve the C6 wrist region, Y extent,
+// 720-triangle topology and host's conservative radius 1.6 envelope.
+const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+export function forgedPistonArtPoint(x,y,z,rank){
+ const p=pistonArtPoint(x,y,z,rank),blend=smooth((.55-y)/.65),r=Math.hypot(x,z);
+ if(blend===0||r<1e-9)return p;
+ const t=(rank-1)/4,c=x/r,s=z/r,square=v=>Math.sign(v)*Math.abs(v)**(.72-.12*t);
+ const qx=p[0]+blend*(square(c)*r*(1.16+.16*t)-p[0]);
+ const qz=p[2]+blend*(square(s)*r*(1.08+.13*t)-p[2]);
+ const cap=Math.sqrt(Math.max(0,1.58**2-p[1]**2)),h=Math.hypot(qx,qz),scale=h>cap?cap/h:1;
+ return [qx*scale,p[1],qz*scale];
+}
+export function forgedPistonTint(THREE,x,y,z,rank){
+ const blend=smooth((.55-y)/.55),t=(rank-1)/4,base=starterArtTint(THREE,'pistonFist',x,y,z,rank);
+ const steel=new THREE.Color(0xd5e4ee),gunmetal=new THREE.Color(0x334858),copper=new THREE.Color(0xffb454);
+ const plate=smooth((Math.abs(x)-.30)/.45),cuff=smooth(1-Math.abs(y-.18)/.17);
+ const stripe=smooth(1-Math.abs(y+.29)/(.16+.07*t))*smooth((Math.abs(x)-.22)/.35);
+ const panel=gunmetal.lerp(steel,.55+.40*plate).lerp(copper,Math.max(.82*stripe,.58*cuff));
+ return base.lerp(panel,blend);
+}
 // +X forward. The crescent is bounded within the A4 radius16 envelope when
 // scaled by 16; visual height/phase accent are separate from planar collision.
 export function spineArtPoint(x,y,z,rank){
@@ -32,12 +52,14 @@ export function starterArtTint(THREE,weapon,x,y,z,rank){
  const band=weapon==='pistonFist'?Math.pow(.5+.5*Math.cos(15*y),8)*Math.max(0,z):Math.pow(.5+.5*Math.cos(12*x),6)*Math.max(0,z);
  return base.lerp(accent,band*(.35+.55*t));
 }
-export function createStarterArtGeometry(THREE,weapon,rank){
+export function createStarterArtGeometry(THREE,weapon,rank,{pistonStyle='baseline'}={}){
  if(!rankOK(rank)||!['pistonFist','returningSpine'].includes(weapon))throw RangeError('Invalid starter art');
+ if(!['baseline','forged'].includes(pistonStyle))throw RangeError('Invalid Piston art style');
+ const forged=weapon==='pistonFist'&&pistonStyle==='forged';
  const g=new THREE.SphereGeometry(1,24,16);
  try{
-  const p=g.attributes.position,colors=new Float32Array(p.count*3),sculpt=weapon==='pistonFist'?pistonArtPoint:spineArtPoint;
-  for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),q=sculpt(x,y,z,rank),c=starterArtTint(THREE,weapon,x,y,z,rank);p.setXYZ(i,...q);colors.set([c.r,c.g,c.b],i*3);}
+  const p=g.attributes.position,colors=new Float32Array(p.count*3),sculpt=weapon==='pistonFist'?(forged?forgedPistonArtPoint:pistonArtPoint):spineArtPoint;
+  for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),q=sculpt(x,y,z,rank),c=forged?forgedPistonTint(THREE,x,y,z,rank):starterArtTint(THREE,weapon,x,y,z,rank);p.setXYZ(i,...q);colors.set([c.r,c.g,c.b],i*3);}
   p.needsUpdate=true;g.setAttribute('color',new THREE.BufferAttribute(colors,3));g.computeVertexNormals();g.computeBoundingSphere();return g;
  }catch(e){g.dispose();throw e;}
 }

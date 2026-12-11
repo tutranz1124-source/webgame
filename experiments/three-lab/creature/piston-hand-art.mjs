@@ -6,8 +6,9 @@ const rankOK=r=>Number.isInteger(r)&&r>=1&&r<=5;
 export function pistonArtRank(progression,enabled){
  return enabled===true&&rankOK(progression?.pistonFist)?progression.pistonFist:0;
 }
-export function createPistonHandArt({THREE,hand}){
+export function createPistonHandArt({THREE,hand,pistonStyle='baseline'}){
  if(!THREE||!hand?.geometry||!hand?.material)throw RangeError('Expected existing right hand mesh');
+ if(!['baseline','forged'].includes(pistonStyle))throw RangeError('Invalid Piston art style');
  const bank=new Map();let material=null,saved=null,disposed=false;
  function restore(){
   if(!saved)return;
@@ -23,7 +24,7 @@ export function createPistonHandArt({THREE,hand}){
  }
  function get(rank){
   if(bank.has(rank))return bank.get(rank);
-  const g=createStarterArtGeometry(THREE,'pistonFist',rank);
+  const g=createStarterArtGeometry(THREE,'pistonFist',rank,{pistonStyle});
   try{
    g.computeBoundingBox();
    if(!material)material=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.48,metalness:.12});
