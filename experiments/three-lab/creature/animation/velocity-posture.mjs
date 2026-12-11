@@ -39,7 +39,7 @@ export function sampleVelocityPosture(previous,{enabled=false,runId,actorId,time
  }
  const c=Math.cos(heading),s=Math.sin(heading),x=c*state.x-s*state.z,z=s*state.x+c*state.z;
  const moving=snapshot.speed>1e-5,settling=!moving&&Math.hypot(x,z)>1e-3;
- const gain=moving||settling?1:0;
- return freeze({state,pose:freeze({pitch:clamp(.085*z,-.085,.085)*gain,roll:clamp(-.075*x,-.075,.075)*gain,
-  bodyY:-.35*Math.min(1,Math.hypot(x,z))*gain,moving,settling})});
+ if(!moving&&!settling)return neutral(state);
+ return freeze({state,pose:freeze({pitch:clamp(.085*z,-.085,.085)||0,roll:clamp(-.075*x,-.075,.075)||0,
+  bodyY:(-.35*Math.min(1,Math.hypot(x,z)))||0,moving,settling})});
 }
