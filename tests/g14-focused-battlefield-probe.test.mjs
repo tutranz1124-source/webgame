@@ -16,12 +16,12 @@ const starters=['spit','pistonFist','returningSpine'];
 const seeds=[0,17];
 const controls=['stationary','auto'];
 const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:false,style:'balanced',buildAware:true};
-function run({field,starter,seed,control}){
+function run({field,starter,seed,control,opening=false}){
  const wallet=new GoldWallet(0);
  // Deliberately disable fusion and specialization for a fully automatic,
  // comparable early progression sample; both arms share all other flags.
  const s=new VisualCombat(false,wallet,false,false,{
-  battlefield:field,seed,starterWeapon:starter,pistonFist:true,returningSpine:true,
+  battlefield:field,seed,starterWeapon:starter,pistonFist:true,returningSpine:true,starterOpening:opening,
   selectableStartersOnly:true,cosmeticOnlyGold:true,pauseOnLevelUp:false,
   advancedBoss:true,encounterWaves:true
  },false,true,false);
@@ -32,10 +32,10 @@ function run({field,starter,seed,control}){
  const releases={},upgrades={},enemyRoles={normal:0,charger:0,shooter:0,other:0};
  let damage=0,distance=0,stillSteps=0,attackStillSteps=0,attackSteps=0,steps=0;
  let firstKill=null,firstLevel=null,firstDamage=null,firstRelease=null,peakEnemies=0;
- let minimumHp=1,offerAge=0,observedOffer=null;
+ let minimumHp=1,offerAge=0,observedOffer=null,firstOffer=null;
  for(let i=0;i<Math.ceil(sampleSeconds/STEP)&&!s.runResult;i++){
   const offer=s.progression.offer;
-  if(offer!==observedOffer){observedOffer=offer;offerAge=s.elapsed;}
+  if(offer!==observedOffer){observedOffer=offer;offerAge=s.elapsed;if(offer&&!firstOffer)firstOffer=offer.choices.map(q=>q.id);}
   // Same bounded response delay in both arms; no forced or synthetic XP choices.
   if(offer&&s.elapsed-offerAge+1e-9>=.5){
    const decision=s.autoUpgrade(policy);
@@ -87,13 +87,13 @@ function run({field,starter,seed,control}){
  assert.ok(steps>0&&Number.isFinite(distance));
  if(control==='stationary')assert.equal(distance,0);
  const time=s.elapsed;
- return {field,starter,seed,control,outcome:s.runResult?.outcome??'sample-limit',elapsed:round(time),
+ return {field,starter,seed,control,opening,outcome:s.runResult?.outcome??'sample-limit',elapsed:round(time),
   level:r.level,kills:r.kills,xpEarned:xp.earned,xpCollected:xp.collected,xpPending:xp.pending,
   xpPerMinute:round(xp.collected*60/time),damage:round(damage),minimumHp:round(minimumHp),
   goldCollected:r.goldCollected,goldPending:r.goldPending,movement:round(distance),stillFraction:round(stillSteps/steps),releaseFramesStill:attackSteps?round(attackStillSteps/attackSteps):null,
   releases:attacks.size,releasesPerMinute:round(attacks.size*60/time),byWeapon:releases,
   spawned:actors.size,enemyRoles,peakEnemies,upgrades,
-  firstKill:firstKill===null?null:round(firstKill),firstLevel:firstLevel===null?null:round(firstLevel),
+  firstOffer,firstKill:firstKill===null?null:round(firstKill),firstLevel:firstLevel===null?null:round(firstLevel),
   firstDamage:firstDamage===null?null:round(firstDamage),firstRelease:firstRelease===null?null:round(firstRelease)};
 }
 test('paired 120-second fresh-start bridge and arena samples preserve core invariants',()=>{
@@ -194,4 +194,47 @@ test('matched bridge standard versus anchored steering reports actual tradeoffs'
  console.log('G14_ANCHOR_SUMMARY '+JSON.stringify({pairs:pairs.length,standard:summarize('standard'),anchored:summarize('anchored')}));
  // Diagnostics only: a worse candidate must be reported, not hidden by retries,
  // synthetic resources or changing the standard control arm.
+});
+
+test('first earned starter opening is opt-in, legal, immutable and paid with XP',()=>{
+ function fresh(starter,extra={}){
+  return new VisualCombat(false,new GoldWallet(0),false,false,{battlefield:'bridge',starterWeapon:starter,pistonFist:true,returningSpine:true,starterOpening:true,cosmeticOnlyGold:true,pauseOnLevelUp:false,...extra},false,true,false);
+ }
+ for(const starter of ['pistonFist','returningSpine']){
+  const s=fresh(starter),p=s.progression,old=fresh(starter,{starterOpening:false}).progression;
+  assert.equal(p.offer,null);assert.equal(p.level,1);assert.equal(p[starter],1);
+  p.addXp(3);assert.equal(p.offer,null);p.addXp(1);
+  const offer=p.offer;assert.deepEqual(offer.choices.map(q=>q.id),[starter,'wiring','membrane']);
+  assert.ok(Object.isFrozen(offer)&&Object.isFrozen(offer.choices)&&offer.choices.every(Object.isFrozen));
+  assert.equal(p.accept(offer.id+1,starter),false);assert.equal(p.accept(offer.id,'spit'),false);
+  assert.equal(p.xp,4);assert.equal(p[starter],1);assert.equal(p.activeSlots,1);
+  assert.equal(p.accept(offer.id,starter),true);assert.equal(p[starter],2);assert.equal(p.xp,0);
+  assert.equal(p.level,2);assert.equal(p.activeSlots,1);assert.equal(p.accept(offer.id,starter),false);
+  old.addXp(4);assert.ok(old.accept(old.offer.id,'slappy'));
+  // Isolate level-two rotation by taking the same eligible choice in both modes.
+  const a=fresh(starter).progression,b=fresh(starter,{starterOpening:false}).progression;
+  a.addXp(4);b.addXp(4);assert.ok(a.accept(a.offer.id,'wiring')&&b.accept(b.offer.id,'spit'));
+  assert.equal(a.level,b.level);
+  // With the same rank state, the second offer must exactly match the legacy rotation.
+  a.wiring=0;a.spit=1;
+  a.addXp(6);b.addXp(6);assert.deepEqual(a.offer,b.offer);
+  for(const gate of [{battlefield:'arena'},{cosmeticOnlyGold:false},{starterOpening:false}]){
+   const q=fresh(starter,gate).progression;q.addXp(4);assert.deepEqual(q.offer.choices.map(c=>c.id),['spit','slappy','speed']);
+  }
+ }
+ const spit=fresh('spit').progression,base=fresh('spit',{starterOpening:false}).progression;
+ spit.addXp(4);base.addXp(4);assert.deepEqual(spit.offer,base.offer);
+});
+test('matched stationary starter openings report survival and earned progression without steering changes',()=>{
+ const pairs=[];
+ for(const starter of ['pistonFist','returningSpine'])for(const seed of [0,17,2027]){
+  const control=run({field:'bridge',starter,seed,control:'stationary'});
+  const candidate=run({field:'bridge',starter,seed,control:'stationary',opening:true});
+  assert.deepEqual(candidate.firstOffer,[starter,'wiring','membrane']);
+  assert.equal(control.movement,0);assert.equal(candidate.movement,0);
+  pairs.push({starter,seed,control,candidate});
+ }
+ for(const row of pairs)console.log('G14_OPENING_PAIR '+JSON.stringify(row));
+ const summarize=key=>({survived:pairs.filter(p=>p[key].outcome==='sample-limit').length,elapsed:mean(pairs.map(p=>p[key].elapsed)),xpPerMinute:mean(pairs.map(p=>p[key].xpPerMinute)),damage:mean(pairs.map(p=>p[key].damage)),level:mean(pairs.map(p=>p[key].level))});
+ console.log('G14_OPENING_SUMMARY '+JSON.stringify({pairs:pairs.length,control:summarize('control'),candidate:summarize('candidate')}));
 });
