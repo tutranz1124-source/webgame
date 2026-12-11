@@ -12,7 +12,7 @@ const smooth=u=>u*u*(3-2*u);
 // Cue angles use atan2(dy,dx); snapshots use world heading atan2(dx,dy).
 const safeId=v=>Number.isSafeInteger(v)&&v>=0;
 const optionalId=v=>v===null||safeId(v);
-function carapaceMatches(a,c,time,ranks,attacks){
+export function carapaceMatches(a,c,time,ranks,attacks){
  return !!(a&&c&&valid(a,time,ranks)&&safeId(c.id)&&c.attackId===a.id&&
   validRank(c.rank)&&Number.isFinite(c.born)&&c.born===a.releasedAt&&
   time-c.born>=0&&time-c.born<.28&&Number.isFinite(c.angle)&&
