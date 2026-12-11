@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {humanoidCoherentArmorGalleryFixtures,heroStudyRigOptions} from './gallery-catalog.mjs';
+import {previewFixtures,seekFixture} from './preview-fixtures.mjs';
+import {createPreviewRig} from './preview-rig.mjs';
+test('matched coherent armor gallery renders same pose and budget with pigmented limbs and forged hand',()=>{
+ const rows=humanoidCoherentArmorGalleryFixtures(),all=previewFixtures();assert.equal(rows.length,8);assert.equal(new Set(all.map(f=>f.id)).size,all.length);
+ const scene=new THREE.Scene(),inspect=rig=>{const a=[];rig.root.traverseVisible(o=>{if(o.isMesh)a.push(o);});return a;};
+ for(let i=0;i<rows.length;i+=2){
+  const a=rows[i],b=rows[i+1],r=createPreviewRig(THREE,mergeGeometries,scene,'player',{morphology:true,...heroStudyRigOptions(a)}),s=createPreviewRig(THREE,mergeGeometries,scene,'player',{morphology:true,...heroStudyRigOptions(b)});
+  try{
+   for(const time of [0,.5,1]){
+    const x=seekFixture(a,time,true),y=seekFixture(b,time,true);assert.deepEqual({...y,id:x.id},x);
+    r.update(x,{reduced:true,accents:true});s.update(y,{reduced:true,accents:true});
+    const p=inspect(r),q=inspect(s);assert.equal(p.length,q.length);
+    const tris=z=>z.reduce((sum,o)=>sum+(o.geometry.index?.count??o.geometry.attributes.position.count)/3,0);assert.equal(tris(p),tris(q));
+    const colored=q.filter((o,j)=>!p[j].geometry.attributes.color&&o.geometry.attributes.color);
+    assert.equal(colored.length,4);assert.ok(colored.every(o=>o.material.vertexColors));
+    for(let j=0;j<p.length;j++){
+     assert.deepEqual(p[j].position.toArray(),q[j].position.toArray());assert.deepEqual(p[j].scale.toArray(),q[j].scale.toArray());
+     if(p[j].geometry.index?.count===2160){assert.notDeepEqual(p[j].geometry.attributes.position.array,q[j].geometry.attributes.position.array);}
+     else assert.deepEqual(p[j].geometry.attributes.position.array,q[j].geometry.attributes.position.array);
+    }
+   }
+  }finally{r.dispose();s.dispose();}
+ }
+ assert.equal(scene.children.length,0);
+});

@@ -28,7 +28,7 @@ import {createBossMetamorphRig,createBossPartGeometryBank} from './boss-metamorp
 import {surfaceFrame,createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
 import {ornamentLayout,sculptOrnamentGeometry} from './species-ornaments.mjs';
 // Preview-only rig, independent of main.mjs, gameplay state and renderer host.
-export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroForm='classic',heroFaceStudy='baseline',heroLimbStudy='baseline',heroHumanoidStudy='baseline',heroHumanoidRefinement='baseline',heroHumanoidTorso='baseline',heroHumanoidExtremities='baseline',heroHumanoidMask='baseline',heroHumanoidPalette='bioelectric',starterWeaponArt=null,heroMaterials=false,enemyMinimal=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
+export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroForm='classic',heroFaceStudy='baseline',heroLimbStudy='baseline',heroHumanoidStudy='baseline',heroHumanoidRefinement='baseline',heroHumanoidTorso='baseline',heroHumanoidExtremities='baseline',heroHumanoidMask='baseline',heroHumanoidPalette='bioelectric',starterWeaponArt=null,heroCoherentArmor=false,heroMaterials=false,enemyMinimal=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
  const cleanup=[],root=new THREE.Group(),body=new THREE.Group();
  root.add(body);scene.add(root);
  cleanup.push(()=>scene.remove(root));
@@ -70,7 +70,9 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
   const eye=new THREE.Group();body.add(eye);const white=orb(eye,ivory,0,0,0,...faceStudy.white.map(v=>r*v)),iris=orb(eye,pupil,0,0,r*faceStudy.pupilDepth,...faceStudy.pupil.map(v=>r*v));white.geometry=faceBank.get(kind,'eye');iris.geometry=faceBank.get(kind,'pupil');eyeRigs.push(eye);
  }
  const player=kind==='player',bladeBank=player&&chitinArt?own(hero?createHeroChitinBank(THREE,skinTextures):createChitinBladeArt(THREE,skinTextures)):null,bladeMeshes=bladeBank?Array.from({length:4},()=>{const art=hero?bladeBank.get(1):bladeBank;const node=mesh(art.geometry,art.material,root);node.visible=false;return node;}):[],gameKind=kind==='professor'?'reject':kind;
- const makeLimb=(p,count)=>{const l=createAdaptiveOrganicLimb(THREE,p,limbMaterial(skin),count,adaptive&&!player&&kind!=='professor',{uv:!!limbMaps});own(l);return l;};
+ const coherent=heroCoherentArmor===true&&mask&&talons&&integratedTorso;
+ const coherentLimbMaterial=coherent?mat(0xffffff,{vertexColors:true,roughness:.55}):null;
+ const makeLimb=(p,count)=>{const l=coherent?createOrganicLimb(THREE,p,coherentLimbMaterial,count,8,{uv:!!limbMaps,humanoidPigment:{role:count===4?'arm':'leg',palette:heroPalette}}):createAdaptiveOrganicLimb(THREE,p,limbMaterial(skin),count,adaptive&&!player&&kind!=='professor',{uv:!!limbMaps});own(l);return l;};
  const legs=Array.from({length:upright?2:gameKind==='reject'||kind==='swarm'||kind==='armored'?6:4},()=>makeLimb(root,3));
  const arms=Array.from({length:2},()=>({limb:makeLimb(body,4),hand:orb(body,skin)}));
  const gland=orb(body,glandMat),gut=orb(body,gutMat),acidResidual=player?orb(body,glandMat):null;
@@ -84,6 +86,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
   for(const socket of eyeSockets){socket.scale.set(socket.scale.x*joints.faceScale,socket.scale.y*joints.faceScale,socket.scale.z*joints.faceScale);}
   const shoulders=[-1,1].map(side=>orb(body,armor,side*joints.shoulderX,joints.shoulderY,0,4.7,5.1,4.8));
   const feet=Array.from({length:2},()=>orb(root,shadow,0,0,0,3.9,2.4,6.2));
+  if(coherent){const shoulderMaterial=mat(new THREE.Color(heroPalette.skin).lerp(new THREE.Color(heroPalette.armor),.42),{roughness:.55});for(const shoulder of shoulders)shoulder.material=shoulderMaterial;}
   const palmGeo=refined?own(createHumanoidPartGeometry(ball,'palm')):null;
   if(refined){if(chest)chest.geometry=own(createHumanoidPartGeometry(ball,'chest'));skull.geometry=own(createHumanoidPartGeometry(ball,'skull'));
    const shoulderGeo=own(createHumanoidPartGeometry(ball,'shoulder')),bootGeo=own(createHumanoidPartGeometry(ball,'boot'));
@@ -99,7 +102,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  })():null;
  // Synthetic installed weapon reference only. Live host must supply actual
  // accepted snapshots and retain existing mutation-specific hand precedence.
- const starterGeometry=starterArt?own(createStarterArtGeometry(THREE,starterArt.weapon,starterArt.rank)):null;
+ const starterGeometry=starterArt?own(createStarterArtGeometry(THREE,starterArt.weapon,starterArt.rank,{pistonStyle:coherent?'forged':'baseline'})):null;
  const starterMaterial=starterArt?mat(0xffffff,{vertexColors:true,roughness:.48}):null;
  const spineStudy=starterArt?.weapon==='returningSpine'?mesh(starterGeometry,starterMaterial,root):null;
  if(spineStudy)spineStudy.visible=false;
