@@ -65,5 +65,10 @@ export function createChitinHost({THREE,scene,enabled,contract,artFactory=null,a
   for(const n of bladeNodes)if(n.visible){n.geometry=a.geometry;n.material=a.material;}
   heroTier=a.tier;heroStep=a.step;heroPeak=Math.max(heroPeak,heroStep);heroTriangles=(a.geometry.index?.count??0)/3;
  },heroSnapshot(){return {enabled:!!hero&&!disposed,rank:heroRank,tier:heroTier,step:heroStep,peak:heroPeak,triangles:heroTriangles,geometries:hero?.geometryCount??0,materials:hero?.materialCount??0};},
+ // Diagnostic-only readback of actual visible premium meshes (not the base art bank).
+ bladeReview(project){
+  if(disposed||!enabled||typeof project!=='function')return [];
+  return bladeNodes.flatMap((n,i)=>n.visible?[{id:i+1,mapped:!!(borrowed&&n.material.map===borrowed.map&&n.material.normalMap===borrowed.normalMap&&n.material.roughnessMap===borrowed.roughnessMap),triangles:(n.geometry.index?.count??0)/3,bounds:project(n)}]:[]);
+ },
  snapshot:reader.snapshot,artSnapshot(){return {mode:!enabled||disposed?'off':art?'crescent':'fallback',mapped:!!(art&&!disposed&&borrowed&&bladeMat.map===borrowed.map&&bladeMat.normalMap===borrowed.normalMap&&bladeMat.roughnessMap===borrowed.roughnessMap),sharedGeometry:!!(enabled&&!disposed&&bladeNodes.every(n=>n.geometry===bladeGeo)),sharedMaterial:!!(enabled&&!disposed&&bladeNodes.every(n=>n.material===bladeMat)),visibleBlades:disposed?0:bladeNodes.filter(n=>n.visible).length};},clear(){reader.clear();hide();heroRank=heroTier=heroStep=heroPeak=heroTriangles=0;},dispose(){if(disposed)return;disposed=true;reader.clear();for(const n of nodes)scene.remove(n);hero?.dispose();if(art)art.dispose();else{bladeGeo?.dispose();bladeMat?.dispose();}contactGeo?.dispose();contactMat?.dispose();}};
 }

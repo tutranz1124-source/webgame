@@ -41,6 +41,7 @@ test('premium Chitin surface consumes one authoritative sample and never changes
  h.applyHeroSurface({rank:1,surface:1,scale:[1,1,1]});
  assert.deepEqual(nodes.slice(0,2).map(n=>[n.pos,n.rot,n.size]),before);
  assert.equal(drains,1);assert.equal(nodes[0].geometry,geometry);assert.equal(nodes[0].material,material);assert.equal(h.heroSnapshot().step,4);assert.equal(h.heroSnapshot().triangles,1520);
+ const review=h.bladeReview(n=>({position:n.pos}));assert.deepEqual(review,[{id:1,mapped:false,triangles:1520,bounds:{position:[106,9,0]}},{id:2,mapped:false,triangles:1520,bounds:{position:[-106,9,0]}}]);assert.equal(drains,1);
  h.applyHeroSurface({rank:1,surface:1,scale:[1,1,1]},{reduced:true});assert.equal(h.heroSnapshot().step,0);assert.equal(h.heroSnapshot().peak,4);
- h.clear();assert.equal(h.heroSnapshot().peak,0);h.dispose();h.dispose();assert.equal(disposed,1);assert.equal(resources.every(r=>r.n===1),true);
+ h.clear();assert.equal(h.heroSnapshot().peak,0);assert.deepEqual(h.bladeReview(()=>{throw Error('hidden mesh projected');}),[]);h.dispose();h.dispose();assert.equal(disposed,1);assert.equal(resources.every(r=>r.n===1),true);
 });
