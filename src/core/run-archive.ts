@@ -64,6 +64,10 @@ const freezeEntry=(e:ArchiveEntry):ArchiveEntry=>Object.freeze({id:e.id,outcome:
 const freeze=(x:Archive):Archive=>Object.freeze({version:1,revision:x.revision,nextId:x.nextId,activeId:x.activeId,pending:x.pending?freezeEntry(x.pending):null,entries:Object.freeze(x.entries.map(freezeEntry)),speciesDiscovered:Object.freeze([...(x.speciesDiscovered??[])]),recordLedger:x.recordLedger?freezeLedger(x.recordLedger):deriveLedger(x.entries,x.totalRuns),discoveries:Object.freeze([...x.discoveries]),achievements:Object.freeze([...x.achievements]),totalRuns:x.totalRuns,victories:x.victories,totalKills:x.totalKills,bestVictorySeconds:x.bestVictorySeconds,bestNonAbandonedKills:x.bestNonAbandonedKills??retainedBestKills(x.entries)});
 const fresh=()=>freeze({version:1,revision:0,nextId:1,activeId:null,entries:[],discoveries:[],achievements:[],totalRuns:0,victories:0,totalKills:0,bestVictorySeconds:null});
 export function summarizeRun(id:number,r:RunReport):ArchiveEntry|null {
+ // Experimental balance runs must not contribute to durable records, unlocks
+ // or achievements. The host must route them through non-persistent practice.
+ // Reject unknown experiment markers too; never silently strip the identity.
+ if(r.experiment!==undefined)return null;
  const d=new Set<DiscoveryId>();
  for(const key of ['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane','regeneration',...XP_WEAPON_IDS,'serratedTissue','adaptiveMembrane'] as const)if((r.build[key]??0)>0)d.add(key);
  for(const f of r.build.fusionHistory){d.add(f.recipe);for(const input of f.inputs)d.add(input.id);}
