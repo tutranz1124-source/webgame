@@ -29,7 +29,7 @@ export function samplePlayerPresentation(previous,input={}){
  const quiet=defeated||['settlement','victory','abandoned','defeat'].includes(input.runPhase);
  const heading=defeated&&old?.death?.active?old.heading:Number.isFinite(input.heading)?input.heading:0;
  // Opt-in authoritative snapshots. The G07 caller remains on its unchanged legacy path.
- const director=input.animation?sampleAnimationDirector(old?.director,{time:input.time,heading,progression,gait:input.gait,bounce:input.bounce,gaitRoll:input.gaitRoll,runPhase:input.runPhase,runOutcome:input.runOutcome,reduced,defeated,reset,attacks:input.animation.attacks,hit:input.animation.hit,paused:input.animation.paused}):null;
+ const director=input.animation?sampleAnimationDirector(old?.director,{time:input.time,heading,progression,gait:input.gait,bounce:input.bounce,gaitRoll:input.gaitRoll,runPhase:input.runPhase,runOutcome:input.runOutcome,reduced,defeated,reset,attacks:input.animation.attacks,hit:input.animation.hit,paused:input.animation.paused,heroLocomotion:input.animation.heroLocomotion===true}):null;
  const cues=director?director.pose.cues:legacyCues;
  const pilotLinks=director&&input.animation.pilotImpactLinks?samplePilotImpactLinks(old?.pilotLinks,{
   ...input.animation.pilotImpactLinks,attacks:input.animation.attacks,time:input.time,enabled:true,reset,
