@@ -1,4 +1,4 @@
-import {bridgePracticeEnabled,bridgeCoreOptions,createBridgeHost,bridgeObservation} from './engine/bridge-practice-host.mjs';
+import {bridgePracticeEnabled,bridgeCoreOptions,createBridgeHost,bridgeObservation,bridgeAutoMode} from './engine/bridge-practice-host.mjs';
 import {createFocusedBattlefield} from './world/focused-battlefield.mjs';
 import {spinePracticeEnabled,spineCoreOptions,emptySpineEvidence,observeSpineReceipts} from './engine/spine-practice-host.mjs';
 import {createReturningSpineArt} from './creature/returning-spine-art.mjs';
@@ -567,6 +567,7 @@ function newSimulation(wallet){
 function resetScene(){
  // Match the actual core rectangle before starting a new render loop.
  bridgeVisual=bridgeHost?.sync(sim)??null;delete stage.dataset.bridgeEvidence;delete stage.dataset.focusedEnemyEvidence;
+ stage.dataset.bridgeAutoMode=bridgeAutoMode(params,bridgeReview,sim);
  if(bridgeReview){stage.dataset.bridgeMode=bridgeVisual.mode;$('floor-surface-status').textContent=bridgeVisual.mode==='bridge'?'Containment bridge · 600 × 180':floorSurfaceHost.mode==='panels'?'Laboratory panels':'Reference grid';if(bridgeVisual.mode==='bridge')$('auto').checked=false;}
  delete stage.dataset.spineEvidence;spineArt?.reset();spineReceiptsEvidence=emptySpineEvidence();spineEvidence=null;delete stage.dataset.duelEvidence;delete stage.dataset.crowdedHeroEvidence;delete stage.dataset.pistonEvidence;pistonArt?.reset();arsenalRunId++;arsenalState=null;arsenalPacket=null;pistonLastReceipt=null;pistonReceiptCount=0;pistonEvidence=null;humanoidReview.reset();humanoidBiped?.reset();humanoidLiveHead?.reset();humanoidTalons?.reset();jointDeformationEvidence=null;delete stage.dataset.humanoidJointDeformationEvidence;delete stage.dataset.humanoidTalonsEvidence;delete stage.dataset.humanoidLiveHeadEvidence;liveArmEvidence=null;delete stage.dataset.humanoidLiveArmEvidence;delete stage.dataset.humanoidJointEvidence;delete stage.dataset.humanoidBipedEvidence;
  delete stage.dataset.heroFootprint;delete stage.dataset.heroRankReviewEvidence;delete stage.dataset.pilotLinkEvidence;pilotBatches=undefined;framePilotLinks=null;
@@ -608,7 +609,7 @@ window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));window.addE
 stage.addEventListener('pointerdown',e=>{if(e.target.closest?.('#upgrade')||pointer!==null||!sim||runHost.saveBlocked||sim.runResult)return;pointer=e.pointerId;origin={x:e.clientX,y:e.clientY};stage.setPointerCapture(pointer);$('auto').checked=false;});
 stage.addEventListener('pointermove',e=>{if(e.pointerId!==pointer)return;const x=(e.clientX-origin.x)/60,y=(e.clientY-origin.y)/60,d=Math.max(1,Math.hypot(x,y));touch.x=x/d;touch.y=y/d;});
 for(const name of ['pointerup','pointercancel','lostpointercapture'])stage.addEventListener(name,e=>{if(e.pointerId===pointer){pointer=null;touch.x=touch.y=0;}});
-function input(){if(!sim||sim.runResult||runHost.saveBlocked)return {x:0,y:0};if($('auto').checked)return autoPilot(sim);return {x:(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+touch.x,y:(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0)+touch.y};}
+function input(){if(!sim||sim.runResult||runHost.saveBlocked)return {x:0,y:0};if($('auto').checked)return autoPilot(sim,{mode:bridgeAutoMode(params,bridgeReview,sim)});return {x:(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+touch.x,y:(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0)+touch.y};}
 $('preset').onchange=()=>{if(practice&&!restart())$('preset').value=activePreset;};
 $('pause-on-level-up').onchange=()=>{if(liveMutation&&sim&&ui.allowed()){sim.setPauseOnLevelUp($('pause-on-level-up').checked);frameLoop.resetClock();ui.refresh(true);}};
 $('pause').onclick=()=>{if(!ui.allowed())return;paused=!paused;sim.setPause('manual',paused);$('pause').textContent=paused?'Resume':'Pause';frameLoop.resetClock();};
@@ -726,7 +727,7 @@ function frame(_now,dt,frameMs){
  if(pistonReview)stage.dataset.pistonEvidence=JSON.stringify(pistonEvidence);
  if(spineReview)stage.dataset.spineEvidence=JSON.stringify(spineEvidence);
  if(focusedFrame)stage.dataset.focusedEnemyEvidence=JSON.stringify({...focusedFrame,time:sim.elapsed,runId:arsenalRunId});else if(focusedEnemyReview)delete stage.dataset.focusedEnemyEvidence;
- if(bridgeVisual?.mode==='bridge'&&(frames%10===0||sim.paused))stage.dataset.bridgeEvidence=JSON.stringify({...bridgeObservation(sim),runId:arsenalRunId,battlefield:sim.battlefield,bounds:sim.battleBounds,visual:bridgeVisual,auto:$('auto').checked,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles});
+ if(bridgeVisual?.mode==='bridge'&&(frames%10===0||sim.paused))stage.dataset.bridgeEvidence=JSON.stringify({...bridgeObservation(sim),runId:arsenalRunId,battlefield:sim.battlefield,bounds:sim.battleBounds,visual:bridgeVisual,auto:$('auto').checked,autoMode:bridgeAutoMode(params,bridgeReview,sim),drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles});
  // Reuse exact projection only within this frame; ordinary duel does not request it.
  let heroBoundsComputed=false,heroBoundsValue=null;
  const frameHeroBounds=()=>{if(!heroBoundsComputed){heroBoundsValue=projectedHeroBounds(THREE,player,camera,viewportWidth,viewportHeight);heroBoundsComputed=true;}return heroBoundsValue;};
