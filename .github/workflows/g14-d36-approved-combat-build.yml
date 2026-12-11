@@ -1,0 +1,71 @@
+name: G14 D36 approved visual build
+on:
+  push:
+    branches:
+      - release/g14-d36-combat-source
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TESTED_SOURCE: '76036e1a883352d20d03473f4476671584c6d54250969557be580ffa2f91e933'
+      OLD_PAGES: 'bbd4827b4b44028162ee474dc84475c8834643de7eb6f0373bd4468795527c95'
+      TESTED_RUN: '48765737327'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify prior exact full-green source evidence
+        shell: bash
+        run: |
+          set -eu
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TESTED_RUN" > "$RUNNER_TEMP/approved-run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TESTED_RUN/jobs" > "$RUNNER_TEMP/approved-jobs.json"
+          node -e 'const fs=require("fs");const run=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/approved-run.json"));const jobs=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/approved-jobs.json"));if(run.head_sha!==process.env.TESTED_SOURCE||run.conclusion!=="success")throw Error("Source evidence mismatch");const required=["Verify exact checkout","Install locked dependencies","TypeScript","Native gameplay regression","Native 3D and engine regression","Required combined B/D contract","Production build","Deterministic gameplay smoke","Browser acceptance","Verify release reproducibility"];if(!jobs.jobs.some(j=>j.conclusion==="success"&&required.every(n=>j.steps.some(s=>s.name===n&&s.conclusion==="success"))))throw Error("Incomplete approved gates");'
+      - name: Checkout only previously tested source
+        shell: bash
+        run: |
+          set -eu
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$TESTED_SOURCE" || git -c protocol.version=2 fetch --no-tags --depth=1 origin refs/heads/dev/g08-g14d36-piston-wrist-review
+          test "$(git rev-parse FETCH_HEAD)" = "$TESTED_SOURCE"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$TESTED_SOURCE"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Locked reproducible production build
+        shell: bash
+        run: |
+          set -eu
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm run build
+          git diff --exit-code -- package.json package-lock.json
+          test -f dist/index.html
+          test -f dist/experiments/three-lab/creature/preview.html
+      - name: Stage exact approved visual build
+        shell: bash
+        run: |
+          set -eu
+          cd dist
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin refs/heads/gh-pages
+          test "$(git rev-parse FETCH_HEAD)" = "$OLD_PAGES"
+          touch .nojekyll
+          printf 'G14 D36 visual test build\nSource: %s\nApproved CI: %s\nStaging CI: %s\n' "$TESTED_SOURCE" "$TESTED_RUN" "$GITHUB_RUN_ID" > VERSION.txt
+          git add -A
+          tree=$(git write-tree)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          commit=$(printf 'deploy: G14 D36 verified visual build %s\n' "$TESTED_SOURCE" | git commit-tree "$tree" -p "$OLD_PAGES")
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" push origin "$commit:refs/heads/release/g14-d36-combat-pages-preview"
+          echo "Staged $commit"
