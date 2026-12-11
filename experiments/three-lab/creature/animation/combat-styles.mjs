@@ -2,6 +2,7 @@
 // Columns: lift, pitch, roll, reach, elbowLift, brace, jaw, core, organ.
 import {PLAYER_ATTACK_IDS} from './director.mjs';
 import {directCast,validDirectRelease} from './direct-mutations.mjs';
+import {sampleDirectRecovery} from './direct-choreography.mjs';
 const profile=(wind,contact,settle)=>Object.freeze([wind,contact,settle].map(v=>Object.freeze(v)));
 const PROFILES=Object.freeze({
  spit:profile([-0.6,-.08,0,0,0,.4,.08,.04,.08],[.5,.13,0,0,-.6,.7,.25,-.06,-.10],[0,.025,0,0,0,.1,.04,0,0]),
@@ -43,7 +44,7 @@ const BEATS=Object.freeze({
 const ZERO=Object.freeze(Array(9).fill(0));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:0));
 const mix=(a,b,t)=>{const u=clamp(t,0,1),s=u*u*(3-2*u);return a.map((v,i)=>v+(b[i]-v)*s);};
-function sampleClip(a){
+function sampleClip(a,directChoreography=false){
  if(!a||!Object.hasOwn(PROFILES,a.weapon)||!Number.isFinite(a.progress)||a.progress<0||a.progress>1)return ZERO;
  if(directCast(a.weapon)&&!validDirectRelease(a))return ZERO;
  const [wind,contact,settle]=PROFILES[a.weapon],u=a.progress;
@@ -52,6 +53,7 @@ function sampleClip(a){
   if(a.phase==='active')return contact;
   if(a.phase==='follow-through'){
    const beat=BEATS[a.weapon],rest=beat.settle??settle;
+   if(directChoreography&&directCast(a.weapon))return sampleDirectRecovery(a,contact,rest)??ZERO;
    return u<=beat.at?mix(contact,rest,u/beat.at):mix(rest,ZERO,(u-beat.at)/(1-beat.at));
   }
   return ZERO;
@@ -74,12 +76,12 @@ function composeStance(brace,weightShift,evolution,neutral){
  const roll=clamp(evolution?.body?.roll,-.1,.1);
  return Object.freeze({brace:clamp(Math.max(brace,.85*tendril,.95*bone,.60*absorb),0,1),weightShift:clamp(weightShift+4*roll,-.65,.65)});
 }
-export function sampleCombatStyle(attacks=[],heading=0,neutral=false,evolution=null){
+export function sampleCombatStyle(attacks=[],heading=0,neutral=false,evolution=null,options={}){
  const sum=Array(9).fill(0),arm=[0,0,0],counter=[0,0,0];
  let organGland=0,organGut=0;
  const list=!neutral&&Array.isArray(attacks)&&attacks.length<=PLAYER_ATTACK_IDS.length?attacks:[];
  for(const a of list){
-  const v=sampleClip(a);if(v===ZERO)continue;
+  const v=sampleClip(a,options?.directChoreography===true);if(v===ZERO)continue;
   const angle=Number.isFinite(a.heading)&&Number.isFinite(heading)?a.heading-heading:0;
   const melee=['slappy','slobber','handshake'].includes(a.weapon);
   const postRelease=a.releasedAt!==undefined;

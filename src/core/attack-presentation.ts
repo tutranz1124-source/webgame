@@ -15,8 +15,10 @@ export class AttackPresentation {
  private sequence=0;
  private readonly player=new Map<PlayerAttackWeapon,Release>();
  private readonly enemy=new Map<number,EnemyAttackStart>();
- release(weapon:PlayerAttackWeapon,at:number,cooldown:number,visualWindow:number,heading?:number):void{
-  this.player.set(weapon,Object.freeze({id:++this.sequence,weapon,releasedAt:at,cooldown,visualWindow,...(Number.isFinite(heading)?{heading}:{})}));
+ release(weapon:PlayerAttackWeapon,at:number,cooldown:number,visualWindow:number,heading?:number):number{
+  const id=++this.sequence;
+  this.player.set(weapon,Object.freeze({id,weapon,releasedAt:at,cooldown,visualWindow,...(Number.isFinite(heading)?{heading}:{})}));
+  return id;
  }
  players(at:number,ranks:Readonly<Record<PlayerAttackWeapon,number>>,remaining:(weapon:PlayerAttackWeapon)=>number):readonly PlayerAttackSnapshot[]{
   const out:PlayerAttackSnapshot[]=[];
