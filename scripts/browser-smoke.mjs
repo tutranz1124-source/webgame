@@ -5,7 +5,8 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const host='http://127.0.0.1:4173',key='mutation-mayhem:profile';
 const output='preview/g03-smoke';
-const integrated=['refs/heads/integration/g08','refs/heads/dev/g08-integration-review'].includes(process.env.GITHUB_REF);
+const visualPilotReview=process.env.GITHUB_REF==='refs/heads/dev/g08-g13d-light-shadow-review';
+const integrated=['refs/heads/integration/g08','refs/heads/dev/g08-integration-review','refs/heads/dev/g08-g13d-light-shadow-review'].includes(process.env.GITHUB_REF);
 await mkdir(output,{recursive:true});
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port','4173','--strictPort'],{stdio:'inherit'});
 let browser;
@@ -65,11 +66,11 @@ try{
  }
  const context=await browser.newContext({viewport:{width:1280,height:800}});
  const owner=await context.newPage();observe(owner);await seed(owner);owner.on('dialog',d=>d.accept());
- await owner.goto(host+'/?profile=1&g08=1&creatureArt=1&roleArtTest=1&director=1&enemyDirector=1&advancedBoss=1&bossFixture=slam&interceptionTest=1&acidTrail=1&parasiteSeeds=1&chitinBlades=1&toxicGlands=1&bioelectricHorn=1&serratedTissue=1&adaptiveMembrane=1&expansionXpTest=acidTrail&mutationTrayTest=fusion&acidTrailXpTest=1&parasiteTest=1&chitinTest=1&toxicTest=1&hornTest=1&bleedTest=1&adaptiveTest=1&preset=g08-specialist');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-heavy-impact'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-mutation-tray'),'true');const supportsLiveMutation=await owner.locator('#stage').getAttribute('data-live-mutation')==='true';pass('persistent boot with real WebGL canvas and default arena tray');
+ await owner.goto(host+'/?profile=1&g08=1&creatureArt=1&roleArtTest=1&director=1&enemyDirector=1&advancedBoss=1&bossFixture=slam&interceptionTest=1&acidTrail=1&parasiteSeeds=1&chitinBlades=1&toxicGlands=1&bioelectricHorn=1&serratedTissue=1&adaptiveMembrane=1&expansionXpTest=acidTrail&mutationTrayTest=fusion&acidTrailXpTest=1&parasiteTest=1&chitinTest=1&toxicTest=1&hornTest=1&bleedTest=1&adaptiveTest=1&visualPilot=combined&preset=g08-specialist');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-heavy-impact'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-mutation-tray'),'true');const supportsLiveMutation=await owner.locator('#stage').getAttribute('data-live-mutation')==='true';pass('persistent boot with real WebGL canvas and default arena tray');
  assert.ok(await owner.locator('canvas').count()===1);
  const initial=JSON.parse(await owner.locator('#stage').getAttribute('data-initial-run'));
  assert.deepEqual(initial,{practice:false,preset:'base',elapsed:0,level:1,spit:1,slots:1,enemies:0,pickups:0,hostileShots:0,xpCollected:0,goldCollected:0});
- assert.equal(await owner.locator('#preset').inputValue(),'base');assert.ok(await owner.locator('#auto').isChecked());
+ if(visualPilotReview)assert.equal(await owner.locator('#stage').getAttribute('data-visual-pilot'),'baseline');assert.equal(await owner.locator('#preset').inputValue(),'base');assert.ok(await owner.locator('#auto').isChecked());
  await writeFile(output+'/ordinary-fixture-isolation.json',JSON.stringify(initial,null,2));pass('ordinary boot ignores adversarial practice fixture flags and starts from real baseline');
  await owner.locator('#advanced-settings > summary').click();
  const stationarySupported=await owner.locator('#stage').getAttribute('data-stationary-supported')==='true';
@@ -472,6 +473,24 @@ try{
    }
   }
   // Runtime torso PBR maps, fixed quality per unsaved renderer lifetime.
+  if(visualPilotReview){
+   const control=crowdReports.find(r=>r.config.crowd===12&&!r.config.lod&&!r.config.spatial&&!r.config.rigidBatch);assert.ok(control);assert.equal(control.config.visualPilot,'baseline');
+   const visualReports=[control];
+   for(const mode of ['lighting','shadow','combined']){
+    const c=await browser.newContext({viewport:{width:1280,height:800},deviceScaleFactor:1,reducedMotion:'no-preference'}),page=await c.newPage();observe(page);
+    try{
+     await page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-arsenal&benchmark=1&dpr=0.75&crowd=12&visualPilot='+mode);await gameReady(page);
+     await page.waitForFunction(()=>['complete','cancelled'].includes(document.querySelector('#stage').dataset.benchmarkStatus),{},{timeout:180000});
+     const r=JSON.parse(await page.locator('#stage').getAttribute('data-benchmark')),v=JSON.parse(await page.locator('#stage').getAttribute('data-visual-pilot-evidence'));
+     assert.equal(r.status,'complete',JSON.stringify({reason:r.reason,changedKeys:r.changedKeys}));assert.equal(r.validFrames,45);assert.equal(r.warmupCompleted,15);assert.equal(r.invalidFrames,0);
+     assert.equal(v.mode,mode);assert.equal(r.config.visualPilot,mode);assert.equal(v.lighting,mode!=='shadow');assert.equal(v.shadow,mode!=='lighting');assert.equal(v.textureCount,mode==='lighting'?0:1);
+     assert.deepEqual({...r.config,visualPilot:'baseline'},control.config,'only the presentation pilot may vary');assert.deepEqual(r.final,control.final,'presentation pilot must preserve gameplay');
+     assert.equal(r.metrics.maxDrawCalls,control.metrics.maxDrawCalls);assert.equal(r.metrics.maxTriangles,control.metrics.maxTriangles);assert.equal(r.metrics.maxTextures,control.metrics.maxTextures+(mode==='lighting'?0:1));
+     visualReports.push(r);await page.screenshot({path:output+'/g13-visual-'+mode+'.png'});
+    }finally{await c.close();}
+   }
+   await writeFile(output+'/g13-visual-pilot.json',JSON.stringify({...benchmarkEvidence,reports:visualReports},null,2));pass('G13 matched lighting/contact shadow pilots preserve gameplay and topology with bounded texture cost');
+  }
   if(textureAvailable){
    const evidenceRows=[];
    for(const size of [0,256,512]){

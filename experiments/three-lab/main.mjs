@@ -21,6 +21,7 @@ import {createToxicCloud} from './engine/toxic-cloud.mjs';
 import {hornContract,hornEnabled,createHornHost} from './engine/bioelectric-horn-host.mjs';
 import {createHornArcs} from './engine/horn-arcs.mjs';
 import {createRegionalSurfaceHost} from './engine/regional-surface-host.mjs';
+import {createVisualQualityPilot} from './engine/visual-quality-pilot.mjs';
 import {bleedContract,bleedEnabled,createBleedHost} from './engine/serrated-tissue-host.mjs';
 import {adaptiveContract,adaptiveEnabled,createAdaptiveHost} from './engine/adaptive-membrane-host.mjs';
 import {organMotionInput,organMotionEvidence} from './engine/organ-motion-host.mjs';
@@ -161,6 +162,8 @@ const teethByKind=Object.fromEntries(Object.keys(palettes).map(k=>[k,createSpeci
 const ivory=mat(0xe4e2bd,.35),pupil=mat(0x191d20,.3),mouthMat=mat(0x34212c),organMat=mat(0x9bbd67,.3),bubbleMat=mat(0x71c4ac,.28),electricMat=mat(0x93d8e9,.25);
 const rigidBatch=rigidBatchEnabled(params)?createRigidCreatureBatch({THREE,scene,geometry:ball,materials:[...Object.values(mats),ivory,pupil,mouthMat,bubbleMat,electricMat]}):null;
 const shadowMat=new THREE.MeshBasicMaterial({color:0x101b19,transparent:true,opacity:.35,depthWrite:false});
+const visualPilot=createVisualQualityPilot({THREE,params,ambient,sun,rim,fog:scene.fog,shadowMaterial:shadowMat});
+stage.dataset.visualPilot=visualPilot.mode;stage.dataset.visualPilotEvidence=JSON.stringify(visualPilot.snapshot());
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(WORLD,WORLD),mat(0x40534e,.95));floor.rotation.x=-Math.PI/2;floor.position.set(WORLD/2,0,WORLD/2);scene.add(floor);
 const grid=new THREE.GridHelper(WORLD,36,0x6b7c71,0x52675e);grid.position.set(WORLD/2,.12,WORLD/2);scene.add(grid);
 const floorSurfaceHost=createFloorSurfaceHost({THREE,requested:floorPanelRequested(params,g08.enabled),factory:optionalArt['./world/floor-surface.mjs']?.createFloorSurface,floor,grid});
@@ -369,7 +372,7 @@ let gameBenchmark=null;
 function publishBenchmark(){if(gameBenchmark&&gameBenchmark.status!=='recording'){stage.dataset.benchmark=JSON.stringify(gameBenchmark.report());stage.dataset.benchmarkStatus=gameBenchmark.status;}}
 function cancelBenchmark(reason){gameBenchmark?.cancel(reason);publishBenchmark();}
 const activeCrowd=()=>crowdCount(params,g08.enabled,tacticalPractice,$('preset').value);
-function benchmarkConfig(){return {heavyImpact,adaptiveMembrane,serratedTissue,bioelectricHorn,hornArcs:hornArcsEnabled,toxicGlands,toxicCloud:toxicCloudEnabled,chitinBlades,chitinArt:chitinHost.artSnapshot().mode,parasiteSeeds,acidTrail,acidPoolArt:acidTrailHost.artSnapshot().mapped,skinTexture:skinTextureHost.size,organSurface:regionalSurface.enabled,floorSurface:floorSurfaceHost.mode,biomeDepth:environmentEvidence.depth,bossPartArt:!!artDetails.partGeometry,ornamentArt:artDetails.roleEnabled,faceArt:creatureArt.faceEnabled,spineArt:creatureArt.spineEnabled,director:useDirector,rigidBatch:!!rigidBatch,crowd:activeCrowd(),preset:$('preset').value,width:viewportWidth,height:viewportHeight,windowWidth:window.innerWidth,windowHeight:window.innerHeight,dpr:adaptive.ratio,quality:resolution.mode,spatial:spatialEnabled,lod:detailLOD,effects:$('combat-effects').value,reduced:$('reduced').checked,camera:$('camera-mode').value,recoil:$('impact-camera').checked,damage:$('damage-feedback').checked,threat:$('threat-feedback').checked,sound:$('sound').checked,auto:$('auto').checked,policy:ui.policy(),three:THREE.REVISION,ecosystem,tacticalPractice,experimentalFusion,g08:g08.enabled,biome:g08.theme,damageMarks,directionalMarks};}
+function benchmarkConfig(){return {visualPilot:visualPilot.mode,heavyImpact,adaptiveMembrane,serratedTissue,bioelectricHorn,hornArcs:hornArcsEnabled,toxicGlands,toxicCloud:toxicCloudEnabled,chitinBlades,chitinArt:chitinHost.artSnapshot().mode,parasiteSeeds,acidTrail,acidPoolArt:acidTrailHost.artSnapshot().mapped,skinTexture:skinTextureHost.size,organSurface:regionalSurface.enabled,floorSurface:floorSurfaceHost.mode,biomeDepth:environmentEvidence.depth,bossPartArt:!!artDetails.partGeometry,ornamentArt:artDetails.roleEnabled,faceArt:creatureArt.faceEnabled,spineArt:creatureArt.spineEnabled,director:useDirector,rigidBatch:!!rigidBatch,crowd:activeCrowd(),preset:$('preset').value,width:viewportWidth,height:viewportHeight,windowWidth:window.innerWidth,windowHeight:window.innerHeight,dpr:adaptive.ratio,quality:resolution.mode,spatial:spatialEnabled,lod:detailLOD,effects:$('combat-effects').value,reduced:$('reduced').checked,camera:$('camera-mode').value,recoil:$('impact-camera').checked,damage:$('damage-feedback').checked,threat:$('threat-feedback').checked,sound:$('sound').checked,auto:$('auto').checked,policy:ui.policy(),three:THREE.REVISION,ecosystem,tacticalPractice,experimentalFusion,g08:g08.enabled,biome:g08.theme,damageMarks,directionalMarks};}
 const audio=createCombatAudio({enabled:()=>$('sound').checked,AudioContext:window.AudioContext||window.webkitAudioContext});
 const cosmeticOnlyGold=cosmeticOnlyGoldPolicy(params,practice,g08.enabled);
 stage.dataset.cosmeticOnlyGold=String(cosmeticOnlyGold);
@@ -503,7 +506,7 @@ function teardown(){
  scene.traverse(node=>{if(node.geometry)geometries.add(node.geometry);if(node.material)for(const m of Array.isArray(node.material)?node.material:[node.material])materials.add(m);});
  for(const batch of itemBatches)safely(()=>batch.dispose());safely(()=>particles.dispose());
  for(const g of geometries)if(!creatureArt.owns(g)&&!artDetails.owns(g))safely(()=>g.dispose());safely(()=>creatureArt.dispose());safely(()=>artDetails.dispose());for(const m of materials)if(!torsoBank.owns(m))safely(()=>m.dispose());
- safely(()=>organicBank.dispose());safely(()=>torsoBank.dispose());safely(()=>skinTextureHost.dispose());safely(()=>floorSurfaceHost.dispose());safely(()=>renderer.dispose());
+ safely(()=>organicBank.dispose());safely(()=>torsoBank.dispose());safely(()=>skinTextureHost.dispose());safely(()=>floorSurfaceHost.dispose());safely(()=>visualPilot.dispose());safely(()=>renderer.dispose());
 }
 window.addEventListener('pagehide',teardown);
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
