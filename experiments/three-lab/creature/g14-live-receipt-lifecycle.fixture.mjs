@@ -39,7 +39,7 @@ function earn(){
 }
 test('earned supplementary Carapace receipt survives actual fixed-step frames without redelivery',()=>{
  assert.throws(()=>start('reactiveCarapace'),RangeError);
- const s=earn(),e=enemy(s,100,10);s.enemies=[e];const hp=s.hp;
+ const s=earn(),e=enemy(s,100,10,0,1000);s.enemies=[e];const hp=s.hp;
  // Actual normal enemy update produces the incoming contact.
  s.advance(1/60,{x:0,y:0});
  const receipts=s.drainCarapaceCues();assert.equal(receipts.length,1);
