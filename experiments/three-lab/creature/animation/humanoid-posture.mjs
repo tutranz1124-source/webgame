@@ -34,7 +34,9 @@ export function sampleHumanoidPosture({joints,anchors,body,hipDeltas=zero(),shou
  const power=clip?(.8+.1*(rank-1))*clip.weight:0;
  const drive=clip?power*(1-.55*clip.arc):0;
  const sink=clip?.arc??0;
- // Optional authoritative velocity accent, before sockets/IK; no foot or root changes.\n const v=velocityPostureEnabled===true&&!neutral&&!terminal&&velocityPosture&&[velocityPosture.pitch,velocityPosture.roll,velocityPosture.bodyY].every(finite)?velocityPosture:null;\n const b=freeze({y:body.y+joints.bodyLift-.65*power*(.4+.6*sink)+bound(v?.bodyY,-.35,0),
+ // Optional authoritative velocity accent, before sockets/IK; no foot or root changes.
+ const v=velocityPostureEnabled===true&&!neutral&&!terminal&&velocityPosture&&[velocityPosture.pitch,velocityPosture.roll,velocityPosture.bodyY].every(finite)?velocityPosture:null;
+ const b=freeze({y:body.y+joints.bodyLift-.65*power*(.4+.6*sink)+bound(v?.bodyY,-.35,0),
   pitch:body.pitch+.085*drive*(clip?.dz??0)+bound(v?.pitch,-.085,.085),
   roll:body.roll+counter-.075*drive*(clip?.dx??0)+.018*drive+bound(v?.roll,-.075,.075),
   scale:freeze(body.scale.slice())});
