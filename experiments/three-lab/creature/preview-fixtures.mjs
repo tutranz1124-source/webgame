@@ -11,6 +11,10 @@ import {sampleDetailGrowth,silhouetteScale,fusionSynergy} from './visual-polish.
 // G03.B28: deterministic art fixtures. No simulation, wallet, storage or live gameplay.
 const kinds=['enemy','biter','intern','reject','professor','swarm','armored','toxic','support'];
 const weapons=['spit','slappy','bubble','wiring','shock','slobber','acid'];
+// Matched art-only rows consume the existing B transition sampler, not receipts.
+export function focusedEnemyLimbGalleryFixtures(){
+ return ['idle','windup','recovery'].flatMap(mode=>['legacy','focused'].map(variant=>({id:'g14-enemy-limbs-'+mode+'-'+variant,kind:'enemy',mode,progression:{},focusedEnemyLimbStudy:variant==='focused'})));
+}
 export function previewFixtures(){
  const out=[{id:'player-base',kind:'player',progression:{},mode:'idle'}];
  for(const weapon of weapons)for(let rank=1;rank<=5;rank++)out.push({id:weapon+'-'+rank,kind:'player',progression:{[weapon]:rank},mode:'attack'});
@@ -28,7 +32,7 @@ export function previewFixtures(){
  {id:'acid-morph',kind:'player',mode:'acid-fusion',progression:{acid:3,wiring:3}});
  for(const tier of [1,2,3])out.push({id:'g08-professor-form-'+tier,kind:'professor',mode:'idle',tier,progression:{},bossArt:true});
  out.push({id:'g08-professor-metamorph',kind:'professor',mode:'idle',progression:{},bossArt:true,metamorph:true});
- return [...out,...evolutionGalleryFixtures(),...appendageGalleryFixtures(),...secretionGalleryFixtures(),...seedGalleryFixtures(),...chitinGalleryFixtures(),...toxicGalleryFixtures(),...hornGalleryFixtures(),...directMixedGalleryFixtures(),...serratedGalleryFixtures(),...adaptiveGalleryFixtures(),...heroFormGalleryFixtures(),...heroFaceGalleryFixtures(),...heroLimbGalleryFixtures(),...humanoidGalleryFixtures(),...humanoidRefinedGalleryFixtures(),...humanoidTorsoGalleryFixtures(),...humanoidMixedOrganGalleryFixtures(),...humanoidExtremityGalleryFixtures(),...humanoidStarterArtGalleryFixtures(),...humanoidMaskGalleryFixtures(),...humanoidPaletteGalleryFixtures(),...humanoidMortarArtGalleryFixtures(),...humanoidCarapaceArtGalleryFixtures(),...humanoidCoherentArmorGalleryFixtures(),...humanoidSiegePistonGalleryFixtures()];
+ return [...out,...evolutionGalleryFixtures(),...appendageGalleryFixtures(),...secretionGalleryFixtures(),...seedGalleryFixtures(),...chitinGalleryFixtures(),...toxicGalleryFixtures(),...hornGalleryFixtures(),...directMixedGalleryFixtures(),...serratedGalleryFixtures(),...adaptiveGalleryFixtures(),...heroFormGalleryFixtures(),...heroFaceGalleryFixtures(),...heroLimbGalleryFixtures(),...humanoidGalleryFixtures(),...humanoidRefinedGalleryFixtures(),...humanoidTorsoGalleryFixtures(),...humanoidMixedOrganGalleryFixtures(),...humanoidExtremityGalleryFixtures(),...humanoidStarterArtGalleryFixtures(),...humanoidMaskGalleryFixtures(),...humanoidPaletteGalleryFixtures(),...humanoidMortarArtGalleryFixtures(),...humanoidCarapaceArtGalleryFixtures(),...humanoidCoherentArmorGalleryFixtures(),...humanoidSiegePistonGalleryFixtures(),...focusedEnemyLimbGalleryFixtures()];
 }
 export function sampleFixture(previous,fixture,time,reduced=false){
  const t=Number.isFinite(time)?Math.max(0,time):0;
