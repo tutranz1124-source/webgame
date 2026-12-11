@@ -37,15 +37,39 @@ export function organicMaterialSpec(kind,tag,{charge=0,hit=0,reduced=false}={},p
   return {key:(skin?kind==='player'&&base!==SKINS.player?kind+'-'+base.toString(16):kind:'shared')+':'+tag+':'+(flash?'hit':tier),params};
 }
 
+// Player-only surface vocabulary; preserve the selected cosmetic palette,
+// accepted hit/charge emission, and existing opaque rendering.
+const HERO_ROUGHNESS=Object.freeze({skin:.50,gland:.36,bubble:.19,acid:.29,toxic:.46,adaptive:.47,charged:.34,electric:.31,ivory:.42,plate:.68});
+const HORN_DETAIL_RANK=Object.freeze({'insulator':1,'conductor-rib':2,'root-collar':3,'conductor-rib-rear':4,'distal-collar':5});
+// B7 supplies the full decorative vector, not fractional gameplay ranks.
+// Keep all installed ornament geometry visible; only pigment matures.
+export function hornDetailRevealStep(rank,id,cue,{reduced=false,quiet=false}={}){
+ const threshold=Object.hasOwn(HORN_DETAIL_RANK,id)?HORN_DETAIL_RANK[id]:0;
+ if(reduced||quiet||!threshold||!Number.isInteger(rank)||rank<threshold||rank>5||
+    cue?.rank!==rank||cue.reveal?.rank!==rank||cue.reveal.active!==true)return 4;
+ const w=cue.reveal.weights;
+ if(!Array.isArray(w)||w.length!==5||w.some((v,i)=>!Number.isFinite(v)||v<0||v>1||(i>=rank&&v!==0)||(i>0&&v>w[i-1]+1e-8)))return 4;
+ return Math.round(w[threshold-1]*4);
+}
+export function heroMaterialSpec(kind,tag,cues={},playerSkinColor=SKINS.player){
+ const base=organicMaterialSpec(kind,tag,cues,playerSkinColor);
+ if(kind!=='player'||!Object.hasOwn(HERO_ROUGHNESS,tag))return base;
+ const flash=clamp(cues.hit)>.22;
+ const ornament=['ivory','plate','charged'].includes(tag)&&!flash&&!cues.reduced&&
+   Number.isInteger(cues.detailRevealStep)&&cues.detailRevealStep>=0&&cues.detailRevealStep<=4?cues.detailRevealStep:4;
+ const color=ornament===4?base.params.color:mix(base.params.color,0x525c53,.20*(1-ornament/4));
+ return {key:'hero:'+base.key+':'+ornament,params:{...base.params,color,roughness:HERO_ROUGHNESS[tag]}};
+}
+
 // Inject THREE.MeshStandardMaterial from the installed renderer. Every material
 // is bank-owned; consumers must not mutate or dispose the returned instances.
-export function createOrganicMaterialBank(MeshStandardMaterial,{playerSkinColor,organSurfaceParams=null}={}) {
+export function createOrganicMaterialBank(MeshStandardMaterial,{playerSkinColor,organSurfaceParams=null,heroMaterials=false}={}) {
   if(typeof MeshStandardMaterial!=='function') throw new TypeError('Material constructor required');
   const color=normalizePlayerSkinColor(playerSkinColor),cache=new Map(); let disposed=false;
   return Object.freeze({
     get(kind,tag,cues) {
       if(disposed) throw new Error('Material bank disposed');
-      const {key,params}=organicMaterialSpec(kind,tag,cues,color);
+      const {key,params}=(heroMaterials===true?heroMaterialSpec:organicMaterialSpec)(kind,tag,cues,color);
       if(!cache.has(key)){
         const surface=tag==='skin'||tag==='pupil'||tag==='mouth'||!organSurfaceParams?null:organSurfaceParams(tag);
         const extension=surface?.map?{map:surface.map,normalMap:surface.normalMap,roughnessMap:surface.roughnessMap,normalScale:surface.normalScale}:{};

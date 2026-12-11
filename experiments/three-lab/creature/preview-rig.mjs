@@ -13,12 +13,12 @@ import {createPlayerSkinPattern} from './skin-pattern.mjs';
 import {createPlayerMutationRig} from './player-mutation-rig.mjs';
 import {createOrganicMaterialBank,normalizePlayerSkinColor} from './materials.mjs';
 import {createChitinBladeArt,createHeroChitinBank,chitinBladeTransform} from './chitin-blade-art.mjs';
-import {createOrganSurfaceParams} from './skin-textures.mjs';
+import {createOrganSurfaceParams,createHeroOrganSurfaceParams} from './skin-textures.mjs';
 import {createBossMetamorphRig,createBossPartGeometryBank} from './boss-metamorph.mjs';
 import {surfaceFrame,createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
 import {ornamentLayout,sculptOrnamentGeometry} from './species-ornaments.mjs';
 // Preview-only rig, independent of main.mjs, gameplay state and renderer host.
-export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
+export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroMaterials=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
  const cleanup=[],root=new THREE.Group(),body=new THREE.Group();
  root.add(body);scene.add(root);
  cleanup.push(()=>scene.remove(root));
@@ -32,7 +32,8 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  const partMat=(role,color,extra={})=>sharedMaterials?sharedMaterials.get(kind,role):mat(color,extra);
  const skinColor=kind==='player'?normalizePlayerSkinColor(playerSkinColor):palette[kind]??palette.enemy;
  const pattern=kind==='player'?createPlayerSkinPattern(playerSkinPattern):null;
- const skin=partMat('skin',skinColor),coreMat=partMat('core',skinColor,{vertexColors:true,...(skinTextures?{...skinTextures.materialParams(),normalScale:new THREE.Vector2(.45,.45)}:{})});
+ const premiumMaterials=kind==='player'&&heroMaterials===true;
+ const skin=partMat('skin',skinColor,premiumMaterials?{roughness:.50}:{}),coreMat=partMat('core',skinColor,{vertexColors:true,...(premiumMaterials?{roughness:.50}:{}),...(skinTextures?{...skinTextures.materialParams(),normalScale:new THREE.Vector2(.45,.45)}:{})});
  const limbMaps=limbTextures&&skinTextures?skinTextures.materialParams():null,limbVariants=new Map();
  const limbMaterial=base=>{if(!limbMaps)return base;if(sharedMaterials&&base===skin)return sharedMaterials.get(kind,'limb');if(!limbVariants.has(base)){const variant=own(base.clone());Object.assign(variant,limbMaps,{normalScale:new THREE.Vector2(.20,.20)});limbVariants.set(base,variant);}return limbVariants.get(base);};
  const mappedLimb=(parent,material,count,sides=8)=>createOrganicLimb(THREE,parent,limbMaterial(material),count,sides,{uv:!!limbMaps});
@@ -60,10 +61,10 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  const gland=orb(body,glandMat),gut=orb(body,gutMat),acidResidual=player?orb(body,glandMat):null;
  const antennae=[-1,1].map(()=>[mesh(rodGeo,skin,body),orb(body,electricMat)]);
  const actor={kind,root,body,core,gland,gut,antennae,eyeRigs,eyeSockets,jaw,lip,legs:legs.map(l=>[l.mesh]),arms:arms.map(a=>[a.limb.mesh,a.limb.mesh,a.limb.mesh,a.hand])};
- const organSurfaceParams=regionalTextures&&skinTextures?createOrganSurfaceParams(THREE,skinTextures):null;
- const organicBank=player&&morphology?own(createOrganicMaterialBank(THREE.MeshStandardMaterial,{playerSkinColor:skinColor,organSurfaceParams})):null;
+ const organSurfaceParams=regionalTextures&&skinTextures?(premiumMaterials?createHeroOrganSurfaceParams: createOrganSurfaceParams)(THREE,skinTextures):null;
+ const organicBank=player&&morphology?own(createOrganicMaterialBank(THREE.MeshStandardMaterial,{playerSkinColor:skinColor,organSurfaceParams,heroMaterials:premiumMaterials})):null;
  const torsoUnit=hero&&organicBank?own(new THREE.SphereGeometry(1,48,32)):ball;
- const mutation=organicBank?own(createPlayerMutationRig({THREE,actor,unitGeometry:ball,torsoUnitGeometry:torsoUnit,heroDetail:hero,baseGeometry:coreGeo,bank:organicBank,bodyDuration:.45,torsoMaterial:()=>coreMat,playerSkinPattern,limbMaterial:limbMaps?limbMaterial:null,appendageLimbFactory:limbMaps?mappedLimb:null,neckMaterial:limbMaps?limbMaterial:null})):null;
+ const mutation=organicBank?own(createPlayerMutationRig({THREE,actor,unitGeometry:ball,torsoUnitGeometry:torsoUnit,heroDetail:hero,heroMaterials:premiumMaterials,baseGeometry:coreGeo,bank:organicBank,bodyDuration:.45,torsoMaterial:()=>coreMat,playerSkinPattern,limbMaterial:limbMaps?limbMaterial:null,appendageLimbFactory:limbMaps?mappedLimb:null,neckMaterial:limbMaps?limbMaterial:null})):null;
  const concept=player&&appendage?own(createAppendageArtRig({THREE,parent:body,skinMaterial:skin,boneMaterial:ivory,form:appendage.form,createLimb:mappedLimb})):null;
  const bossParts=kind==='professor'&&bossMetamorph?own(createBossPartGeometryBank(ball)):null;
  const bossArt=bossParts?own(createBossMetamorphRig({THREE,parent:body,geometry:ball,partGeometry:bossParts,materials:{armor:ivory,organ:glandMat,core:electricMat}})):null;
