@@ -18,6 +18,8 @@ test('matched coherent armor gallery renders same pose and budget with pigmented
     const tris=z=>z.reduce((sum,o)=>sum+(o.geometry.index?.count??o.geometry.attributes.position.count)/3,0);assert.equal(tris(p),tris(q));
     const colored=q.filter((o,j)=>!p[j].geometry.attributes.color&&o.geometry.attributes.color);
     assert.equal(colored.length,4);assert.ok(colored.every(o=>o.material.vertexColors));
+    assert.equal(new Set(colored.map(o=>o.material)).size,1);
+    assert.ok(colored.every(o=>o.material.color.getHex()===0xffffff));
     for(let j=0;j<p.length;j++){
      assert.deepEqual(p[j].position.toArray(),q[j].position.toArray());assert.deepEqual(p[j].scale.toArray(),q[j].scale.toArray());
      if(p[j].geometry.index?.count===2160){assert.notDeepEqual(p[j].geometry.attributes.position.array,q[j].geometry.attributes.position.array);}
@@ -26,5 +28,27 @@ test('matched coherent armor gallery renders same pose and budget with pigmented
    }
   }finally{r.dispose();s.dispose();}
  }
+ assert.equal(scene.children.length,0);
+});
+
+test('coherent pigment survives repeated mutation sync, rewind and opt-out isolation',()=>{
+ const base=humanoidCoherentArmorGalleryFixtures().find(f=>f.id==='g14-coherent-bioelectric-r1-coherent');
+ const scene=new THREE.Scene(),rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{morphology:true,...heroStudyRigOptions(base)});
+ const control=createPreviewRig(THREE,mergeGeometries,scene,'player',{morphology:true,...heroStudyRigOptions({...base,heroCoherentArmor:false})});
+ try{
+  let limbs=null,material=null;
+  for(const [time,progression] of [[0,{}],[.5,{slappy:5}],[1,{slappy:5,acidTrail:3}],[.25,{}],[2,{wiring:3}]]){
+   const f={...base,progression},sample=seekFixture(f,time,true);
+   rig.update(sample,{reduced:true,accents:true});control.update(sample,{reduced:true,accents:true});
+   if(!limbs){
+    const a=[],b=[];rig.root.traverseVisible(o=>{if(o.isMesh)a.push(o)});control.root.traverseVisible(o=>{if(o.isMesh)b.push(o)});
+    limbs=a.filter((o,i)=>o.geometry.attributes.color&&!b[i].geometry.attributes.color);
+    assert.equal(limbs.length,4);material=limbs[0].material;
+   }
+   for(const mesh of limbs){assert.equal(mesh.material,material);assert.equal(mesh.material.vertexColors,true);assert.equal(mesh.material.color.getHex(),0xffffff);}
+   const ordinary=[];control.root.traverseVisible(o=>{if(o.isMesh)ordinary.push(o)});
+   assert.ok(ordinary.every(o=>o.material!==material));
+  }
+ }finally{rig.dispose();control.dispose();}
  assert.equal(scene.children.length,0);
 });

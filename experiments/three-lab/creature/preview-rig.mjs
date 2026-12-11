@@ -187,6 +187,13 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
   }
   if(mutation){mutation.pose({elapsed:sample.time,weapon:sample.artCues??{},organMotion:sample.visual?.organMotion,localGrowth:sample.visual?.localGrowth,fusionResponse:{cues:sample.artCues??{}},reduced,legAnchors,...(upright?{protectedBounds:[{id:'humanoid-head',radius:11,center:joints.head}]}:{}),shockProgress:p.fusion.progress,attachment:p.attachment,fusion:p.fusion,acidMorph:p.acidMorph});acidResidual.visible=false;}
   else if(player){applyFusionPose(actor,p.fusion,bone);attachment.update(p.attachment,reduced);const residual=p.acidMorph?.residual;acidResidual.visible=!!residual;if(residual){acidResidual.position.set(...residual.center);acidResidual.scale.set(...residual.scale);}}
+  // Mutation pose owns the general skin assignment; restore only the four
+  // preview-owned pigmented tube materials after that pass. Never touch hands,
+  // fusion organs, appendages, or shared legacy materials here.
+  if(coherent){
+   for(const limb of legs)limb.mesh.material=coherentLimbMaterial;
+   for(const arm of arms)arm.limb.mesh.material=coherentLimbMaterial;
+  }
   // Apply only to ordinary hands after the mutation rig restores or replaces its fist.
   if(clawGeo)for(let i=0;i<arms.length;i++){const {hand}=arms[i],art=humanoid?.handGeos?.[i];
    if(hand.geometry===ball||hand.geometry===clawGeo||hand.geometry===humanoid?.palmGeo||hand.geometry===art||hand.geometry===starterGeometry){
