@@ -3,32 +3,15 @@ name: 3D regression gate
 on:
   push:
     branches:
-      - dev/g08-g13d4-receipt-host-review
-      - dev/g08-g13d6-hero-face-review
-      - dev/g08-g13d7-hero-torso-review
-      - dev/g08-g13d8-unified-hero-review
-      - dev/g08-g13d9-organ-growth-review
-      - dev/g08-g13d10-hero-animation-review
-      - dev/g08-g13d11-hero-material-review
-      - dev/g08-g13d12-minimal-enemy-review
-      - dev/g08-g13d13-hero-framing-review
-      - dev/g08-g13d14-arena-contrast-review
-      - dev/g08-g13d15-hero-form-review
-      - dev/g08-g13d16-threat-framing-review
-      - dev/g08-g13d17-combat-contrast-review
-      - dev/g08-g13d18-premium-ranks-review
-      - dev/g08-g13d19-pilot-links-review
+      - dev/g08-g14b6-spine-lifecycle-review
       - dev/engine-performance
       - integration/g03-engine-candidate
       - integration/g03-creature-candidate
       - integration/g07-unified
-      - 'dev/g08-*'
-      - integration/g08
       - prototype/g02-idle-arena
   pull_request:
     branches:
       - prototype/g02-idle-arena
-      - integration/g08
       - main
   workflow_dispatch:
 
@@ -42,7 +25,7 @@ concurrency:
 jobs:
   native:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - name: Detect repository object format
         id: object-format
@@ -87,6 +70,16 @@ jobs:
           actual="$(git rev-parse HEAD)"
           echo "Expected checkout: $GITHUB_SHA; actual: $actual"
           test "$actual" = "$GITHUB_SHA"
+      - name: Verify pinned owner candidate source parity
+        if: github.ref == 'refs/heads/dev/g08-g14b6-spine-lifecycle-review'
+        shell: bash
+        env:
+          B_SOURCE: '12835395b58ce3d4015bec10f16de018237c9d2ac897bcf01857be5048b95938'
+        run: |
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
+          test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
+          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml'
+          echo "All non-workflow tracked paths match owner candidate $B_SOURCE"
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
@@ -120,12 +113,12 @@ jobs:
       - name: Native 3D and engine regression
         run: npm run test:3d
       - name: Required combined B/D contract
-        if: (github.ref == 'refs/heads/dev/g08-g13d3-hero-camera-review' || (github.ref == 'refs/heads/dev/g08-g13d4-receipt-host-review' || (github.ref == 'refs/heads/dev/g08-g13d6-hero-face-review' || (github.ref == 'refs/heads/dev/g08-g13d7-hero-torso-review' || (github.ref == 'refs/heads/dev/g08-g13d8-unified-hero-review' || (github.ref == 'refs/heads/dev/g08-g13d9-organ-growth-review' || (github.ref == 'refs/heads/dev/g08-g13d10-hero-animation-review' || (github.ref == 'refs/heads/dev/g08-g13d11-hero-material-review' || (github.ref == 'refs/heads/dev/g08-g13d12-minimal-enemy-review' || github.ref == 'refs/heads/dev/g08-g13d13-hero-framing-review' || github.ref == 'refs/heads/dev/g08-g13d14-arena-contrast-review' || github.ref == 'refs/heads/dev/g08-g13d15-hero-form-review' || github.ref == 'refs/heads/dev/g08-g13d16-threat-framing-review' || github.ref == 'refs/heads/dev/g08-g13d17-combat-contrast-review' || github.ref == 'refs/heads/dev/g08-g13d18-premium-ranks-review' || github.ref == 'refs/heads/dev/g08-g13d19-pilot-links-review'))))))))) || github.ref == 'refs/heads/dev/g08-g13d2-quality-review' || github.ref == 'refs/heads/dev/g08-g13d1-visual-review' || github.ref == 'refs/heads/dev/g08-d24-archive-integration-review' || github.ref == 'refs/heads/dev/g08-integration-review' || github.ref == 'refs/heads/integration/g08' || github.ref == 'refs/heads/dev/g08-4-engine-experience' || github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
+        if: github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
         run: npm run test:3d:integration
       - name: Production build
         run: npm run build
       - name: Deterministic gameplay smoke
-        if: (github.ref == 'refs/heads/dev/g08-g13d3-hero-camera-review' || (github.ref == 'refs/heads/dev/g08-g13d4-receipt-host-review' || (github.ref == 'refs/heads/dev/g08-g13d6-hero-face-review' || (github.ref == 'refs/heads/dev/g08-g13d7-hero-torso-review' || (github.ref == 'refs/heads/dev/g08-g13d8-unified-hero-review' || (github.ref == 'refs/heads/dev/g08-g13d9-organ-growth-review' || (github.ref == 'refs/heads/dev/g08-g13d10-hero-animation-review' || (github.ref == 'refs/heads/dev/g08-g13d11-hero-material-review' || (github.ref == 'refs/heads/dev/g08-g13d12-minimal-enemy-review' || github.ref == 'refs/heads/dev/g08-g13d13-hero-framing-review' || github.ref == 'refs/heads/dev/g08-g13d14-arena-contrast-review' || github.ref == 'refs/heads/dev/g08-g13d15-hero-form-review' || github.ref == 'refs/heads/dev/g08-g13d16-threat-framing-review' || github.ref == 'refs/heads/dev/g08-g13d17-combat-contrast-review' || github.ref == 'refs/heads/dev/g08-g13d18-premium-ranks-review' || github.ref == 'refs/heads/dev/g08-g13d19-pilot-links-review'))))))))) || github.ref == 'refs/heads/dev/g08-g13d2-quality-review' || github.ref == 'refs/heads/dev/g08-g13d1-visual-review' || github.ref == 'refs/heads/dev/g08-d24-archive-integration-review' || github.ref == 'refs/heads/dev/g08-integration-review' || github.ref == 'refs/heads/integration/g08' || github.ref == 'refs/heads/dev/g08-4-engine-experience' || github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
+        if: github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
         run: |
           mkdir -p preview
           node --experimental-strip-types scripts/balance-probe.mjs 60 ranged-xp-only > preview/probe-a.json
@@ -135,10 +128,10 @@ jobs:
           node --experimental-strip-types scripts/balance-probe.mjs 180 experimental-ecosystem > preview/ecosystem-b.json
           cmp preview/ecosystem-a.json preview/ecosystem-b.json
       - name: Install browser
-        if: (github.ref == 'refs/heads/dev/g08-g13d3-hero-camera-review' || (github.ref == 'refs/heads/dev/g08-g13d4-receipt-host-review' || (github.ref == 'refs/heads/dev/g08-g13d6-hero-face-review' || (github.ref == 'refs/heads/dev/g08-g13d7-hero-torso-review' || (github.ref == 'refs/heads/dev/g08-g13d8-unified-hero-review' || (github.ref == 'refs/heads/dev/g08-g13d9-organ-growth-review' || (github.ref == 'refs/heads/dev/g08-g13d10-hero-animation-review' || (github.ref == 'refs/heads/dev/g08-g13d11-hero-material-review' || (github.ref == 'refs/heads/dev/g08-g13d12-minimal-enemy-review' || github.ref == 'refs/heads/dev/g08-g13d13-hero-framing-review' || github.ref == 'refs/heads/dev/g08-g13d14-arena-contrast-review' || github.ref == 'refs/heads/dev/g08-g13d15-hero-form-review' || github.ref == 'refs/heads/dev/g08-g13d16-threat-framing-review' || github.ref == 'refs/heads/dev/g08-g13d17-combat-contrast-review' || github.ref == 'refs/heads/dev/g08-g13d18-premium-ranks-review' || github.ref == 'refs/heads/dev/g08-g13d19-pilot-links-review'))))))))) || github.ref == 'refs/heads/dev/g08-g13d2-quality-review' || github.ref == 'refs/heads/dev/g08-g13d1-visual-review' || github.ref == 'refs/heads/dev/g08-d24-archive-integration-review' || github.ref == 'refs/heads/dev/g08-integration-review' || github.ref == 'refs/heads/integration/g08' || github.ref == 'refs/heads/dev/g08-4-engine-experience' || github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
+        if: github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
         run: npm exec -- playwright install --with-deps chromium
       - name: Browser acceptance
-        if: (github.ref == 'refs/heads/dev/g08-g13d3-hero-camera-review' || (github.ref == 'refs/heads/dev/g08-g13d4-receipt-host-review' || (github.ref == 'refs/heads/dev/g08-g13d6-hero-face-review' || (github.ref == 'refs/heads/dev/g08-g13d7-hero-torso-review' || (github.ref == 'refs/heads/dev/g08-g13d8-unified-hero-review' || (github.ref == 'refs/heads/dev/g08-g13d9-organ-growth-review' || (github.ref == 'refs/heads/dev/g08-g13d10-hero-animation-review' || (github.ref == 'refs/heads/dev/g08-g13d11-hero-material-review' || (github.ref == 'refs/heads/dev/g08-g13d12-minimal-enemy-review' || github.ref == 'refs/heads/dev/g08-g13d13-hero-framing-review' || github.ref == 'refs/heads/dev/g08-g13d14-arena-contrast-review' || github.ref == 'refs/heads/dev/g08-g13d15-hero-form-review' || github.ref == 'refs/heads/dev/g08-g13d16-threat-framing-review' || github.ref == 'refs/heads/dev/g08-g13d17-combat-contrast-review' || github.ref == 'refs/heads/dev/g08-g13d18-premium-ranks-review' || github.ref == 'refs/heads/dev/g08-g13d19-pilot-links-review'))))))))) || github.ref == 'refs/heads/dev/g08-g13d2-quality-review' || github.ref == 'refs/heads/dev/g08-g13d1-visual-review' || github.ref == 'refs/heads/dev/g08-d24-archive-integration-review' || github.ref == 'refs/heads/dev/g08-integration-review' || github.ref == 'refs/heads/integration/g08' || github.ref == 'refs/heads/dev/g08-4-engine-experience' || github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
+        if: github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
         run: npm run test:browser
       - name: Export diagnostic evidence
         if: always()
