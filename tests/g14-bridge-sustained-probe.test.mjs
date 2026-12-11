@@ -24,7 +24,7 @@ function run(starter,control,size,stationaryAware=false,seed=17){
  const congestion={samples:0,noLegalAnchor:0,playerBlocksAll:0,enemyBlocksAllRemaining:0,oneLegalAnchor:0,peakActors:0,peakActive:0,closePairSamples:0};
  const machine={eligibleSamples:0,unavailableSamples:0,playerBlocksAll:0,enemyBlocksAllRemaining:0,clearSiteWithoutMachine:0,availableAt:null,firstOpenOpportunity:null,openOpportunitySamples:0,nearestDistance:null};
  const pressure={ordinaryContacts:0,specialContacts:0,hpImpacts:0,damage:0,byKind:{},outgoingHpImpacts:0};
- const seen=new Set(),roles={},checkpoints=[],upgradeTimeline=[];let cursor=0,specialCursor=0,offer=null,offerAt=0,movement=0,still=0,steps=0,minHpRatio=1,firstDamage=null;
+ const seen=new Set(),roles={},checkpoints=[],upgradeTimeline=[],releaseIds=new Set(),releasesByWeapon={};let cursor=0,specialCursor=0,offer=null,offerAt=0,movement=0,still=0,steps=0,minHpRatio=1,firstDamage=null;
  for(let i=0;i<LIMIT*60&&!s.runResult;i++){
   if(s.progression.offer!==offer){offer=s.progression.offer;offerAt=s.elapsed;}
   if(offer&&s.elapsed-offerAt+1e-9>=.5){const decision=s.autoUpgrade(xpPolicy);assert.equal(decision.kind,'xp');upgradeTimeline.push({at:round(s.elapsed),id:decision.id,choices:offer.choices.map(q=>q.id)});}
@@ -33,6 +33,8 @@ function run(starter,control,size,stationaryAware=false,seed=17){
   assert.ok(s.elapsed>at);steps++;
   const moved=dist(p,s.position);movement+=moved;still+=Number(moved<=1e-8);
   const packet=s.drainArsenalPresentation();s.drainEvolutionCues();s.drainFusionCues();
+  // Count observed authoritative release IDs, not animation frames or inferred swings.
+  for(const q of packet.attacks)if(!releaseIds.has(q.id)){releaseIds.add(q.id);releasesByWeapon[q.weapon]=(releasesByWeapon[q.weapon]??0)+1;}
   const impacts=s.drainImpacts(),byId=new Map(impacts.map(q=>[q.id,q]));
   for(const q of impacts)if(q.target===-1){pressure.hpImpacts++;pressure.damage+=q.amount;pressure.byKind[q.kind]=(pressure.byKind[q.kind]??0)+1;firstDamage??=s.elapsed;}else pressure.outgoingHpImpacts++;
   for(const [w,special] of [[s.enemyContactReceiptWindow(cursor),false],[s.enemyAttackDamageReceiptWindow(specialCursor),true]]){
@@ -81,9 +83,17 @@ function run(starter,control,size,stationaryAware=false,seed=17){
   }
  }
  const d=s.spawnDiagnostics;assert.equal(d.attempts,d.spawned+d.cleared+d.threatLimited+d.anchorLimited);
+ const contribution=s.combatContributions,parts=Object.values(contribution.bySource),starterDamage=contribution.bySource[starter]??{hpDamage:0,hits:0,kills:0};
+ assert.ok(Math.abs(parts.reduce((n,q)=>n+q.hpDamage,0)-contribution.total.hpDamage)<1e-6);
+ assert.equal(parts.reduce((n,q)=>n+q.hits,0),contribution.total.hits);assert.equal(parts.reduce((n,q)=>n+q.kills,0),contribution.total.kills);
+ const share=(n,total)=>total>0?round(n/total):null;
+ const starterIdentity={rank:s.progression[starter],offered:upgradeTimeline.filter(q=>q.choices.includes(starter)).length,selected:upgradeTimeline.filter(q=>q.id===starter).length,
+  observedReleases:releasesByWeapon[starter]??0,releaseShare:share(releasesByWeapon[starter]??0,releaseIds.size),
+  hpDamage:round(starterDamage.hpDamage),hpDamageShare:share(starterDamage.hpDamage,contribution.total.hpDamage),kills:starterDamage.kills,killShare:share(starterDamage.kills,contribution.total.kills)};
+ assert.equal(starterIdentity.rank,1+starterIdentity.selected);assert.ok(starterIdentity.selected<=starterIdentity.offered);
  const r=s.runStats,xp=s.xpEconomy;assert.equal(xp.earned,xp.collected+xp.pending);assert.equal(wallet.balance,r.goldCollected);assert.equal(r.goldSpent,0);
  assert.ok(steps>0);if(control==='stationary')assert.equal(movement,0);
- return {starter,control,size,stationaryAware,seed,upgradeTimeline,finalBuild:Object.fromEntries(['spit','slappy','bubble','wiring','pistonFist','returningSpine','tendril','bone','membrane','regeneration','attack','speed','health'].map(id=>[id,s.progression[id]])),elapsed:round(s.elapsed),outcome:s.runResult?.outcome??'sample-limit',level:r.level,kills:r.kills,xpPerMinute:round(xp.collected*60/s.elapsed),movement:round(movement),stillFraction:round(still/steps),minHpRatio:round(minHpRatio),firstDamage:firstDamage===null?null:round(firstDamage),spawned:seen.size,roles,
+ return {starter,control,size,stationaryAware,seed,starterIdentity,observedReleasesByWeapon:releasesByWeapon,contributions:contribution,upgradeTimeline,finalBuild:Object.fromEntries(['spit','slappy','bubble','wiring','pistonFist','returningSpine','tendril','bone','membrane','regeneration','attack','speed','health'].map(id=>[id,s.progression[id]])),elapsed:round(s.elapsed),outcome:s.runResult?.outcome??'sample-limit',level:r.level,kills:r.kills,xpPerMinute:round(xp.collected*60/s.elapsed),movement:round(movement),stillFraction:round(still/steps),minHpRatio:round(minHpRatio),firstDamage:firstDamage===null?null:round(firstDamage),spawned:seen.size,roles,
   spawnDiagnostics:s.spawnDiagnostics,congestion,machine:{...machine,availableAt:machine.availableAt===null?null:round(machine.availableAt),firstOpenOpportunity:machine.firstOpenOpportunity===null?null:round(machine.firstOpenOpportunity),nearestDistance:machine.nearestDistance===null?null:round(machine.nearestDistance)},
   pressure:{...pressure,damage:round(pressure.damage)},checkpoints};
 }
@@ -97,6 +107,7 @@ test('matched 300-second bridge diagnostic: sustained pressure, anchor clearance
    assert.equal(candidate.movement,0);assert.equal(compact.movement,0);
    const pair={starter,control:'stationary',size:'compact',baseline:compact,candidate};policyPairs.push(pair);
    console.log('G14_STATIONARY_SURVIVAL_PAIR '+JSON.stringify(pair));
+   console.log('G14_STARTER_IDENTITY '+JSON.stringify({seed:compact.seed,starter,baseline:compact.starterIdentity,candidate:candidate.starterIdentity}));
   }
  }
  assert.equal(rows.length,4);assert.equal(policyPairs.length,2);
@@ -118,6 +129,7 @@ test('compact stationary policy replication on two predeclared independent seeds
   assert.equal(baseline.seed,candidate.seed);assert.equal(baseline.movement,0);assert.equal(candidate.movement,0);
   const pair={seed,starter,baseline,candidate};rows.push(pair);
   console.log('G14_STATIONARY_REPLICATION_PAIR '+JSON.stringify(pair));
+  console.log('G14_STARTER_IDENTITY '+JSON.stringify({seed,starter,baseline:baseline.starterIdentity,candidate:candidate.starterIdentity}));
  }
  assert.equal(rows.length,4);
  const summarize=key=>({
