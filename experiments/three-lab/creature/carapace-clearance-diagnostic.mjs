@@ -24,23 +24,26 @@ function crossing(a,b,e){
  for(let i=0;i<3;i++)if(edgeCross(a.v[i],a.v[(i+1)%3],b,e)||edgeCross(b.v[i],b.v[(i+1)%3],a,e))return true;
  return false;
 }
-export function inspectTriangleCrossings(shell,other,{epsilon=1e-5}={}){
+export function inspectTriangleCrossings(shell,other,{epsilon=1e-5,includeIndices=false}={}){
  if(!Array.isArray(shell)||!Array.isArray(other)||shell.length>4096||other.length>100000||!Number.isFinite(epsilon)||epsilon<=0)throw RangeError('Invalid crossing input');
  const a=shell.map(triangle),b=other.map(triangle);
- if(!a.length||!b.length)return {shellTriangles:a.length,otherTriangles:b.length,candidatePairs:0,crossingPairs:0,shellCrossingTriangles:0,first:null};
+ if(!a.length||!b.length)return {shellTriangles:a.length,otherTriangles:b.length,candidatePairs:0,crossingPairs:0,shellCrossingTriangles:0,first:null,...(includeIndices?{shellIndices:[]}: {})};
  const bounds=[0,1,2,3,4,5].map(i=>a.reduce((v,t)=>i%2?Math.max(v,t.box[i]):Math.min(v,t.box[i]),i%2?-Infinity:Infinity));
  const candidates=b.map((t,i)=>({t,i})).filter(x=>overlap(bounds,x.t.box,epsilon)),hit=new Set();let pairs=0,candidatePairs=0,first=null;
- for(let i=0;i<a.length;i++)for(const {t,j,i:otherIndex} of candidates){if(!overlap(a[i].box,t.box,epsilon))continue;candidatePairs++;if(crossing(a[i],t,epsilon)){pairs++;hit.add(i);if(!first)first={shell:i,other:otherIndex};}}
- return {shellTriangles:a.length,otherTriangles:b.length,candidatePairs,crossingPairs:pairs,shellCrossingTriangles:hit.size,first};
+ for(let i=0;i<a.length;i++)for(const {t,i:otherIndex} of candidates){if(!overlap(a[i].box,t.box,epsilon))continue;candidatePairs++;if(crossing(a[i],t,epsilon)){pairs++;hit.add(i);if(!first)first={shell:i,other:otherIndex};}}
+ return {shellTriangles:a.length,otherTriangles:b.length,candidatePairs,crossingPairs:pairs,shellCrossingTriangles:hit.size,first,...(includeIndices?{shellIndices:[...hit]}:{})};
 }
-// Read actual visible mesh vertices after rendering pose update. No shared geometry mutation.
+// Read actual visible geometry, including bounded instanced spine meshes.
 export function readPosedTriangles(THREE,mesh,rootInverse){
  const g=mesh.geometry,p=g?.attributes.position,index=g?.index;
- if(!p||p.itemSize!==3||mesh.isInstancedMesh||mesh.isSkinnedMesh)throw RangeError('Unsupported diagnostic mesh');
- const n=index?.count??p.count;if(n%3||n>300000)throw RangeError('Invalid triangle topology');
- const matrix=new THREE.Matrix4().multiplyMatrices(rootInverse,mesh.matrixWorld),v=new THREE.Vector3();
- const points=Array.from({length:p.count},(_,i)=>v.fromBufferAttribute(p,i).applyMatrix4(matrix).toArray());
- const triangles=[];
- for(let i=0;i<n;i+=3)triangles.push([0,1,2].map(k=>points[index?index.getX(i+k):i+k]));
+ if(!p||p.itemSize!==3||mesh.isSkinnedMesh)throw RangeError('Unsupported diagnostic mesh');
+ const n=index?.count??p.count,count=mesh.isInstancedMesh?mesh.count:1;
+ if(n%3||!Number.isInteger(count)||count<0||count>64||n*count>300000)throw RangeError('Invalid triangle topology');
+ const base=new THREE.Matrix4().multiplyMatrices(rootInverse,mesh.matrixWorld),instance=new THREE.Matrix4(),matrix=new THREE.Matrix4(),v=new THREE.Vector3(),triangles=[];
+ for(let j=0;j<count;j++){
+  matrix.copy(base);if(mesh.isInstancedMesh){mesh.getMatrixAt(j,instance);matrix.multiply(instance);}
+  const points=Array.from({length:p.count},(_,i)=>v.fromBufferAttribute(p,i).applyMatrix4(matrix).toArray());
+  for(let i=0;i<n;i+=3)triangles.push([0,1,2].map(k=>points[index?index.getX(i+k):i+k]));
+ }
  return triangles;
 }
