@@ -27,6 +27,9 @@ import {organMotionInput,organMotionEvidence} from './engine/organ-motion-host.m
 import {cosmeticOnlyGoldPolicy} from './ui/economy-policy.mjs';
 import {createPolishUI} from './ui/polish-ui.mjs';
 import {createRunJournal} from './engine/run-journal.mjs';
+import {ARCHIVE_KEY,openRunArchive} from '../../src/core/run-archive.ts';
+import {createArchiveRunHost} from './engine/archive-run-host.mjs';
+import {createArchiveRecoveryUI} from './ui/archive-recovery-ui.mjs';
 import { createCombatAudio } from './audio/combat-audio.mjs';
 import { createArenaDetails } from './world/arena-details.mjs';
 import { WORLD } from '../../src/core/feasibility.ts';
@@ -347,7 +350,7 @@ function clearMap(map){for(const o of map.values())removeActor(o);map.clear();}
 const arcGeo=new THREE.BufferGeometry();const arcPositions=new Float32Array(3*32);arcGeo.setAttribute('position',new THREE.BufferAttribute(arcPositions,3));arcGeo.setDrawRange(0,0);const electricArc=new THREE.Line(arcGeo,new THREE.LineBasicMaterial({color:0xc4f9f3}));electricArc.frustumCulled=false;scene.add(electricArc);
 const sweep=mesh(new THREE.RingGeometry(67,78,32,1,-Math.PI/3,Math.PI*2/3),new THREE.MeshBasicMaterial({color:0xeeb47b,transparent:true,opacity:.55,side:THREE.DoubleSide}),scene);
 sweep.rotation.x=-Math.PI/2;sweep.visible=false;
-let sim,profile,runHost,journal,paused=false,heading=0,frames=9,closed=false,activePreset='base';
+let sim,profile,runHost,journal,archiveHost,recoveryUI,paused=false,heading=0,frames=9,closed=false,activePreset='base';
 const practice=params.get('practice')==='1',ecosystem=practice&&params.get('ecosystem')==='1',tacticalPractice=practice&&params.get('tactics')==='1';
 $('tactical-preset').hidden=$('tactical-preset').disabled=!tacticalPractice;
 $('acid-trail-preset').hidden=$('acid-trail-preset').disabled=!acidTrail;
@@ -380,7 +383,7 @@ $('pause-on-level-up').disabled=!liveMutation;$('pause-on-level-up').checked=!li
 const ui=createRunUI({document,mutationTray,cosmeticOnlyGold,getRun:()=>runHost,getProfile:()=>profile,restart,resetClock:()=>frameLoop.resetClock(),confirm:message=>{try{return window.confirm(message);}finally{frameLoop.resetClock();}},retry:retrySave,playSound:kind=>audio.cue(kind)});
 const projected=new THREE.Vector3();
 const polish=createPolishUI({document,stage,project:(x,y,z)=>projected.set(x,y,z).project(camera),getSim:()=>sim,getJournal:()=>journal,experimental:experimentalFusion,g08:g08.enabled,resetClock:()=>frameLoop.resetClock(),releaseInput:()=>resetInput()});
-function retrySave(){if(!profile?.active||!runHost)return false;if(sim.runPhase==='settlement')return runHost.retrySettlement();return profile.session.retryStorage?.()===true;}
+function retrySave(){if(!profile?.active||!runHost)return false;if(sim.runPhase==='settlement')return runHost.retrySettlement();if(profile.session.status==='write-failed'&&profile.session.retryStorage?.()!==true)return false;if(archiveHost&&runHost.saveBlocked){const result=runHost.retryArchive();recoveryUI?.refresh();return result==='ok'||result==='idle';}return profile.session.status==='ready';}
 const skinColors={base:0x687d5d,conductive:0x5d8c9c,survivor:0xb38b54,predator:0xa26877},skinNames={base:'Original',conductive:'Conductive · fuse Shock Bubbles',survivor:'Survivor · win a run',predator:'Predator · 100 kills'};
 const skin=$('skin'),flashColor=new THREE.Color(0xffe1b9);
 function applySkin(){
@@ -450,12 +453,16 @@ async function boot(){
  $('preset').hidden=!practice;
  if(practice&&(bossPractice.fixture&&$('preset').value==='boss'||chitinBlades&&$('preset').value==='chitin-blades'&&params.get('chitinTest')==='1'&&!benchmarkMode))$('auto').checked=false;
  if(practice){profile={ok:true,active:true,session:{wallet:new GoldWallet(!cosmeticOnlyGold&&g08.enabled&&$('preset').value==='g08-specialist'?300:0),status:'ready'},close:async()=>{profile.active=false;}};$('notice').textContent='Practice mode · no saved Gold or progression · WASD / arrows or touch drag'+(ecosystem?' · experimental ecosystem: diamond Swarm, square Armored, green Toxic, purple ring Support':'')+(tacticalPractice?' · tactical arena: shield, guard, slow zone, detonation, splitters':'')+(g08.enabled?' · G08 experimental · '+g08.theme+' art theme (not a new gameplay stage)'+(!cosmeticOnlyGold&&$('preset').value==='g08-specialist'?' · 300 test Gold at startup':''):g08.requested?' · G08 modules unavailable':'');}
- else profile=await openProfileHost({locks:navigator.locks,getStorage:()=>window.localStorage,openProfile});
+ else profile=await openProfileHost({locks:navigator.locks,getStorage:()=>window.localStorage,openProfile,openArchive:openRunArchive,archiveKey:ARCHIVE_KEY});
  if(closed){if(profile.ok)await profile.close();return;}
  if(!profile.ok){status.textContent='Profile unavailable';const el=$('boot-error');el.hidden=false;el.textContent='Cannot start persistent play: '+profile.reason+'. Existing save is unchanged. Close other game tabs or use an HTTPS browser supporting Web Locks.';const retry=document.createElement('button');retry.textContent='Reload';retry.onclick=()=>location.reload();el.append(' ',retry);const link=document.createElement('a');const url=new URL(location.href);url.searchParams.set('practice','1');link.href=url.href;link.textContent='Open unsaved practice mode';el.append(' ',link);if(profile.raw!==null){const raw=document.createElement('textarea');raw.readOnly=true;raw.value=profile.raw;raw.setAttribute('aria-label','Original save for manual recovery');el.append(raw);}return;}
+ if(!practice&&!profile.archive?.ok){const el=$('boot-error');el.hidden=false;el.textContent='Run history unavailable: '+(profile.archive?.reason??'unsupported')+'. Saved data has not been reset.';status.textContent='Run history unavailable';if(typeof profile.archive?.raw==='string'){const raw=document.createElement('textarea');raw.readOnly=true;raw.value=profile.archive.raw;raw.setAttribute('aria-label','Original archive for manual recovery');el.append(raw);}await profile.close();return;}
  let historyStorage=null;if(!practice){try{historyStorage=window.localStorage;}catch{}}
  journal=createRunJournal({storage:historyStorage,owns:()=>profile.active,practice});refreshCosmetics();
- runHost=createRunHost({profile,createSimulation:newSimulation});sim=runHost.simulation;activePreset=$('preset').value;resetScene();
+ archiveHost=practice?null:createArchiveRunHost({profile,opened:profile.archive});
+ runHost=createRunHost({profile,createSimulation:newSimulation,archiveHost});sim=runHost.simulation;activePreset=$('preset').value;
+ if(archiveHost)recoveryUI=createArchiveRecoveryUI({document,container:$('run-recovery-panel'),getContext:()=>({profile,host:archiveHost,practice}),confirm:message=>window.confirm(message),onResolved:()=>{runHost.retryArchive();frameLoop.resetClock();ui.refresh(true);}});
+ resetScene();
 }
 
 const keys=new Set(),touch={x:0,y:0};let pointer=null,origin={x:0,y:0};
@@ -495,6 +502,7 @@ const observer=new ResizeObserver(resize);observer.observe(stage);resize();
 function teardown(){
  if(closed)return;closed=true;cancelBenchmark('page closed');frameLoop.stop();resetInput();observer.disconnect();
  if(profile?.ok)void profile.close().catch(console.error);
+ recoveryUI?.dispose();
  const safely=fn=>{try{fn();}catch(error){console.error(error);}};
  safely(()=>audio.dispose());safely(()=>clearMap(actors));safely(()=>{for(const id of corpses.keys())removeCorpse(id);});
  safely(()=>creaturePool.drainIdle());safely(()=>playerMutation.dispose());safely(()=>player.limbRig.dispose());

@@ -43,8 +43,10 @@ export function createRunUI({document, getRun, getProfile, restart, resetClock, 
   const pNow=policy();put('stationary-aware','disabled',!stationarySupported||!pNow.xp||!['balanced','survival'].includes(pNow.style));
   if($('stage').dataset.stationaryActive!==String(pNow.stationaryAware===true))$('stage').dataset.stationaryActive=String(pNow.stationaryAware===true);
   if($('advanced-settings').open)put('strategy-summary','textContent',strategySummary(pNow,s.gold,s.autoGoldSpent,cosmeticOnlyGold));
-  const reason=!p.active?'ownership ended':p.session.status;
-  put('retry-save','hidden',!(p.active&&(reason==='write-failed'||(settling&&reason==='ready'))));
+  const walletReason=!p.active?'ownership ended':p.session.status,archiveReason=run.archiveStatus;
+  const archiveBlocked=blocked&&walletReason==='ready'&&archiveReason&&archiveReason!=='disabled';
+  const reason=archiveBlocked?'run history '+archiveReason:walletReason;
+  put('retry-save','hidden',!(p.active&&(walletReason==='write-failed'||(settling&&walletReason==='ready')||(archiveBlocked&&['write-failed','save-blocked','report-unavailable'].includes(archiveReason)))));
   if(blocked!==lastBlocked){if(blocked)feedback('Save blocked: '+reason+'. Uncollected rewards retained in this tab; do not reload.');else if(lastBlocked)feedback('Storage ready.');}
   const offer=allowed()&&!s.machineOpen&&!s.shopOpen?s.progression.offer:null,quotes=!cosmeticOnlyGold&&allowed()&&s.shopOpen?s.shopOffers:null,machine=allowed()&&s.machineOpen;
   if(force||!initialized||s!==lastSim||offer!==lastOffer||quotes!==lastQuotes||machine!==lastMachine||blocked!==lastBlocked||s.gold!==lastBalance&&quotes){

@@ -5,7 +5,7 @@ export const PROFILE_LOCK_NAME = 'mutation-mayhem:profile';
  * The lock is retained until close(); old wallet references cannot write afterwards.
  * Inject browser APIs and A's openProfile to keep this module independently testable.
  */
-export async function openProfileHost({locks, getStorage, openProfile, key=PROFILE_LOCK_NAME}) {
+export async function openProfileHost({locks, getStorage, openProfile, key=PROFILE_LOCK_NAME, openArchive=null, archiveKey=null}) {
   if (!locks || typeof locks.request !== 'function') return {ok:false, reason:'lock-unavailable', raw:null};
   let publish, release, held=false, published=false;
   const ready=new Promise(resolve=>{publish=resolve;});
@@ -24,7 +24,22 @@ export async function openProfileHost({locks, getStorage, openProfile, key=PROFI
         };
         const opened=openProfile(guardedStorage,key);
         if(!opened.ok){report(opened);return;}
-        report({ok:true,session:opened.session,migrationPending:opened.migrationPending,
+        // Optional archive is opened inside the very same lock, never a second writer.
+        // Archive failure is separate from wallet recovery; the run host decides whether to start.
+        let archive=null;
+        if(openArchive!==null){
+          if(typeof openArchive!=='function'||typeof archiveKey!=='string'||!archiveKey||archiveKey===key){archive={ok:false,reason:'invalid-archive-config',raw:null};}
+          else{
+            const assertArchiveAccess=name=>{if(!held)throw Error('Profile ownership ended');if(name!==archiveKey)throw Error('Unexpected archive key');};
+            const archiveStorage=Object.freeze({
+              getItem(name){assertArchiveAccess(name);return storage.getItem(name);},
+              setItem(name,value){assertArchiveAccess(name);storage.setItem(name,value);}
+            });
+            try{archive=openArchive(archiveStorage,archiveKey);if(!archive||typeof archive.ok!=='boolean')throw Error('Invalid archive session');}
+            catch{archive={ok:false,reason:'unavailable',raw:null};}
+          }
+        }
+        report({ok:true,session:opened.session,migrationPending:opened.migrationPending,...(openArchive!==null?{archive}:{}),
           get active(){return held;},
           async close(){held=false;release();await task;}});
         await hold;

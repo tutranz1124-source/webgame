@@ -13,7 +13,10 @@ import {XP_RULES,xpMagnetRadius,xpAttractionSpeed} from './xp-loot.ts';
 import {specializedRegeneration,type SpecializationId} from './specialization.ts';
 import {EVOLUTION_CATALOG,evolutionDamage,evolutionFootprint,evolutionTargetDamage,selectEvolutionAttack,membraneCapacity,membraneStep,membraneHit,regenerationStep,homeostasisStep,type EvolutionWeapon,type EvolutionCapstone} from './evolution.ts';
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
-import { GoldWallet, GoldLoot, type GoldDrop } from './gold-economy.ts';
+import { GoldWallet, GoldLoot, type GoldDrop, type GoldEnemy } from './gold-economy.ts';
+import { makeRunReport, type RunReport } from './run-report.ts';
+import { resolveRunRules, type RunRules } from './challenges.ts';
+import { speciesOf, validSpeciesKills, type SpeciesId } from './species.ts';
 import {VARIANT_RULES,selectVariant,toxicStep,supportTarget,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
 import {EXPLODER,newExploder,SPLITTER,reservedActorCount,splitPositions,SYNERGY_RULES,wiringHitDamage,FRACTURE_RULES,fractureReady,fractureActive,type ExploderState,type SplitterKind} from './ecosystem.ts';
 import {CONTROLLER_RULES,TACTICAL_SPAWN,newTactical,chooseTactical,tacticalHp,tankDamage,supportGrant,absorbShield,lockControlZone,controlSpeedFactor,type TacticalState,type AllyShield,type ControlZone} from './tactical-enemies.ts';
@@ -385,6 +388,29 @@ export class VisualCombat extends Foundation {
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   private readonly lifecycle=new RunLifecycle();
+  private terminalReport:RunReport|null=null;
+  private readonly reportDamage:Partial<Record<ImpactKind,number>>={};
+  private readonly reportKills:Record<GoldEnemy,number>={normal:0,special:0,elite:0,boss:0};
+  private readonly reportSpecies:Partial<Record<SpeciesId,number>>={};
+  private reportSpeciesComplete=true;
+  private reportBossStarts=0;
+  /** VisualCombat currently implements classic standard rules and seed-zero anchors.
+   * Cosmetic biome selection is not an authoritative gameplay stage. */
+  get runRules():RunRules {
+    return resolveRunRules({challenge:'classic',seed:0,stage:'laboratory',
+      synergies:this.ecosystem.synergies===true,exploders:this.ecosystem.exploders===true,
+      splitters:this.ecosystem.splitters===true,tactics:this.ecosystem.tactics===true,bossLanes:false});
+  }
+  private recordReportKill(e:Enemy):void {
+    // Reward tier for ordinary actors; unrewarded splitter children are special actors.
+    const tier:GoldEnemy=e.boss?'boss':e.elite?'elite':e.charger||e.shooter||e.exploder||e.tactical||e.splitter?'special':'normal';
+    this.reportKills[tier]++;
+    // Legacy experimental variants do not have species registry IDs. Never mislabel
+    // them as another species or provide an incomplete discovery receipt.
+    if(e.variant){this.reportSpeciesComplete=false;return;}
+    const species=speciesOf(e,'laboratory');
+    this.reportSpecies[species]=(this.reportSpecies[species]??0)+1;
+  }
   private runGoldCollected=0;
   private runGoldSpent=0;
   private adaptation:Adaptation|null=null;
@@ -408,6 +434,7 @@ export class VisualCombat extends Foundation {
   get xpEconomy(){const radius=this.xpCollectionRadius;let pending=0,outsideRange=0;for(const p of this.pickups){pending+=p.value;if(Math.hypot(p.x-this.position.x,p.y-this.position.y)>radius)outsideRange+=p.value;}return Object.freeze({earned:this.runXpEarned,collected:this.runXpCollected,pending,outsideRange,mergedValue:this.xpMergedValue,mergeCount:this.xpMergeCount,dropCount:this.pickups.length});}
   get runPhase():RunPhase{return this.lifecycle.phase(this.bossCleared);}
   get runResult():RunResult|null{return this.lifecycle.result;}
+  get runReport():RunReport|null{return this.terminalReport;}
   get runStats():RunStats{return this.runResult??this.captureRunStats();}
   private captureRunStats():RunStats {
     return Object.freeze({elapsed:this.elapsed,kills:this.kills,level:this.progression.level,xpCollected:this.runXpCollected,goldCollected:this.runGoldCollected,goldSpent:this.runGoldSpent,autoGoldSpent:this.automaticGoldSpent,goldPending:this.goldLoot.pendingValue,xpPending:this.pickups.reduce((sum,p)=>sum+p.value,0),walletBalance:this.gold,bossCleared:this.bossCleared});
@@ -421,6 +448,10 @@ export class VisualCombat extends Foundation {
   }
   private finishRun(outcome:RunOutcome):boolean {
     if(!this.lifecycle.finish(outcome,this.captureRunStats()))return false;
+    const result=this.lifecycle.result!;
+    this.terminalReport=makeRunReport(result,'standard',this.advancedBossEnabled,this.progression,
+      this.hp,this.reportDamage,this.reportKills,this.reportBossStarts,this.runRules,
+      this.reportSpeciesComplete&&validSpeciesKills(this.reportSpecies,result.kills)?this.reportSpecies:undefined);
     this.shopSession=null;
     if(this.machinePhase==='open')this.machinePhase='consumed';
     this.setPause('run-ended',true);return true;
@@ -730,7 +761,7 @@ export class VisualCombat extends Foundation {
     }
   }
   private hurtPlayer(damage:number,source:Vec=this.position,kind:ImpactKind='contact',damageSource:DamageSource='unknown'):void {
-    if(this.hurtTimer>0||this.defeated||!Number.isFinite(damage)||damage<=0)return;
+    if(this.runResult||this.lifecycle.settlementReady||this.hurtTimer>0||this.defeated||!Number.isFinite(damage)||damage<=0)return;
     const incoming=damage;let membraneAbsorbed=0,adaptivePrevented=0;
     if(this.progression.adaptiveMembraneEnabled&&this.progression.adaptiveMembrane>0){const a=adaptDamage(this.adaptation,damageSource,this.elapsed,damage,this.progression.adaptiveMembrane);this.adaptation=a.state;damage=a.damage;adaptivePrevented=a.prevented;if(a.prevented>0){this.adaptivePrevented+=a.prevented;const id=++this.adaptiveHits;if(this.adaptiveCues.length>=128)this.adaptiveCues.shift();this.adaptiveCues.push(Object.freeze({id,born:this.elapsed,...this.position,source:damageSource,prevented:a.prevented}));}}
     if(this.progression.evolutionEnabled){
@@ -741,7 +772,9 @@ export class VisualCombat extends Foundation {
     const result=this.progression.fortress>0?shieldHit(this.shieldState,this.progression.fortress,damage):null;
     if(result){this.shieldState=this.progression.evolutionEnabled&&this.lastAcceptedHitAt===this.elapsed?{...result.state,delay:5}:result.state;damage=result.damage;if(result.absorbed>0)this.cue({...this.position,weapon:'fortress',phase:'absorb',absorbed:result.absorbed});}
     const before=this.hp;this.hp=Math.max(0,this.hp-damage);this.hurtTimer=.75;
-    this.incomingDamage.record(damageSource,this.elapsed,incoming,membraneAbsorbed,result?.absorbed??0,before-this.hp,this.defeated,adaptivePrevented);
+    const hpDamage=before-this.hp;
+    if(hpDamage>0)this.reportDamage[kind]=(this.reportDamage[kind]??0)+hpDamage;
+    this.incomingDamage.record(damageSource,this.elapsed,incoming,membraneAbsorbed,result?.absorbed??0,hpDamage,this.defeated,adaptivePrevented);
     this.recordImpact(-1,this.position,source,before-this.hp,this.hp<=0,kind,'player');
     if(this.defeated){this.setPause('defeat',true);this.finishRun('defeat');return;}
     if(result?.burst){this.fortressTimer=fortressPulse(this.progression.fortress).interval;this.playerRelease('fortress',this.fortressTimer,.28);const {radius,damage}=result.burst;this.cue({...this.position,weapon:'fortress',phase:'break',radius});for(const e of this.enemies)if(this.activeEnemy(e)&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=radius)this.hit(e,damage,this.position,'bubble');}
@@ -861,7 +894,7 @@ export class VisualCombat extends Foundation {
     if(d>range){this.moveEnemy(e,crowd,ELITE.speed,dt,range,range);return;}
     if(this.enemies.some(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup'||a.elite?.phase==='windup'||(a.variant==='toxic'&&a.variantState?.phase==='windup'))))return;
     if(this.hostileShots.length||this.exploderActive()||this.controllerActive())return;
-    if(e.boss)e.boss=this.advancedBossEnabled?beginAdvancedBossAttack(e.boss,e.hp,e,this.position):beginBossAttack(e.boss,e.hp);
+    if(e.boss){e.boss=this.advancedBossEnabled?beginAdvancedBossAttack(e.boss,e.hp,e,this.position):beginBossAttack(e.boss,e.hp);this.reportBossStarts++;}
     const pattern=e.boss?.pattern;
     s.phase='windup';s.remaining=pattern?.windup??ELITE.windup;
     this.attackPresentation.begin(e.id,e.boss?'boss':'elite',this.elapsed,s.remaining,{x:pattern?.x??e.x,y:pattern?.y??e.y,radius:pattern?.radius??ELITE.radius,...(e.boss?{attackTier:e.boss.tier}:{}),...(pattern?{pattern:pattern.kind}:{}),...(pattern?.kind==='inspection'?{endX:pattern.endX!,endY:pattern.endY!,heading:worldHeading(pattern.endX!-pattern.x,pattern.endY!-pattern.y),length:Math.hypot(pattern.endX!-pattern.x,pattern.endY!-pattern.y)}:{})});
@@ -944,14 +977,14 @@ export class VisualCombat extends Foundation {
     return points;
   }
   private hit(e:Enemy,damage:number,source:Vec=this.position,kind:ImpactKind='contact'):void {
-    if(e.hp<=0||!Number.isFinite(damage)||damage<=0)return;
+    if(this.runResult||this.lifecycle.settlementReady||e.hp<=0||!Number.isFinite(damage)||damage<=0)return;
     if(!(kind==='blast'&&source===e)){
       if(e.tactical?.kind==='tank'&&(kind==='spit'||kind==='slap'))damage=tankDamage(damage,e,e.tactical.facing,source,kind);
       const absorbed=absorbShield(e.shield,damage,this.elapsed);damage=absorbed.damage;
       if(absorbed.shield)e.shield=absorbed.shield;else delete e.shield;
       if(damage<=0)return;
     }
-    const before=e.hp;e.hp-=damage;this.recordImpact(e.id,e,source,before-Math.max(0,e.hp),e.hp<=0,kind,e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');if(e.hp<=0){this.kills++;if(e.tactical?.kind==='controller')this.zones=this.zones.filter(z=>z.sourceId!==e.id);if(e.splitter!=='child'){this.dropXp(e,e.boss?BOSS_RULES.xp:e.elite?ELITE.xp:1);this.goldLoot.drop(e,e.boss?'boss':e.elite?'elite':e.charger||e.shooter||e.exploder||e.tactical||e.splitter==='parent'?'special':'normal');}if(e.splitter==='parent')this.pendingSplits.push(...splitPositions(e.x,e.y,e.id,WORLD,RADIUS));if(e.boss)this.bossCleared=true;}
+    const before=e.hp;e.hp-=damage;this.recordImpact(e.id,e,source,before-Math.max(0,e.hp),e.hp<=0,kind,e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');if(e.hp<=0){this.kills++;this.recordReportKill(e);if(e.tactical?.kind==='controller')this.zones=this.zones.filter(z=>z.sourceId!==e.id);if(e.splitter!=='child'){this.dropXp(e,e.boss?BOSS_RULES.xp:e.elite?ELITE.xp:1);this.goldLoot.drop(e,e.boss?'boss':e.elite?'elite':e.charger||e.shooter||e.exploder||e.tactical||e.splitter==='parent'?'special':'normal');}if(e.splitter==='parent')this.pendingSplits.push(...splitPositions(e.x,e.y,e.id,WORLD,RADIUS));if(e.boss)this.bossCleared=true;}
     else if(kind==='slap'&&this.progression.serratedTissueEnabled)this.applyBleed(e);
   }
   private dropXp(p:Vec,value=1):void {
