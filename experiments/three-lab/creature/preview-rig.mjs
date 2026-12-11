@@ -2,6 +2,7 @@ import {anatomyProfile,sculptPoint,heroFormSampler,normalizeHeroForm,fleshMotion
 import {solveTwoLink} from '../ik.mjs';
 import {enemyArmOffsets} from './enemy-personality.mjs';
 import {faceLayout,facePose,applyFacePose,createSpeciesTeeth,createFaceGeometryBank} from './species-face.mjs';
+import {heroFaceStudyProfile} from './hero-face-study.mjs';
 import {createOrganicLimb} from './organic-limb.mjs';
 import {createAdaptiveOrganicLimb,selectCreatureDetail} from './detail-feedback.mjs';
 import {createMutationAttachmentRig} from './mutation-attachment.mjs';
@@ -18,7 +19,7 @@ import {createBossMetamorphRig,createBossPartGeometryBank} from './boss-metamorp
 import {surfaceFrame,createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
 import {ornamentLayout,sculptOrnamentGeometry} from './species-ornaments.mjs';
 // Preview-only rig, independent of main.mjs, gameplay state and renderer host.
-export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroForm='classic',heroMaterials=false,enemyMinimal=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
+export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroForm='classic',heroFaceStudy='baseline',heroMaterials=false,enemyMinimal=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
  const cleanup=[],root=new THREE.Group(),body=new THREE.Group();
  root.add(body);scene.add(root);
  cleanup.push(()=>scene.remove(root));
@@ -47,13 +48,14 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  const orb=(p,m,x=0,y=0,z=0,sx=1,sy=sx,sz=sx)=>{const o=mesh(ball,m,p);o.position.set(x,y,z);o.scale.set(sx,sy,sz);return o;};
  const core=mesh(coreGeo,coreMat,body);core.position.set(0,24,0);
  const hero=kind==='player'&&heroDetail===true;
+ const faceStudy=heroFaceStudyProfile({kind,heroDetail,morphology,heroForm:form,heroFaceStudy});
  const faceBank=shared??own(createFaceGeometryBank(THREE,{heroDetail:hero}));
  const jaw=orb(body,mouthMat),lip=orb(body,skin),eyeRigs=[],eyeSockets=[];
  lip.geometry=faceBank.get(kind,'lip');
  mesh(staticPart('teeth',()=>createSpeciesTeeth(THREE,mergeGeometries,kind)),ivory,jaw);
  for(const [,,r] of (kind==='player'&&morphology?[[0,0,4.5],[0,0,3.5]]:faceLayout(kind).eyes)){
-  const socket=orb(body,skin,0,0,0,r*1.22,r*1.18,r*.86);socket.geometry=faceBank.get(kind,'socket');eyeSockets.push(socket);
-  const eye=new THREE.Group();body.add(eye);const white=orb(eye,ivory,0,0,0,r,r,r*.85),iris=orb(eye,pupil,0,0,r*.75,r*.38,r*.5,r*.30);white.geometry=faceBank.get(kind,'eye');iris.geometry=faceBank.get(kind,'pupil');eyeRigs.push(eye);
+  const socket=orb(body,skin,0,0,0,...faceStudy.socket.map(v=>r*v));socket.geometry=faceBank.get(kind,'socket');eyeSockets.push(socket);
+  const eye=new THREE.Group();body.add(eye);const white=orb(eye,ivory,0,0,0,...faceStudy.white.map(v=>r*v)),iris=orb(eye,pupil,0,0,r*faceStudy.pupilDepth,...faceStudy.pupil.map(v=>r*v));white.geometry=faceBank.get(kind,'eye');iris.geometry=faceBank.get(kind,'pupil');eyeRigs.push(eye);
  }
  const player=kind==='player',bladeBank=player&&chitinArt?own(hero?createHeroChitinBank(THREE,skinTextures):createChitinBladeArt(THREE,skinTextures)):null,bladeMeshes=bladeBank?Array.from({length:4},()=>{const art=hero?bladeBank.get(1):bladeBank;const node=mesh(art.geometry,art.material,root);node.visible=false;return node;}):[],gameKind=kind==='professor'?'reject':kind;
  const makeLimb=(p,count)=>{const l=createAdaptiveOrganicLimb(THREE,p,limbMaterial(skin),count,adaptive&&!player&&kind!=='professor',{uv:!!limbMaps});own(l);return l;};
@@ -96,7 +98,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
   const shift=name=>mutation?mutation.anchorDelta(name,posedScale,[0,24,0]):[0,0,0];
   const jawScale=profile.jaw.map((v,i)=>v*(player?p.attack.jaw[i]:p.pose.jaw[i]));
   const eyeOpen=player?p.death.active?p.death.eyeOpen:blink:blink*(sample.bossDetail?.eyeOpen??1);
-  if(mutation){const j=shift('jaw');jaw.position.set(j[0],20+j[1],12+j[2]);lip.position.set(j[0],20+j[1],11+j[2]);jaw.scale.set(...jawScale);lip.scale.set(...jawScale.map((v,i)=>v*[1.16,1.22,1.18][i]));for(let i=0;i<2;i++){const d=shift(i?'eyeRight':'eyeLeft'),base=i?[5,28,9,3.5]:[-5,32,8,4.5];eyeSockets[i].position.set(base[0]+d[0],base[1]+d[1],base[2]+d[2]);eyeRigs[i].position.set(base[0]+d[0],base[1]+d[1],base[2]+base[3]*.3+d[2]);eyeRigs[i].scale.set(1,eyeOpen,1);}}
+  if(mutation){const j=shift('jaw');jaw.position.set(j[0],20+j[1],12+j[2]);lip.position.set(j[0],20+j[1],11+j[2]);jaw.scale.set(...jawScale);lip.scale.set(...jawScale.map((v,i)=>v*faceStudy.lip[i]));for(let i=0;i<2;i++){const d=shift(i?'eyeRight':'eyeLeft'),base=i?[5,28,9,3.5]:[-5,32,8,4.5];eyeSockets[i].position.set(base[0]+d[0],base[1]+d[1],base[2]+d[2]);eyeRigs[i].position.set(base[0]+d[0],base[1]+d[1],base[2]+base[3]*faceStudy.eyeDepth+d[2]);eyeRigs[i].scale.set(1,eyeOpen,1);}}
   else applyFacePose(actor,facePose(kind,posedScale,jawScale,eyeOpen));
   if(bossArt)bossArt.update(sample.bossMorph,{sampleSurface:direction=>surfaceFrame((x,y,z)=>sculptPoint(x,y,z,kind),direction,posedScale,[0,24,0]),bossPose:sample.bossDetail,reduced,visible:accents});
   const role=ornamentLayout(kind,posedScale,[0,24,0],sample.bossDetail??{},{enemyMinimal});for(let i=0;i<ornaments.length;i++){ornaments[i].position.set(...role[i].center);ornaments[i].scale.set(...role[i].scale);ornaments[i].visible=accents;}

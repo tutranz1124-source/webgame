@@ -1,4 +1,4 @@
-import {evolutionGalleryFixtures,appendageGalleryFixtures,secretionGalleryFixtures,seedGalleryFixtures,chitinGalleryFixtures,toxicGalleryFixtures,hornGalleryFixtures,directMixedGalleryFixtures,directStudyProgression,serratedGalleryFixtures,adaptiveGalleryFixtures,galleryArtCues} from './gallery-catalog.mjs';
+import {evolutionGalleryFixtures,appendageGalleryFixtures,secretionGalleryFixtures,seedGalleryFixtures,chitinGalleryFixtures,toxicGalleryFixtures,hornGalleryFixtures,directMixedGalleryFixtures,directStudyProgression,serratedGalleryFixtures,adaptiveGalleryFixtures,heroFormGalleryFixtures,heroFaceGalleryFixtures,galleryArtCues} from './gallery-catalog.mjs';
 import {chitinReviewRows} from './chitin-blade-art.mjs';
 import {samplePlayerPresentation} from './creature-presentation.mjs';
 import {sampleEnemyTransition} from './combat-transition.mjs';
@@ -28,7 +28,7 @@ export function previewFixtures(){
  {id:'acid-morph',kind:'player',mode:'acid-fusion',progression:{acid:3,wiring:3}});
  for(const tier of [1,2,3])out.push({id:'g08-professor-form-'+tier,kind:'professor',mode:'idle',tier,progression:{},bossArt:true});
  out.push({id:'g08-professor-metamorph',kind:'professor',mode:'idle',progression:{},bossArt:true,metamorph:true});
- return [...out,...evolutionGalleryFixtures(),...appendageGalleryFixtures(),...secretionGalleryFixtures(),...seedGalleryFixtures(),...chitinGalleryFixtures(),...toxicGalleryFixtures(),...hornGalleryFixtures(),...directMixedGalleryFixtures(),...serratedGalleryFixtures(),...adaptiveGalleryFixtures()];
+ return [...out,...evolutionGalleryFixtures(),...appendageGalleryFixtures(),...secretionGalleryFixtures(),...seedGalleryFixtures(),...chitinGalleryFixtures(),...toxicGalleryFixtures(),...hornGalleryFixtures(),...directMixedGalleryFixtures(),...serratedGalleryFixtures(),...adaptiveGalleryFixtures(),...heroFormGalleryFixtures(),...heroFaceGalleryFixtures()];
 }
 export function sampleFixture(previous,fixture,time,reduced=false){
  const t=Number.isFinite(time)?Math.max(0,time):0;
@@ -45,7 +45,7 @@ export function sampleFixture(previous,fixture,time,reduced=false){
   const p=samplePlayerPresentation(old?.visual?.state,{progression,time:(defeated||won)? .6:t,dt,heading:0,reduced,defeated,runPhase:won?'victory':defeated?'defeat':'running',runOutcome:won?'victory':defeated?'defeat':undefined,cues:attack?{spitCharge:q,spitRelease:1-q,slapCharge:q,slapReach:1-q,slapWorldHeading:.8,bubbleCharge:q,bubbleRelease:1-q,electricCharge:q,electricRelease:1-q}:{},fatalImpact:defeated?{target:-1,dead:true,dx:1,dy:0}:null});
   const coreScale=anatomyProfile('player').core.map((v,i)=>v*p.attack.core[i]);
   const growth=sampleDetailGrowth(old?.growth?.state,sampleCreatureDetails({kind:'player',id:7,coreScale,progression,visual:p,hp:defeated?0:100,maxHp:100}),t,reduced);
-  return {id:fixture.id,time:t,kind:fixture.kind,progression,visual:p,coreScale,growth,artCues:fixture.art?{...galleryArtCues(t,reduced,fixture.fortressCue),...(fixture.secretionArt?{acidTrailRelease:reduced?0:1-q}:{}),...(fixture.seedArt?{parasiteSeedsRelease:reduced?0:q}:{}),...(fixture.toxicArt?{toxicGlandsRelease:reduced?0:1-q}:{}),...(fixture.hornArt?{bioelectricHornRelease:reduced?0:q}:{})}:null,synergy:fusionSynergy(p,progression,reduced),...(fixture.chitinArt?{chitinBladeReview:chitinReviewRows(progression.chitinBlades,t,reduced)}:{})};
+  return {id:fixture.id,time:t,kind:fixture.kind,progression,visual:p,coreScale,growth,artCues:fixture.art&&!fixture.heroStudy?{...galleryArtCues(t,reduced,fixture.fortressCue),...(fixture.secretionArt?{acidTrailRelease:reduced?0:1-q}:{}),...(fixture.seedArt?{parasiteSeedsRelease:reduced?0:q}:{}),...(fixture.toxicArt?{toxicGlandsRelease:reduced?0:1-q}:{}),...(fixture.hornArt?{bioelectricHornRelease:reduced?0:q}:{})}:null,synergy:fusionSynergy(p,progression,reduced),...(fixture.chitinArt?{chitinBladeReview:chitinReviewRows(progression.chitinBlades,t,reduced)}:{})};
  }
  const kind=fixture.mode==='exploder'?'exploder':fixture.kind==='professor'?'reject':fixture.kind;
  const phase=fixture.mode==='idle'?'approach':['reactor','inspection','exploder'].includes(fixture.mode)?'windup':fixture.mode;
