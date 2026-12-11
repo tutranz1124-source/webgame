@@ -43,8 +43,8 @@ export function createRunUI({document, getRun, getProfile, restart, resetClock, 
   const pNow=policy();put('stationary-aware','disabled',!stationarySupported||!pNow.xp||!['balanced','survival'].includes(pNow.style));
   if($('stage').dataset.stationaryActive!==String(pNow.stationaryAware===true))$('stage').dataset.stationaryActive=String(pNow.stationaryAware===true);
   if($('advanced-settings').open)put('strategy-summary','textContent',strategySummary(pNow,s.gold,s.autoGoldSpent,cosmeticOnlyGold));
-  const reason=!p.active?'ownership ended':p.session.status;
-  put('retry-save','hidden',!(p.active&&(reason==='write-failed'||(settling&&reason==='ready'))));
+  const archiveReason=run.archiveStatus,reason=!p.active?'ownership ended':p.session.status!=='ready'?p.session.status:blocked&&archiveReason!=='disabled'?archiveReason:p.session.status;
+  put('retry-save','hidden',!(p.active&&(reason==='write-failed'||reason==='report-unavailable'||(settling&&reason==='ready'))));
   if(blocked!==lastBlocked){if(blocked)feedback('Save blocked: '+reason+'. Uncollected rewards retained in this tab; do not reload.');else if(lastBlocked)feedback('Storage ready.');}
   const offer=allowed()&&!s.machineOpen&&!s.shopOpen?s.progression.offer:null,quotes=!cosmeticOnlyGold&&allowed()&&s.shopOpen?s.shopOffers:null,machine=allowed()&&s.machineOpen;
   if(force||!initialized||s!==lastSim||offer!==lastOffer||quotes!==lastQuotes||machine!==lastMachine||blocked!==lastBlocked||s.gold!==lastBalance&&quotes){
