@@ -6,6 +6,7 @@ import {spinePracticeEnabled,spineCoreOptions,emptySpineEvidence,observeSpineRec
 import {createReturningSpineArt} from './creature/returning-spine-art.mjs';
 import {duelCameraEnabled,duelDiagnosticsEnabled,duelCameraTarget,combatCameraOffset} from './engine/duel-camera.mjs';
 import {pistonPracticeEnabled,pistonCoreOptions,pistonHandClearance,PISTON_PROTECTED_RADIUS_FACTOR} from './engine/piston-practice-host.mjs';
+import {createPistonWristHost} from './engine/piston-wrist-host.mjs';
 import {availableSelectableStarterWeapons} from '../../src/core/xp-weapon-registry.ts';
 import {sampleArsenalFrame} from './creature/animation/arsenal-frame.mjs';
 import {createPistonHandArt} from './creature/piston-hand-art.mjs';
@@ -276,7 +277,8 @@ function makeCreature(visualKind){
 const hipScratch=new THREE.Vector3(),armCurve=new THREE.QuadraticBezierCurve3(),curveStart=new THREE.Vector3();
 function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wind:0,recovery:0},hit=null,dt=0,defeated=false,fatalImpact=null,health=null){
  hit=routeHeavyImpact(hit,{enabled:heavyImpact,weight:impactModule.weightImpactPose,actor:o,health,act,reduced});
- const isPlayer=o.kind==='player',gait=o.gait,bounce=(gait?.lift||0)*(.45+(p.speed||0)*.25),gaitRoll=(gait?.sway||0)*.035;
+ const isPlayer=o.kind==='player';if(isPlayer)pistonWristHost?.prepare();
+ const gait=o.gait,bounce=(gait?.lift||0)*(.45+(p.speed||0)*.25),gaitRoll=(gait?.sway||0)*.035;
  let visual=null,enemy=null,bossTrack=null,bossAccent=null;
  if(o.bossArt){const tier=health?.boss?.tier;bossTrack=o.bossArt.advance(bossModule.sampleBossMetamorph,{tier,time:t,reduced});bossAccent=bossAccentModule.sampleBossAccent({act,tier,stage:g08.theme,reduced,defeated,metamorph:bossTrack});}
  if(!o.genetics||o.genetics.id!==id)o.genetics={id,profile:geneticVisualProfile(o.visualKind,id)};
@@ -363,8 +365,13 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
   if(pistonArt){
    const hand=o.arms[1][3],ordinary=[ball];
    if(talonResult?.hands[1]?.mode==='talon')ordinary.push(hand.geometry);
-   const art=pistonArt.apply({enabled:talonsAllowed,progression:p,ordinaryGeometries:ordinary,acceptGeometry:row=>pistonHandClearance(row,o.body.matrix,extremityFloorBottom)});
-   pistonEvidence={runId:arsenalRunId,time:t,paused:sim.paused,reduced,rank:p.pistonFist??0,spit:p.spit,art,mode:liveArms?.mode??null,motion:arsenalMotion?.motion??null,accepted:liveArms?.accepted??[],receiptCount:pistonReceiptCount,receipt:pistonLastReceipt,grounded:jointSample?.grounded??null,appliedBody:[o.body.position.y,o.body.rotation.x,o.body.rotation.z],hand:hand.position.toArray(),handGeometryVertices:hand.geometry.attributes.position.count};
+   let wristAlignment={mode:pistonWristReview?'unavailable':'disabled'};
+   const art=pistonArt.apply({enabled:talonsAllowed,progression:p,ordinaryGeometries:ordinary,acceptGeometry:row=>{
+    if(pistonWristHost){wristAlignment=pistonWristHost.propose({enabled:talonsAllowed,arm:liveArms?.arms?.[1],geometry:row.geometry,bodyMatrix:o.body.matrix});if(wristAlignment.mode==='aligned')return true;}
+    return pistonHandClearance(row,o.body.matrix,extremityFloorBottom);
+   }});
+   if(art.mode==='piston'&&wristAlignment.mode==='aligned'){if(!pistonWristHost.apply(wristAlignment))wristAlignment={mode:'apply-rejected'};}else if(wristAlignment.mode==='aligned')wristAlignment={mode:'art-rejected'};
+   pistonEvidence={runId:arsenalRunId,time:t,paused:sim.paused,reduced,rank:p.pistonFist??0,spit:p.spit,art,mode:liveArms?.mode??null,motion:arsenalMotion?.motion??null,accepted:liveArms?.accepted??[],receiptCount:pistonReceiptCount,receipt:pistonLastReceipt,wristAlignment,handQuaternion:hand.quaternion.toArray(),grounded:jointSample?.grounded??null,appliedBody:[o.body.position.y,o.body.rotation.x,o.body.rotation.z],hand:hand.position.toArray(),handGeometryVertices:hand.geometry.attributes.position.count};
   }
   if(humanoidJointDeformation){jointDeformationEvidence=inspectLiveHumanoidMesh(THREE,o,jointSample,liveArms,humanoidBiped.footMeshes());
    if(params.get('humanoidPosedClearance')==='1')jointDeformationEvidence.posedClearance=inspectPosedArmPacket(THREE,o,jointSample,liveArms,[{id:'torso',mesh:o.core},{id:'jaw',mesh:o.jaw},{id:'gland',mesh:o.gland},{id:'gut',mesh:o.gut},...o.eyeSockets.map((mesh,i)=>({id:'eye-socket-'+i,mesh})),...(humanoidLiveHead?.clearanceMeshes()??[])]);
@@ -396,6 +403,7 @@ const humanoidTalons=humanoidTalonsEnabled(params,humanoidLiveHead)?createHumano
 const humanoidJointDeformation=humanoidJointDeformationEnabled(params,humanoidBiped,humanoidLiveArms);stage.dataset.humanoidJointDeformation=String(humanoidJointDeformation);let jointDeformationEvidence=null;
  const pistonReview=pistonPracticeEnabled(params,{g08:g08.enabled,art:!!(humanoidTalons&&humanoidJointDeformation),director:useDirector,profile:profiling,available:availableSelectableStarterWeapons({pistonFistEnabled:true})});
  const pistonArt=pistonReview?createPistonHandArt({THREE,hand:player.arms[1][3]}):null;
+ const pistonWristReview=!!pistonArt&&params.get('pistonWrist')==='1',pistonWristHost=pistonWristReview?createPistonWristHost(player.arms[1][3]):null;stage.dataset.pistonWristReview=String(pistonWristReview);
  const spineReview=spinePracticeEnabled(params,{g08:g08.enabled,art:!!(humanoidTalons&&humanoidJointDeformation),director:useDirector,profile:profiling,available:availableSelectableStarterWeapons({returningSpineEnabled:true})});
  const spineArt=spineReview?createReturningSpineArt({THREE,parent:scene}):null;
  let spineReceiptsEvidence=emptySpineEvidence(),spineEvidence=null;
@@ -582,7 +590,7 @@ function resetScene(){
  stage.dataset.bridgeAutoMode=bridgeAutoMode(params,bridgeReview,sim);stage.dataset.bridgeSize=sim.battlefield==='bridge'?sim.bridgeSize:'arena';
  stage.dataset.bridgeOpeningMode=sim.battlefield==='bridge'&&sim.encounterWavesEnabled&&bridgeOpeningOptions(params,bridgeReview,activePreset,cosmeticOnlyGold).bridgeOpeningPacing===true?'paced':'standard';
  if(bridgeReview){stage.dataset.bridgeMode=bridgeVisual.mode;$('floor-surface-status').textContent=bridgeVisual.mode==='bridge'?bridgeDeckLabel(sim.battleBounds):floorSurfaceHost.mode==='panels'?'Laboratory panels':'Reference grid';if(bridgeVisual.mode==='bridge')$('auto').checked=false;}
- delete stage.dataset.spineEvidence;spineArt?.reset();spineReceiptsEvidence=emptySpineEvidence();spineEvidence=null;delete stage.dataset.duelEvidence;delete stage.dataset.crowdedHeroEvidence;delete stage.dataset.pistonEvidence;pistonArt?.reset();arsenalRunId++;arsenalState=null;arsenalPacket=null;pistonLastReceipt=null;pistonReceiptCount=0;pistonEvidence=null;humanoidReview.reset();humanoidBiped?.reset();humanoidLiveHead?.reset();humanoidTalons?.reset();jointDeformationEvidence=null;delete stage.dataset.humanoidJointDeformationEvidence;delete stage.dataset.humanoidTalonsEvidence;delete stage.dataset.humanoidLiveHeadEvidence;liveArmEvidence=null;delete stage.dataset.humanoidLiveArmEvidence;delete stage.dataset.humanoidJointEvidence;delete stage.dataset.humanoidBipedEvidence;
+ delete stage.dataset.spineEvidence;spineArt?.reset();spineReceiptsEvidence=emptySpineEvidence();spineEvidence=null;delete stage.dataset.duelEvidence;delete stage.dataset.crowdedHeroEvidence;delete stage.dataset.pistonEvidence;pistonWristHost?.reset();pistonArt?.reset();arsenalRunId++;arsenalState=null;arsenalPacket=null;pistonLastReceipt=null;pistonReceiptCount=0;pistonEvidence=null;humanoidReview.reset();humanoidBiped?.reset();humanoidLiveHead?.reset();humanoidTalons?.reset();jointDeformationEvidence=null;delete stage.dataset.humanoidJointDeformationEvidence;delete stage.dataset.humanoidTalonsEvidence;delete stage.dataset.humanoidLiveHeadEvidence;liveArmEvidence=null;delete stage.dataset.humanoidLiveArmEvidence;delete stage.dataset.humanoidJointEvidence;delete stage.dataset.humanoidBipedEvidence;
  delete stage.dataset.heroFootprint;delete stage.dataset.heroRankReviewEvidence;delete stage.dataset.pilotLinkEvidence;pilotBatches=undefined;framePilotLinks=null;
  heroAnimationEvidence.reset();heroMaterialEvidence.reset();delete stage.dataset.heroAnimation;delete stage.dataset.heroMaterialEvidence;
  delete stage.dataset.heroChitin;delete stage.dataset.heroHorn;growthReader.reset();growthWindow=growthPilot?growthReader.read(sim):undefined;growthPeak={};growthOrgans={};delete stage.dataset.localGrowth;
@@ -654,7 +662,7 @@ function teardown(){
  recoveryUI?.dispose();
  const safely=fn=>{try{fn();}catch(error){console.error(error);}};
  safely(()=>audio.dispose());safely(()=>clearMap(actors));safely(()=>{for(const id of corpses.keys())removeCorpse(id);});
- safely(()=>creaturePool.drainIdle());safely(()=>focusedEnemyBank?.dispose());safely(()=>playerMutation.dispose());safely(()=>heroTorso.dispose());safely(()=>humanoidBiped?.dispose());safely(()=>humanoidLiveHead?.dispose());safely(()=>spineArt?.dispose());safely(()=>pistonArt?.dispose());safely(()=>humanoidTalons?.dispose());safely(()=>player.limbRig.dispose());
+ safely(()=>creaturePool.drainIdle());safely(()=>focusedEnemyBank?.dispose());safely(()=>playerMutation.dispose());safely(()=>heroTorso.dispose());safely(()=>humanoidBiped?.dispose());safely(()=>humanoidLiveHead?.dispose());safely(()=>spineArt?.dispose());safely(()=>pistonWristHost?.reset());safely(()=>pistonArt?.dispose());safely(()=>humanoidTalons?.dispose());safely(()=>player.limbRig.dispose());
  safely(()=>acidTrailHost.dispose());safely(()=>parasiteHost.dispose());safely(()=>chitinHost.dispose());safely(()=>toxicHost.dispose());safely(()=>toxicCloud.dispose());safely(()=>hornHost.dispose());safely(()=>hornArcs.dispose());safely(()=>bleedHost.dispose());safely(()=>adaptiveHost.dispose());safely(()=>bossTelegraph?.dispose());safely(()=>rigidBatch?.dispose());safely(()=>bridgeHost?.dispose());safely(()=>arenaDetails.dispose());safely(()=>burstEffects.dispose());safely(()=>combatStreaks.dispose());safely(()=>evolutionEffects.dispose());safely(()=>interceptionEffects.dispose());
  const geometries=new Set([ball,flat,rod,xpGeo,goldGeo,...Object.values(roleVisuals).map(v=>v.geometry),deathRingGeo,warnPlane,...Object.values(cores),...Object.values(teethByKind)]),materials=new Set([shotMat,hostileMat,coinMat,goldMat,...Object.values(roleVisuals).map(v=>v.material),ivory,pupil,mouthMat,organMat,bubbleMat,electricMat,shadowMat,warnMat,spawnMat,controlMat,deathRingMat,...Object.values(mats),...Object.values(coreMats),...Object.values(flashMats),playerFlashSkin]);
  scene.traverse(node=>{if(node.geometry)geometries.add(node.geometry);if(node.material)for(const m of Array.isArray(node.material)?node.material:[node.material])materials.add(m);});

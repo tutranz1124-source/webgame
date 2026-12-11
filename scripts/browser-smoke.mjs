@@ -8,7 +8,8 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const host='http://127.0.0.1:4173',key='mutation-mayhem:profile';
 // D14/D15 descend from D13; preserve its inherited acceptance contract.
-const choreographyReview=process.env.GITHUB_REF==='refs/heads/dev/g08-g14d35-contact-choreography-review';
+const wristReview=process.env.GITHUB_REF==='refs/heads/dev/g08-g14d36-piston-wrist-review';
+const choreographyReview=wristReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d35-contact-choreography-review';
 const livingContactReview=choreographyReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d34-living-contact-review';
 const linkedContactReview=livingContactReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d33-linked-contact-review';
 const actualRef=linkedContactReview?'refs/heads/dev/g08-g14d32-contact-trace-host-review':process.env.GITHUB_REF;
@@ -87,6 +88,14 @@ try{
    assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:run-archive')),null);
    assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),savedProfile);
    await save();pass('G14D19 actual Piston starter core receipt, animated right hand and reversible gauntlet');
+   if(wristReview){
+    await page.goto(url+'&pistonWrist=1');await gameReady(page);assert.equal(await page.locator('#stage').getAttribute('data-piston-wrist-review'),'true');
+    let h;try{h=await page.waitForFunction(()=>{const v=JSON.parse(document.querySelector('#stage').dataset.pistonEvidence??'null');return v?.art?.mode==='piston'&&v.wristAlignment?.mode==='aligned'&&v.receipt?.target?.hpDamage>0&&v.motion?.piston?.id===v.receipt.attackId?v:false;},{},{timeout:30000});}catch(e){rows.push({label:'wrist acceptance failure',error:String(e),value:JSON.parse(await page.locator('#stage').getAttribute('data-piston-evidence')??'null')});await save();throw e;}
+    const v=await h.jsonValue();await h.dispose();assert.deepEqual(v.handQuaternion,v.wristAlignment.quaternion);assert.deepEqual(v.hand,v.wristAlignment.wrist);assert.ok(v.wristAlignment.bottom>=-1e-6);assert.ok(Math.abs(Math.hypot(...v.handQuaternion)-1)<1e-6);
+    rows.push({label:'actual accepted wrist-aligned Piston hit',value:v});await save();await page.screenshot({path:output+'/g14-piston-wrist.png'});
+    await page.goto(url);await gameReady(page);assert.equal(await page.locator('#stage').getAttribute('data-piston-wrist-review'),'false');
+    const old=await page.waitForFunction(()=>{const v=JSON.parse(document.querySelector('#stage').dataset.pistonEvidence??'null');return v?.art?.mode==='piston'?v:false;});const legacy=await old.jsonValue();await old.dispose();assert.deepEqual(legacy.handQuaternion,[0,0,0,1]);assert.equal(legacy.wristAlignment.mode,'disabled');assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),savedProfile);pass('G14D36 actual solved wrist alignment, rotated clearance and opt-out');
+   }
   }finally{await save();await c.close();}
  }
  // D20: actual stationary duel practice; camera is visual only.
