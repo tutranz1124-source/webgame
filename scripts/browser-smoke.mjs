@@ -8,7 +8,8 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const host='http://127.0.0.1:4173',key='mutation-mayhem:profile';
 // D14/D15 descend from D13; preserve its inherited acceptance contract.
-const actualRef=process.env.GITHUB_REF;
+const linkedContactReview=process.env.GITHUB_REF==='refs/heads/dev/g08-g14d33-linked-contact-review';
+const actualRef=linkedContactReview?'refs/heads/dev/g08-g14d32-contact-trace-host-review':process.env.GITHUB_REF;
 const reviewRef=inheritedBrowserRef(actualRef);
 const output='preview/g03-smoke';
 // D4 descends from D3: retain every inherited browser gate, including archive recovery.
@@ -178,8 +179,9 @@ try{
     assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:profile')),null);assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:run-archive')),null);
     rows.push({label:'paced arena reset'});await save();pass('G14D28 actual paced stationary bridge accepted hit and arena reset');
    }
+   const wideTraceGate=async()=>{
    if(['refs/heads/dev/g08-g14d30-combat-trace-review','refs/heads/dev/g08-g14d31-compact-combat-review','refs/heads/dev/g08-g14d32-contact-trace-host-review'].includes(actualRef)){
-    await page.goto(url+'&bridgeOpening=paced&combatTrace=1&enemyDirector=1');await gameReady(page);
+    await page.goto(url+'&bridgeOpening=paced&combatTrace=1&enemyDirector=1'+(linkedContactReview?'&contactTrace=1':''));await gameReady(page);
     assert.equal(await page.locator('#stage').getAttribute('data-combat-trace-review'),'true');assert.equal(await page.locator('#auto').isChecked(),false);
     // Capture bounded real simulation-frame sequences, not synthetic hits.
     const capture=async incoming=>{
@@ -199,8 +201,9 @@ try{
       }return false;
      },incoming,{timeout:90000});const value=await h.jsonValue();await h.dispose();return value;
     };
-    const outgoing=await capture(false);rows.push({label:'player to enemy contact sequence',value:outgoing});await save();assert.equal(outgoing.receipt.target.impactId,outgoing.event.id);
-    const incoming=await capture(true);rows.push({label:'enemy to player contact sequence',value:incoming});await save();assert.equal(incoming.event.target,-1);
+    const diagnostic=async(label,error)=>{rows.push({label,error:String(error),value:await page.evaluate(()=>JSON.parse(document.querySelector('#stage').dataset.combatTrace??'[]')).catch(()=>[])});await save();};
+    const outgoing=await capture(false).catch(async e=>{await diagnostic('outgoing trace timeout',e);throw e;});rows.push({label:'player to enemy contact sequence',value:outgoing});await save();assert.equal(outgoing.receipt.target.impactId,outgoing.event.id);
+    const incoming=await capture(true).catch(async e=>{await diagnostic('incoming trace timeout',e);throw e;});rows.push({label:'enemy to player contact sequence',value:incoming});await save();assert.equal(incoming.event.target,-1);
     await page.screenshot({path:output+'/g14-combat-trace.png'});
     // Fresh run for real input movement, turn and stop, separate from damage capture.
     await page.goto(url+'&bridgeOpening=paced&combatTrace=1');await gameReady(page);
@@ -214,6 +217,8 @@ try{
     await page.locator('#preset').selectOption('base');assert.equal(await page.locator('#stage').getAttribute('data-combat-trace'),null);assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:profile')),null);
     pass('G14D30 live bidirectional HP impacts with posed frame sequences and manual movement');
    }
+   };
+   const compactTraceGate=async()=>{
    if(['refs/heads/dev/g08-g14d31-compact-combat-review','refs/heads/dev/g08-g14d32-contact-trace-host-review'].includes(actualRef)){
     const compactURL=url+'&bridgeOpening=paced&bridgeSize=compact'+(actualRef==='refs/heads/dev/g08-g14d32-contact-trace-host-review'?'&combatTrace=1&contactTrace=1':'');
     for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
@@ -224,7 +229,14 @@ try{
      assert.deepEqual(active.b.bounds,{minX:420,maxX:780,minZ:530,maxZ:670});assert.deepEqual(active.b.visual.bounds,active.b.bounds);assert.deepEqual(active.b.visual.legacyVisible,[false,false,false]);assert.equal(active.b.visual.drawBudget,3);assert.deepEqual(active.b.position,{x:600,y:600});assert.equal(active.b.playerInside,true);assert.equal(active.b.outside.enemies,0);assert.equal(active.b.auto,false);
      if(actualRef==='refs/heads/dev/g08-g14d32-contact-trace-host-review'){
       const traced=await page.waitForFunction(()=>{const rows=JSON.parse(document.querySelector('#stage').dataset.combatTrace??'[]');return rows.find(r=>r.piston.some(p=>p.target?.hpDamage>0&&r.events.some(e=>e.id===p.target.impactId&&e.target===p.target.id&&e.amount===p.target.hpDamage)))??false;},{},{timeout:30000});
-      const sample=await traced.jsonValue();await traced.dispose();assert.equal(sample.contactStatus,'unsupported');assert.deepEqual(sample.contacts,[]);assert.equal(sample.player.coreMotion,null);assert.ok(sample.enemies.every(e=>e.coreMotion===null));rows.push({label:'compact real HP trace, unavailable contact API fallback',viewport,value:sample});await save();
+      const sample=await traced.jsonValue();await traced.dispose();if(linkedContactReview){
+       assert.equal(sample.contactStatus,'available');assert.equal(sample.player.coreMotion.actorId,-1);assert.ok(sample.player.coreMotion.speed<1e-7);assert.ok(sample.enemies.every(e=>e.coreMotion?.actorId===e.target));
+       rows.push({label:'compact outgoing exact HP receipt and fixed-step velocity',viewport,value:sample});await save();
+       let incoming;
+       try{incoming=await page.waitForFunction(()=>{const rows=JSON.parse(document.querySelector('#stage').dataset.combatTrace??'[]');for(const r of rows)for(const c of r.contacts??[]){const e=r.events.find(e=>e.id===c.impactId&&e.target===-1&&e.amount===c.hpDamage&&e.born===c.born&&e.dead===c.fatal);const actor=r.enemies.find(e=>e.target===c.actorId);if(c.linked&&e&&actor?.coreMotion?.actorId===c.actorId&&r.player.impactIds.includes(e.id))return {r,c,e,actor};}return false;},{},{timeout:90000});}
+       catch(e){rows.push({label:'compact linked incoming timeout',viewport,error:String(e),value:await page.evaluate(()=>JSON.parse(document.querySelector('#stage').dataset.combatTrace??'[]')).catch(()=>[])});await save();throw e;}
+       const pair=await incoming.jsonValue();await incoming.dispose();assert.equal(pair.c.actorId,pair.actor.target);assert.equal(pair.c.impactId,pair.e.id);assert.equal(pair.r.contactGap,false);assert.equal(pair.r.player.coreMotion.actorId,-1);rows.push({label:'compact source-linked incoming actual contact and posed victim',viewport,value:pair});await save();
+      }else{assert.equal(sample.contactStatus,'unsupported');assert.deepEqual(sample.contacts,[]);assert.equal(sample.player.coreMotion,null);assert.ok(sample.enemies.every(e=>e.coreMotion===null));rows.push({label:'compact real HP trace, unavailable contact API fallback',viewport,value:sample});await save();}
      }
      await page.screenshot({path:output+'/g14-compact-'+viewport.width+'.png'});
      await page.locator('#preset').selectOption('base');assert.equal(await page.locator('#stage').getAttribute('data-bridge-mode'),'arena');assert.equal(await page.locator('#stage').getAttribute('data-bridge-size'),'arena');assert.equal(await page.locator('#stage').getAttribute('data-bridge-evidence'),null);
@@ -233,6 +245,8 @@ try{
     await page.setViewportSize({width:1280,height:800});await page.goto(url+'&bridgeSize=compact');await gameReady(page);assert.equal(await page.locator('#stage').getAttribute('data-bridge-size'),'wide');
     rows.push({label:'compact without paced opening retains wide'});await save();pass('G14D30 actual compact bridge matched deck, stationary hits desktop and portrait, arena reset and wide fallback');
    }
+   };
+   if(linkedContactReview){await compactTraceGate();await wideTraceGate();}else{await wideTraceGate();await compactTraceGate();}
   }finally{await save();await c.close();}
  }
  // D21: real accepted outbound, hit, return and catch; one core packet, no inferred flight.
