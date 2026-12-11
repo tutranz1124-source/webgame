@@ -37,7 +37,20 @@ function valid(x:unknown):x is Archive {
  if(x.recordLedger!==undefined&&!validRecordLedger(x.recordLedger,x.totalRuns,x.victories))return false;
  if(x.speciesDiscovered!==undefined&&!ids(x.speciesDiscovered,SPECIES_IDS))return false;
  if(x.pending!==undefined&&x.pending!==null&&(!entry(x.pending)||x.pending.id!==x.activeId))return false;
- return x.entries.every((e,i,a)=>entry(e)&&e.id<(x.nextId as number)&&e.id!==x.activeId&&(i===0||a[i-1].id<e.id));
+ if(!x.entries.every((e,i,a)=>entry(e)&&e.id<(x.nextId as number)&&e.id!==x.activeId&&(i===0||a[i-1].id<e.id)))return false;
+ // Retained history is a lower bound when old runs were pruned. A full retained
+ // history is exact. Pending receipts have not yet contributed to lifetime totals.
+ const entries=x.entries as ArchiveEntry[];
+ const kills=entries.reduce((sum,e)=>sum+e.kills,0),wins=entries.filter(e=>e.outcome==='victory');
+ if(!Number.isSafeInteger(kills)||kills>x.totalKills||wins.length>x.victories||
+    entries.length-wins.length>x.totalRuns-x.victories||
+    x.totalRuns>x.nextId-1-Number(x.activeId!==null))return false;
+ if((x.victories===0)!==(x.bestVictorySeconds===null))return false;
+ const retainedBest=wins.reduce((best,e)=>Math.min(best,e.elapsed),Infinity);
+ if(wins.length&&(!finite(x.bestVictorySeconds)||x.bestVictorySeconds>retainedBest))return false;
+ if(entries.length===x.totalRuns&&(kills!==x.totalKills||wins.length!==x.victories||
+    (wins.length>0&&x.bestVictorySeconds!==retainedBest)))return false;
+ return true;
 }
 const freezeEntry=(e:ArchiveEntry):ArchiveEntry=>Object.freeze({id:e.id,outcome:e.outcome,difficulty:e.difficulty,challenge:e.challenge,stage:e.stage??'laboratory',seed:e.seed,elapsed:e.elapsed,kills:e.kills,damageTaken:e.damageTaken,goldCollected:e.goldCollected,goldSpent:e.goldSpent,level:e.level,build:Object.freeze({...Object.fromEntries(RANK_IDS.map(k=>[k,e.build[k]??0])),...presentXpWeaponRanks(e.build),...(e.build.serratedTissue!==undefined?{serratedTissue:e.build.serratedTissue}:{}),...(e.build.adaptiveMembrane!==undefined?{adaptiveMembrane:e.build.adaptiveMembrane}:{})} as ArchiveBuild),...(e.specializations?{specializations:Object.freeze({...e.specializations})}:{}),...(e.speciesKills?{speciesKills:snapshotSpeciesKills(e.speciesKills)}:{}),discoveries:Object.freeze([...e.discoveries])});
 const freeze=(x:Archive):Archive=>Object.freeze({version:1,revision:x.revision,nextId:x.nextId,activeId:x.activeId,pending:x.pending?freezeEntry(x.pending):null,entries:Object.freeze(x.entries.map(freezeEntry)),speciesDiscovered:Object.freeze([...(x.speciesDiscovered??[])]),recordLedger:x.recordLedger?freezeLedger(x.recordLedger):deriveLedger(x.entries,x.totalRuns),discoveries:Object.freeze([...x.discoveries]),achievements:Object.freeze([...x.achievements]),totalRuns:x.totalRuns,victories:x.victories,totalKills:x.totalKills,bestVictorySeconds:x.bestVictorySeconds});
@@ -62,6 +75,19 @@ export function openRunArchive(storage:ProfileStorage,key=ARCHIVE_KEY):ArchiveOp
  if(obj(parsed)&&nat(parsed.version)&&parsed.version!==1)return {ok:false,reason:'unsupported-version',raw:expected};
  if(!valid(parsed))return {ok:false,reason:'corrupt',raw:expected};current=freeze(parsed);}
  let conflict=false,busy=false;
+ function blocked():ArchiveWrite|null{return conflict?'conflict':busy?'invalid':null;}
+ /** Idempotent acknowledgement must still verify the durable receipt is current. */
+ function verifyCurrent():ArchiveWrite {
+  const denied=blocked();if(denied)return denied;
+  busy=true;
+  try{if(storage.getItem(key)!==expected){conflict=true;return 'conflict';}return 'ok';}
+  catch{return 'write-failed';}finally{busy=false;}
+ }
+ function completionCapacity(e:ArchiveEntry,revisionSteps:number):boolean {
+  return Number.isSafeInteger(current.revision+revisionSteps)&&
+    Number.isSafeInteger(current.totalRuns+1)&&Number.isSafeInteger(current.totalKills+e.kills)&&
+    Number.isSafeInteger(current.victories+Number(e.outcome==='victory'));
+ }
  function commit(candidate:Archive):ArchiveWrite {
   if(conflict)return 'conflict';if(busy)return 'invalid';
   if(!Number.isSafeInteger(current.revision+1))return 'exhausted';
@@ -71,6 +97,7 @@ export function openRunArchive(storage:ProfileStorage,key=ARCHIVE_KEY):ArchiveOp
  }
  function complete(e:ArchiveEntry):ArchiveWrite {
   if(current.activeId!==e.id)return 'duplicate-or-stale';
+  if(!completionCapacity(e,1))return 'exhausted';
   const discoveries=[...new Set([...current.discoveries,...e.discoveries])],achievements=new Set(current.achievements),win=e.outcome==='victory',totalKills=current.totalKills+e.kills;
   if(win){achievements.add('first-victory');if(e.difficulty==='chaos')achievements.add('chaos-victory');if(e.damageTaken===0)achievements.add('untouched-victory');}
   if(discoveries.includes('shock-bubbles')||discoveries.includes('slobber-slapper')||discoveries.includes('acid-pop')||discoveries.includes('shocking-handshake')||discoveries.includes('neural-venom')||discoveries.includes('kinetic-slam')||discoveries.includes('living-fortress'))achievements.add('fusion-discovery');
@@ -80,11 +107,11 @@ export function openRunArchive(storage:ProfileStorage,key=ARCHIVE_KEY):ArchiveOp
  function summary(id:number,report:RunReport):ArchiveEntry|null{try{const e=summarizeRun(id,report);return e?freezeEntry(e):null;}catch{return null;}}
  function matches(a:ArchiveEntry,b:ArchiveEntry):boolean{return JSON.stringify(a)===JSON.stringify(b);}
  const session:ArchiveSession=Object.freeze({get snapshot(){return current;},
- beginRun(){if(current.activeId!==null)return {status:'duplicate-or-stale' as const};if(!Number.isSafeInteger(current.nextId+1))return {status:'exhausted' as const};const id=current.nextId,status=commit({...current,activeId:id,nextId:id+1});return status==='ok'?{status,id}:{status};},
- discardInterruptedRun(){return current.activeId===null||current.pending?'duplicate-or-stale':commit({...current,activeId:null});},
- stageRun(id,report){if(current.activeId!==id)return 'duplicate-or-stale';const e=summary(id,report);if(!e)return 'invalid';if(current.pending)return matches(current.pending,e)?'ok':'invalid';return commit({...current,pending:e});},
- commitStaged(){return current.pending?complete(current.pending):'duplicate-or-stale';},
- recordRun(id,report){if(current.activeId!==id)return 'duplicate-or-stale';const e=summary(id,report);if(!e)return 'invalid';if(current.pending&&!matches(current.pending,e))return 'invalid';return complete(current.pending??e);}
+ beginRun(){const denied=blocked();if(denied)return {status:denied};if(current.activeId!==null)return {status:'duplicate-or-stale' as const};if(!Number.isSafeInteger(current.nextId+1)||!Number.isSafeInteger(current.revision+2))return {status:'exhausted' as const};const id=current.nextId,status=commit({...current,activeId:id,nextId:id+1});return status==='ok'?{status,id}:{status};},
+ discardInterruptedRun(){const denied=blocked();return denied??(current.activeId===null||current.pending?'duplicate-or-stale':commit({...current,activeId:null}));},
+ stageRun(id,report){const denied=blocked();if(denied)return denied;if(current.activeId!==id)return 'duplicate-or-stale';const e=summary(id,report);if(!e)return 'invalid';if(current.pending)return matches(current.pending,e)?verifyCurrent():'invalid';if(!completionCapacity(e,2))return 'exhausted';return commit({...current,pending:e});},
+ commitStaged(){const denied=blocked();return denied??(current.pending?complete(current.pending):'duplicate-or-stale');},
+ recordRun(id,report){const denied=blocked();if(denied)return denied;if(current.activeId!==id)return 'duplicate-or-stale';const e=summary(id,report);if(!e)return 'invalid';if(current.pending&&!matches(current.pending,e))return 'invalid';return complete(current.pending??e);}
  });
  return {ok:true,session};
 }
