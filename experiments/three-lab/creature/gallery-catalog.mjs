@@ -84,9 +84,17 @@ export function heroFormGalleryFixtures(){
 export function heroFaceGalleryFixtures(){
  return heroFormGalleryFixtures().filter(f=>f.heroForm==='athletic').map(f=>({...f,id:f.id.replace('g13-hero-athletic-','g13-hero-athletic-face-'),heroFaceStudy:'integrated'}));
 }
+// Same Athletic face and installed ranks; only limb sculpture differs.
+export function heroLimbGalleryFixtures(){
+ return heroFaceGalleryFixtures().map(f=>({...f,id:f.id.replace('-face-','-limbs-'),heroLimbStudy:'sculpted'}));
+}
+// G14 upright art-only pose. No gameplay skeleton or saved skin ID.
+export function humanoidGalleryFixtures(){
+ return heroLimbGalleryFixtures().map(f=>({...f,id:f.id.replace('g13-hero-athletic-limbs-','g14-hero-humanoid-'),heroHumanoidStudy:'upright'}));
+}
 // Only the explicit art fixtures enable the pilot. Legacy gallery rows and
 // all gameplay callers retain their existing rendering options.
 export function heroStudyRigOptions(fixture){
  return fixture?.kind==='player'&&fixture.heroStudy===true
-  ?{heroDetail:true,heroForm:fixture.heroForm,heroMaterials:true,...(fixture.heroForm==='athletic'&&fixture.heroFaceStudy==='integrated'?{heroFaceStudy:'integrated'}:{})}:{};
+  ?{heroDetail:true,heroForm:fixture.heroForm,heroMaterials:true,...(fixture.heroForm==='athletic'&&fixture.heroFaceStudy==='integrated'?{heroFaceStudy:'integrated'}:{}),...(fixture.heroForm==='athletic'&&fixture.heroLimbStudy==='sculpted'?{heroLimbStudy:'sculpted'}:{}),...(fixture.heroForm==='athletic'&&fixture.heroHumanoidStudy==='upright'?{heroHumanoidStudy:'upright'}:{})}:{};
 }
