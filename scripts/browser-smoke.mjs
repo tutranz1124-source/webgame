@@ -5,7 +5,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const host='http://127.0.0.1:4173',key='mutation-mayhem:profile';
 const output='preview/g03-smoke';
-const integrated=['refs/heads/integration/g08','refs/heads/dev/g08-integration-review','refs/heads/dev/g08-d24-archive-integration-review','refs/heads/dev/g08-g13d1-visual-review','refs/heads/dev/g08-g13d2-quality-review'].includes(process.env.GITHUB_REF);
+const integrated=['refs/heads/integration/g08','refs/heads/dev/g08-integration-review','refs/heads/dev/g08-d24-archive-integration-review','refs/heads/dev/g08-g13d1-visual-review','refs/heads/dev/g08-g13d2-quality-review','refs/heads/dev/g08-g13d3-hero-camera-review'].includes(process.env.GITHUB_REF);
 await mkdir(output,{recursive:true});
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port','4173','--strictPort'],{stdio:'inherit'});
 let browser;
@@ -63,13 +63,13 @@ try{
   assert.deepEqual(await page.evaluate(({archiveKey,key})=>[localStorage.getItem(archiveKey),localStorage.getItem(key)],{archiveKey,key}),[original,wallet]);assert.equal(await page.locator('canvas').count(),0);
   await writeFile(output+'/g11-archive-projection.json',exported[1]);await exportContext.close();pass('integrated recovery exports original bytes and actual legacy projection without writes');
  }
- const archiveEnabled=['refs/heads/dev/g08-d24-archive-integration-review','refs/heads/dev/g08-g13d1-visual-review','refs/heads/dev/g08-g13d2-quality-review'].includes(process.env.GITHUB_REF);
+ const archiveEnabled=['refs/heads/dev/g08-d24-archive-integration-review','refs/heads/dev/g08-g13d1-visual-review','refs/heads/dev/g08-g13d2-quality-review','refs/heads/dev/g08-g13d3-hero-camera-review'].includes(process.env.GITHUB_REF);
  const archiveKey='mutation-mayhem:run-archive';
  const context=await browser.newContext({viewport:{width:1280,height:800}});
  const owner=await context.newPage();observe(owner);await seed(owner);owner.on('dialog',d=>d.accept());
- await owner.goto(host+'/?profile=1&g08=1&creatureArt=1&roleArtTest=1&director=1&enemyDirector=1&advancedBoss=1&bossFixture=slam&interceptionTest=1&acidTrail=1&parasiteSeeds=1&chitinBlades=1&toxicGlands=1&bioelectricHorn=1&serratedTissue=1&adaptiveMembrane=1&expansionXpTest=acidTrail&mutationTrayTest=fusion&acidTrailXpTest=1&parasiteTest=1&chitinTest=1&toxicTest=1&hornTest=1&bleedTest=1&adaptiveTest=1&preset=g08-specialist&visualLighting=1&visualContact=1');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-heavy-impact'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-mutation-tray'),'true');const supportsLiveMutation=await owner.locator('#stage').getAttribute('data-live-mutation')==='true';pass('persistent boot with real WebGL canvas and default arena tray');
+ await owner.goto(host+'/?profile=1&g08=1&creatureArt=1&roleArtTest=1&director=1&enemyDirector=1&advancedBoss=1&bossFixture=slam&interceptionTest=1&acidTrail=1&parasiteSeeds=1&chitinBlades=1&toxicGlands=1&bioelectricHorn=1&serratedTissue=1&adaptiveMembrane=1&expansionXpTest=acidTrail&mutationTrayTest=fusion&acidTrailXpTest=1&parasiteTest=1&chitinTest=1&toxicTest=1&hornTest=1&bleedTest=1&adaptiveTest=1&preset=g08-specialist&visualLighting=1&visualContact=1&heroCamera=1&freezeCapture=1');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-heavy-impact'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-mutation-tray'),'true');const supportsLiveMutation=await owner.locator('#stage').getAttribute('data-live-mutation')==='true';pass('persistent boot with real WebGL canvas and default arena tray');
  assert.ok(await owner.locator('canvas').count()===1);
- if(['refs/heads/dev/g08-g13d1-visual-review','refs/heads/dev/g08-g13d2-quality-review'].includes(process.env.GITHUB_REF)){const visual=JSON.parse(await owner.locator('#stage').getAttribute('data-visual-pilot'));assert.equal(visual.lighting,false);assert.equal(visual.contact,false);assert.equal(visual.sharedContactTexture,false);}
+ if(['refs/heads/dev/g08-g13d1-visual-review','refs/heads/dev/g08-g13d2-quality-review','refs/heads/dev/g08-g13d3-hero-camera-review'].includes(process.env.GITHUB_REF)){const visual=JSON.parse(await owner.locator('#stage').getAttribute('data-visual-pilot'));assert.equal(visual.lighting,false);assert.equal(visual.contact,false);assert.equal(visual.sharedContactTexture,false);if(process.env.GITHUB_REF==='refs/heads/dev/g08-g13d3-hero-camera-review'){assert.deepEqual(JSON.parse(await owner.locator('#stage').getAttribute('data-hero-review')),{hero:false,freeze:false});assert.equal(await owner.locator('#camera-mode option[value="hero"]').count(),0);}}
  const initial=JSON.parse(await owner.locator('#stage').getAttribute('data-initial-run'));
  assert.deepEqual(initial,{practice:false,preset:'base',elapsed:0,level:1,spit:1,slots:1,enemies:0,pickups:0,hostileShots:0,xpCollected:0,goldCollected:0});
  assert.equal(await owner.locator('#preset').inputValue(),'base');assert.ok(await owner.locator('#auto').isChecked());
@@ -625,19 +625,19 @@ try{
   for(const r of textureReports)console.log('G10_TEXTURE_CROWD',JSON.stringify({config:r.config,metrics:r.metrics,final:r.final}));pass('G10 matched 12/24/36 actor texture tiers, draw topology and fixed-step gameplay parity');
  }
 }
- if(['refs/heads/dev/g08-g13d1-visual-review','refs/heads/dev/g08-g13d2-quality-review'].includes(process.env.GITHUB_REF)){
+ if(['refs/heads/dev/g08-g13d1-visual-review','refs/heads/dev/g08-g13d2-quality-review','refs/heads/dev/g08-g13d3-hero-camera-review'].includes(process.env.GITHUB_REF)){
   const pairs=[];
   for(const [viewport,crowd] of [[{width:1280,height:800},12],[{width:390,height:844},24]]){
    const variants=[];
    for(const [label,lighting,contact] of [['baseline',false,false],['lighting',true,false],['contact',false,true]]){
     const c=await browser.newContext({viewport,deviceScaleFactor:1,reducedMotion:'no-preference'}),page=await c.newPage();observe(page);
     try{
-     await page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-arsenal&benchmark=1&dpr=0.75&crowd='+crowd+'&visualLighting='+Number(lighting)+'&visualContact='+Number(contact));
+     await page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-arsenal&benchmark=1&dpr=0.75&crowd='+crowd+'&visualLighting='+Number(lighting)+'&visualContact='+Number(contact)+(process.env.GITHUB_REF==='refs/heads/dev/g08-g13d3-hero-camera-review'?'&freezeCapture=1':''));
      await gameReady(page);await page.waitForFunction(()=>['complete','cancelled'].includes(document.querySelector('#stage').dataset.benchmarkStatus),{},{timeout:180000});
      const r=JSON.parse(await page.locator('#stage').getAttribute('data-benchmark')),actual=JSON.parse(await page.locator('#stage').getAttribute('data-visual-pilot'));
      assert.equal(r.status,'complete',r.reason);assert.equal(r.validFrames,45);assert.equal(r.invalidFrames,0);assert.equal(actual.lighting,lighting);assert.equal(actual.contact,contact);assert.equal(actual.sharedContactTexture,contact);assert.equal(r.config.visualLighting,lighting);assert.equal(r.config.visualContact,contact);
      if(variants.length){const control=variants[0].report;assert.deepEqual({...r.config,visualLighting:false,visualContact:false},control.config);assert.deepEqual(r.final,control.final);assert.equal(r.metrics.maxDrawCalls,control.metrics.maxDrawCalls);assert.equal(r.metrics.maxTriangles,control.metrics.maxTriangles);assert.equal(r.metrics.maxTextures,control.metrics.maxTextures+Number(contact));}
-     const filename='g13-'+viewport.width+'-'+label;await page.screenshot({path:output+'/'+filename+'.png'});variants.push({label,actual,report:r});
+     const filename='g13-'+viewport.width+'-'+label;let frozen=null;if(process.env.GITHUB_REF==='refs/heads/dev/g08-g13d3-hero-camera-review'){await page.waitForFunction(()=>!!document.querySelector('#stage').dataset.frozenCapture);frozen=JSON.parse(await page.locator('#stage').getAttribute('data-frozen-capture'));assert.deepEqual(frozen.state,r.final);if(variants.length)assert.deepEqual(frozen.camera,variants[0].frozen.camera);}await page.screenshot({path:output+'/'+filename+'.png'});if(frozen)assert.deepEqual(JSON.parse(await page.locator('#stage').getAttribute('data-frozen-capture')),frozen);variants.push({label,actual,report:r,frozen});
     }finally{await c.close();}
    }
    pairs.push({viewport,crowd,variants});
@@ -645,7 +645,7 @@ try{
   await writeFile(output+'/g13-visual-pilot.json',JSON.stringify({browser:browser.version(),backend:'ANGLE SwiftShader (software)',commit:process.env.GITHUB_SHA,pairs},null,2));
   pass('G13 separate lighting/contact pilots preserve gameplay, topology and bounded shared texture in desktop and portrait');
  }
- if(process.env.GITHUB_REF==='refs/heads/dev/g08-g13d2-quality-review'){
+ if(['refs/heads/dev/g08-g13d2-quality-review','refs/heads/dev/g08-g13d3-hero-camera-review'].includes(process.env.GITHUB_REF)){
   const c=await browser.newContext({viewport:{width:1280,height:800},deviceScaleFactor:2}),page=await c.newPage();observe(page);
   try{
    await page.goto(host+'/?practice=1&profile=1');await gameReady(page);await page.locator('#pause').click();await page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');await openSettings(page);
@@ -659,6 +659,26 @@ try{
    await page.locator('#pause').click();await page.waitForFunction(elapsed=>Number(document.querySelector('#stage').dataset.simElapsed)>Number(elapsed),before.elapsed);
   }finally{await c.close();}
   pass('G13 quality presets change DPR without advancing paused gameplay or recreating canvas');
+ }
+ if(process.env.GITHUB_REF==='refs/heads/dev/g08-g13d3-hero-camera-review'){
+  const captures=[];
+  for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
+   const pair=[];
+   for(const hero of [false,true]){
+    const c=await browser.newContext({viewport,deviceScaleFactor:1,reducedMotion:'reduce'}),page=await c.newPage();observe(page);
+    try{
+     await page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-arsenal&benchmark=1&dpr=.75&crowd=12&freezeCapture=1&heroCamera='+Number(hero));
+     await page.waitForFunction(()=>['complete','cancelled'].includes(document.querySelector('#stage').dataset.benchmarkStatus),{},{timeout:180000});
+     const report=JSON.parse(await page.locator('#stage').getAttribute('data-benchmark'));assert.equal(report.status,'complete',report.reason);
+     await page.waitForFunction(()=>!!document.querySelector('#stage').dataset.frozenCapture);const frozen=JSON.parse(await page.locator('#stage').getAttribute('data-frozen-capture'));
+     assert.deepEqual(frozen.state,report.final);assert.equal(frozen.camera.mode,hero?'hero':'adaptive');assert.equal(report.config.camera,frozen.camera.mode);
+     if(pair.length){assert.deepEqual(frozen.state,pair[0].frozen.state);assert.deepEqual({...report.config,camera:'adaptive'},pair[0].report.config);}
+     const name='g13-hero-'+viewport.width+'-'+hero;await page.screenshot({path:output+'/'+name+'.png'});pair.push({hero,frozen,report});
+    }finally{await c.close();}
+   }captures.push({viewport,pair});
+  }
+  await writeFile(output+'/g13-hero-camera.json',JSON.stringify({commit:process.env.GITHUB_SHA,browser:browser.version(),backend:'ANGLE SwiftShader (software)',captures},null,2));
+  pass('G13 hero framing paired at exact rendered simulation endpoint; desktop and portrait gameplay parity');
  }
  assert.deepEqual(evidence.errors,[]);
 }finally{
