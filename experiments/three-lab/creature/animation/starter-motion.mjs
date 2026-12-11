@@ -25,7 +25,7 @@ export function carapaceMatches(a,c,time,ranks,attacks){
   attacks.filter(b=>b?.id===a.id).length===1&&
   attacks.filter(b=>b?.weapon==='reactiveCarapace').length===1);
 }
-export function sampleStarterMotion({enabled=false,time,heading,progression={},attacks=[],spineCatch=null,carapaceCue=null,neutral:quiet=false}={}){
+export function sampleStarterMotion({enabled=false,time,heading,progression={},attacks=[],spineCatch=null,carapaceCue=null,carapaceGuardStudy=false,neutral:quiet=false}={}){
  if(enabled!==true||quiet||!Number.isFinite(time)||time<0||!Number.isFinite(heading)||!Array.isArray(attacks)||attacks.length>(validRank(progression?.reactiveCarapace)?21:20))return neutral();
  const rows=attacks.filter(a=>a?.weapon!=='reactiveCarapace'&&STARTER_MOTION_IDS.includes(a?.weapon)),ids=new Set(),weapons=new Set();
  const reactive=attacks.find(a=>a?.weapon==='reactiveCarapace');
@@ -66,7 +66,8 @@ export function sampleStarterMotion({enabled=false,time,heading,progression={},a
   if(!carapace||a.weight===1)return a;
   const side=i?-1:1,w=(1-a.weight)*carapace.weight,total=a.weight+w;
   if(!total)return a;
-  const target=[carapace.dx*4-side*5,9+2*carapace.arc,carapace.dz*4-3];
+  // G14B15: optional wider, more forward guard; retains receipt and priority.
+  const target=[carapace.dx*4-side*(carapaceGuardStudy===true?4:5),9+2*carapace.arc,carapace.dz*4+(carapaceGuardStudy===true?0:-3)];
   return {weight:total,offset:target.map((v,j)=>(a.offset[j]*a.weight+v*w)/total)};
  };
  return freeze({piston,spine,...(mortar?{mortar}:{}),...(carapace?{carapace}:{}),arms:freeze([right,left].map(lob).map(brace).map(a=>freeze({weight:a.weight,offset:freeze(a.offset)})))});
