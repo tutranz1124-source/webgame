@@ -36,7 +36,12 @@ export function sampleChitinResponse(previous,input={}){
   return Object.freeze({...e,weight});
  }));
  const weight=contacts.reduce((max,e)=>Math.max(max,e.weight),0);
- const body=Object.freeze({y:-.22*weight||0,pitch:.016*weight,roll:0});
+ // G13 pilot: a bounded torso counter-recoil after accepted contact.
+ // Derive age from the existing latest-contact envelope; retain exact receipt,
+ // weight and duration. No blade displacement, impact inference or extra timer.
+ const u=1-Math.sqrt(weight);
+ const beat=input.choreography===true&&weight>0&&u>0?Math.sin(Math.PI*u)**2:0;
+ const body=Object.freeze({y:(-.22*weight+.20*beat)||0,pitch:(.016*weight-.028*beat)||0,roll:0});
  return {state:Object.freeze({time,high,recent:Object.freeze(recent)}),pose:Object.freeze({contacts,weight,body})};
 }
 export function applyChitinBody(body,pose){

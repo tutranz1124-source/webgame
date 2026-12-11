@@ -28,6 +28,7 @@ import {cosmeticOnlyGoldPolicy} from './ui/economy-policy.mjs';
 import {createPolishUI} from './ui/polish-ui.mjs';
 import {createRunJournal} from './engine/run-journal.mjs';
 import {visualPilotConfig,createVisualPilot} from './engine/visual-pilot.mjs';
+import {playerChoreographyRequested,playerChoreographyActive} from './engine/player-choreography-host.mjs';
 import {ARCHIVE_KEY,openRunArchive} from '../../src/core/run-archive.ts';
 import {createArchiveRunHost} from './engine/archive-run-host.mjs';
 import {createArchiveRecoveryUI} from './ui/archive-recovery-ui.mjs';
@@ -122,6 +123,7 @@ const adaptiveSpec=adaptiveContract(adaptiveModule?.ADAPTIVE_RULES,adaptiveModul
 stage.dataset.adaptiveMembrane=String(adaptiveMembrane);
 const useDirector=directorEnabled(params,g08.enabled,VisualCombat,optionalArt['./creature/animation/director.mjs']?.PLAYER_ATTACK_IDS);
 stage.dataset.g08=String(g08.enabled);stage.dataset.biome=g08.theme;stage.dataset.director=String(useDirector);
+const playerChoreography=playerChoreographyRequested(params,g08.enabled,useDirector);stage.dataset.playerChoreographyRequested=String(playerChoreography);
 const enemyAttackReader=createEnemyAttackReader(params,g08.enabled,VisualCombat,optionalArt['./creature/animation/enemy-attack-snapshot.mjs']?.indexEnemyAttackSnapshots);
 stage.dataset.enemyDirector=String(enemyAttackReader.enabled);
 const bossPractice=bossPracticeConfig(params,g08.enabled,VisualCombat,enemyAttackReader.enabled),bossTelegraph=bossPractice.enabled?createBossTelegraph(THREE,scene):null;
@@ -224,8 +226,10 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
  const genes=o.genetics.profile;const plan=isPlayer?playerMutation.sync(p,t,reduced||defeated||['settlement','victory','abandoned','defeat'].includes(sim.runPhase)):null;
  const quiet=isPlayer&&(defeated||['settlement','victory','abandoned','defeat'].includes(sim.runPhase));if(quiet)hit=null;
  if(isPlayer){
-  visual=samplePlayerPresentation(o.presentationState,{progression:p,cues:w,heading,time:t,dt,reduced,defeated,fatalImpact,bounce,gaitRoll,hitTilt:useDirector?0:hit?.tilt||0,...(useDirector?{animation:{attacks:playerAttacks,hit:latestHits.get(-1),paused:sim.paused}}:{}),id,gait,runPhase:sim.runPhase,runOutcome:sim.runResult?.outcome,fusionResponse:fusionHost.response(sim),evolutionResponse:evolutionHost.response(sim),...(chitinBlades?{chitinResponse:{receipts:chitinHost.snapshot().contacts,paused:sim.paused}}:{})});
+  const choreography=playerChoreographyActive(playerChoreography,p,reduced);
+  visual=samplePlayerPresentation(o.presentationState,{progression:p,cues:w,heading,time:t,dt,reduced,defeated,fatalImpact,bounce,gaitRoll,hitTilt:useDirector?0:hit?.tilt||0,...(useDirector?{animation:{attacks:playerAttacks,hit:latestHits.get(-1),paused:sim.paused,directChoreography:choreography}}:{}),id,gait,runPhase:sim.runPhase,runOutcome:sim.runResult?.outcome,fusionResponse:fusionHost.response(sim),evolutionResponse:evolutionHost.response(sim),...(chitinBlades?{chitinResponse:{receipts:chitinHost.snapshot().contacts,paused:sim.paused}}:{})});
   o.presentationState=visual.state;heading=visual.heading;directorPose=visual.animation??null;chitinBodyResponse=visual.chitinResponse??null;if(directorPose)w=directorPose.cues;
+  if(profiling&&playerChoreography)stage.dataset.playerChoreography=JSON.stringify({active:choreography,time:t,chitin:chitinBodyResponse,contacts:chitinHost.snapshot().contacts,attacks:directorPose?.attacks??[],style:visual.combatStyle??null,body:visual.body});
  }else{
   const transition=sampleEnemyTransition(o.enemyTransition,{kind:ROLE_KEYS.includes(o.visualKind)?o.visualKind:o.kind,act,gait:gait||{},time:t,reduced});
   o.enemyTransition=transition.state;enemy=transition.pose;if(bossAccent&&typeof bossAccentModule.composeBossPosture==='function')enemy=bossAccentModule.composeBossPosture(enemy,bossAccent);
@@ -375,7 +379,7 @@ let gameBenchmark=null;
 function publishBenchmark(){if(gameBenchmark&&gameBenchmark.status!=='recording'){stage.dataset.benchmark=JSON.stringify(gameBenchmark.report());stage.dataset.benchmarkStatus=gameBenchmark.status;}}
 function cancelBenchmark(reason){gameBenchmark?.cancel(reason);publishBenchmark();}
 const activeCrowd=()=>crowdCount(params,g08.enabled,tacticalPractice,$('preset').value);
-function benchmarkConfig(){return {visualLighting:visualConfig.lighting,visualContact:visualConfig.contact,heavyImpact,adaptiveMembrane,serratedTissue,bioelectricHorn,hornArcs:hornArcsEnabled,toxicGlands,toxicCloud:toxicCloudEnabled,chitinBlades,chitinArt:chitinHost.artSnapshot().mode,parasiteSeeds,acidTrail,acidPoolArt:acidTrailHost.artSnapshot().mapped,skinTexture:skinTextureHost.size,organSurface:regionalSurface.enabled,floorSurface:floorSurfaceHost.mode,biomeDepth:environmentEvidence.depth,bossPartArt:!!artDetails.partGeometry,ornamentArt:artDetails.roleEnabled,faceArt:creatureArt.faceEnabled,spineArt:creatureArt.spineEnabled,director:useDirector,rigidBatch:!!rigidBatch,crowd:activeCrowd(),preset:$('preset').value,width:viewportWidth,height:viewportHeight,windowWidth:window.innerWidth,windowHeight:window.innerHeight,dpr:adaptive.ratio,quality:resolution.mode,spatial:spatialEnabled,lod:detailLOD,effects:$('combat-effects').value,reduced:$('reduced').checked,camera:$('camera-mode').value,recoil:$('impact-camera').checked,damage:$('damage-feedback').checked,threat:$('threat-feedback').checked,sound:$('sound').checked,auto:$('auto').checked,policy:ui.policy(),three:THREE.REVISION,ecosystem,tacticalPractice,experimentalFusion,g08:g08.enabled,biome:g08.theme,damageMarks,directionalMarks};}
+function benchmarkConfig(){return {playerChoreography,visualLighting:visualConfig.lighting,visualContact:visualConfig.contact,heavyImpact,adaptiveMembrane,serratedTissue,bioelectricHorn,hornArcs:hornArcsEnabled,toxicGlands,toxicCloud:toxicCloudEnabled,chitinBlades,chitinArt:chitinHost.artSnapshot().mode,parasiteSeeds,acidTrail,acidPoolArt:acidTrailHost.artSnapshot().mapped,skinTexture:skinTextureHost.size,organSurface:regionalSurface.enabled,floorSurface:floorSurfaceHost.mode,biomeDepth:environmentEvidence.depth,bossPartArt:!!artDetails.partGeometry,ornamentArt:artDetails.roleEnabled,faceArt:creatureArt.faceEnabled,spineArt:creatureArt.spineEnabled,director:useDirector,rigidBatch:!!rigidBatch,crowd:activeCrowd(),preset:$('preset').value,width:viewportWidth,height:viewportHeight,windowWidth:window.innerWidth,windowHeight:window.innerHeight,dpr:adaptive.ratio,quality:resolution.mode,spatial:spatialEnabled,lod:detailLOD,effects:$('combat-effects').value,reduced:$('reduced').checked,camera:$('camera-mode').value,recoil:$('impact-camera').checked,damage:$('damage-feedback').checked,threat:$('threat-feedback').checked,sound:$('sound').checked,auto:$('auto').checked,policy:ui.policy(),three:THREE.REVISION,ecosystem,tacticalPractice,experimentalFusion,g08:g08.enabled,biome:g08.theme,damageMarks,directionalMarks};}
 const audio=createCombatAudio({enabled:()=>$('sound').checked,AudioContext:window.AudioContext||window.webkitAudioContext});
 const cosmeticOnlyGold=cosmeticOnlyGoldPolicy(params,practice,g08.enabled);
 stage.dataset.cosmeticOnlyGold=String(cosmeticOnlyGold);

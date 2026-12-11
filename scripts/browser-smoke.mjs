@@ -5,7 +5,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const host='http://127.0.0.1:4173',key='mutation-mayhem:profile';
 const output='preview/g03-smoke';
-const integrated=['refs/heads/integration/g08','refs/heads/dev/g08-integration-review','refs/heads/dev/g08-d24-archive-integration-review','refs/heads/dev/g08-g13d1-visual-review'].includes(process.env.GITHUB_REF);
+const integrated=['refs/heads/integration/g08','refs/heads/dev/g08-integration-review','refs/heads/dev/g08-d24-archive-integration-review','refs/heads/dev/g08-g13d1-visual-review','refs/heads/dev/g08-g13d3-player-choreography-review'].includes(process.env.GITHUB_REF);
 await mkdir(output,{recursive:true});
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port','4173','--strictPort'],{stdio:'inherit'});
 let browser;
@@ -63,13 +63,13 @@ try{
   assert.deepEqual(await page.evaluate(({archiveKey,key})=>[localStorage.getItem(archiveKey),localStorage.getItem(key)],{archiveKey,key}),[original,wallet]);assert.equal(await page.locator('canvas').count(),0);
   await writeFile(output+'/g11-archive-projection.json',exported[1]);await exportContext.close();pass('integrated recovery exports original bytes and actual legacy projection without writes');
  }
- const archiveEnabled=['refs/heads/dev/g08-d24-archive-integration-review','refs/heads/dev/g08-g13d1-visual-review'].includes(process.env.GITHUB_REF);
+ const archiveEnabled=['refs/heads/dev/g08-d24-archive-integration-review','refs/heads/dev/g08-g13d1-visual-review','refs/heads/dev/g08-g13d3-player-choreography-review'].includes(process.env.GITHUB_REF);
  const archiveKey='mutation-mayhem:run-archive';
  const context=await browser.newContext({viewport:{width:1280,height:800}});
  const owner=await context.newPage();observe(owner);await seed(owner);owner.on('dialog',d=>d.accept());
- await owner.goto(host+'/?profile=1&g08=1&creatureArt=1&roleArtTest=1&director=1&enemyDirector=1&advancedBoss=1&bossFixture=slam&interceptionTest=1&acidTrail=1&parasiteSeeds=1&chitinBlades=1&toxicGlands=1&bioelectricHorn=1&serratedTissue=1&adaptiveMembrane=1&expansionXpTest=acidTrail&mutationTrayTest=fusion&acidTrailXpTest=1&parasiteTest=1&chitinTest=1&toxicTest=1&hornTest=1&bleedTest=1&adaptiveTest=1&preset=g08-specialist&visualLighting=1&visualContact=1');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-heavy-impact'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-mutation-tray'),'true');const supportsLiveMutation=await owner.locator('#stage').getAttribute('data-live-mutation')==='true';pass('persistent boot with real WebGL canvas and default arena tray');
+ await owner.goto(host+'/?profile=1&g08=1&creatureArt=1&roleArtTest=1&director=1&enemyDirector=1&advancedBoss=1&bossFixture=slam&interceptionTest=1&acidTrail=1&parasiteSeeds=1&chitinBlades=1&toxicGlands=1&bioelectricHorn=1&serratedTissue=1&adaptiveMembrane=1&expansionXpTest=acidTrail&mutationTrayTest=fusion&acidTrailXpTest=1&parasiteTest=1&chitinTest=1&toxicTest=1&hornTest=1&bleedTest=1&adaptiveTest=1&preset=g08-specialist&visualLighting=1&visualContact=1&playerChoreography=1');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-heavy-impact'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-mutation-tray'),'true');const supportsLiveMutation=await owner.locator('#stage').getAttribute('data-live-mutation')==='true';pass('persistent boot with real WebGL canvas and default arena tray');
  assert.ok(await owner.locator('canvas').count()===1);
- if(process.env.GITHUB_REF==='refs/heads/dev/g08-g13d1-visual-review'){const visual=JSON.parse(await owner.locator('#stage').getAttribute('data-visual-pilot'));assert.equal(visual.lighting,false);assert.equal(visual.contact,false);assert.equal(visual.sharedContactTexture,false);}
+ if(['refs/heads/dev/g08-g13d1-visual-review','refs/heads/dev/g08-g13d3-player-choreography-review'].includes(process.env.GITHUB_REF)){const visual=JSON.parse(await owner.locator('#stage').getAttribute('data-visual-pilot'));assert.equal(visual.lighting,false);assert.equal(visual.contact,false);assert.equal(visual.sharedContactTexture,false);if(process.env.GITHUB_REF==='refs/heads/dev/g08-g13d3-player-choreography-review')assert.equal(await owner.locator('#stage').getAttribute('data-player-choreography-requested'),'false');}
  const initial=JSON.parse(await owner.locator('#stage').getAttribute('data-initial-run'));
  assert.deepEqual(initial,{practice:false,preset:'base',elapsed:0,level:1,spit:1,slots:1,enemies:0,pickups:0,hostileShots:0,xpCollected:0,goldCollected:0});
  assert.equal(await owner.locator('#preset').inputValue(),'base');assert.ok(await owner.locator('#auto').isChecked());
@@ -443,6 +443,33 @@ try{
     pass('G11 actual B organ spring input, bounded strain, reduced-motion and rank-removal suppression');
    }
   }
+  if(process.env.GITHUB_REF==='refs/heads/dev/g08-g13d3-player-choreography-review'){
+   // Capture actual accepted contact during its short counter-recoil window.
+   await g08Page.addInitScript(()=>{
+    if(new URLSearchParams(location.search).get('playerChoreography')!=='1')return;
+    const observer=new MutationObserver(()=>{
+     const d=document.querySelector('#stage')?.dataset;if(!d?.playerChoreography)return;
+     const x=JSON.parse(d.playerChoreography),c=x.chitin;
+     if(x.active&&c?.weight>.05&&c.weight<.9&&c.contacts.length&&!window.__heroContact)window.__heroContact=x;
+     if(x.active&&x.attacks.some(a=>a.weapon==='bioelectricHorn'&&a.phase==='follow-through')&&x.style&&!window.__heroHorn)window.__heroHorn=x;
+    });observer.observe(document,{subtree:true,attributes:true,attributeFilter:['data-player-choreography']});
+   });
+   await g08Page.goto(host+'/?practice=1&g08=1&director=1&chitinBlades=1&chitinTest=1&preset=chitin-blades&profile=1&playerChoreography=1');await gameReady(g08Page);
+   assert.equal(await g08Page.locator('#stage').getAttribute('data-player-choreography-requested'),'true');
+   const ch=await g08Page.waitForFunction(()=>window.__heroContact??false),contact=await ch.jsonValue();await ch.dispose();
+   const weight=contact.chitin.weight,beat=Math.sin(Math.PI*(1-Math.sqrt(weight)))**2;
+   assert.ok(beat>0);assert.ok(Math.abs(contact.chitin.body.y-(-.22*weight+.20*beat))<1e-9);assert.ok(Math.abs(contact.chitin.body.pitch-(.016*weight-.028*beat))<1e-9);
+   assert.ok(contact.chitin.contacts.every(c=>contact.contacts.some(r=>r.id===c.id&&r.targetId===c.targetId&&r.bladeId===c.bladeId&&r.hpDamage===c.hpDamage)));
+   await g08Page.screenshot({path:output+'/g13-player-chitin-pilot.png'});
+   await openSettings(g08Page);await g08Page.locator('#reduced').check();await g08Page.waitForFunction(()=>{const x=JSON.parse(document.querySelector('#stage').dataset.playerChoreography);return !x.active&&x.chitin?.weight===0;});
+   await g08Page.locator('#reduced').uncheck();await g08Page.locator('#preset').selectOption('base');await gameReady(g08Page);await g08Page.waitForFunction(()=>!JSON.parse(document.querySelector('#stage').dataset.playerChoreography).active);
+   await g08Page.goto(host+'/?practice=1&g08=1&director=1&bioelectricHorn=1&hornTest=1&preset=bioelectric-horn&profile=1&playerChoreography=1');await gameReady(g08Page);
+   const hh=await g08Page.waitForFunction(()=>window.__heroHorn??false),horn=await hh.jsonValue();await hh.dispose();
+   assert.ok(horn.active&&horn.attacks.some(a=>a.weapon==='bioelectricHorn'&&a.phase==='follow-through'));assert.ok(Number.isFinite(horn.body.y)&&Number.isFinite(horn.body.pitch));assert.ok(horn.style);
+   await g08Page.screenshot({path:output+'/g13-player-horn-pilot.png'});
+   await writeFile(output+'/g13-player-choreography.json',JSON.stringify({contact,horn},null,2));
+   pass('G13 actual player Chitin counter-recoil and Horn follow-through, receipt parity, reduced and rank-removal gate');
+  }
   await g08Page.goto(host+'/?practice=1&g08=1&serratedTissue=1&bleedTest=1&preset=serrated-tissue&profile=1');await gameReady(g08Page);
   if(await requiredGate(g08Page,'serrated-tissue')){
    assert.match(await g08Page.locator('#bonuses').innerText(),/Serrated Tissue 1/);assert.match(await g08Page.locator('#build').innerText(),/Weapons 1\/4.*Slappy Arm 3/);
@@ -625,7 +652,7 @@ try{
   for(const r of textureReports)console.log('G10_TEXTURE_CROWD',JSON.stringify({config:r.config,metrics:r.metrics,final:r.final}));pass('G10 matched 12/24/36 actor texture tiers, draw topology and fixed-step gameplay parity');
  }
 }
- if(process.env.GITHUB_REF==='refs/heads/dev/g08-g13d1-visual-review'){
+ if(['refs/heads/dev/g08-g13d1-visual-review','refs/heads/dev/g08-g13d3-player-choreography-review'].includes(process.env.GITHUB_REF)){
   const pairs=[];
   for(const [viewport,crowd] of [[{width:1280,height:800},12],[{width:390,height:844},24]]){
    const variants=[];
