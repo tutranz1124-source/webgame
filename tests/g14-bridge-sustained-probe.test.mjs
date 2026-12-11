@@ -7,6 +7,7 @@ import {DEFAULT_AUTO_UPGRADE} from '../src/core/auto-upgrade.ts';
 import {autoPilot} from '../src/core/auto-pilot.ts';
 import {STEP,RADIUS,withinBattlefield,bridgeSpawnAnchor,bridgeSpawnDistance,bridgeMachineSites} from '../src/core/feasibility.ts';
 import {MACHINE_RULES} from '../src/core/unstable.ts';
+import {pistonStats,selectPistonTarget} from '../src/core/piston-fist.ts';
 const LIMIT=300,zero={x:0,y:0};
 const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:false,style:'balanced',buildAware:true};
 const round=n=>Math.round(n*1000)/1000;
@@ -24,11 +25,24 @@ function run(starter,control,size,stationaryAware=false,seed=17,focusStarter=fal
  const congestion={samples:0,noLegalAnchor:0,playerBlocksAll:0,enemyBlocksAllRemaining:0,oneLegalAnchor:0,peakActors:0,peakActive:0,closePairSamples:0};
  const machine={eligibleSamples:0,unavailableSamples:0,playerBlocksAll:0,enemyBlocksAllRemaining:0,clearSiteWithoutMachine:0,availableAt:null,firstOpenOpportunity:null,openOpportunitySamples:0,nearestDistance:null};
  const pressure={ordinaryContacts:0,specialContacts:0,hpImpacts:0,damage:0,byKind:{},outgoingHpImpacts:0};
+ const pistonOpportunity=starter==='pistonFist'&&size==='compact'?Array.from({length:3},()=>({samples:0,noLive:0,near:0,ready:0,readyNear:0,readyNoTarget:0,releases:0,hpHits:0,pistonKills:0,otherKillsInside:0,otherKillsOutside:0})):null;
+ const bucket=at=>pistonOpportunity?.[at<60?0:at<180?1:2];
  const seen=new Set(),roles={},checkpoints=[],upgradeTimeline=[],releaseIds=new Set(),releasesByWeapon={};let cursor=0,specialCursor=0,offer=null,offerAt=0,movement=0,still=0,steps=0,minHpRatio=1,firstDamage=null;
  for(let i=0;i<LIMIT*60&&!s.runResult;i++){
   if(s.progression.offer!==offer){offer=s.progression.offer;offerAt=s.elapsed;}
   if(offer&&s.elapsed-offerAt+1e-9>=.5){const decision=s.autoUpgrade(xpPolicy);assert.equal(decision.kind,'xp');upgradeTimeline.push({at:round(s.elapsed),id:decision.id,choices:offer.choices.map(q=>q.id)});}
   const p={...s.position},at=s.elapsed;
+  // Pre-step 10Hz opportunity samples, not exact attack arbitration or missed-hit claims.
+  const opportunity=bucket(at);
+  if(opportunity&&i%6===0){
+   opportunity.samples++;
+   const live=s.enemies.some(e=>e.hp>0&&(e.emergesAt??0)<=at);
+   const near=!!selectPistonTarget(p,s.enemies,at,s.progression.pistonFist);
+   const ready=at+1e-9>=s.pistonNextStrike; // read-only internal diagnostic
+   if(!live)opportunity.noLive++;
+   if(near)opportunity.near++;
+   if(ready){opportunity.ready++;if(near)opportunity.readyNear++;else opportunity.readyNoTarget++;}
+  }
   s.advance(STEP,control==='stationary'?zero:autoPilot(s,{mode:'anchored'}));
   assert.ok(s.elapsed>at);steps++;
   const moved=dist(p,s.position);movement+=moved;still+=Number(moved<=1e-8);
@@ -36,6 +50,22 @@ function run(starter,control,size,stationaryAware=false,seed=17,focusStarter=fal
   // Count observed authoritative release IDs, not animation frames or inferred swings.
   for(const q of packet.attacks)if(!releaseIds.has(q.id)){releaseIds.add(q.id);releasesByWeapon[q.weapon]=(releasesByWeapon[q.weapon]??0)+1;}
   const impacts=s.drainImpacts(),byId=new Map(impacts.map(q=>[q.id,q]));
+  const observed=bucket(s.elapsed);
+  if(observed){
+   const pistonImpactIds=new Set();
+   for(const q of packet.pistonReceipts){
+    observed.releases++;assert.ok(dist(q,q.target)<=q.range+1e-8);
+    if(q.target.hpDamage>0){const hit=byId.get(q.target.impactId);assert.ok(hit&&hit.target===q.target.id);assert.equal(hit.amount,q.target.hpDamage);pistonImpactIds.add(hit.id);observed.hpHits++;}
+    else assert.equal(q.target.impactId,null);
+   }
+   // Other kills are classified using end-of-step player position and rank;
+   // not a claim that a particular competing weapon stole a legal punch.
+   for(const hit of impacts)if(hit.target!==-1&&hit.dead){
+    if(pistonImpactIds.has(hit.id))observed.pistonKills++;
+    else if(dist(hit,s.position)<=pistonStats(s.progression.pistonFist).range)observed.otherKillsInside++;
+    else observed.otherKillsOutside++;
+   }
+  }
   for(const q of impacts)if(q.target===-1){pressure.hpImpacts++;pressure.damage+=q.amount;pressure.byKind[q.kind]=(pressure.byKind[q.kind]??0)+1;firstDamage??=s.elapsed;}else pressure.outgoingHpImpacts++;
   for(const [w,special] of [[s.enemyContactReceiptWindow(cursor),false],[s.enemyAttackDamageReceiptWindow(specialCursor),true]]){
    assert.equal(w.gap,false);
@@ -91,6 +121,15 @@ function run(starter,control,size,stationaryAware=false,seed=17,focusStarter=fal
   observedReleases:releasesByWeapon[starter]??0,releaseShare:share(releasesByWeapon[starter]??0,releaseIds.size),
   hpDamage:round(starterDamage.hpDamage),hpDamageShare:share(starterDamage.hpDamage,contribution.total.hpDamage),kills:starterDamage.kills,killShare:share(starterDamage.kills,contribution.total.kills)};
  assert.equal(starterIdentity.rank,1+starterIdentity.selected);assert.ok(starterIdentity.selected<=starterIdentity.offered);
+ if(pistonOpportunity){
+  for(const q of pistonOpportunity){assert.equal(q.ready,q.readyNear+q.readyNoTarget);assert.ok(q.near+q.noLive<=q.samples);assert.ok(q.pistonKills<=q.hpHits&&q.hpHits<=q.releases);}
+  const total=k=>pistonOpportunity.reduce((n,q)=>n+q[k],0);
+  assert.equal(total('pistonKills'),starterIdentity.kills);
+  assert.equal(total('hpHits'),starterDamage.hits);
+  assert.equal(total('releases'),s.pistonFistStats.strikes);
+  assert.equal(total('pistonKills')+total('otherKillsInside')+total('otherKillsOutside'),contribution.total.kills);
+  console.log('G14_PISTON_OPPORTUNITY '+JSON.stringify({seed,control,stationaryAware,focusStarter,elapsed:round(s.elapsed),windows:pistonOpportunity}));
+ }
  const r=s.runStats,xp=s.xpEconomy;assert.equal(xp.earned,xp.collected+xp.pending);assert.equal(wallet.balance,r.goldCollected);assert.equal(r.goldSpent,0);
  assert.ok(steps>0);if(control==='stationary')assert.equal(movement,0);
  return {starter,control,size,stationaryAware,focusStarter,spineOpeningDamage,seed,starterIdentity,observedReleasesByWeapon:releasesByWeapon,contributions:contribution,upgradeTimeline,finalBuild:Object.fromEntries(['spit','slappy','bubble','wiring','pistonFist','returningSpine','tendril','bone','membrane','regeneration','attack','speed','health'].map(id=>[id,s.progression[id]])),elapsed:round(s.elapsed),outcome:s.runResult?.outcome??'sample-limit',level:r.level,kills:r.kills,xpPerMinute:round(xp.collected*60/s.elapsed),movement:round(movement),stillFraction:round(still/steps),minHpRatio:round(minHpRatio),firstDamage:firstDamage===null?null:round(firstDamage),spawned:seen.size,roles,
