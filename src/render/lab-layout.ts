@@ -13,6 +13,7 @@ export const labProps = [
   {key:'incubator',x:330,y:800,w:174,h:174,angle:0,alpha:1},
   {key:'reactor',x:1450,y:430,w:174,h:174,angle:0,alpha:1},
   {key:'archive',x:1390,y:1400,w:174,h:174,angle:0,alpha:1},
+  {key:'portal',x:1650,y:1400,w:156,h:156,angle:0,alpha:.92},
   {key:'tank',x:1240,y:330,w:135,h:150,angle:0,alpha:1},
   {key:'tank',x:1590,y:570,w:135,h:150,angle:0,alpha:1},
   {key:'incubator',x:350,y:1310,w:174,h:174,angle:0,alpha:1},

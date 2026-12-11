@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {EXPLODER,newExploder,wiringHitDamage} from '../src/core/ecosystem.ts';
+import {VisualCombat} from '../src/core/visual-combat.ts';
+import {GoldWallet} from '../src/core/gold-economy.ts';
+const start=()=>{const s=new VisualCombat(true,new GoldWallet(),false,false,{exploders:true,synergies:true});s.setPause('start',false);s.progression.spit=0;return s;};
+const tick=s=>s.advance(1/60,{x:0,y:0});
+test('synergy is bounded and requires unexpired mark and opt-in',()=>{assert.equal(wiringHitDamage(20,3,2,true),25);assert.equal(wiringHitDamage(20,3,3,true),20);assert.equal(wiringHitDamage(20,3,2,false),20);assert.equal(wiringHitDamage(20,undefined,2,true),20);});
+test('Panic Button locks position, detonates once, and awards once',()=>{const s=start(),e={id:100,x:650,y:600,hp:24,exploder:newExploder()};s.enemies.push(e);tick(s);assert.equal(s.exploderWarnings[0].radius,EXPLODER.radius);for(let i=0;i<70;i++)tick(s);assert.equal(s.hp,100-EXPLODER.damage);assert.equal(s.kills,1);assert.equal(s.exploderWarnings.length,0);assert.equal(s.runStats.goldPending+s.runStats.goldCollected,4);});
+test('killing before release cancels explosion',()=>{const s=start(),e={id:100,x:650,y:600,hp:24,exploder:newExploder()};s.enemies.push(e);tick(s);s.shots.push({id:101,x:e.x,y:e.y,vx:0,vy:0,life:1,damage:100});tick(s);assert.equal(s.exploderWarnings.length,0);for(let i=0;i<70;i++)tick(s);assert.equal(s.hp,100);assert.equal(s.kills,1);});

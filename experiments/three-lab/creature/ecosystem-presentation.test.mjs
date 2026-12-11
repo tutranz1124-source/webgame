@@ -1,0 +1,6 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {tacticalVisual,controlWarning,shieldVisible} from './ecosystem-presentation.mjs';
+test('each tactical species has its own marker while reusing known rigs',()=>{const e=[{tactical:{kind:'tank'}},{tactical:{kind:'support'}},{tactical:{kind:'controller'}},{exploder:{}},{splitter:'parent'},{splitter:'child'}];assert.equal(new Set(e.map(x=>tacticalVisual(x).marker)).size,6);assert.equal(tacticalVisual({variant:'support'}),null);});
+test('zone stays at locked world position throughout tell and active phase',()=>{const e={id:5,x:100,y:200},z={sourceId:5,x:9,y:10,radius:72,startsAt:2,endsAt:4.5};const w=controlWarning(e,z,1.5,1.1);assert.equal(w.x,9);assert.equal(w.z,10);assert.equal(w.attackKind,'control-windup');assert.equal(controlWarning(e,z,2,1.1).attackKind,'control-active');assert.equal(controlWarning(e,z,4.5,1.1),null);assert.equal(controlWarning({id:6},z,2,1.1),null);});
+test('only active shield is shown',()=>{const e={hp:20,shield:{hp:2,expiresAt:4}};assert.equal(shieldVisible(e,3),true);assert.equal(shieldVisible(e,4),false);assert.equal(shieldVisible({...e,hp:0},3),false);assert.equal(shieldVisible({...e,emergesAt:4},3),false);});

@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {VisualCombat} from '../src/core/visual-combat.ts';
+import {GoldWallet} from '../src/core/gold-economy.ts';
+import {DEFAULT_AUTO_UPGRADE} from '../src/core/auto-upgrade.ts';
+const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:true,reserveGold:20,maxGoldPerRun:60};
+const start=(w=new GoldWallet(200))=>{const s=new VisualCombat(true,w);s.setPause('start',false);return s;};
+test('XP automation respects other pause reasons and processes one offer',()=>{const s=start();s.progression.addXp(20);s.setPause('upgrade',true);s.setPause('manual',true);assert.equal(s.autoUpgrade(policy).kind,'blocked');s.setPause('manual',false);assert.equal(s.autoUpgrade(policy).kind,'xp');assert.equal(s.progression.level,2);assert.ok(s.progression.offer);assert.equal(s.paused,true);});
+test('fusion offer waits for manual decision without spending XP or gold',()=>{const s=start();Object.assign(s.progression,{bubble:3,wiring:3});s.progression.addXp(4);s.setPause('upgrade',true);assert.equal(s.autoUpgrade(policy).kind,'manual-fusion');assert.equal(s.progression.xp,4);assert.equal(s.gold,200);});
+test('gold is throttled, capped, and cannot interrupt manual shop',()=>{const s=start();s.elapsed=5;assert.equal(s.autoUpgrade(policy).kind,'gold');assert.ok(s.autoGoldSpent>0);assert.equal(s.autoUpgrade(policy).kind,'idle');s.elapsed=10;s.openShop();assert.equal(s.autoUpgrade(policy).kind,'blocked');assert.equal(s.shopOpen,true);s.closeShop();for(let i=0;i<20;i++){s.elapsed+=5;s.autoUpgrade(policy);}assert.ok(s.autoGoldSpent<=60);assert.equal(s.gold,200-s.autoGoldSpent);assert.equal(s.paused,false);});
+test('failed debit leaves budget and rank unchanged and closes automatic shop',()=>{const s=start(new GoldWallet(200,()=>false));s.elapsed=5;assert.equal(s.autoUpgrade(policy).kind,'purchase-failed');assert.equal(s.autoGoldSpent,0);assert.equal(s.gold,200);assert.equal(s.progression.activeSlots,1);assert.equal(s.shopOpen,false);assert.equal(s.paused,false);});

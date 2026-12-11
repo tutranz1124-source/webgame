@@ -1,0 +1,175 @@
+name: 3D regression gate
+
+on:
+  push:
+    branches:
+      - dev/engine-performance
+      - integration/g03-engine-candidate
+      - integration/g03-creature-candidate
+      - integration/g07-unified
+      - prototype/g02-idle-arena
+  pull_request:
+    branches:
+      - prototype/g02-idle-arena
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regression-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Detect repository object format
+        id: object-format
+        shell: bash
+        run: |
+          case "${#GITHUB_SHA}" in
+            40) echo "format=sha1" >> "$GITHUB_OUTPUT" ;;
+            64) echo "format=sha256" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::Unsupported triggering commit format"; exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+        if: steps.object-format.outputs.format == 'sha1'
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+          fetch-depth: 1
+      # Public SHA-256 repository: initialize the correct object format before
+      # fetching. Checkout v4 otherwise creates a SHA-1 repository.
+      - name: Checkout SHA-256 repository
+        if: steps.object-format.outputs.format == 'sha256'
+        shell: bash
+        run: |
+          git init --object-format=sha256 .
+          test "$(git rev-parse --show-object-format)" = sha256
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+      # Never accept a moving ref or a different commit as passing evidence.
+      - name: Verify exact checkout
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Inspect committed lockfile
+        id: lock
+        shell: bash
+        run: |
+          if git ls-files --error-unmatch package-lock.json >/dev/null 2>&1 && test -f package-lock.json; then
+            echo "committed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "committed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::No committed lockfile. Bootstrap is diagnostic only."
+          fi
+      - name: Resolve initial lockfile
+        if: steps.lock.outputs.committed == 'false'
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Export candidate lockfile for review
+        if: steps.lock.outputs.committed == 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidate-package-lock
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Native gameplay regression
+        run: npm test
+      - name: Native 3D and engine regression
+        run: npm run test:3d
+      - name: Required combined B/D contract
+        if: github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
+        run: npm run test:3d:integration
+      - name: Production build
+        run: npm run build
+      - name: Deterministic gameplay smoke
+        if: github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
+        run: |
+          mkdir -p preview
+          node --experimental-strip-types scripts/balance-probe.mjs 60 ranged-xp-only > preview/probe-a.json
+          node --experimental-strip-types scripts/balance-probe.mjs 60 ranged-xp-only > preview/probe-b.json
+          cmp preview/probe-a.json preview/probe-b.json
+          node --experimental-strip-types scripts/balance-probe.mjs 180 experimental-ecosystem > preview/ecosystem-a.json
+          node --experimental-strip-types scripts/balance-probe.mjs 180 experimental-ecosystem > preview/ecosystem-b.json
+          cmp preview/ecosystem-a.json preview/ecosystem-b.json
+      - name: Install browser
+        if: github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
+        run: npm exec -- playwright install --with-deps chromium
+      - name: Browser acceptance
+        if: github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
+        run: npm run test:browser
+      - name: Export diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: g03-validation
+          path: preview/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Verify release reproducibility
+        shell: bash
+        env:
+          LOCK_COMMITTED: ${{ steps.lock.outputs.committed }}
+        run: |
+          test -f dist/index.html
+          if [ "$LOCK_COMMITTED" != true ]; then
+            echo "::error::Commit the reviewed candidate lockfile and rerun. Diagnostic build is not a release gate pass."
+            exit 1
+          fi
+          git diff --exit-code -- package.json package-lock.json
+
+      - name: Export approved Pages build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/integration/g07-unified'
+        uses: actions/upload-artifact@v4
+        with:
+          name: g07-pages-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  stage-pages:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/integration/g07-unified'
+    needs: native
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: g07-pages-dist
+          path: site
+      - name: Stage tested static build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD_PAGES: '4ec13c892ece66b85927f6d190776b0f26820dd7cf5c8cc0f2d5258eee71e81e'
+        run: |
+          set -eu
+          test -f site/index.html
+          test -f site/experiments/three-lab/creature/preview.html
+          cd site
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin refs/heads/gh-pages
+          test "$(git rev-parse FETCH_HEAD)" = "$OLD_PAGES"
+          touch .nojekyll
+          printf 'G07 test build\nSource: %s\nCI run: %s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > VERSION.txt
+          git add -A
+          tree=$(git write-tree)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          commit=$(printf 'deploy: G07 tested preview %s\n' "$GITHUB_SHA" | git commit-tree "$tree" -p "$OLD_PAGES")
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" push origin "$commit:refs/heads/release/g07-pages-preview"
+          echo "Staged $commit"
