@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {sampleVelocityPosture as sample} from './animation/velocity-posture.mjs';
+import {sampleHumanoidPosture as posture} from './animation/humanoid-posture.mjs';
+const step=1/60;
+const snap=(i,vx=0,vy=0,actorId=-1)=>({actorId,x:600,y:600,vx,vy,speed:Math.hypot(vx,vy),sampledAt:i*step});
+const frame=(old,i,vx=0,vy=0,patch={})=>sample(old,{enabled:true,runId:'run',actorId:-1,time:i*step,heading:0,snapshot:snap(i,vx,vy),...patch});
+const neutral={pitch:0,roll:0,bodyY:0,moving:false,settling:false};
+test('fixed-step velocity drives acceleration, turning and visual settling without moving stationary feet',()=>{
+ let f=frame(null,0);assert.deepEqual(f.pose,neutral);
+ for(let i=1;i<=15;i++)f=frame(f.state,i,0,180);
+ assert.ok(f.pose.pitch>.06&&f.pose.roll===0&&f.pose.moving);
+ const prior=f.pose.pitch;
+ f=frame(f.state,16,180,0);assert.ok(f.pose.roll<0&&f.pose.pitch<prior);
+ for(let i=17;i<=30;i++)f=frame(f.state,i,180,0);
+ assert.ok(f.pose.roll<-.06);
+ f=frame(f.state,31);assert.equal(f.pose.moving,false);assert.equal(f.pose.settling,true);
+ for(let i=32;i<=120;i++)f=frame(f.state,i);
+ assert.equal(f.pose.settling,false);assert.equal(f.pose.pitch,0);assert.equal(f.pose.roll,0);
+});
+test('run, actor, same-time render, pause, gap and reduced motion are isolated',()=>{
+ const a=frame(null,0),b=frame(a.state,1,180,0);
+ assert.equal(frame(b.state,1,180,0).state,b.state);
+ assert.deepEqual(frame(b.state,1,180,0,{paused:true}),b);
+ assert.deepEqual(frame(b.state,1,0,0).pose,neutral);
+ assert.deepEqual(frame(b.state,2,180,0,{paused:true}).pose,neutral);
+ assert.deepEqual(frame(b.state,2,180,0,{reduced:true}).pose,neutral);
+ assert.deepEqual(frame(b.state,2,180,0,{terminal:true}).pose,neutral);
+ assert.deepEqual(frame(b.state,0).pose,neutral);
+ assert.equal(frame(b.state,2,180,0,{runId:'new'}).pose.roll,0);
+ assert.equal(frame(b.state,2,180,0,{actorId:4,snapshot:snap(2,180,0,4)}).pose.roll,0);
+ assert.equal(frame(b.state,30,180,0).pose.roll,0);
+ assert.deepEqual(frame(b.state,2,180,0,{snapshot:{...snap(2,180,0),speed:0}}).pose,neutral);
+});
+test('bounded visual accents are applied before humanoid socket transforms, opt-in only',()=>{
+ const anchors=[1,-1].map(s=>({hip:[s*5.5,8,0],foot:[s*8,2.4,2.5],arm:{start:[s*10.5,32,0],middle:[s*17,22,1.5],end:[s*15,11,4]}}));
+ const base={joints:{bodyLift:16,legUpper:15,legLower:16},anchors,body:{y:0,pitch:.04,roll:.02,scale:[1,1,1]}};
+ let f=frame(null,0);
+ for(let i=1;i<=60;i++)f=frame(f.state,i,1e6,1e6);
+ assert.ok(Math.abs(f.pose.pitch)<=.085&&Math.abs(f.pose.roll)<=.075&&f.pose.bodyY>=-.35);
+ const plain=posture(base),accent=posture({...base,velocityPosture:f.pose,velocityPostureEnabled:true});
+ assert.notDeepEqual(accent.shoulders,plain.shoulders);
+ assert.deepEqual(accent.profile,plain.profile);
+ assert.deepEqual(posture({...base,velocityPosture:f.pose}),plain);
+ for(const patch of [{neutral:true},{terminal:true},{velocityPosture:{pitch:NaN,roll:0,bodyY:0}}])assert.deepEqual(posture({...base,velocityPosture:f.pose,velocityPostureEnabled:true,...patch}),plain);
+});
