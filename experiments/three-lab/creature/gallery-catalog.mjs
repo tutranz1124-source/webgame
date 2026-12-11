@@ -80,9 +80,13 @@ export function heroFormGalleryFixtures(){
   ...(rank?{chitinArt:true}:{}),
  })));
 }
+// Matched Athletic baseline rows already exist; these four rows change only face presentation.
+export function heroFaceGalleryFixtures(){
+ return heroFormGalleryFixtures().filter(f=>f.heroForm==='athletic').map(f=>({...f,id:f.id.replace('g13-hero-athletic-','g13-hero-athletic-face-'),heroFaceStudy:'integrated'}));
+}
 // Only the explicit art fixtures enable the pilot. Legacy gallery rows and
 // all gameplay callers retain their existing rendering options.
 export function heroStudyRigOptions(fixture){
  return fixture?.kind==='player'&&fixture.heroStudy===true
-  ?{heroDetail:true,heroForm:fixture.heroForm,heroMaterials:true}:{};
+  ?{heroDetail:true,heroForm:fixture.heroForm,heroMaterials:true,...(fixture.heroForm==='athletic'&&fixture.heroFaceStudy==='integrated'?{heroFaceStudy:'integrated'}:{})}:{};
 }
