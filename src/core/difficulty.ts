@@ -6,6 +6,7 @@ export const DIFFICULTY_RULES=Object.freeze({
   chaos:Object.freeze({enemyHp:1.5,bossHp:2,spawnInterval:.55,threat:1.25})
 });
 export type DifficultyId=keyof typeof DIFFICULTY_RULES;
+export const DIFFICULTY_IDS:readonly DifficultyId[]=Object.freeze(Object.keys(DIFFICULTY_RULES) as DifficultyId[]);
 export function isDifficultyId(id:unknown):id is DifficultyId{return typeof id==='string'&&Object.hasOwn(DIFFICULTY_RULES,id);}
 export function difficultyRules(id:DifficultyId){
   if(!isDifficultyId(id))throw new RangeError('Unknown difficulty');

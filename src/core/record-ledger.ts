@@ -1,11 +1,11 @@
 import type { ArchiveEntry } from './run-archive.ts';
 import type { StageId } from './stages.ts';
-import type { DifficultyId } from './difficulty.ts';
+import { DIFFICULTY_IDS, type DifficultyId } from './difficulty.ts';
 import type { ChallengeId } from './challenges.ts';
 export type RecordKey=`${StageId}:${DifficultyId}:${ChallengeId}`;
 export type PersonalRecord=Readonly<{runs:number;wins:number;mostKills:number;bestVictorySeconds:number|null}>;
 export type RecordLedger=Readonly<{complete:boolean;buckets:Readonly<Partial<Record<RecordKey,PersonalRecord>>>}>;
-export const RECORD_KEYS=Object.freeze((['laboratory','containment'] as const).flatMap(stage=>(['standard','chaos'] as const).flatMap(difficulty=>(['classic','scavenger','stable','pure'] as const).map(challenge=>`${stage}:${difficulty}:${challenge}` as RecordKey))));
+export const RECORD_KEYS=Object.freeze((['laboratory','containment'] as const).flatMap(stage=>DIFFICULTY_IDS.flatMap(difficulty=>(['classic','scavenger','stable','pure'] as const).map(challenge=>`${stage}:${difficulty}:${challenge}` as RecordKey))));
 export function recordKey(stage:StageId,difficulty:DifficultyId,challenge:ChallengeId):RecordKey{return `${stage}:${difficulty}:${challenge}`;}
 const nat=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;
 const obj=(n:unknown):n is Record<string,unknown>=>!!n&&typeof n==='object'&&!Array.isArray(n);

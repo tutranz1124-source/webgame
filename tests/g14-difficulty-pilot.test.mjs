@@ -4,7 +4,8 @@ import {VisualCombat} from '../src/core/visual-combat.ts';
 import {GoldWallet} from '../src/core/gold-economy.ts';
 import {difficultyRules,isDifficultyId} from '../src/core/difficulty.ts';
 import {BOSS_RULES} from '../src/core/boss-director.ts';
-import {openRunArchive} from '../src/core/run-archive.ts';
+import {openRunArchive,prepareLegacyArchiveRollback,ARCHIVE_KEY,ARCHIVE_LIMIT} from '../src/core/run-archive.ts';
+import {recordKey,RECORD_KEYS} from '../src/core/record-ledger.ts';
 const start=(options={})=>{const s=new VisualCombat(true,new GoldWallet(),true,false,options,true,true);s.setPause('start',false);return s;};
 test('standard is exact legacy; hard is strictly intermediate and malformed options fail closed',()=>{
  const a=start(),b=start({difficulty:'standard',seed:0});
@@ -38,6 +39,8 @@ test('scaled boss tiers use original health fractions; report and archive preser
  const archive=openRunArchive(storage).session,id=archive.beginRun().id;
  assert.equal(archive.recordRun(id,s.runReport),'ok');const saved=openRunArchive(storage).session.snapshot.entries[0];
  assert.equal(saved.difficulty,'hard');assert.equal(saved.seed,17);assert.equal(saved.goldSpent,0);
+ const reopened=openRunArchive(storage);assert.equal(reopened.ok,true);
+ assert.deepEqual(reopened.session.snapshot.recordLedger.buckets[recordKey('laboratory','hard','classic')],{runs:1,wins:0,mostKills:0,bestVictorySeconds:null});
 });
 test('difficulty never creates spawn backlog or breaches the existing actor cap',()=>{
  for(const difficulty of ['standard','hard','chaos']){
@@ -52,4 +55,23 @@ test('pressure snapshot describes effective cadence and threat; relief window re
  assert.equal(b.encounterWave.interval,a.encounterWave.interval*.82);
  assert.equal(b.encounterWave.threat,Math.floor(a.encounterWave.threat*1.15));
  a.elapsed=50;b.elapsed=50;assert.deepEqual(a.encounterWave,b.encounterWave);
+});
+test('Hard records survive archive pruning and rollback refuses incompatible history without touching bytes',()=>{
+ const data=new Map();let writes=0;const storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>{writes++;data.set(k,v);}};
+ const archive=openRunArchive(storage).session;
+ const record=difficulty=>{const s=start({difficulty,cosmeticOnlyGold:true});s.abandonRun();assert.equal(archive.recordRun(archive.beginRun().id,s.runReport),'ok');};
+ record('hard');const original=storage.getItem(ARCHIVE_KEY),before=writes;
+ assert.deepEqual(prepareLegacyArchiveRollback(storage),{ok:false,reason:'unsupported-difficulty'});
+ assert.equal(storage.getItem(ARCHIVE_KEY),original);assert.equal(writes,before);
+ for(let i=0;i<ARCHIVE_LIMIT;i++)record('standard');
+ const opened=openRunArchive(storage);assert.equal(opened.ok,true);
+ assert.equal(opened.session.snapshot.entries.length,ARCHIVE_LIMIT);
+ assert.ok(opened.session.snapshot.entries.every(e=>e.difficulty==='standard'));
+ assert.equal(opened.session.snapshot.recordLedger.buckets[recordKey('laboratory','hard','classic')].runs,1);
+ assert.equal(opened.session.snapshot.recordLedger.buckets[recordKey('laboratory','standard','classic')].runs,ARCHIVE_LIMIT);
+ assert.equal(opened.session.snapshot.recordLedger.complete,true);
+ const latest=storage.getItem(ARCHIVE_KEY),count=writes;
+ assert.deepEqual(prepareLegacyArchiveRollback(storage),{ok:false,reason:'unsupported-difficulty'});
+ assert.equal(storage.getItem(ARCHIVE_KEY),latest);assert.equal(writes,count);
+ assert.equal(RECORD_KEYS.length,24);assert.equal(new Set(RECORD_KEYS).size,24);
 });

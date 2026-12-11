@@ -138,7 +138,7 @@ export const LEGACY_DISCOVERY_IDS=Object.freeze(['spit','slappy','bubble','wirin
 const legacyDiscovery=(id:DiscoveryId):boolean=>(LEGACY_DISCOVERY_IDS as readonly string[]).includes(id);
 export type LegacyArchiveRollback=Readonly<
  {ok:true;originalRaw:string;legacyRaw:string;omittedDiscoveries:readonly DiscoveryId[];affectedEntries:number}
- |{ok:false;reason:'unavailable'|'missing'|'corrupt'|'unsupported-version'|'active-run'}
+ |{ok:false;reason:'unavailable'|'missing'|'corrupt'|'unsupported-version'|'active-run'|'unsupported-difficulty'}
 >;
 /** Read-only export. The caller must preserve originalRaw, hold exclusive profile ownership
  * and compare the live raw value before any explicit restore. Never writes storage or wallet.
@@ -155,6 +155,9 @@ export function prepareLegacyArchiveRollback(storage:ProfileStorage,key=ARCHIVE_
  if(obj(parsed)&&nat(parsed.version)&&parsed.version!==1)return Object.freeze({ok:false,reason:'unsupported-version'});
  if(!valid(parsed))return Object.freeze({ok:false,reason:'corrupt'});
  if(parsed.activeId!==null||parsed.pending)return Object.freeze({ok:false,reason:'active-run'});
+ // Older readers cannot represent Hard in retained rows or lifetime record buckets.
+ // Never relabel a run or silently discard pruned history to make a downgrade fit.
+ if(parsed.entries.some(e=>e.difficulty==='hard')||Object.keys(parsed.recordLedger?.buckets??{}).some(key=>key.split(':')[1]==='hard'))return Object.freeze({ok:false,reason:'unsupported-difficulty'});
  const archive=freeze(parsed),omitted=new Set<DiscoveryId>();
  for(const id of archive.discoveries)if(!legacyDiscovery(id))omitted.add(id);
  let affectedEntries=0;
