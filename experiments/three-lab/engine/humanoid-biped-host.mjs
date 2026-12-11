@@ -31,6 +31,6 @@ export function createHumanoidBipedHost({THREE,actor,unit,palette=HUMANOID_PALET
    ankles:sample.legs.map(q=>q.end.slice()),bootCenters:boots.map(b=>b.position.toArray()),
    floorBottoms:boots.map(b=>b.position.y+(b.geometry.boundingBox?.min.y??-1)*b.scale.y),...(talons?{footModes:boots.map(b=>b.geometry===geometry?'boot':'talon')}:{}),clampedLegs:sample.legs.filter(q=>q.clamped).length};
   return anchors;
- },snapshot(){return latest;},reset(){latest=null;for(const b of boots){b.visible=false;b.geometry=geometry;b.material=material;}},
+ },footMeshes(){return boots.slice();},snapshot(){return latest;},reset(){latest=null;for(const b of boots){b.visible=false;b.geometry=geometry;b.material=material;}},
  dispose(){if(disposed)return;disposed=true;for(const b of boots)actor.root.remove(b);geometry.dispose();material.dispose();latest=null;}};
 }
