@@ -12,7 +12,7 @@ import {PREVIEW_PALETTE,PREVIEW_COMMON_COLORS} from './preview-static-material.m
 import {createPlayerSkinPattern} from './skin-pattern.mjs';
 import {createPlayerMutationRig} from './player-mutation-rig.mjs';
 import {createOrganicMaterialBank,normalizePlayerSkinColor} from './materials.mjs';
-import {createChitinBladeArt,chitinBladeTransform} from './chitin-blade-art.mjs';
+import {createChitinBladeArt,createHeroChitinBank,chitinBladeTransform} from './chitin-blade-art.mjs';
 import {createOrganSurfaceParams} from './skin-textures.mjs';
 import {createBossMetamorphRig,createBossPartGeometryBank} from './boss-metamorph.mjs';
 import {surfaceFrame,createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
@@ -53,7 +53,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
   const socket=orb(body,skin,0,0,0,r*1.22,r*1.18,r*.86);socket.geometry=faceBank.get(kind,'socket');eyeSockets.push(socket);
   const eye=new THREE.Group();body.add(eye);const white=orb(eye,ivory,0,0,0,r,r,r*.85),iris=orb(eye,pupil,0,0,r*.75,r*.38,r*.5,r*.30);white.geometry=faceBank.get(kind,'eye');iris.geometry=faceBank.get(kind,'pupil');eyeRigs.push(eye);
  }
- const player=kind==='player',bladeBank=player&&chitinArt?own(createChitinBladeArt(THREE,skinTextures)):null,bladeMeshes=bladeBank?Array.from({length:4},()=>{const node=mesh(bladeBank.geometry,bladeBank.material,root);node.visible=false;return node;}):[],gameKind=kind==='professor'?'reject':kind;
+ const player=kind==='player',bladeBank=player&&chitinArt?own(hero?createHeroChitinBank(THREE,skinTextures):createChitinBladeArt(THREE,skinTextures)):null,bladeMeshes=bladeBank?Array.from({length:4},()=>{const art=hero?bladeBank.get(1):bladeBank;const node=mesh(art.geometry,art.material,root);node.visible=false;return node;}):[],gameKind=kind==='professor'?'reject':kind;
  const makeLimb=(p,count)=>{const l=createAdaptiveOrganicLimb(THREE,p,limbMaterial(skin),count,adaptive&&!player&&kind!=='professor',{uv:!!limbMaps});own(l);return l;};
  const legs=Array.from({length:gameKind==='reject'||kind==='swarm'||kind==='armored'?6:4},()=>makeLimb(root,3));
  const arms=Array.from({length:2},()=>({limb:makeLimb(body,4),hand:orb(body,skin)}));
@@ -83,7 +83,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
   const p=sample.visual,profile=anatomyProfile(kind),bulk=kind==='swarm'?.68:kind==='armored'?1.32:kind==='toxic'?1.12:gameKind==='reject'?1.65:gameKind==='biter'?1.15:gameKind==='intern'?.9:1;
   root.scale.setScalar(bulk);
   for(const blade of bladeMeshes)blade.visible=false;
-  if(bladeBank&&accents)for(const row of sample.chitinBladeReview??[]){const blade=bladeMeshes[row.id-1];if(!blade)continue;const pose=chitinBladeTransform(row);blade.position.set(...pose.position);blade.rotation.y=pose.yaw;blade.scale.setScalar(pose.scale);blade.visible=true;}
+  if(bladeBank&&accents)for(const row of sample.chitinBladeReview??[]){const blade=bladeMeshes[row.id-1];if(!blade)continue;if(hero){const rank=sample.progression?.chitinBlades;if(!Number.isInteger(rank)||rank<1||rank>5)continue;const art=bladeBank.get(rank,sample.visual?.localGrowth?.chitinBlades,{reduced});blade.geometry=art.geometry;blade.material=art.material;}const pose=chitinBladeTransform(row);blade.position.set(...pose.position);blade.rotation.y=pose.yaw;blade.scale.setScalar(pose.scale);blade.visible=true;}
   lod=selectCreatureDetail(lod,{enabled:adaptive&&allowLow,kind,critical,projectedPixels});
   const blink=fleshMotion(sample.time,7,0,0,reduced).blink;
   const bp=player?p.body:{y:p.pose.bodyY,pitch:p.pose.pitch,roll:p.pose.roll,scale:[1,1,1]};
@@ -116,7 +116,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
    const side=i?1:-1,[rod,tip]=antennae[i],enabled=player?p.attack.antenna.visible:gameKind==='intern',spread=player?p.attack.antenna.spread:9,height=player?p.attack.antenna.height:45;
    rod.visible=tip.visible=enabled;bone(rod,side*4,34,0,side*spread,height,0,1.5);tip.position.set(side*spread,height,0);tip.scale.setScalar(player?p.attack.antenna.tipRadius:3);
   }
-  if(mutation){mutation.pose({elapsed:sample.time,weapon:sample.artCues??{},organMotion:sample.visual?.organMotion,fusionResponse:{cues:sample.artCues??{}},reduced,legAnchors,shockProgress:p.fusion.progress,attachment:p.attachment,fusion:p.fusion,acidMorph:p.acidMorph});acidResidual.visible=false;}
+  if(mutation){mutation.pose({elapsed:sample.time,weapon:sample.artCues??{},organMotion:sample.visual?.organMotion,localGrowth:sample.visual?.localGrowth,fusionResponse:{cues:sample.artCues??{}},reduced,legAnchors,shockProgress:p.fusion.progress,attachment:p.attachment,fusion:p.fusion,acidMorph:p.acidMorph});acidResidual.visible=false;}
   else if(player){applyFusionPose(actor,p.fusion,bone);attachment.update(p.attachment,reduced);const residual=p.acidMorph?.residual;acidResidual.visible=!!residual;if(residual){acidResidual.position.set(...residual.center);acidResidual.scale.set(...residual.scale);}}
   if(concept){if(!accents)concept.clear();else{const input={rank:appendage.rank,sculpt:hero?heroTorsoPoint:sculptPoint,scale:posedScale,center:[0,24,0]};concept.update(appendage.form==='tendril'?{anchors:tendrilArtAnchors(input),rank:appendage.rank,reduced}:{spines:spineArtLayout(input),rank:appendage.rank,reduced});}}
   details.update(sample.growth.details,accents&&!mutation);

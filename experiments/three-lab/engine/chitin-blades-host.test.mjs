@@ -25,3 +25,22 @@ test('C crescent bank uses exact snapshot transform and shared borrowed maps; no
  assert.deepEqual(h.artSnapshot(),{mode:'crescent',mapped:true,sharedGeometry:true,sharedMaterial:true,visibleBlades:2});
  h.clear();assert.equal(h.artSnapshot().visibleBlades,0);h.dispose();h.dispose();assert.equal(bankDisposals,1);assert.equal(resources.every(r=>r.n===1),true);assert.equal(nodes.length,0);assert.equal(h.artSnapshot().mode,'off');
 });
+
+test('premium Chitin surface consumes one authoritative sample and never changes transforms',()=>{
+ const nodes=[],resources=[];let drains=0,disposed=0;
+ class R{constructor(){this.n=0;resources.push(this);}dispose(){this.n++;}}
+ class Mesh{constructor(g,m){this.geometry=g;this.material=m;this.position={set:(...v)=>this.pos=v};this.rotation={set:(...v)=>this.rot=v};this.scale={set:(...v)=>this.size=v};}}
+ const THREE={ConeGeometry:R,RingGeometry:R,MeshStandardMaterial:R,MeshBasicMaterial:R,Mesh},scene={add:n=>nodes.push(n),remove:n=>nodes.splice(nodes.indexOf(n),1)};
+ const artFactory=()=>{const geometry=new R(),material=new R();return {geometry,material,dispose(){geometry.dispose();material.dispose();}};};
+ const geometry=new R(),material=new R();geometry.index={count:4560};
+ const heroFactory=()=>({geometryCount:1,materialCount:1,get(rank,cue,{reduced,quiet}){assert.equal(rank,1);return {geometry,material,tier:1,step:reduced||quiet?0:cue?.surface===1?4:0};},dispose(){disposed++;geometry.dispose();material.dispose();}});
+ const artTransform=r=>({position:[r.x,9,r.y],yaw:-r.angle-Math.PI/2,scale:r.contactRadius});
+ const h=createChitinHost({THREE,scene,enabled:true,contract,artFactory,artTransform,heroFactory});
+ const s={elapsed:1,progression:{chitinBlades:1},chitinBladeSnapshots:blades,drainChitinCues:()=>{drains++;return [contact];}};
+ h.sync(s);const before=nodes.slice(0,2).map(n=>[n.pos,n.rot,n.size]);
+ h.applyHeroSurface({rank:1,surface:1,scale:[1,1,1]});
+ assert.deepEqual(nodes.slice(0,2).map(n=>[n.pos,n.rot,n.size]),before);
+ assert.equal(drains,1);assert.equal(nodes[0].geometry,geometry);assert.equal(nodes[0].material,material);assert.equal(h.heroSnapshot().step,4);assert.equal(h.heroSnapshot().triangles,1520);
+ h.applyHeroSurface({rank:1,surface:1,scale:[1,1,1]},{reduced:true});assert.equal(h.heroSnapshot().step,0);assert.equal(h.heroSnapshot().peak,4);
+ h.clear();assert.equal(h.heroSnapshot().peak,0);h.dispose();h.dispose();assert.equal(disposed,1);assert.equal(resources.every(r=>r.n===1),true);
+});

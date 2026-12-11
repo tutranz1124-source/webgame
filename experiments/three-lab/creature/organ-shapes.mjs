@@ -44,7 +44,7 @@ const proximalRelief=Object.freeze({
  'fortress-pod':.08,'fortress-lobed':.10,'fortress-crown':.12,
  tip:.06,'branched-tip':.08,'crowned-tip':.09
 });
-export function organPoint(shape,x,y,z){
+function proximalPoint(shape,x,y,z){
  const p=organPointG08(shape,x,y,z),amp=Object.hasOwn(proximalRelief,shape)?proximalRelief[shape]:0;
  if(!amp||y>=0||y<=-1)return p;
  const w=Math.sin(Math.PI*(-y))**2;
@@ -53,7 +53,35 @@ export function organPoint(shape,x,y,z){
  const factor=lateral>1e-12?Math.min(1+amp*w,Math.max(1,cap/lateral)):1;
  return [p[0]*factor,p[1],p[2]*factor];
 }
-export function createOrganGeometryBank(unit){
+// Distal cross-sections distinguish the four direct organ families without
+// enlarging the established clearance sphere or moving the axial poles.
+// U-shaped nozzle: flattened depth; seed husk: narrow width; toxic vent:
+// both axes contract; horn: blade-like depth. Only the distal half changes.
+const distalProfiles=Object.freeze({
+ 'secretion-pod':[.04,.24],'secretion-lobed':[.05,.28],'secretion-crown':[.06,.32],
+ 'seed-husk':[.24,.04],'seed-cluster':[.28,.05],'seed-crown':[.32,.06],
+ 'toxic-vent':[.16,.16],'toxic-cluster':[.20,.20],'toxic-crown':[.24,.24],
+ 'horn-tapered':[.08,.26],'horn-ribbed':[.10,.30],'horn-crowned':[.12,.34]
+});
+export function organPoint(shape,x,y,z){
+ const p=proximalPoint(shape,x,y,z);
+ if(y<=0||y>=1||!Object.hasOwn(distalProfiles,shape))return p;
+ const [u,v]=distalProfiles[shape],w=Math.sin(Math.PI*y)**2;
+ return [p[0]*(1-u*w),p[1],p[2]*(1-v*w)];
+}
+// Player-only conductor relief, contained within existing clearance geometry.
+export function heroHornPoint(shape,x,y,z){
+ const p=organPoint(shape,x,y,z);
+ if(!shape.startsWith('horn-')||Math.abs(y)>=1)return p;
+ const angle=Math.atan2(z,x),belt=Math.max(0,1-y*y);
+ const flute=(.5+.5*Math.cos((shape==='horn-crowned'?7:5)*angle+2*y))**2;
+ const rib=(.5+.5*Math.cos(5*Math.PI*y))**3;
+ const tier=shape==='horn-tapered'?1:shape==='horn-ribbed'?3:5;
+ const u=belt*(tier===1?.10:tier===3?.05+.12*rib:.06+.18*flute);
+ const v=belt*(tier===1?.16:tier===3?.12+.14*rib:.18+.20*flute)*(.55+.45*Math.max(0,y));
+ return [p[0]*(1-u),p[1],p[2]*(1-v)];
+}
+export function createOrganGeometryBank(unit,{sculpt=organPoint}={}){
  if(!unit||typeof unit.clone!=='function')throw new TypeError('Unit geometry required');
  const cache=new Map();let disposed=false;
  return {
@@ -62,7 +90,7 @@ export function createOrganGeometryBank(unit){
    if(!Object.hasOwn(PROFILES,shape))throw new RangeError('Unknown organ shape '+shape);
    if(!cache.has(shape)){
     const g=unit.clone(),p=g.attributes.position;
-    try{for(let i=0;i<p.count;i++)p.setXYZ(i,...organPoint(shape,p.getX(i),p.getY(i),p.getZ(i)));
+    try{for(let i=0;i<p.count;i++)p.setXYZ(i,...sculpt(shape,p.getX(i),p.getY(i),p.getZ(i)));
      p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();cache.set(shape,g);
     }catch(e){g.dispose();throw e;}
    }

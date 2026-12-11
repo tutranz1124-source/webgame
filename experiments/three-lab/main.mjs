@@ -161,7 +161,9 @@ const cores=Object.fromEntries(Object.keys(palettes).map(k=>[k,sculptGeometry(k)
 const skinTextureFactory=optionalArt['./creature/skin-textures.mjs']?.createSkinTextureBank;
 const skinTextureHost=createSkinTextureHost({THREE,size:skinTextureSize(params,g08.enabled),factory:skinTextureFactory,geometries:Object.values(cores)});
 const chitinArtSupported=typeof chitinArt?.createChitinBladeArt==='function'&&typeof chitinArt?.chitinBladeTransform==='function';
-const chitinHost=createChitinHost({THREE,scene,enabled:chitinBlades,contract:chitinSpec,artFactory:params.get('chitinArt')!=='0'&&chitinArtSupported?chitinArt.createChitinBladeArt:null,artTransform:chitinArt?.chitinBladeTransform,skinTextures:skinTextureHost.borrowMaps()});
+const heroOrgans=g08.enabled&&params.get('practice')==='1'&&params.get('heroOrgans')==='1';
+stage.dataset.heroOrgans=String(heroOrgans);
+const chitinHost=createChitinHost({THREE,scene,enabled:chitinBlades,contract:chitinSpec,artFactory:params.get('chitinArt')!=='0'&&chitinArtSupported?chitinArt.createChitinBladeArt:null,artTransform:chitinArt?.chitinBladeTransform,heroFactory:heroOrgans?chitinArt?.createHeroChitinBank:null,skinTextures:skinTextureHost.borrowMaps()});
 stage.dataset.chitinArtSupported=String(chitinArtSupported);
 stage.dataset.skinTextureSupported=String(skinTextureHost.supported);stage.dataset.skinTextureSize=String(skinTextureHost.size);
 $('skin-texture-status').textContent=skinTextureHost.size?'PBR torso '+skinTextureHost.size+' px':'Vertex skin (baseline)';$('skin-texture-links').hidden=!g08.enabled||!skinTextureHost.supported;
@@ -290,8 +292,9 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
   const bounds=o.eyeRigs.map((eye,i)=>({id:'eye'+i,center:eye.position.toArray(),radius:i?4.5:5.5}));bounds.push({id:'jaw',center:o.jaw.position.toArray(),radius:Math.max(...o.jaw.scale.toArray())});
   for(let i=0;i<2;i++){const hand=o.arms[i][3];bounds.push({id:'hand'+i,center:hand.position.toArray(),radius:Math.max(...hand.scale.toArray())});}
   const organMotion=organMotionInput(visual,{director:useDirector,reduced,terminal:quiet});
-  const clearance=playerMutation.pose({elapsed:t,weapon:quiet?{}:w,organMotion,hit:hit?.flash||0,reduced:reduced||quiet,protectedBounds:bounds,legAnchors,shockProgress:visual.fusion.progress,attachment:visual.attachment,fusion:visual.fusion,acidMorph:visual.acidMorph,fusionResponse:visual.fusionResponse,evolutionResponse:visual.evolutionResponse,actorHeading:heading,sampleTendrilPose:tendrilModule?.sampleTendrilAnchors,sampleSpinePose:creatureArt.sampleSpine});
+  const clearance=playerMutation.pose({elapsed:t,weapon:quiet?{}:w,organMotion,localGrowth:heroOrgans?visual.localGrowth:undefined,quiet:!!quiet,hit:hit?.flash||0,reduced:reduced||quiet,protectedBounds:bounds,legAnchors,shockProgress:visual.fusion.progress,attachment:visual.attachment,fusion:visual.fusion,acidMorph:visual.acidMorph,fusionResponse:visual.fusionResponse,evolutionResponse:visual.evolutionResponse,actorHeading:heading,sampleTendrilPose:tendrilModule?.sampleTendrilAnchors,sampleSpinePose:creatureArt.sampleSpine});
   if(profiling)organEvidence=organMotionEvidence(organMotion,clearance);
+  if(profiling&&heroOrgans){const layout=clearance.layouts.find(r=>r.id==='bioelectricHorn');stage.dataset.heroHorn=JSON.stringify(layout?{rank:p.bioelectricHorn,coreScale:layout.coreScale,factor:layout.factor}:null);}
   for(const limb of [...o.limbRig.legs,...o.limbRig.arms])limb.mesh.material=playerSkin.get('player','skin',{hit:hit?.flash||0});
  }
  if(o.detailRig)o.detailRig.update(sampleCreatureDetails({kind:o.visualKind,id,coreScale:o.core.scale.toArray(),hp:damageMarks?health?.hp:undefined,maxHp:damageMarks?health?.maxHp:undefined,bossDetail:o.bossArt?null:bossDetail}));
@@ -431,6 +434,9 @@ function newSimulation(wallet){
   if(preset==='g08-fortress'){Object.assign(s.progression,{spit:0,fortress:3});if(tacticalPractice)s.enemies.push({id:10001,x:s.position.x+60,y:s.position.y,hp:tacticalHp('tank'),tactical:newTactical('tank')});}
   if(preset==='g08-specialist'){Object.assign(s.progression,{spit:0,tendril:2,bone:2,membrane:2,regeneration:2});}
  }
+ // Rank studies are practice fixtures only, never accepted XP upgrades.
+ const heroRank=Number(params.get('heroRank'));
+ if(heroOrgans&&[1,3,5].includes(heroRank)&&!benchmarkMode){if(chitinBlades&&$('preset').value==='chitin-blades'){s.progression.chitinBlades=heroRank;s.spawnTimer=1000;}if(bioelectricHorn&&$('preset').value==='bioelectric-horn'){s.progression.bioelectricHorn=heroRank;s.spawnTimer=1000;}}
  const crowd=activeCrowd();
  if(crowd){for(const p of crowdLayout(crowd,s.position,WORLD))s.enemies.push({id:p.id,x:p.x,y:p.y,hp:tacticalHp(p.role),tactical:newTactical(p.role)});}
  else if(tacticalPractice&&($('preset').value==='tactical-test'||g08.enabled&&$('preset').value==='g08-arsenal')){
@@ -451,7 +457,7 @@ function newSimulation(wallet){
  s.setPause('start',false);return s;
 }
 function resetScene(){
- growthReader.reset();growthWindow=growthPilot?growthReader.read(sim):undefined;growthPeak={};growthOrgans={};delete stage.dataset.localGrowth;
+ delete stage.dataset.heroChitin;delete stage.dataset.heroHorn;growthReader.reset();growthWindow=growthPilot?growthReader.read(sim):undefined;growthPeak={};growthOrgans={};delete stage.dataset.localGrowth;
  if(profiling)stage.dataset.initialRun=JSON.stringify({practice,preset:practice?$('preset').value:'base',elapsed:sim.elapsed,level:sim.progression.level,spit:sim.progression.spit,slots:sim.progression.activeSlots,enemies:sim.enemies.length,pickups:sim.pickups.length,hostileShots:sim.hostileShots.length,xpCollected:sim.runStats.xpCollected,goldCollected:sim.runStats.goldCollected});
  cancelBenchmark('restart');gameBenchmark=null;delete stage.dataset.benchmark;delete stage.dataset.benchmarkStatus;delete stage.dataset.frozenCapture;frameLoop.setBlocked('capture',false);
  rigidBatch?.clear();bossTelegraph?.clear();creatureArt.reset();interceptionEffects.reset();playerAttacks=[];directorPose=null;organEvidence=null;chitinBodyResponse=null;polish.reset();acidTrailHost.clear();parasiteHost.clear();chitinHost.clear();toxicHost.clear();toxicCloud.clear();hornHost.clear();hornArcs.clear();bleedHost.clear();adaptiveHost.clear();burstEffects.clear();combatStreaks.clear();evolutionEffects.clear();clearMap(actors);for(const id of corpses.keys())removeCorpse(id);for(const itemBatch of itemBatches)itemBatch.clear();
@@ -553,6 +559,8 @@ function frame(_now,dt,frameMs){
  // Drain and render Chitin once, before the player samples this frame's accepted contacts.
  chitinHost.sync(sim,reduced);
  player.root.position.set(sim.position.x,0,sim.position.y);poseCreature(player,sim.elapsed,0,heading,moving,sim.progression,w,reduced,undefined,hitFor(-1,heading,reduced),dt,sim.defeated,latestHits.get(-1),{gaze:exp.aiming?[exp.aimX,exp.aimY]:null});
+ if(heroOrgans)chitinHost.applyHeroSurface(growthOrgans.chitinBlades,{reduced,quiet:sim.defeated||sim.runPhase==='settlement'||!!sim.runResult});
+ if(profiling&&heroOrgans)stage.dataset.heroChitin=JSON.stringify(chitinHost.heroSnapshot());
  let posedCount=0,skippedCount=0;
  const enemyAttacks=enemyAttackReader.read(sim),acceptedEnemyAttacks=profiling?[]:null;
  const coreBossWarning=sim.bossWarning,bossTell=bossTelegraph?.sync(coreBossWarning,{reduced})??null;

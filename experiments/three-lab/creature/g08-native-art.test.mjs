@@ -145,7 +145,10 @@ test('regional PBR uses only UV-bearing meshes and one borrowed map set through 
      assert.equal(o.material.map,params.map);assert.equal(o.material.normalMap,params.normalMap);assert.equal(o.material.roughnessMap,params.roughnessMap);
      assert.ok(o.geometry.attributes.uv,id+' UV');assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);
      assert.ok(o.geometry.attributes.uv.array.every(Number.isFinite));
-     strengths.add(o.material.normalScale.x);inspected++;
+     const direction={'.18':.26,'.08':.08,'.22':.30,'.32':.14,'.55':.38,'.72':.45};
+     const u=o.material.normalScale.x,key=String(u).replace(/^0\./,'.');
+     if(Object.hasOwn(direction,key))assert.equal(o.material.normalScale.y,direction[key],id+' regional tangent strength');
+     strengths.add(u);inspected++;
     });
    }}finally{rig.dispose();}
   }
@@ -289,7 +292,7 @@ test('native Toxic Glands rank and four-weapon gallery keeps texture, materials 
   const rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{...options(f),skinTextures:bank,regionalTextures:true,limbTextures:true});
   try{for(const [time,reduced] of [[0,false],[.3,false],[1,false],[.1,true]]){
    rig.update(seekFixture(f,time,reduced),{reduced});track.inspect(rig.root,id);let pods=0;
-   rig.root.traverse(o=>{if(!o.isMesh||o.material.color.getHex()!==0xa67cba||!o.visible)return;assert.equal(o.material.map,maps.map);assert.equal(o.material.normalScale.x,.24);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);pods++;});assert.ok(pods>0,id);
+   rig.root.traverse(o=>{if(!o.isMesh||o.material.color.getHex()!==0xa67cba||!o.visible)return;assert.equal(o.material.map,maps.map);assert.equal(o.material.normalScale.x,.24);assert.equal(o.material.normalScale.y,.16);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);pods++;});assert.ok(pods>0,id);
   }}finally{rig.dispose();}track.assertDisposed(id);assert.equal(scene.children.length,0);
  }}finally{bank.dispose();}
 });
@@ -301,7 +304,7 @@ test('native Bioelectric Horn rank gallery borrows existing electric material ma
   const rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{...options(f),skinTextures:bank,regionalTextures:true,limbTextures:true});
   try{for(const [time,reduced] of [[0,false],[.3,false],[1,false],[.1,true]]){
    rig.update(seekFixture(f,time,reduced),{reduced});track.inspect(rig.root,id);let horns=0;
-   rig.root.traverse(o=>{if(!o.isMesh||o.material.color.getHex()!==0x93d8e9||!o.visible)return;assert.equal(o.material.map,maps.map);assert.equal(o.material.normalScale.x,.32);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);horns++;});assert.ok(horns>0,id);
+   rig.root.traverse(o=>{if(!o.isMesh||o.material.color.getHex()!==0x93d8e9||!o.visible)return;assert.equal(o.material.map,maps.map);assert.equal(o.material.normalScale.x,.32);assert.equal(o.material.normalScale.y,.14);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);horns++;});assert.ok(horns>0,id);
   }}finally{rig.dispose();}track.assertDisposed(id);assert.equal(scene.children.length,0);
  }}finally{bank.dispose();}
 });
@@ -432,10 +435,58 @@ test('native Adaptive Membrane rank panels retain mesh identity and shared PBR m
   for(let rank=1;rank<=3;rank++){
    const f=fixtures.find(f=>f.id==='g11-adaptiveMembrane-'+rank);assert.ok(f);rig.update(seekFixture(f,rank*.7,true),{reduced:true});track.inspect(rig.root,f.id);
    const nodes=panels();assert.equal(nodes.length,2*rank);for(let i=0;i<earlier.length;i++)assert.equal(nodes[i],earlier[i]);
-   for(const o of nodes){assert.equal(o.geometry,nodes[0].geometry);assert.equal(o.material,nodes[0].material);assert.equal(o.material.map,maps.map);assert.equal(o.material.normalScale.x,.12);assert.equal(o.material.emissiveIntensity,0);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);}
+   for(const o of nodes){assert.equal(o.geometry,nodes[0].geometry);assert.equal(o.material,nodes[0].material);assert.equal(o.material.map,maps.map);assert.equal(o.material.normalScale.x,.12);assert.equal(o.material.normalScale.y,.30);assert.equal(o.material.emissiveIntensity,0);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);}
    earlier=nodes;
   }
   const base=fixtures.find(f=>f.id==='g08-base');rig.update(seekFixture(base,3,true),{reduced:true});assert.equal(panels().length,0);track.inspect(rig.root,'adaptive removed');
  }finally{rig.dispose();bank.dispose();}
  track.assertDisposed('adaptive');assert.equal(scene.children.length,0);
+});
+
+test('native mixed direct organs and adaptive panels keep resource identity through spring, rank growth and rewind',()=>{
+ const scene=new THREE.Scene(),bank=createSkinTextureBank(THREE,256),maps=bank.materialParams(),track=trackResources();
+ const rig=createPreviewRig(THREE,mergeGeometries,scene,'player',{adaptive:true,morphology:true,skinTextures:bank,regionalTextures:true,limbTextures:true});
+ const colors={acidTrail:0xa2c54c,parasiteSeeds:0x9bbd67,toxicGlands:0xa67cba,bioelectricHorn:0x93d8e9};
+ const ids=Object.keys(colors),profiles=[[.035,-.065],[-.024,.045],[.046,-.075],[.020,-.032]];
+ const mapDisposals=new Map(Object.values(maps).map(m=>[m,0]));
+ for(const m of mapDisposals.keys())m.addEventListener('dispose',()=>mapDisposals.set(m,mapDisposals.get(m)+1));
+ const collect=()=>{
+  const cores={},panels=[];
+  rig.root.traverse(o=>{
+   if(!o.isMesh||!o.visible)return;
+   const color=o.material.color.getHex();
+   if(color===0xc4a477)panels.push(o);
+   for(const id of ids)if(color===colors[id]&&(!cores[id]||cores[id].scale.length()<o.scale.length()))cores[id]=o;
+   if(o.material.map){
+    assert.equal(o.material.map,maps.map);assert.equal(o.material.normalMap,maps.normalMap);assert.equal(o.material.roughnessMap,maps.roughnessMap);
+    assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);
+   }
+  });
+  return {cores,panels};
+ };
+ const make=(rank,time,reduced=false)=>seekFixture({id:'g11-combined-native-study',kind:'player',art:true,mode:'idle',secretionArt:true,seedArt:true,toxicArt:true,hornArt:true,
+  progression:{...Object.fromEntries(ids.map(id=>[id,rank])),adaptiveMembrane:Math.min(3,(rank+1)/2),membrane:3,regeneration:3}},time,reduced);
+ try{
+  let earlier=[];
+  for(const [rank,time] of [[1,0],[3,.65],[5,1.4],[5,2]]){
+   const sample=make(rank,time),label='rank '+rank+' @ '+time;
+   rig.update(sample);track.inspect(rig.root,label);
+   const a=collect(),neutral={};assert.equal(a.panels.length,Math.min(3,(rank+1)/2)*2);
+   for(let i=0;i<earlier.length;i++)assert.equal(a.panels[i],earlier[i]);earlier=a.panels;
+   for(const id of ids){const m=a.cores[id];assert.ok(m,id);neutral[id]={mesh:m,geometry:m.geometry,scale:m.scale.toArray()};}
+   for(const m of a.panels){assert.equal(m.material.normalScale.x,.12);assert.equal(m.material.normalScale.y,.30);assert.equal(m.material.emissiveIntensity,0);}
+   const motion=Object.fromEntries(ids.map((id,i)=>{const [u,v]=profiles[i],x=1+u,y=1+v;return [id,{strain:1,scale:[x,y,1/(x*y)]}];}));
+   rig.update({...sample,visual:{...sample.visual,organMotion:motion}});track.inspect(rig.root,label+' spring');
+   const b=collect();let changed=0;
+   for(const id of ids){const m=b.cores[id],old=neutral[id];assert.equal(m,old.mesh);assert.equal(m.geometry,old.geometry);if(m.scale.toArray().some((v,i)=>Math.abs(v-old.scale[i])>1e-8))changed++;}
+   assert.ok(changed>0);assert.deepEqual(b.panels,a.panels);
+   rig.update(sample);const c=collect();
+   for(const id of ids){assert.equal(c.cores[id],neutral[id].mesh);assert.deepEqual(c.cores[id].scale.toArray(),neutral[id].scale);}
+   assert.deepEqual(c.panels,a.panels);track.inspect(rig.root,label+' neutral');
+  }
+  rig.update(make(1,0,true),{reduced:true});track.inspect(rig.root,'rewind');assert.equal(collect().panels.length,2);
+  const base=previewFixtures().find(f=>f.id==='g08-base');rig.update(seekFixture(base,0,true),{reduced:true});track.inspect(rig.root,'removed');
+  assert.equal(collect().panels.length,0);
+ }finally{rig.dispose();rig.dispose();for(const n of mapDisposals.values())assert.equal(n,0);bank.dispose();bank.dispose();}
+ track.assertDisposed('combined direct art');for(const n of mapDisposals.values())assert.equal(n,1);assert.equal(scene.children.length,0);
 });
