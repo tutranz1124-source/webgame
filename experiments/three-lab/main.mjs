@@ -1,7 +1,8 @@
 import {cameraFraming,sampleCamera,heroReviewConfig} from './engine/camera-framing.mjs';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { anatomyProfile,sculptPoint,limbProfile,fleshMotion } from './anatomy.mjs';
+import {enemyMinimalEnabled,selectEnemySurface} from './engine/enemy-minimal-host.mjs';
+import { anatomyProfile,sculptPoint,minimalEnemyPoint,limbProfile,fleshMotion } from './anatomy.mjs';
 import { stepFeet,footLocal,solveTwoLink } from './ik.mjs';
 import { VisualCombat } from '../../src/core/visual-combat.ts';
 import { openProfile } from '../../src/core/profile-save.ts';
@@ -154,9 +155,10 @@ const detailConfig=artDetailConfig(params,g08.enabled),artDetails=createArtDetai
 stage.dataset.bossPartArt=String(!!artDetails.partGeometry);stage.dataset.ornamentArt=String(artDetails.roleEnabled);
 const limbPoints=[new THREE.Vector2(0,-.58),...Array.from({length:9},(_,i)=>new THREE.Vector2(limbProfile(i/8),-.5+i/8)),new THREE.Vector2(0,.58)];
 const rod=new THREE.LatheGeometry(limbPoints,8);
+const enemyMinimal=enemyMinimalEnabled(params,g08.enabled),enemySurface=selectEnemySurface(enemyMinimal,sculptPoint,minimalEnemyPoint);stage.dataset.enemyMinimal=String(enemyMinimal);
 function sculptGeometry(kind){
  const g=ball.clone(),p=g.attributes.position;
- for(let i=0;i<p.count;i++)p.setXYZ(i,...sculptPoint(p.getX(i),p.getY(i),p.getZ(i),kind));
+ for(let i=0;i<p.count;i++)p.setXYZ(i,...enemySurface(p.getX(i),p.getY(i),p.getZ(i),kind));
  applyLivingSkin(THREE,g,ball,kind);p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();return g;
 }
 const palettes={player:0x687d5d,enemy:0x73766b,biter:0x94664e,intern:0x648a91,reject:0x876277,professor:0x766989,swarm:0xa08b58,armored:0x87969b,toxic:0x749b50,support:0xa58bbc};
@@ -267,7 +269,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
  const gaze=health?.gaze?localDirection(health.gaze[0],health.gaze[1],heading):null;
  for(const eye of o.eyePupils)eye.mesh.position.set(...eyeLook(gaze,eye.radius,reduced,quiet));
  const posedScale=o.core.scale.toArray();
- const point=direction=>{const n=Math.hypot(...direction),d=direction.map(x=>x/n);return isPlayer?playerMutation.surfacePoint(d,posedScale,o.core.position.toArray()):sculptPoint(...d,o.visualKind).map((v,i)=>v*posedScale[i]+o.core.position.getComponent(i));};
+ const point=direction=>{const n=Math.hypot(...direction),d=direction.map(x=>x/n);return isPlayer?playerMutation.surfacePoint(d,posedScale,o.core.position.toArray()):enemySurface(...d,o.visualKind).map((v,i)=>v*posedScale[i]+o.core.position.getComponent(i));};
  const accentPulse=roleAccentScale(o.visualKind,act,reduced);for(const a of o.accents){a.node.position.set(...point(a.d));a.node.scale.set(...a.scale.map(v=>v*accentPulse));}
  if(o.mark){const m=directionalMark(latestHits.get(isPlayer?-1:id),t,heading,reduced,quiet);o.mark.visible=!!m;if(m){o.mark.position.set(...point(m.direction));o.mark.scale.set(...m.scale);o.mark.rotation.set(0,Math.atan2(m.direction[0],m.direction[2]),0);}}
  o.body.updateMatrix();const legAnchors=[];
@@ -396,7 +398,7 @@ let gameBenchmark=null;
 function publishBenchmark(){if(gameBenchmark&&gameBenchmark.status!=='recording'){stage.dataset.benchmark=JSON.stringify(gameBenchmark.report());stage.dataset.benchmarkStatus=gameBenchmark.status;}}
 function cancelBenchmark(reason){gameBenchmark?.cancel(reason);publishBenchmark();}
 const activeCrowd=()=>crowdCount(params,g08.enabled,tacticalPractice,$('preset').value);
-function benchmarkConfig(){return {visualLighting:visualConfig.lighting,visualContact:visualConfig.contact,heavyImpact,adaptiveMembrane,serratedTissue,bioelectricHorn,hornArcs:hornArcsEnabled,toxicGlands,toxicCloud:toxicCloudEnabled,chitinBlades,chitinArt:chitinHost.artSnapshot().mode,parasiteSeeds,acidTrail,acidPoolArt:acidTrailHost.artSnapshot().mapped,skinTexture:skinTextureHost.size,organSurface:regionalSurface.enabled,floorSurface:floorSurfaceHost.mode,biomeDepth:environmentEvidence.depth,bossPartArt:!!artDetails.partGeometry,ornamentArt:artDetails.roleEnabled,faceArt:creatureArt.faceEnabled,heroFace:creatureArt.heroFaceSnapshot().mode,heroTorso:heroTorso.snapshot().mode,heroAnimation,heroMaterials,spineArt:creatureArt.spineEnabled,director:useDirector,rigidBatch:!!rigidBatch,crowd:activeCrowd(),preset:$('preset').value,width:viewportWidth,height:viewportHeight,windowWidth:window.innerWidth,windowHeight:window.innerHeight,dpr:adaptive.ratio,quality:resolution.mode,spatial:spatialEnabled,lod:detailLOD,effects:$('combat-effects').value,reduced:$('reduced').checked,camera:$('camera-mode').value,freezeCapture:heroReview.freeze,recoil:$('impact-camera').checked,damage:$('damage-feedback').checked,threat:$('threat-feedback').checked,sound:$('sound').checked,auto:$('auto').checked,policy:ui.policy(),three:THREE.REVISION,ecosystem,tacticalPractice,experimentalFusion,g08:g08.enabled,biome:g08.theme,damageMarks,directionalMarks};}
+function benchmarkConfig(){return {visualLighting:visualConfig.lighting,visualContact:visualConfig.contact,heavyImpact,adaptiveMembrane,serratedTissue,bioelectricHorn,hornArcs:hornArcsEnabled,toxicGlands,toxicCloud:toxicCloudEnabled,chitinBlades,chitinArt:chitinHost.artSnapshot().mode,parasiteSeeds,acidTrail,acidPoolArt:acidTrailHost.artSnapshot().mapped,skinTexture:skinTextureHost.size,organSurface:regionalSurface.enabled,floorSurface:floorSurfaceHost.mode,biomeDepth:environmentEvidence.depth,bossPartArt:!!artDetails.partGeometry,ornamentArt:artDetails.roleEnabled,faceArt:creatureArt.faceEnabled,heroFace:creatureArt.heroFaceSnapshot().mode,heroTorso:heroTorso.snapshot().mode,heroAnimation,heroMaterials,enemyMinimal,spineArt:creatureArt.spineEnabled,director:useDirector,rigidBatch:!!rigidBatch,crowd:activeCrowd(),preset:$('preset').value,width:viewportWidth,height:viewportHeight,windowWidth:window.innerWidth,windowHeight:window.innerHeight,dpr:adaptive.ratio,quality:resolution.mode,spatial:spatialEnabled,lod:detailLOD,effects:$('combat-effects').value,reduced:$('reduced').checked,camera:$('camera-mode').value,freezeCapture:heroReview.freeze,recoil:$('impact-camera').checked,damage:$('damage-feedback').checked,threat:$('threat-feedback').checked,sound:$('sound').checked,auto:$('auto').checked,policy:ui.policy(),three:THREE.REVISION,ecosystem,tacticalPractice,experimentalFusion,g08:g08.enabled,biome:g08.theme,damageMarks,directionalMarks};}
 const audio=createCombatAudio({enabled:()=>$('sound').checked,AudioContext:window.AudioContext||window.webkitAudioContext});
 const cosmeticOnlyGold=cosmeticOnlyGoldPolicy(params,practice,g08.enabled);
 stage.dataset.cosmeticOnlyGold=String(cosmeticOnlyGold);
@@ -601,7 +603,7 @@ function frame(_now,dt,frameMs){
  if(++frames%10===0||sim.defeated){const stats=profiling?frameMetrics.snapshot():null,poolStats=profiling?creaturePool.snapshot():null;status.textContent=(sim.runResult?sim.runResult.outcome+' · ':runHost.saveBlocked?'Save blocked · ':'')+'HP '+Math.ceil(sim.hp)+'/'+sim.progression.maxHp+' · Kills '+sim.kills+' · '+sim.elapsed.toFixed(1)+'s · '+renderer.info.render.calls+' draw calls'+(stats?' · '+stats.fps.toFixed(1)+' FPS · p95 '+stats.p95Ms.toFixed(1)+' ms · '+renderer.info.render.triangles+' triangles':'')+(poolStats?' · Rigs '+poolStats.created+' new / '+poolStats.reused+' reused / '+poolStats.idle+' idle':'')+(profiling&&spatialEnabled?' · Posed '+posedCount+' / skipped '+skippedCount+' · Items '+visibleItems+'/'+totalItems:'')+(profiling?' · DPR '+adaptive.ratio.toFixed(2)+' ('+resolution.mode+(resolution.mode==='adaptive'?' / '+resolution.targetFps+' FPS target':'')+')':'');}
  // Freeze only after rendering and publishing the exact final benchmark frame.
  if(heroReview.freeze&&gameBenchmark?.status==='complete'){
-  stage.dataset.frozenCapture=JSON.stringify({state:benchmarkState(sim),camera:{...cameraState,position:camera.position.toArray()},viewport:{width:viewportWidth,height:viewportHeight},drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,textures:renderer.info.memory.textures,heroFace:creatureArt.heroFaceSnapshot(),heroTorso:heroTorso.snapshot(player.core.geometry),heroMaterials:{enabled:heroMaterials,roughness:player.core.material.roughness,regions:regionalSurface.snapshot(player.body),...heroMaterialEvidence.snapshot()}});
+  stage.dataset.frozenCapture=JSON.stringify({state:benchmarkState(sim),camera:{...cameraState,position:camera.position.toArray()},viewport:{width:viewportWidth,height:viewportHeight},drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,textures:renderer.info.memory.textures,heroFace:creatureArt.heroFaceSnapshot(),heroTorso:heroTorso.snapshot(player.core.geometry),enemyMinimal,heroMaterials:{enabled:heroMaterials,roughness:player.core.material.roughness,regions:regionalSurface.snapshot(player.body),...heroMaterialEvidence.snapshot()}});
   frameLoop.setBlocked('capture',true);
  }
 }
