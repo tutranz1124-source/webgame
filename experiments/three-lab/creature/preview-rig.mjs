@@ -1,3 +1,4 @@
+import {humanoidExtremitiesEnabled,createHumanoidExtremityGeometry} from './hero-extremity-study.mjs';
 import {anatomyProfile,sculptPoint,heroFormSampler,normalizeHeroForm,fleshMotion} from '../anatomy.mjs';
 import {solveTwoLink} from '../ik.mjs';
 import {enemyArmOffsets} from './enemy-personality.mjs';
@@ -21,7 +22,7 @@ import {createBossMetamorphRig,createBossPartGeometryBank} from './boss-metamorp
 import {surfaceFrame,createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
 import {ornamentLayout,sculptOrnamentGeometry} from './species-ornaments.mjs';
 // Preview-only rig, independent of main.mjs, gameplay state and renderer host.
-export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroForm='classic',heroFaceStudy='baseline',heroLimbStudy='baseline',heroHumanoidStudy='baseline',heroHumanoidRefinement='baseline',heroHumanoidTorso='baseline',heroMaterials=false,enemyMinimal=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
+export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroForm='classic',heroFaceStudy='baseline',heroLimbStudy='baseline',heroHumanoidStudy='baseline',heroHumanoidRefinement='baseline',heroHumanoidTorso='baseline',heroHumanoidExtremities='baseline',heroMaterials=false,enemyMinimal=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
  const cleanup=[],root=new THREE.Group(),body=new THREE.Group();
  root.add(body);scene.add(root);
  cleanup.push(()=>scene.remove(root));
@@ -33,7 +34,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  const palette=PREVIEW_PALETTE;
  const sharedMaterials=STATIC_PREVIEW_KINDS.includes(kind)&&staticMaterialBank?.matches(skinTextures,limbTextures)?staticMaterialBank:null;
  const partMat=(role,color,extra={})=>sharedMaterials?sharedMaterials.get(kind,role):mat(color,extra);
- const upright=humanoidStudyEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy}),refined=humanoidRefinementEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement}),integratedTorso=humanoidTorsoEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement,heroHumanoidTorso}),joints=HUMANOID_JOINTS;
+ const upright=humanoidStudyEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy}),refined=humanoidRefinementEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement}),integratedTorso=humanoidTorsoEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement,heroHumanoidTorso}),talons=humanoidExtremitiesEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement,heroHumanoidTorso,heroHumanoidExtremities}),joints=HUMANOID_JOINTS;
  const skinColor=upright?HUMANOID_PALETTE.skin:kind==='player'?normalizePlayerSkinColor(playerSkinColor):palette[kind]??palette.enemy;
  const pattern=kind==='player'?createPlayerSkinPattern(playerSkinPattern):null;
  const premiumMaterials=kind==='player'&&heroMaterials===true;
@@ -81,7 +82,10 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
    const shoulderGeo=own(createHumanoidPartGeometry(ball,'shoulder')),bootGeo=own(createHumanoidPartGeometry(ball,'boot'));
    for(const m of shoulders)m.geometry=shoulderGeo;for(const m of feet)m.geometry=bootGeo;
   }
-  return {neck,pelvis,chest,head,skull,shoulders,feet,claw,armor,ventral,shadow,palmGeo};
+  const extremityMat=talons?mat(0xffffff,{vertexColors:true,roughness:.55}):null;
+  const handGeos=talons?[-1,1].map(side=>own(createHumanoidExtremityGeometry(THREE,mergeGeometries,'hand',side))):null;
+  if(talons){const footGeo=own(createHumanoidExtremityGeometry(THREE,mergeGeometries,'foot'));for(const foot of feet){foot.geometry=footGeo;foot.material=extremityMat;}}
+  return {neck,pelvis,chest,head,skull,shoulders,feet,claw,armor,ventral,shadow,palmGeo,handGeos,extremityMat};
  })():null;
  const antennae=[-1,1].map(()=>[mesh(rodGeo,skin,body),orb(body,electricMat)]);
  const actor={kind,root,body,core,gland,gut,antennae,eyeRigs,eyeSockets,jaw,lip,legs:legs.map(l=>[l.mesh]),arms:arms.map(a=>[a.limb.mesh,a.limb.mesh,a.limb.mesh,a.hand])};
@@ -155,7 +159,9 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
   if(mutation){mutation.pose({elapsed:sample.time,weapon:sample.artCues??{},organMotion:sample.visual?.organMotion,localGrowth:sample.visual?.localGrowth,fusionResponse:{cues:sample.artCues??{}},reduced,legAnchors,...(upright?{protectedBounds:[{id:'humanoid-head',radius:11,center:joints.head}]}:{}),shockProgress:p.fusion.progress,attachment:p.attachment,fusion:p.fusion,acidMorph:p.acidMorph});acidResidual.visible=false;}
   else if(player){applyFusionPose(actor,p.fusion,bone);attachment.update(p.attachment,reduced);const residual=p.acidMorph?.residual;acidResidual.visible=!!residual;if(residual){acidResidual.position.set(...residual.center);acidResidual.scale.set(...residual.scale);}}
   // Apply only to ordinary hands after the mutation rig restores or replaces its fist.
-  if(clawGeo)for(const {hand} of arms)if(hand.geometry===ball||hand.geometry===clawGeo||hand.geometry===humanoid?.palmGeo){hand.geometry=humanoid?.palmGeo??clawGeo;if(humanoid)hand.material=humanoid.claw;}
+  if(clawGeo)for(let i=0;i<arms.length;i++){const {hand}=arms[i],art=humanoid?.handGeos?.[i];
+   if(hand.geometry===ball||hand.geometry===clawGeo||hand.geometry===humanoid?.palmGeo||hand.geometry===art){hand.geometry=art??humanoid?.palmGeo??clawGeo;if(humanoid)hand.material=art?humanoid.extremityMat:humanoid.claw;}
+  }
   if(concept){if(!accents)concept.clear();else{const input={rank:appendage.rank,sculpt:hero?heroFormSampler(form):sculptPoint,scale:posedScale,center:[0,24,0]};concept.update(appendage.form==='tendril'?{anchors:tendrilArtAnchors(input),rank:appendage.rank,reduced}:{spines:spineArtLayout(input),rank:appendage.rank,reduced});}}
   details.update(sample.growth.details,accents&&!mutation);
   // Optional cosmetic energy tissue; never a real damage beam.
