@@ -47,8 +47,16 @@ export function hasXpWeaponKind(state:XpWeaponRanks,kind:'melee'|'ranged'):boole
  return XP_WEAPON_IDS.some(id=>XP_WEAPON_CATALOG[id].rangeKind===kind&&(state[id]??0)>0);
 }
 
-// Host exposes only starters whose presentation has been integrated and approved.
+// Compatibility catalog includes diagnostic starters. Host must also require
+// integrated/approved presentation when exposing the selectable candidate roster.
 export const STARTER_WEAPON_IDS=Object.freeze(['spit','slappy','bubble','wiring','pistonFist','returningSpine','sporeMortar','reactiveCarapace'] as const);
 export type StarterWeaponId=typeof STARTER_WEAPON_IDS[number];
 export function isStarterWeaponId(id:unknown):id is StarterWeaponId{return typeof id==='string'&&(STARTER_WEAPON_IDS as readonly string[]).includes(id);}
 export function availableStarterWeapons(gates:XpWeaponGates):readonly StarterWeaponId[]{return Object.freeze(STARTER_WEAPON_IDS.filter(id=>!isXpWeaponId(id)||xpWeaponEnabled(gates,id)));}
+
+// Reactive Carapace remains a legal XP mutation but is not a viable solo
+// starter in the current balance evidence. Keep the diagnostic catalog intact
+// so historical simulations and receipt fixtures are reproducible.
+export function availableSelectableStarterWeapons(gates:XpWeaponGates):readonly StarterWeaponId[]{
+ return Object.freeze(availableStarterWeapons(gates).filter(id=>id!=='reactiveCarapace'));
+}
