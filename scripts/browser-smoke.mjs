@@ -9,7 +9,7 @@ import {chromium} from 'playwright';
 const host='http://127.0.0.1:4173',key='mutation-mayhem:profile';
 // D14/D15 descend from D13; preserve its inherited acceptance contract.
 // D21 is a cumulative D20 acceptance candidate; preserve every inherited gate.
-const actualRef=process.env.GITHUB_REF==='refs/heads/dev/g08-g14d21-practice-controls-review'?'refs/heads/dev/g08-g14d20-duel-camera-review':process.env.GITHUB_REF;
+const actualRef=['refs/heads/dev/g08-g14d21-practice-controls-review','refs/heads/dev/g08-g14d22-duel-diagnostic-budget-review'].includes(process.env.GITHUB_REF)?'refs/heads/dev/g08-g14d20-duel-camera-review':process.env.GITHUB_REF;
 const reviewRef=inheritedBrowserRef(actualRef);
 const output='preview/g03-smoke';
 // D4 descends from D3: retain every inherited browser gate, including archive recovery.
@@ -89,12 +89,12 @@ try{
  }
  // D20: actual stationary duel practice; camera is visual only.
  if(actualRef==='refs/heads/dev/g08-g14d20-duel-camera-review'){
-  const rows=[],url=host+'/?practice=1&g08=1&profile=1&director=1&heroCamera=1&heroFraming=1&heroDanger=1&heroTorso=1&heroForm=athletic&humanoidLiveTorso=1&humanoidJointReview=1&humanoidBiped=1&humanoidCombatReview=1&humanoidLiveArms=1&humanoidLiveHead=1&humanoidTalons=1&humanoidJointDeformation=1&humanoidPalette=infernal&visualLighting=1&visualContact=1&arenaContrast=1&pistonReview=1&pistonFixture=1&preset=piston-fist&combatStage=duel';
+  const rows=[],url=host+'/?practice=1&g08=1&profile=1&director=1&heroCamera=1&heroFraming=1&heroDanger=1&heroTorso=1&heroForm=athletic&humanoidLiveTorso=1&humanoidJointReview=1&humanoidBiped=1&humanoidCombatReview=1&humanoidLiveArms=1&humanoidLiveHead=1&humanoidTalons=1&humanoidJointDeformation=1&humanoidPalette=infernal&visualLighting=1&visualContact=1&arenaContrast=1&pistonReview=1&pistonFixture=1&preset=piston-fist&combatStage=duel&duelEvidence=1';
   const save=()=>writeFile(output+'/g14-duel-camera.json',JSON.stringify({commit:process.env.GITHUB_SHA,rows,scope:'actual stationary practice in existing arena; presentation experiment only'},null,2));
   for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
    const c=await browser.newContext({viewport,reducedMotion:'no-preference',deviceScaleFactor:1}),page=await c.newPage();observe(page);
    try{
-    await page.goto(url);await gameReady(page);assert.equal(await page.locator('#stage').getAttribute('data-duel-camera'),'true');assert.equal(await page.locator('#auto').isChecked(),false);
+    await page.goto(url);await gameReady(page);assert.equal(await page.locator('#stage').getAttribute('data-duel-camera'),'true');assert.equal(await page.locator('#stage').getAttribute('data-duel-diagnostics'),'true');assert.equal(await page.locator('#auto').isChecked(),false);
     const first=await page.waitForFunction(()=>{const e=JSON.parse(document.querySelector('#stage').dataset.duelEvidence??'null');return e?.bounds?.vertices>0?e:false;});
     const initial=await first.jsonValue();await first.dispose();
     const hit=await page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,e=JSON.parse(d.duelEvidence??'null'),p=JSON.parse(d.pistonEvidence??'null');return e?.bounds?.vertices>0&&p?.receipt?.target?.hpDamage>0&&p?.art?.mode==='piston'&&p.motion?.piston?.id===p.receipt.attackId?{e,p}:false;},{},{timeout:30000});
@@ -109,6 +109,11 @@ try{
       const moved=await page.waitForFunction(start=>{const e=JSON.parse(document.querySelector('#stage').dataset.duelEvidence??'null');return e&&!e.automaticMovement&&e.position.x>start.x+1?e:false;},active.e.position,{timeout:10000});
       rows.push({label:'manual-movement',value:await moved.jsonValue()});await moved.dispose();
      }finally{await page.keyboard.up('d');}
+     await page.goto(url.replace('&duelEvidence=1',''));await gameReady(page);
+     assert.equal(await page.locator('#stage').getAttribute('data-duel-camera'),'true');assert.equal(await page.locator('#stage').getAttribute('data-duel-diagnostics'),'false');
+     await page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,p=JSON.parse(d.pistonEvidence??'null');return p?.receipt?.target?.hpDamage>0&&p.art?.mode==='piston';},{},{timeout:30000});
+     assert.equal(await page.locator('#stage').getAttribute('data-duel-evidence'),null);assert.equal(await page.locator('#auto').isChecked(),false);
+     rows.push({label:'normal-duel-no-exact-capture',accepted:true});
     }
     assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),null);
     assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:run-archive')),null);

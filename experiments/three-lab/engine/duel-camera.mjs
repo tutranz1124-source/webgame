@@ -3,6 +3,10 @@
 export function duelCameraEnabled(params,{piston,heroFraming,heroDanger}={}){
  return piston===true&&heroFraming===true&&heroDanger===true&&params.get('practice')==='1'&&params.get('combatStage')==='duel'&&params.get('benchmark')!=='1';
 }
+// Exact mesh projection is for explicit capture, not required to play the duel.
+export function duelDiagnosticsEnabled(params,duelEnabled){
+ return duelEnabled===true&&params.get('duelEvidence')==='1';
+}
 export function duelCameraTarget(target,threat,width,height){
  if(target?.mode!=='hero'||!threat||![target.distance,width,height].every(Number.isFinite)||width<=0||height<=0)return target;
  // Keep the established wide framing for danger, bosses and dense crowds.
