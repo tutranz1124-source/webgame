@@ -38,3 +38,13 @@ export function bridgeAutoMode(params,bridgeEnabled,sim){
 export function bridgeOpeningOptions(params,bridgeEnabled,preset,cosmeticOnlyGold){
  return cosmeticOnlyGold===true&&bridgeCoreOptions(bridgeEnabled,preset).battlefield==='bridge'&&params.get('bridgeOpening')==='paced'?{encounterWaves:true,bridgeOpeningPacing:true}:{};
 }
+
+// A29 approval covers compact geometry with paced opening and cosmetic-only Gold.
+// Wide stays the default and invalid requests do not activate compact mode.
+export function bridgeSizeOptions(params,bridgeEnabled,preset,cosmeticOnlyGold){
+ return bridgeOpeningOptions(params,bridgeEnabled,preset,cosmeticOnlyGold).bridgeOpeningPacing===true&&params.get('bridgeSize')==='compact'?{bridgeSize:'compact'}:{};
+}
+export function bridgeDeckLabel(bounds){
+ const w=bounds.maxX-bounds.minX,h=bounds.maxZ-bounds.minZ;
+ return 'Containment bridge · '+w+' × '+h;
+}

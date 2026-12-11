@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bridgePracticeEnabled,bridgeCoreOptions,createBridgeHost,bridgeObservation,bridgeAutoMode,bridgeOpeningOptions} from './bridge-practice-host.mjs';
+import {bridgePracticeEnabled,bridgeCoreOptions,createBridgeHost,bridgeObservation,bridgeAutoMode,bridgeOpeningOptions,bridgeSizeOptions,bridgeDeckLabel} from './bridge-practice-host.mjs';
 test('bridge is opt-in unsaved duel mode without injected fixtures',()=>{
  const p=new URLSearchParams('battlefield=bridge'),g={duel:true,practice:true,deck:true};
  assert.equal(bridgePracticeEnabled(p,g),true);for(const k of Object.keys(g))assert.equal(bridgePracticeEnabled(p,{...g,[k]:false}),false);
@@ -33,4 +33,18 @@ test('opening cadence is opt-in on cosmetic-only bridge starter practice',()=>{
  assert.deepEqual(bridgeOpeningOptions(p,false,'piston-fist',true),{});
  assert.deepEqual(bridgeOpeningOptions(p,true,'piston-fist',false),{});
  for(const value of ['1','standard','','unknown']){p.set('bridgeOpening',value);assert.deepEqual(bridgeOpeningOptions(p,true,'piston-fist',true),{});}
+});
+
+test('compact geometry is explicit and requires approved paced cosmetic-only bridge',()=>{
+ const p=new URLSearchParams('bridgeSize=compact&bridgeOpening=paced');
+ for(const preset of ['piston-fist','returning-spine'])assert.deepEqual(bridgeSizeOptions(p,true,preset,true),{bridgeSize:'compact'});
+ assert.deepEqual(bridgeSizeOptions(p,true,'base',true),{});assert.deepEqual(bridgeSizeOptions(p,false,'piston-fist',true),{});assert.deepEqual(bridgeSizeOptions(p,true,'piston-fist',false),{});
+ p.delete('bridgeOpening');assert.deepEqual(bridgeSizeOptions(p,true,'piston-fist',true),{});p.set('bridgeOpening','paced');p.set('bridgeSize','wide');assert.deepEqual(bridgeSizeOptions(p,true,'piston-fist',true),{});
+ assert.equal(bridgeDeckLabel({minX:420,maxX:780,minZ:530,maxZ:670}),'Containment bridge · 360 × 140');
+});
+test('switching exact deck rectangles disposes the old deck and restores original visibility',()=>{
+ const wide={minX:300,maxX:900,minZ:510,maxZ:690},compact={minX:420,maxX:780,minZ:530,maxZ:670},legacy=[{visible:true},{visible:false}],disposed=[];
+ const host=createBridgeHost({legacy,factory:bounds=>({group:{},layout:{bounds:{...bounds},instanceCount:21},drawBudget:3,dispose(){disposed.push(bounds);}})});
+ assert.deepEqual(host.sync({battlefield:'bridge',battleBounds:wide}).bounds,wide);assert.deepEqual(host.sync({battlefield:'bridge',battleBounds:compact}).bounds,compact);assert.deepEqual(disposed,[wide]);assert.deepEqual(legacy.map(n=>n.visible),[false,false]);
+ host.sync({battlefield:'arena'});assert.deepEqual(disposed,[wide,compact]);assert.deepEqual(legacy.map(n=>n.visible),[true,false]);
 });
