@@ -1,5 +1,5 @@
 // D30: bounded, read-only live presentation trace. Never drains core queues.
-export function combatTraceEnabled(params,bridge,profile){return bridge===true&&profile===true&&params.get('combatTrace')==='1';}
+export function combatTraceEnabled(params,bridge,profile,fixture=false){return (bridge===true||fixture===true)&&profile===true&&params.get('combatTrace')==='1';}
 export function traceTargets(enemies,position,active,limit=6){
  const impacted=new Set(active.filter(e=>e.target>=0).map(e=>e.target));
  return new Set(enemies.filter(e=>e.hp>0).sort((a,b)=>Number(impacted.has(b.id))-Number(impacted.has(a.id))||Math.hypot(a.x-position.x,a.y-position.y)-Math.hypot(b.x-position.x,b.y-position.y)||a.id-b.id).slice(0,limit).map(e=>e.id));

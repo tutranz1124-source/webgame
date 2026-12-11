@@ -18,3 +18,5 @@ test('trace samples actual pose and target-specific impact ids without inventing
  const a={root,body,core:{scale:v([1,2,3])},arms:[[0,0,0,{position:v([4,5,6])}]],visualKind:'enemy',gait:{moving:true,phase:2,lift:3}};
  const row=traceActor(a,7,9,[{id:11}],{phase:'approach'});assert.deepEqual(row.body,[2,3,4]);assert.deepEqual(row.impactIds,[11]);assert.equal(row.attackId,null);assert.equal(row.target,7);assert.equal(row.gait.moving,true);
 });
+
+test('fixture trace requires explicit profiled authorization',()=>{const p=new URLSearchParams('combatTrace=1');assert.equal(combatTraceEnabled(p,false,true,true),true);assert.equal(combatTraceEnabled(p,false,false,true),false);assert.equal(combatTraceEnabled(p,false,true,1),false);assert.equal(combatTraceEnabled(new URLSearchParams(),false,true,true),false);});

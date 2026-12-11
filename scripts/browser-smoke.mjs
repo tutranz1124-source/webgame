@@ -8,7 +8,8 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const host='http://127.0.0.1:4173',key='mutation-mayhem:profile';
 // D14/D15 descend from D13; preserve its inherited acceptance contract.
-const linkedContactReview=process.env.GITHUB_REF==='refs/heads/dev/g08-g14d33-linked-contact-review';
+const livingContactReview=process.env.GITHUB_REF==='refs/heads/dev/g08-g14d34-living-contact-review';
+const linkedContactReview=livingContactReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d33-linked-contact-review';
 const actualRef=linkedContactReview?'refs/heads/dev/g08-g14d32-contact-trace-host-review':process.env.GITHUB_REF;
 const reviewRef=inheritedBrowserRef(actualRef);
 const output='preview/g03-smoke';
@@ -125,7 +126,7 @@ try{
  if(['refs/heads/dev/g08-g14d23-bridge-live-review','refs/heads/dev/g08-g14d24-spine-yaw-review','refs/heads/dev/g08-g14d25-grounded-bridge-review','refs/heads/dev/g08-g14d26-combat-consolidation-review','refs/heads/dev/g08-g14d27-focused-enemy-bridge-review','refs/heads/dev/g08-g14d28-anchored-combat-review','refs/heads/dev/g08-g14d29-paced-combat-review','refs/heads/dev/g08-g14d30-combat-trace-review','refs/heads/dev/g08-g14d31-compact-combat-review','refs/heads/dev/g08-g14d32-contact-trace-host-review'].includes(actualRef)){
   const grounded=['refs/heads/dev/g08-g14d25-grounded-bridge-review','refs/heads/dev/g08-g14d26-combat-consolidation-review','refs/heads/dev/g08-g14d27-focused-enemy-bridge-review','refs/heads/dev/g08-g14d28-anchored-combat-review','refs/heads/dev/g08-g14d29-paced-combat-review','refs/heads/dev/g08-g14d30-combat-trace-review','refs/heads/dev/g08-g14d31-compact-combat-review','refs/heads/dev/g08-g14d32-contact-trace-host-review'].includes(actualRef);
   const rows=[],url=host+'/?practice=1&g08=1&profile=1&director=1&heroCamera=1&heroFraming=1&heroDanger=1&heroTorso=1&heroForm=athletic&humanoidLiveTorso=1&humanoidJointReview=1&humanoidBiped=1&humanoidCombatReview=1&humanoidLiveArms=1&humanoidLiveHead=1&humanoidTalons=1&humanoidJointDeformation=1&humanoidPalette=infernal&visualLighting=1&visualContact=1&pistonReview=1&preset=piston-fist&combatStage=duel&battlefield=bridge'+(grounded?'&groundedCombat=1':'');
-  const save=()=>writeFile(output+'/g14-live-bridge.json',JSON.stringify({commit:process.env.GITHUB_SHA,scope:'actual unseeded-host stationary bridge combat; no fixture enemies; visual bounds match core',rows},null,2));
+  const save=()=>writeFile(output+'/g14-live-bridge.json',JSON.stringify({commit:process.env.GITHUB_SHA,scope:livingContactReview?'separate live unmodified bridge and controlled existing high-HP fixture; not equivalent populations':'actual unseeded-host stationary bridge combat; no fixture enemies; visual bounds match core',rows},null,2));
   const c=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:'no-preference'}),page=await c.newPage();observe(page);
   try{
    await page.goto(url);await gameReady(page);assert.equal(await page.locator('#stage').getAttribute('data-bridge-review'),'true');assert.equal(await page.locator('#stage').getAttribute('data-bridge-mode'),'bridge');assert.equal(await page.locator('#auto').isChecked(),false);
@@ -181,29 +182,32 @@ try{
    }
    const wideTraceGate=async()=>{
    if(['refs/heads/dev/g08-g14d30-combat-trace-review','refs/heads/dev/g08-g14d31-compact-combat-review','refs/heads/dev/g08-g14d32-contact-trace-host-review'].includes(actualRef)){
-    await page.goto(url+'&bridgeOpening=paced&combatTrace=1&enemyDirector=1'+(linkedContactReview?'&contactTrace=1':''));await gameReady(page);
-    assert.equal(await page.locator('#stage').getAttribute('data-combat-trace-review'),'true');assert.equal(await page.locator('#auto').isChecked(),false);
+    await page.goto(livingContactReview?url.replace('&battlefield=bridge','')+'&pistonFixture=1&combatTrace=1&contactTrace=1':url+'&bridgeOpening=paced&combatTrace=1&enemyDirector=1'+(linkedContactReview?'&contactTrace=1':''));await gameReady(page);
+    assert.equal(await page.locator('#stage').getAttribute('data-combat-trace-review'),'true');if(livingContactReview){await page.locator('#auto').uncheck();}else assert.equal(await page.locator('#auto').isChecked(),false);
     // Capture bounded real simulation-frame sequences, not synthetic hits.
     const capture=async incoming=>{
-     const h=await page.waitForFunction(incoming=>{
+     const h=await page.waitForFunction(({incoming,fixture})=>{
       const rows=JSON.parse(document.querySelector('#stage').dataset.combatTrace??'[]');
       for(const row of rows)for(const event of row.events){
        if(event.dead||!(event.amount>0)||(incoming?event.target!==-1:event.target<0))continue;
+       if(fixture&&(row.scope!=='existing-piston-fixture'||(!incoming&&event.target!==99601)))continue;
+       const source=fixture&&incoming?row.contacts.find(c=>c.linked&&c.actorId===99601&&c.targetId===-1&&c.impactId===event.id&&c.hpDamage===event.amount&&c.born===event.born&&c.fatal===event.dead):null;
+       if(fixture&&incoming&&(!source||!row.enemies.some(e=>e.target===source.actorId&&e.coreMotion?.actorId===source.actorId)))continue;
        const get=r=>event.target===-1?r.player:r.enemies.find(e=>e.target===event.target);
        const contact=get(row);if(!contact?.visible||!contact.impactIds.includes(event.id))continue;
        const receipt=incoming?null:row.piston.find(p=>p.target?.impactId===event.id&&p.target.id===event.target&&p.target.hpDamage===event.amount);
        if(!incoming&&!receipt)continue;
        const before=rows.filter(r=>r.time<event.born&&get(r)?.visible).at(-1);
-       const after=rows.find(r=>r.time>=event.born+.34&&get(r)?.visible&&!get(r).impactIds.includes(event.id));
-       if(!before||!after)continue;
+       const after=rows.find(r=>r.time>=event.born+(fixture ? .36 : .34)&&get(r)?.visible&&!get(r).impactIds.includes(event.id));
+       if(!before||!after||(fixture&&!(get(before).hp>contact.hp)))continue;
        const sequence=rows.filter(r=>r.time>=before.time&&r.time<=after.time).map(r=>({time:r.time,actor:get(r)??null,motion:r.motion,player:r.player}));
-       if(sequence.some(r=>r.actor?.impactIds.includes(event.id)&&Math.hypot(r.actor.body[0],r.actor.body[2])>1e-5))return {event,receipt,sequence};
+       if((!fixture||sequence.length>=4)&&sequence.some(r=>r.actor?.impactIds.includes(event.id)&&Math.hypot(r.actor.body[0],r.actor.body[2])>1e-5))return {event,receipt,source,sequence};
       }return false;
-     },incoming,{timeout:90000});const value=await h.jsonValue();await h.dispose();return value;
+     },{incoming,fixture:livingContactReview},{timeout:livingContactReview?30000:90000});const value=await h.jsonValue();await h.dispose();return value;
     };
     const diagnostic=async(label,error)=>{rows.push({label,error:String(error),value:await page.evaluate(()=>JSON.parse(document.querySelector('#stage').dataset.combatTrace??'[]')).catch(()=>[])});await save();};
-    const outgoing=await capture(false).catch(async e=>{await diagnostic('outgoing trace timeout',e);throw e;});rows.push({label:'player to enemy contact sequence',value:outgoing});await save();assert.equal(outgoing.receipt.target.impactId,outgoing.event.id);
-    const incoming=await capture(true).catch(async e=>{await diagnostic('incoming trace timeout',e);throw e;});rows.push({label:'enemy to player contact sequence',value:incoming});await save();assert.equal(incoming.event.target,-1);
+    const outgoing=await capture(false).catch(async e=>{await diagnostic('outgoing trace timeout',e);throw e;});rows.push({label:livingContactReview?'controlled living fixture player to enemy contact sequence':'player to enemy contact sequence',value:outgoing});await save();assert.equal(outgoing.receipt.target.impactId,outgoing.event.id);
+    const incoming=await capture(true).catch(async e=>{await diagnostic('incoming trace timeout',e);throw e;});rows.push({label:livingContactReview?'controlled living fixture source-linked enemy to player contact sequence':'enemy to player contact sequence',value:incoming});await save();assert.equal(incoming.event.target,-1);
     await page.screenshot({path:output+'/g14-combat-trace.png'});
     // Fresh run for real input movement, turn and stop, separate from damage capture.
     await page.goto(url+'&bridgeOpening=paced&combatTrace=1');await gameReady(page);
@@ -246,7 +250,10 @@ try{
     rows.push({label:'compact without paced opening retains wide'});await save();pass('G14D30 actual compact bridge matched deck, stationary hits desktop and portrait, arena reset and wide fallback');
    }
    };
-   if(linkedContactReview){await compactTraceGate();await wideTraceGate();}else{await wideTraceGate();await compactTraceGate();}
+   if(livingContactReview){
+    const failures=[];for(const [name,gate] of [['living fixture and movement',wideTraceGate],['live compact bridge',compactTraceGate]]){try{await gate();}catch(e){failures.push(e);rows.push({label:name+' failure',error:String(e),value:await page.evaluate(()=>JSON.parse(document.querySelector('#stage').dataset.combatTrace??'[]')).catch(()=>[])});await save();await page.screenshot({path:output+'/g14-'+name.replaceAll(' ','-')+'-failure.png'}).catch(()=>{});}}
+    if(failures.length)throw new AggregateError(failures,'Combat evidence acceptance failed');
+   }else if(linkedContactReview){await compactTraceGate();await wideTraceGate();}else{await wideTraceGate();await compactTraceGate();}
   }finally{await save();await c.close();}
  }
  // D21: real accepted outbound, hit, return and catch; one core packet, no inferred flight.
