@@ -1,3 +1,4 @@
+import {exactSpineYaw} from '../experiments/three-lab/engine/spine-practice-host.mjs';
 import {heroScreenshotCrop} from '../experiments/three-lab/engine/crowded-hero-review.mjs';
 import {attachmentAcceptance,inheritedBrowserRef} from '../experiments/three-lab/engine/humanoid-attachment-acceptance.mjs';
 import {scorePosedClearance,summarizeClearance} from '../experiments/three-lab/engine/humanoid-clearance-evidence.mjs';
@@ -8,7 +9,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const host='http://127.0.0.1:4173',key='mutation-mayhem:profile';
 // D14/D15 descend from D13; preserve its inherited acceptance contract.
-const actualRef=process.env.GITHUB_REF;
+const actualRef=process.env.GITHUB_REF==='refs/heads/dev/g08-g14d23-spine-angle-review'?'refs/heads/dev/g08-g14d21-spine-live-review':process.env.GITHUB_REF;
 const reviewRef=inheritedBrowserRef(actualRef);
 const output='preview/g03-smoke';
 // D4 descends from D3: retain every inherited browser gate, including archive recovery.
@@ -108,9 +109,9 @@ try{
   };
   try{
    await page.goto(url);await gameReady(page);assert.equal(await page.locator('#stage').getAttribute('data-spine-review'),'true');assert.equal(await page.locator('#preset').inputValue(),'returning-spine');assert.equal(await page.locator('#auto').isChecked(),false);
-   const out=await capture('outbound','outbound');assert.equal(out.art.id,out.snapshot.id);assert.equal(out.art.attackId,out.snapshot.attackId);assert.deepEqual(out.art.position,[out.snapshot.x,12,out.snapshot.y]);assert.equal(out.art.yaw,-out.snapshot.angle);assert.equal(out.art.triangles,720);assert.ok(out.receipts.counts.launch>=1);
+   const out=await capture('outbound','outbound');assert.equal(out.art.id,out.snapshot.id);assert.equal(out.art.attackId,out.snapshot.attackId);assert.deepEqual(out.art.position,[out.snapshot.x,12,out.snapshot.y]);assert.ok(exactSpineYaw(out.art.yaw,out.snapshot.angle),'Outbound yaw must exactly match finite negated core angle');assert.equal(out.art.triangles,720);assert.ok(out.receipts.counts.launch>=1);
    await page.screenshot({path:output+'/g14-live-spine-outbound.png'});
-   const ret=await capture('returning','returning');assert.equal(ret.art.id,ret.snapshot.id);assert.equal(ret.art.returning,true);assert.deepEqual(ret.art.position,[ret.snapshot.x,12,ret.snapshot.y]);assert.ok(ret.receipts.counts.turn>=1);
+   const ret=await capture('returning','returning');assert.equal(ret.art.id,ret.snapshot.id);assert.equal(ret.art.returning,true);assert.ok(exactSpineYaw(ret.art.yaw,ret.snapshot.angle),'Returning yaw must exactly match finite negated core angle');assert.deepEqual(ret.art.position,[ret.snapshot.x,12,ret.snapshot.y]);assert.ok(ret.receipts.counts.turn>=1);
    await page.screenshot({path:output+'/g14-live-spine-return.png'});
    const caught=await capture('catch','catch');assert.equal(caught.catchPose.projectileId,caught.receipts.last.catch.projectileId);assert.equal(caught.catchPose.attackId,caught.receipts.last.catch.attackId);assert.equal(caught.snapshot,null);assert.ok(caught.receipts.counts.catch>=1);
    const dialogs=[];page.on('dialog',d=>{dialogs.push(d.message());return d.accept();});

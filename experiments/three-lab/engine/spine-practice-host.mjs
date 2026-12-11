@@ -19,3 +19,9 @@ export function observeSpineReceipts(previous,receipts){
  }
  return next;
 }
+
+// JSON evidence and Playwright may normalize -0 to +0. Rotation equality
+// remains exact for all finite nonzero angles; invalid inputs fail closed.
+export function exactSpineYaw(yaw,angle){
+ return Number.isFinite(yaw)&&Number.isFinite(angle)&&yaw===-angle;
+}
