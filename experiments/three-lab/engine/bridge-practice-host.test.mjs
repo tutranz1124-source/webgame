@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bridgePracticeEnabled,bridgeCoreOptions,createBridgeHost,bridgeObservation,bridgeAutoMode} from './bridge-practice-host.mjs';
+import {bridgePracticeEnabled,bridgeCoreOptions,createBridgeHost,bridgeObservation,bridgeAutoMode,bridgeOpeningOptions} from './bridge-practice-host.mjs';
 test('bridge is opt-in unsaved duel mode without injected fixtures',()=>{
  const p=new URLSearchParams('battlefield=bridge'),g={duel:true,practice:true,deck:true};
  assert.equal(bridgePracticeEnabled(p,g),true);for(const k of Object.keys(g))assert.equal(bridgePracticeEnabled(p,{...g,[k]:false}),false);
@@ -23,4 +23,14 @@ test('anchored steering is explicit and falls back on every non-bridge run',()=>
  for(const sim of [null,{}, {battlefield:'arena'}])assert.equal(bridgeAutoMode(p,true,sim),'standard');
  assert.equal(bridgeAutoMode(p,false,{battlefield:'bridge'}),'standard');
  for(const value of ['standard','1','', 'unknown']){p.set('bridgeAuto',value);assert.equal(bridgeAutoMode(p,true,{battlefield:'bridge'}),'standard');}
+});
+
+test('opening cadence is opt-in on cosmetic-only bridge starter practice',()=>{
+ const p=new URLSearchParams('bridgeOpening=paced');
+ const expected={encounterWaves:true,bridgeOpeningPacing:true};
+ for(const preset of ['piston-fist','returning-spine'])assert.deepEqual(bridgeOpeningOptions(p,true,preset,true),expected);
+ for(const preset of ['base','all','boss',null])assert.deepEqual(bridgeOpeningOptions(p,true,preset,true),{});
+ assert.deepEqual(bridgeOpeningOptions(p,false,'piston-fist',true),{});
+ assert.deepEqual(bridgeOpeningOptions(p,true,'piston-fist',false),{});
+ for(const value of ['1','standard','','unknown']){p.set('bridgeOpening',value);assert.deepEqual(bridgeOpeningOptions(p,true,'piston-fist',true),{});}
 });
