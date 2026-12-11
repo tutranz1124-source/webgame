@@ -4,13 +4,16 @@ export const RADIUS = 12;
 export const SPEED = 150;
 export const STEP = 1 / 60;
 export type BattlefieldId='arena'|'bridge';
+export type BridgeSize='wide'|'compact';
 export type BattlefieldBounds=Readonly<{minX:number;maxX:number;minZ:number;maxZ:number}>;
 const ARENA_BOUNDS:BattlefieldBounds=Object.freeze({minX:0,maxX:WORLD,minZ:0,maxZ:WORLD});
 // Gameplay y is renderer z. Provisional dimensions, not a production stage.
 const BRIDGE_BOUNDS:BattlefieldBounds=Object.freeze({minX:300,maxX:900,minZ:510,maxZ:690});
-export function battlefieldBounds(id:BattlefieldId='arena'):BattlefieldBounds{
+const COMPACT_BRIDGE_BOUNDS:BattlefieldBounds=Object.freeze({minX:420,maxX:780,minZ:530,maxZ:670});
+export function battlefieldBounds(id:BattlefieldId='arena',size:BridgeSize='wide'):BattlefieldBounds{
+  if(size!=='wide'&&size!=='compact')throw new RangeError('Unknown bridge size');
   if(id==='arena')return ARENA_BOUNDS;
-  if(id==='bridge')return BRIDGE_BOUNDS;
+  if(id==='bridge')return size==='compact'?COMPACT_BRIDGE_BOUNDS:BRIDGE_BOUNDS;
   throw new RangeError('Unknown battlefield');
 }
 export function clampBattlefield(p:Readonly<Vec>,bounds:BattlefieldBounds,inset=0):Vec{
@@ -24,9 +27,15 @@ export function battlefieldRay(p:Readonly<Vec>,dx:number,dy:number,bounds:Battle
   return Math.max(0,Math.min(limit,dx>0?(bounds.maxX-inset-p.x)/dx:dx<0?(bounds.minX+inset-p.x)/dx:Infinity,dy>0?(bounds.maxZ-inset-p.y)/dy:dy<0?(bounds.minZ+inset-p.y)/dy:Infinity));
 }
 /** Eight deterministic end-gate positions. Any seeded permutation of 16 visits all eight. */
-export function bridgeSpawnAnchor(anchor:number):Vec{
-  const b=BRIDGE_BOUNDS,i=anchor%8;
-  return {x:i%2===0?b.minX+28:b.maxX-28,y:(b.minZ+b.maxZ)/2+[-54,-18,18,54][Math.floor(i/2)]};
+export function bridgeSpawnAnchor(anchor:number,size:BridgeSize='wide'):Vec{
+  const b=battlefieldBounds('bridge',size),i=anchor%8;
+  return {x:i%2===0?b.minX+28:b.maxX-28,y:(b.minZ+b.maxZ)/2+(size==='compact'?[-45,-15,15,45]:[-54,-18,18,54])[Math.floor(i/2)]};
+}
+export function bridgeSpawnDistance(size:BridgeSize='wide'):number{
+  return size==='compact'?120:160;
+}
+export function bridgeMachineSites(size:BridgeSize='wide'):readonly Readonly<Vec>[]{
+  return size==='compact'?[{x:760,y:600},{x:440,y:600},{x:735,y:550},{x:465,y:650}]:[{x:820,y:600},{x:380,y:600},{x:720,y:550},{x:480,y:650}];
 }
 export function normalize(v: Vec): Vec {
   const length = Math.hypot(v.x, v.y);
@@ -37,7 +46,9 @@ export class Foundation {
   position: Vec = { x: 600, y: 600 };
   private readonly fieldId:BattlefieldId;
   private readonly fieldBounds:BattlefieldBounds;
-  constructor(battlefield:BattlefieldId='arena'){this.fieldId=battlefield;this.fieldBounds=battlefieldBounds(battlefield);}
+  private readonly fieldBridgeSize:BridgeSize;
+  constructor(battlefield:BattlefieldId='arena',size:BridgeSize='wide'){this.fieldId=battlefield;this.fieldBounds=battlefieldBounds(battlefield,size);this.fieldBridgeSize=battlefield==='bridge'?size:'wide';}
+  get bridgeSize():BridgeSize{return this.fieldBridgeSize;}
   get battlefield():BattlefieldId{return this.fieldId;}
   get battleBounds():BattlefieldBounds{return this.fieldBounds;}
   elapsed = 0;
