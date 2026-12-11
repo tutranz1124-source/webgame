@@ -56,3 +56,16 @@ export function createOrganSurfaceParams(THREE,bank){
   return {...maps,normalScale:new THREE.Vector2(u,v)};
  };
 }
+
+// Premium player organ treatments reuse the exact same three textures.
+// Do not map unverified skin/limb/eye UVs here; host owns those routes.
+const HERO_ORGAN_NORMAL=Object.freeze({gland:[.28,.42],bubble:[.06,.06],acid:[.20,.34],toxic:[.36,.22],adaptive:[.19,.38],charged:[.40,.24],electric:[.46,.22],ivory:[.62,.46],plate:[.76,.52]});
+export function createHeroOrganSurfaceParams(THREE,bank){
+ if(!bank)return null;
+ const maps=bank.materialParams();
+ return tag=>{
+  if(!Object.hasOwn(HERO_ORGAN_NORMAL,tag))return {};
+  const [u,v]=HERO_ORGAN_NORMAL[tag];
+  return {...maps,normalScale:new THREE.Vector2(u,v)};
+ };
+}

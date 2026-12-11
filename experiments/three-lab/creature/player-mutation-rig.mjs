@@ -6,13 +6,14 @@ import {createOrganGeometryBank,heroHornPoint} from './organ-shapes.mjs';
 import {passiveLayout,createPassiveRig} from './passive-visuals.mjs';
 import {applyLivingSkin} from './living-skin.mjs';
 import {createPlayerSkinPattern} from './skin-pattern.mjs';
+import {hornDetailRevealStep} from './materials.mjs';
 import {createShapeMorph} from './shape-morph.mjs';
 import {createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
 import {readArtSpecializations,forkTipAnchors,acceptedTendrilPose,acceptedSpinePose} from './specialization-art.mjs';
 import {createOrganicLimb} from './organic-limb.mjs';
 import {createNeckUVGeometry} from './neck-uv.mjs';
 
-export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank,heroDetail=false,torsoUnitGeometry=unitGeometry,torsoMaterial=null,bodyDuration=0,playerSkinPattern,limbMaterial=null,appendageLimbFactory=null,neckMaterial=null}){
+export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank,heroDetail=false,heroMaterials=false,torsoUnitGeometry=unitGeometry,torsoMaterial=null,bodyDuration=0,playerSkinPattern,limbMaterial=null,appendageLimbFactory=null,neckMaterial=null}){
  const controller=createCreatureController({bodyDuration,heroDetail}),nodes=new Map(),appendages=new Map(),anchors=new Map(),baseAnchors=new Map();
  const pattern=createPlayerSkinPattern(playerSkinPattern);
  const geometryBank=createOrganGeometryBank(unitGeometry),passives=createPassiveRig({THREE,actor,geometryBank,bank});
@@ -113,7 +114,8 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
     m.visible=o.visible&&visible.has(d.id);
     m.position.set(...d.offset.map(v=>v*layout.detailFactor));
     m.scale.set(...d.scale.map(v=>v*layout.detailFactor));
-    m.material=bank.get('player',d.material,o.materialCues);
+    const cues=heroMaterials===true&&o.id==='bioelectricHorn'?{...o.materialCues,detailRevealStep:hornDetailRevealStep(o.descriptor.rank,d.id,localGrowth?.bioelectricHorn,{reduced,quiet})}:o.materialCues;
+    m.material=bank.get('player',d.material,cues);
    }
   }
   // A3 specialization comes from accepted progression; B4.1 pose optional.
