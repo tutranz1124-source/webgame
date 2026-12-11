@@ -1,5 +1,6 @@
 // Original art inspection fixtures only. Never a playable build or combat event.
 import {ART_SPECIALIZATIONS} from './specialization-art.mjs';
+import {HERO_FORM_STUDIES} from '../anatomy.mjs';
 export const GALLERY_WEAPONS=Object.freeze(['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone']);
 export const GALLERY_RANKS=Object.freeze([1,3,5]);
 export function evolutionGalleryFixtures(){
@@ -67,4 +68,21 @@ export function galleryArtCues(time,reduced=false,fortressCue){
  const q=reduced?0:(1+Math.sin((Number.isFinite(time)?time:0)*5))/2,r=reduced?0:1-q;
  if(fortressCue==='pulse'||fortressCue==='break')return {fortressCharge:0,fortressRelease:fortressCue==='break'?r:0,fortressPulse:fortressCue==='pulse'?r:0};
  return {spitCharge:q,spitRelease:r,slapCharge:q,slapReach:r,bubbleCharge:q,bubbleRelease:r,electricCharge:q,electricRelease:r,fortressCharge:q,fortressRelease:r};
+}
+
+// Matched, static installed ranks for the G13 art gallery. These are not
+// real acquisition receipts, attacks or accepted gameplay snapshots.
+export function heroFormGalleryFixtures(){
+ return ['classic',...HERO_FORM_STUDIES].flatMap(form=>[0,...GALLERY_RANKS].map(rank=>({
+  id:'g13-hero-'+form+'-'+(rank===0?'base':rank),kind:'player',mode:'idle',art:true,
+  heroStudy:true,heroDetail:true,heroForm:form,heroMaterials:true,
+  progression:rank===0?{}:{chitinBlades:rank,bioelectricHorn:rank},
+  ...(rank?{chitinArt:true}:{}),
+ })));
+}
+// Only the explicit art fixtures enable the pilot. Legacy gallery rows and
+// all gameplay callers retain their existing rendering options.
+export function heroStudyRigOptions(fixture){
+ return fixture?.kind==='player'&&fixture.heroStudy===true
+  ?{heroDetail:true,heroForm:fixture.heroForm,heroMaterials:true}:{};
 }
