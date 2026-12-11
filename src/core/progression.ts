@@ -12,11 +12,6 @@ import type { GoldWallet } from './gold-economy.ts';
 export type UpgradeId = EvolutionId | XpWeaponId | 'serratedTissue' | 'adaptiveMembrane' | 'spit' | 'slappy' | 'bubble' | 'wiring' | 'fusion' | 'shock' | 'slobber' | 'acid' | 'handshake' | 'neural' | 'kinetic' | 'fortress' | 'attack' | 'speed' | 'health' | 'recover';
 export type Upgrade = Readonly<{id:UpgradeId;name:string;description:string;fusion?:FusionPreview;specializationOptions?:readonly Readonly<{id:SpecializationId;name:string;description:string}>[]}>;
 export type Offer = Readonly<{id:number;level:number;choices:ReadonlyArray<Upgrade>;fusionOptions?:readonly FusionPreview[]}>;
-// First-offer v2 preferences: only eligible choices may be used.
-export const STARTER_COMPLEMENTS=Object.freeze({
- spit:'wiring',slappy:'wiring',bubble:'bioelectricHorn',wiring:'spit',
- pistonFist:'returningSpine',returningSpine:'bone',sporeMortar:'wiring',reactiveCarapace:'spit'
-} as const satisfies Record<StarterWeaponId,UpgradeId>);
 export const BUBBLE_BALANCE=Object.freeze({damage:20});
 export const BUBBLE_RULES = Object.freeze({damage:18,rankDamage:5,interval:1.7,speed:70,life:2.4,contact:18,radius:62,range:300,cap:12});
 export const WIRING_RULES = Object.freeze({damage:11,rankDamage:4,interval:1.35,range:200,hop:90,visualLife:.18});
@@ -69,8 +64,6 @@ export class Progression {
   readonly pistonFistEnabled:boolean;
   readonly starterWeapon:StarterWeaponId;
   readonly bubbleBalanceEnabled:boolean;
-  readonly starterOfferEnabled:boolean;
-  readonly starterOfferDiverseEnabled:boolean;
   bioelectricHorn=0;
   readonly bioelectricHornEnabled:boolean;
   readonly evolutionEnabled:boolean;
@@ -94,7 +87,7 @@ export class Progression {
   }
   private history:FusionPreview[] = [];
   // Until the attack and confirmation UI ship, the normal game never opts in.
-  constructor(fusionEnabled=false,experimentalFusion=false,g08Fusion=false,evolutionEnabled=false,specializationEnabled=false,capstonesEnabled=false,fusionCapstonesEnabled=false,acidTrailEnabled=false,parasiteSeedsEnabled=false,chitinBladesEnabled=false,toxicGlandsEnabled=false,bioelectricHornEnabled=false,serratedTissueEnabled=false,adaptiveMembraneEnabled=false,cosmeticOnlyGold=false,pistonFistEnabled=false,starterWeapon:StarterWeaponId='spit',returningSpineEnabled=false,bubbleBalanceEnabled=false,sporeMortarEnabled=false,reactiveCarapaceEnabled=false,starterOfferEnabled=false,starterOfferDiverseEnabled=false,selectableStartersOnly=false){this.starterOfferEnabled=starterOfferEnabled===true;this.starterOfferDiverseEnabled=this.starterOfferEnabled&&starterOfferDiverseEnabled===true;this.reactiveCarapaceEnabled=reactiveCarapaceEnabled===true;this.sporeMortarEnabled=sporeMortarEnabled===true;this.bubbleBalanceEnabled=bubbleBalanceEnabled===true;this.returningSpineEnabled=returningSpineEnabled===true;this.pistonFistEnabled=pistonFistEnabled===true;this.starterWeapon=starterWeapon;if(!(selectableStartersOnly===true?availableSelectableStarterWeapons(this):availableStarterWeapons(this)).includes(starterWeapon))throw new RangeError('Unavailable starter weapon');this.spit=0;this[starterWeapon]=1;this.cosmeticOnlyGold=cosmeticOnlyGold===true;this.adaptiveMembraneEnabled=evolutionEnabled&&adaptiveMembraneEnabled===true;this.serratedTissueEnabled=evolutionEnabled&&serratedTissueEnabled===true;this.bioelectricHornEnabled=evolutionEnabled&&bioelectricHornEnabled===true;this.toxicGlandsEnabled=evolutionEnabled&&toxicGlandsEnabled===true;this.chitinBladesEnabled=evolutionEnabled&&chitinBladesEnabled===true;this.parasiteSeedsEnabled=evolutionEnabled&&parasiteSeedsEnabled===true;this.acidTrailEnabled=evolutionEnabled&&acidTrailEnabled===true;this.fusionCapstonesEnabled=fusionEnabled&&experimentalFusion&&g08Fusion&&fusionCapstonesEnabled===true;this.evolutionEnabled=evolutionEnabled;this.capstonesEnabled=evolutionEnabled&&capstonesEnabled===true;this.specializationEnabled=evolutionEnabled&&specializationEnabled;this.g08Fusion=g08Fusion;this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;}
+  constructor(fusionEnabled=false,experimentalFusion=false,g08Fusion=false,evolutionEnabled=false,specializationEnabled=false,capstonesEnabled=false,fusionCapstonesEnabled=false,acidTrailEnabled=false,parasiteSeedsEnabled=false,chitinBladesEnabled=false,toxicGlandsEnabled=false,bioelectricHornEnabled=false,serratedTissueEnabled=false,adaptiveMembraneEnabled=false,cosmeticOnlyGold=false,pistonFistEnabled=false,starterWeapon:StarterWeaponId='spit',returningSpineEnabled=false,bubbleBalanceEnabled=false,sporeMortarEnabled=false,reactiveCarapaceEnabled=false,selectableStartersOnly=false){this.reactiveCarapaceEnabled=reactiveCarapaceEnabled===true;this.sporeMortarEnabled=sporeMortarEnabled===true;this.bubbleBalanceEnabled=bubbleBalanceEnabled===true;this.returningSpineEnabled=returningSpineEnabled===true;this.pistonFistEnabled=pistonFistEnabled===true;this.starterWeapon=starterWeapon;if(!(selectableStartersOnly===true?availableSelectableStarterWeapons(this):availableStarterWeapons(this)).includes(starterWeapon))throw new RangeError('Unavailable starter weapon');this.spit=0;this[starterWeapon]=1;this.cosmeticOnlyGold=cosmeticOnlyGold===true;this.adaptiveMembraneEnabled=evolutionEnabled&&adaptiveMembraneEnabled===true;this.serratedTissueEnabled=evolutionEnabled&&serratedTissueEnabled===true;this.bioelectricHornEnabled=evolutionEnabled&&bioelectricHornEnabled===true;this.toxicGlandsEnabled=evolutionEnabled&&toxicGlandsEnabled===true;this.chitinBladesEnabled=evolutionEnabled&&chitinBladesEnabled===true;this.parasiteSeedsEnabled=evolutionEnabled&&parasiteSeedsEnabled===true;this.acidTrailEnabled=evolutionEnabled&&acidTrailEnabled===true;this.fusionCapstonesEnabled=fusionEnabled&&experimentalFusion&&g08Fusion&&fusionCapstonesEnabled===true;this.evolutionEnabled=evolutionEnabled;this.capstonesEnabled=evolutionEnabled&&capstonesEnabled===true;this.specializationEnabled=evolutionEnabled&&specializationEnabled;this.g08Fusion=g08Fusion;this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;}
   get fusionHistory():ReadonlyArray<FusionPreview>{return Object.freeze([...this.history]);}
   attack = 0;
   speed = 0;
@@ -174,22 +167,6 @@ export class Progression {
     if(this.evolutionEnabled)order.push(...EVOLUTION_IDS);
     const start=(this.level-1)*3%order.length;
     const ordered=order.slice(start).concat(order.slice(0,start)).flatMap(id=>choices.filter(c=>c.id===id)).slice(0,3);
-    // First earned offer only. Select from canonical eligibility; never grant a
-    // weapon, rank, slot, recovery, or XP. The existing fusion/specialization
-    // confirmation paths below retain precedence.
-    if(this.starterOfferEnabled&&this.level===1){
-      const baselineComplement=this.starterWeapon==='spit'?'wiring':'spit';
-      const diverseComplement=STARTER_COMPLEMENTS[this.starterWeapon];
-      const complement=this.starterOfferDiverseEnabled&&choices.some(c=>c.id===diverseComplement)?diverseComplement:baselineComplement;
-      const preferred:UpgradeId[]=[this.starterWeapon,complement,'health'];
-      const first:Upgrade[]=[];
-      for(const id of preferred){
-        const q=choices.find(c=>c.id===id);
-        if(q&&!first.some(c=>c.id===id))first.push(q);
-      }
-      for(const q of ordered)if(first.length<3&&!first.some(c=>c.id===q.id))first.push(q);
-      ordered.splice(0,ordered.length,...first);
-    }
     const fusionOptions=this.availableFusions(),fusion=fusionOptions[0];
     if(fusion){
       ordered.splice(2);

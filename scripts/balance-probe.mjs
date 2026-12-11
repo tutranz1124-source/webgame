@@ -8,7 +8,6 @@ import {validFusionRanks} from '../src/core/fusion.ts';
 import { STEP } from '../src/core/feasibility.ts';
 import { availableStarterWeapons } from '../src/core/xp-weapon-registry.ts';
 import { DIFFICULTY_TUNING_ID } from '../src/core/difficulty.ts';
-import { BOSS_RULES } from '../src/core/boss-director.ts';
 
 const cases=[
   {id:'ranged-xp-only',gold:0,style:'balanced',autoGold:false},
@@ -83,83 +82,21 @@ const starterCases=[0,17,2027].flatMap(seed=>['standard','hard'].flatMap(difficu
 })))));
 // Matched experiment: same 72 scenario IDs, only base Bubble damage gate changes.
 const bubbleBalanceCases=starterCases.map(c=>({...c,bubbleBalance:true}));
-// All eight starters share identical enabled catalog, Bubble candidate, seed,
-// difficulty and movement. Preserve historical six-starter selectors unchanged.
-const expandedStarterIds=availableStarterWeapons({pistonFistEnabled:true,returningSpineEnabled:true,sporeMortarEnabled:true,reactiveCarapaceEnabled:true});
-assert.equal(expandedStarterIds.length,8);
-const expandedStarterCases=bubbleBalanceCases.filter(c=>c.starterWeapon==='spit').flatMap(c=>expandedStarterIds.map(starterWeapon=>({
- ...c,id:c.id.replace('g14-starter-','g14-arsenal-').replace(/-spit$/,'-'+starterWeapon),
- starterWeapon,sporeMortar:true,reactiveCarapace:true
-})));
-const lateHardControl=expandedStarterCases.filter(c=>c.difficulty==='hard'&&!c.idle&&c.starterWeapon!=='reactiveCarapace');
-const lateHardTreatment=lateHardControl.map(c=>({...c,id:c.id.replace('g14-arsenal-','g14-late-pressure-'),lateHardPressure:true,comparisonId:c.id}));
-const bossCadenceTreatment=lateHardControl.map(c=>({...c,id:c.id.replace('g14-arsenal-','g14-boss-cadence-'),bossCadence:true,comparisonId:c.id}));
-// Same normal Hard settings as the A10/A17/A18 control. Only the
-// diagnostic movement input sampling changes, after scheduled boss time.
-const bossInputControl=lateHardControl.map(c=>({...c,id:c.id.replace('g14-arsenal-','g14-boss-input-control-'),bossObservation:true}));
-const bossInputTreatment=bossInputControl.map(c=>({...c,id:c.id.replace('g14-boss-input-control-','g14-boss-input-hold-'),bossInputHoldSteps:15,comparisonId:c.id}));
-const bossArmorTreatment=bossInputControl.map(c=>({...c,id:c.id.replace('g14-boss-input-control-','g14-boss-armor-'),bossPhaseArmor:true,comparisonId:c.id}));
-assert.equal(bossArmorTreatment.length,21);
-assert.equal(new Set(bossArmorTreatment.map(c=>c.comparisonId)).size,21);
-assert.equal(bossInputControl.length,21);assert.equal(bossInputTreatment.length,21);
-for(let i=0;i<21;i++){
- const {id,comparisonId,bossInputHoldSteps,...rest}=bossInputTreatment[i];
- const {id:controlId,...control}=bossInputControl[i];
- assert.equal(comparisonId,controlId);assert.equal(bossInputHoldSteps,15);assert.deepEqual(rest,control);
-}
-assert.equal(bossCadenceTreatment.length,21);
-assert.equal(new Set(bossCadenceTreatment.map(c=>c.comparisonId)).size,21);
-assert.equal(lateHardControl.length,21);assert.equal(lateHardTreatment.length,21);
-for(let i=0;i<21;i++){
- const {id,comparisonId,lateHardPressure,...rest}=lateHardTreatment[i];
- const {id:controlId,...control}=lateHardControl[i];
- assert.equal(comparisonId,controlId);assert.equal(lateHardPressure,true);assert.deepEqual(rest,control);
-}
-assert.equal(expandedStarterCases.length,96);
-assert.equal(new Set(expandedStarterCases.map(c=>c.id)).size,96);
-// Isolate the existing opt-in stationary XP policy, not weapon or enemy tuning.
-const arsenalIdleControl=expandedStarterCases.filter(c=>c.idle);
-const arsenalIdlePolicy=arsenalIdleControl.map(c=>({...c,id:c.id.replace('g14-arsenal-','g14-stationary-'),stationaryAware:true,baselineId:c.id}));
-const arsenalFirstOffer=expandedStarterCases.map(c=>({...c,id:c.id.replace('g14-arsenal-','g14-first-offer-'),starterOffer:true,baselineId:c.id}));
-const arsenalDiverseOffer=arsenalFirstOffer.map(c=>({...c,id:c.id.replace('g14-first-offer-','g14-diverse-offer-'),starterOfferDiverse:true,comparisonId:c.id}));
-assert.equal(arsenalDiverseOffer.length,96);
-assert.equal(new Set(arsenalDiverseOffer.map(c=>c.comparisonId)).size,96);
-assert.equal(arsenalFirstOffer.length,96);
-assert.equal(new Set(arsenalFirstOffer.map(c=>c.baselineId)).size,96);
-// Hold v1 offer composition and stationary scoring constant in both arms.
-const arsenalIdentityControl=arsenalFirstOffer.filter(c=>c.idle&&c.starterWeapon!=='reactiveCarapace').map(c=>({...c,id:c.id.replace('g14-first-offer-','g14-identity-control-'),stationaryAware:true,selectableStartersOnly:true}));
-const arsenalIdentityTreatment=arsenalIdentityControl.map(c=>({...c,id:c.id.replace('g14-identity-control-','g14-identity-treatment-'),starterIdentityAware:true,comparisonId:c.id}));
-assert.equal(arsenalIdentityControl.length,42);
-assert.equal(arsenalIdentityTreatment.length,42);
-for(let i=0;i<42;i++){
- const {id,comparisonId,starterIdentityAware,...rest}=arsenalIdentityTreatment[i];
- const {id:controlId,...control}=arsenalIdentityControl[i];
- assert.equal(comparisonId,controlId);assert.equal(starterIdentityAware,true);assert.deepEqual(rest,control);
-}
-assert.equal(arsenalIdleControl.length,48);
-assert.equal(arsenalIdlePolicy.length,48);
-for(let i=0;i<arsenalIdleControl.length;i++){
- const {id,baselineId,stationaryAware,...rest}=arsenalIdlePolicy[i];
- const {id:controlId,...control}=arsenalIdleControl[i];
- assert.equal(baselineId,controlId);
- assert.equal(stationaryAware,true);
- assert.deepEqual(rest,control);
-}
 const args=process.argv.slice(2);
 const seconds=args[0]===undefined?720:Number(args[0]);
 if(!Number.isInteger(seconds)||seconds<1||seconds>1800||args.length>2)throw new Error('Usage: node --experimental-strip-types scripts/balance-probe.mjs [seconds 1..1800] [scenario-id]');
-const selected=args[1]==='g14-boss-armor-treatment'?bossArmorTreatment:args[1]==='g14-boss-input-control'?bossInputControl:args[1]==='g14-boss-input-hold'?bossInputTreatment:args[1]==='g14-boss-cadence-treatment'?bossCadenceTreatment:args[1]==='g14-late-hard-control'?lateHardControl:args[1]==='g14-late-hard-treatment'?lateHardTreatment:args[1]==='g14-identity-control'?arsenalIdentityControl:args[1]==='g14-identity-treatment'?arsenalIdentityTreatment:args[1]==='g14-arsenal-diverse-offer'?arsenalDiverseOffer:args[1]==='g14-arsenal-first-offer'?arsenalFirstOffer:args[1]==='g14-arsenal-idle-control'?arsenalIdleControl:args[1]==='g14-arsenal-stationary'?arsenalIdlePolicy:args[1]==='g14-arsenal'?expandedStarterCases:args[1]==='g14-bubble-balance'?bubbleBalanceCases:args[1]==='g14-starters'?starterCases:args[1]==='g14-difficulty'?difficultyCases:args[1]==='g08-live-economy'?liveCases:args[1]==='g08-stationary-policy'?stationaryCases:args[1]==='g08-adaptive'?adaptiveCases:args[1]==='g08-serrated'?serratedCases:args[1]==='g08-mixed-fresh'?mixedFreshCases:args[1]==='g08-mixed-prebuilt'?mixedPrebuiltCases:args[1]==='g08-horn'?hornCases:args[1]==='g08-toxic-glands'?toxicCases:args[1]==='g08-chitin'?chitinCases:args[1]==='g08-parasite'?parasiteCases:args[1]==='g08-acid-trail'?acidTrailCases:args[1]==='g08-homeostasis'?homeostasisCases:args[1]==='g08-fracture'?fractureCases:args[1]==='g08-defense-first'?defenseFirstCases:args[1]==='g08-bastion'?bastionCases:args[1]==='g08-momentum'?momentumCases:args[1]==='g08-branches'?branchCases:args[1]==='g08-relay'?relayCases:args[1]==='g08-capstone'?capstoneCases:args[1]==='g08-focus'?focusCases:args[1]==='g08-fresh'?freshCases:args[1]==='g08-build-aware'?buildAwareCases:args[1]==='g08-wave'?waveCases:args[1]==='g08-boss'?bossCases:args[1]==='g08-survival'?survivalCases:args[1]==='g08-matched'?matchedCases:args[1]==='g08'?g08Cases:args[1]?[...cases,...g08Cases,...matchedCases,...survivalCases,...bossCases,...waveCases,...buildAwareCases,...freshCases,...focusCases,...capstoneCases,...branchCases,...relayCases,...momentumCases,...bastionCases,...defenseFirstCases,...fractureCases,...homeostasisCases,...acidTrailCases,...parasiteCases,...chitinCases,...toxicCases,...hornCases,...mixedFreshCases,...mixedPrebuiltCases,...serratedCases,...adaptiveCases,...stationaryCases,...liveCases,...difficultyCases,...starterCases,...expandedStarterCases,...arsenalIdlePolicy,...arsenalFirstOffer,...arsenalDiverseOffer,...arsenalIdentityControl,...arsenalIdentityTreatment,...lateHardTreatment,...bossCadenceTreatment,...bossInputControl,...bossInputTreatment,...bossArmorTreatment].filter(c=>c.id===args[1]):cases;
+const selected=args[1]==='g14-bubble-balance'?bubbleBalanceCases:args[1]==='g14-starters'?starterCases:args[1]==='g14-difficulty'?difficultyCases:args[1]==='g08-live-economy'?liveCases:args[1]==='g08-stationary-policy'?stationaryCases:args[1]==='g08-adaptive'?adaptiveCases:args[1]==='g08-serrated'?serratedCases:args[1]==='g08-mixed-fresh'?mixedFreshCases:args[1]==='g08-mixed-prebuilt'?mixedPrebuiltCases:args[1]==='g08-horn'?hornCases:args[1]==='g08-toxic-glands'?toxicCases:args[1]==='g08-chitin'?chitinCases:args[1]==='g08-parasite'?parasiteCases:args[1]==='g08-acid-trail'?acidTrailCases:args[1]==='g08-homeostasis'?homeostasisCases:args[1]==='g08-fracture'?fractureCases:args[1]==='g08-defense-first'?defenseFirstCases:args[1]==='g08-bastion'?bastionCases:args[1]==='g08-momentum'?momentumCases:args[1]==='g08-branches'?branchCases:args[1]==='g08-relay'?relayCases:args[1]==='g08-capstone'?capstoneCases:args[1]==='g08-focus'?focusCases:args[1]==='g08-fresh'?freshCases:args[1]==='g08-build-aware'?buildAwareCases:args[1]==='g08-wave'?waveCases:args[1]==='g08-boss'?bossCases:args[1]==='g08-survival'?survivalCases:args[1]==='g08-matched'?matchedCases:args[1]==='g08'?g08Cases:args[1]?[...cases,...g08Cases,...matchedCases,...survivalCases,...bossCases,...waveCases,...buildAwareCases,...freshCases,...focusCases,...capstoneCases,...branchCases,...relayCases,...momentumCases,...bastionCases,...defenseFirstCases,...fractureCases,...homeostasisCases,...acidTrailCases,...parasiteCases,...chitinCases,...toxicCases,...hornCases,...mixedFreshCases,...mixedPrebuiltCases,...serratedCases,...adaptiveCases,...stationaryCases,...liveCases,...difficultyCases,...starterCases].filter(c=>c.id===args[1]):cases;
 if(!selected.length)throw new Error('Unknown scenario: '+args[1]);
 
 function run(c){
-  const wallet=new GoldWallet(c.gold),sim=new VisualCombat(true,wallet,!!(c.melee||c.g08),!!c.ecosystem,{...(c.difficulty?{difficulty:c.difficulty,seed:c.seed,lateHardPressure:c.lateHardPressure===true}:{}),...(c.starterWeapon?{starterWeapon:c.starterWeapon,pistonFist:c.pistonFist,returningSpine:c.returningSpine,bubbleBalance:c.bubbleBalance===true,sporeMortar:c.sporeMortar===true,reactiveCarapace:c.reactiveCarapace===true,starterOffer:c.starterOffer===true,starterOfferDiverse:c.starterOfferDiverse===true,selectableStartersOnly:c.selectableStartersOnly===true}:{}),advancedBoss:!!c.advancedBoss,bossCadence:c.bossCadence===true,bossPhaseArmor:c.bossPhaseArmor===true,encounterWaves:!!c.encounterWaves,evolutionCapstones:!!c.capstones,fusionCapstones:!!c.fusionCapstones,mutationSynergies:!!c.mutationSynergies,defensiveSynergies:!!c.defensiveSynergies,acidTrail:!!c.acidTrail,parasiteSeeds:!!c.parasiteSeeds,chitinBlades:!!c.chitinBlades,toxicGlands:!!c.toxicGlands,bioelectricHorn:!!c.bioelectricHorn,serratedTissue:!!c.serratedTissue,adaptiveMembrane:!!c.adaptiveMembrane,...(c.liveEconomy?{pauseOnLevelUp:false,cosmeticOnlyGold:true}:{})},!!c.g08,!!c.evolution,!!c.specialization);
+  const wallet=new GoldWallet(c.gold),sim=new VisualCombat(true,wallet,!!(c.melee||c.g08),!!c.ecosystem,{...(c.difficulty?{difficulty:c.difficulty,seed:c.seed}:{}),...(c.starterWeapon?{starterWeapon:c.starterWeapon,pistonFist:c.pistonFist,returningSpine:c.returningSpine,bubbleBalance:c.bubbleBalance===true}:{}),advancedBoss:!!c.advancedBoss,encounterWaves:!!c.encounterWaves,evolutionCapstones:!!c.capstones,fusionCapstones:!!c.fusionCapstones,mutationSynergies:!!c.mutationSynergies,defensiveSynergies:!!c.defensiveSynergies,acidTrail:!!c.acidTrail,parasiteSeeds:!!c.parasiteSeeds,chitinBlades:!!c.chitinBlades,toxicGlands:!!c.toxicGlands,bioelectricHorn:!!c.bioelectricHorn,serratedTissue:!!c.serratedTissue,adaptiveMembrane:!!c.adaptiveMembrane,...(c.liveEconomy?{pauseOnLevelUp:false,cosmeticOnlyGold:true}:{})},!!c.g08,!!c.evolution,!!c.specialization);
   sim.setPause('start',false);
   // Explicit synthetic fixtures, not achievable-start or production win-rate evidence.
   if(c.melee){Object.assign(sim.progression,{spit:3,slappy:3});assert.ok(sim.openShop());const q=sim.shopOffers.find(q=>q.fusion?.recipe==='slobber-slapper');assert.ok(q&&sim.buyShopUpgrade(q,true));assert.ok(sim.closeShop());}
   if(c.build){Object.assign(sim.progression,c.build);sim.hp=sim.progression.maxHp;}
   if(c.specialization&&!c.fresh){assert.ok(sim.openShop());for(const [id,branch] of [['tendril','forked-tendril'],['bone','dense-spikes'],['membrane','quick-membrane'],['regeneration','fast-recovery']]){const q=sim.shopOffers.find(x=>x.id===id);assert.ok(q?.specializationOptions?.some(x=>x.id===branch));assert.ok(sim.buyShopUpgrade(q,true,branch));}assert.ok(sim.closeShop());}
   if(c.unstable){assert.ok(sim.progression.applyUnstable(c.unstable));sim.hp=sim.progression.maxHp;}
-  const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:c.autoGold||!!c.liveEconomy,style:c.style,...(c.buildAware?{buildAware:true}:{}),...(c.mutationFocus?{mutationFocus:c.mutationFocus}:{}),...(c.defenseFirst?{defenseFirst:true}:{}),...(c.stationaryAware?{stationaryAware:true}:{}),...(c.starterIdentityAware?{starterIdentityAware:true}:{})};
+  const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:c.autoGold||!!c.liveEconomy,style:c.style,...(c.buildAware?{buildAware:true}:{}),...(c.mutationFocus?{mutationFocus:c.mutationFocus}:{}),...(c.defenseFirst?{defenseFirst:true}:{}),...(c.stationaryAware?{stationaryAware:true}:{})};
   const checkpoints=[],earlyCheckpoints=[];
   const earlyMarks=[5,10,15,20,30,45,60,90,120];let earlyIndex=0;
   let observedOffer=null,offerSeenAt=0;const liveOffers={seen:0,waitSteps:0,waitSeconds:0,accepted:0};
@@ -167,48 +104,11 @@ function run(c){
   // Probe-only counters of observed actors; no simulation state, reward or RNG mutation.
   const waveExposure={normal:0,charger:0,shooter:0,other:0,shooterActorSteps:0,peakShooters:0,chargerActorSteps:0,peakChargers:0};let lastSeenEnemy=0;
   const bossPatterns={slam:0,reactor:0,inspection:0};let lastBossAttack=-1;
-  // Read-only observation. No new simulation events, clocks or RNG calls.
-  const bossObservation={spawnAt:null,activeAt:null,clearedAt:null,firstAttackAt:null,lastHp:null,
-    tierEntryAt:{1:null,2:null,3:null},phaseSteps:{approach:0,windup:0,recovery:0},attackStarts:0,
-    observedReleases:0,interruptedWindups:0,activeTicks:0,inputSamples:0,heldInputTicks:0,
-    postScheduleHpDamage:0,postScheduleBossHpDamage:0};
-  let observedBossId=null,previousBossPhase=null,previousAttackCount=0,heldMovement=null,heldTicks=0;
-  const observeBoss=()=>{
-    const encounter=sim.bossEncounter,e=sim.enemies.find(e=>e.boss&&e.hp>0),o=bossObservation;
-    if(e){
-      if(observedBossId===null){observedBossId=e.id;o.spawnAt=sim.elapsed;}
-      assert.equal(e.id,observedBossId,'single boss observation');
-      o.lastHp=e.hp;
-      if(encounter.status==='active'){
-        if(o.activeAt===null)o.activeAt=sim.elapsed;
-        o.activeTicks++;
-        if(o.tierEntryAt[encounter.tier]===null)o.tierEntryAt[encounter.tier]=sim.elapsed;
-        const phase=e.elite?.phase;
-        if(Object.hasOwn(o.phaseSteps,phase))o.phaseSteps[phase]++;
-        const attacks=e.boss.attacks;
-        assert.ok(attacks>=previousAttackCount);
-        if(attacks>previousAttackCount){
-          o.attackStarts+=attacks-previousAttackCount;
-          if(o.firstAttackAt===null)o.firstAttackAt=sim.elapsed;
-        }
-        if(previousBossPhase==='windup'&&phase==='recovery')o.observedReleases++;
-        previousBossPhase=phase;previousAttackCount=attacks;
-      }
-    }else if(encounter.status==='cleared'&&o.clearedAt===null){
-      o.clearedAt=sim.elapsed;o.lastHp=0;
-      if(previousBossPhase==='windup')o.interruptedWindups++;
-      previousBossPhase=null;
-    }
-  };
-  const earlyOfferDecisions=[];
-  // Record legal offered scores only in this matched experiment. Do not mutate
-  // offers, alter ranking or invoke an additional simulation step.
   const upgrades={},upgradeTimeline=[];const recordUpgrade=(id,choices,manual)=>{if(id){upgrades[id]=(upgrades[id]??0)+1;if((c.buildAware||c.fresh)&&upgradeTimeline.length<128)upgradeTimeline.push({id,at:Math.round(sim.elapsed*1000)/1000,choices:choices??null,...(manual?{manual}: {})});}};
   const capstoneReleases={'wide-lash':0,'spike-ring':0};let relayImpacts=0,momentumReleases=0,bastionPulses=0,fractureBursts=0;
-  const arsenalReceipts={mortarLaunches:0,mortarDetonations:0,mortarTargets:0,mortarEmptyBlasts:0,carapaceStrikes:0,carapaceHpDamage:0,carapaceIncomingHp:0};
   const defense={fortressPulses:0,fortressBreaks:0,fortressAbsorbed:0,membraneAbsorbed:0};let firstKillAt=null,firstLevelAt=null;
   let maxEnemies=0,maxThreat=0,damageTaken=0,minHpRatio=1,reason='sample-limit',lastCheckpoint=-1,steps=0;
-  const snapshot=()=>{const s=sim.runStats,p=sim.progression;return {elapsed:Math.round(s.elapsed*1000)/1000,phase:sim.runPhase,hp:sim.hp,maxHp:p.maxHp,kills:s.kills,level:s.level,xpCollected:s.xpCollected,...(c.g08?{xpEconomy:sim.xpEconomy}:{}),goldCollected:s.goldCollected,goldSpent:s.goldSpent,goldPending:s.goldPending,wallet:s.walletBalance,autoGoldSpent:s.autoGoldSpent,boss:sim.bossEncounter,build:{spit:p.spit,slappy:p.slappy,bubble:p.bubble,wiring:p.wiring,shock:p.shock,slobber:p.slobber,...(c.g08?{acid:p.acid,handshake:p.handshake,neural:p.neural,kinetic:p.kinetic,fortress:p.fortress,tendril:p.tendril,bone:p.bone,membrane:p.membrane,regeneration:p.regeneration,...(c.acidTrail?{acidTrail:p.acidTrail}:{}),...(c.parasiteSeeds?{parasiteSeeds:p.parasiteSeeds}:{}),...(c.chitinBlades?{chitinBlades:p.chitinBlades}:{}),...(c.toxicGlands?{toxicGlands:p.toxicGlands}:{}),...(c.bioelectricHorn?{bioelectricHorn:p.bioelectricHorn}:{}),...(c.pistonFist?{pistonFist:p.pistonFist}:{}),...(c.returningSpine?{returningSpine:p.returningSpine}:{}),...(c.sporeMortar?{sporeMortar:p.sporeMortar}:{}),...(c.reactiveCarapace?{reactiveCarapace:p.reactiveCarapace}:{}),...(c.serratedTissue?{serratedTissue:p.serratedTissue}:{}),...(c.adaptiveMembrane?{adaptiveMembrane:p.adaptiveMembrane}:{}),...(c.specialization?{specializations:p.specializations}:{})}:{}),attack:p.attack,speed:p.speed,health:p.health,unstable:p.unstableId}};};
+  const snapshot=()=>{const s=sim.runStats,p=sim.progression;return {elapsed:Math.round(s.elapsed*1000)/1000,phase:sim.runPhase,hp:sim.hp,maxHp:p.maxHp,kills:s.kills,level:s.level,xpCollected:s.xpCollected,...(c.g08?{xpEconomy:sim.xpEconomy}:{}),goldCollected:s.goldCollected,goldSpent:s.goldSpent,goldPending:s.goldPending,wallet:s.walletBalance,autoGoldSpent:s.autoGoldSpent,boss:sim.bossEncounter,build:{spit:p.spit,slappy:p.slappy,bubble:p.bubble,wiring:p.wiring,shock:p.shock,slobber:p.slobber,...(c.g08?{acid:p.acid,handshake:p.handshake,neural:p.neural,kinetic:p.kinetic,fortress:p.fortress,tendril:p.tendril,bone:p.bone,membrane:p.membrane,regeneration:p.regeneration,...(c.acidTrail?{acidTrail:p.acidTrail}:{}),...(c.parasiteSeeds?{parasiteSeeds:p.parasiteSeeds}:{}),...(c.chitinBlades?{chitinBlades:p.chitinBlades}:{}),...(c.toxicGlands?{toxicGlands:p.toxicGlands}:{}),...(c.bioelectricHorn?{bioelectricHorn:p.bioelectricHorn}:{}),...(c.pistonFist?{pistonFist:p.pistonFist}:{}),...(c.returningSpine?{returningSpine:p.returningSpine}:{}),...(c.serratedTissue?{serratedTissue:p.serratedTissue}:{}),...(c.adaptiveMembrane?{adaptiveMembrane:p.adaptiveMembrane}:{}),...(c.specialization?{specializations:p.specializations}:{})}:{}),attack:p.attack,speed:p.speed,health:p.health,unstable:p.unstableId}};};
   const check=()=>{
     const s=sim.runStats,p=sim.progression;
     assert.equal(wallet.balance,c.gold+s.goldCollected-s.goldSpent,'wallet conservation');
@@ -235,15 +135,6 @@ function run(c){
     const offer=sim.progression.offer;
     if(c.liveEconomy&&offer!==observedOffer){observedOffer=offer;offerSeenAt=sim.elapsed;if(offer)liveOffers.seen++;}
     const holdOffer=c.liveEconomy&&offer&&sim.elapsed+1e-8<offerSeenAt+.5;
-    const trackDecision=!!(c.starterWeapon&&(c.idle||c.starterOffer)&&offer&&!holdOffer&&earlyOfferDecisions.length<6);
-    const decisionEvidence=trackDecision?{
-      at:Math.round(sim.elapsed*1000)/1000,hp:sim.hp,maxHp:sim.progression.maxHp,level:sim.progression.level,
-      choices:offer.choices.map(q=>{
-        const context={progression:sim.progression,hp:sim.hp,nearbyEnemies:sim.enemies.filter(e=>e.hp>0&&(e.emergesAt??0)<=sim.elapsed&&Math.hypot(e.x-sim.position.x,e.y-sim.position.y)<=120).length};
-        const score=xpUpgradeScore(q.id,context,policy);
-        return {id:q.id,score:Number.isFinite(score)?score:null,specialization:!!q.specializationOptions};
-      })
-    }:null;
     if(holdOffer){assert.equal(sim.paused,false);liveOffers.waitSteps++;}
     else if(c.fresh&&offer&&(offer.choices.some(q=>q.id==='fusion'||q.specializationOptions))){
       // Explicit deterministic human-choice proxy for the probe only; production automation stays unchanged.
@@ -260,55 +151,17 @@ function run(c){
     }else{const decision=sim.autoUpgrade(policy);if(decision.kind==='xp'||decision.kind==='gold')recordUpgrade(decision.id,offer?.choices.map(q=>q.id));}
     if(sim.paused&&!sim.progression.offer){if(sim.runPhase==='settlement')continue;throw new Error('Unexpected pause: '+c.id);}
     if(c.liveEconomy&&offer&&!holdOffer&&sim.progression.offer!==offer)liveOffers.accepted++;
-    if(decisionEvidence&&sim.progression.offer!==offer){
-      const chosen=upgradeTimeline.at(-1);
-      earlyOfferDecisions.push({...decisionEvidence,selected:chosen?.id??null});
-    }
     const beforeAdvance=sim.elapsed;
-    let movement;
-    if(c.idle)movement={x:0,y:0};
-    else if(c.bossObservation&&sim.elapsed+1e-8>=BOSS_RULES.appearAt){
-      if(heldTicks===0){
-        heldMovement=autoPilot(sim);heldTicks=c.bossInputHoldSteps??1;bossObservation.inputSamples++;
-      }else bossObservation.heldInputTicks++;
-      movement=heldMovement;heldTicks--;
-    }else movement=autoPilot(sim);
-    sim.advance(STEP,movement);
-    if(c.bossObservation)observeBoss();
+    sim.advance(STEP,c.idle?{x:0,y:0}:autoPilot(sim));
     if(holdOffer){assert.ok(sim.elapsed>beforeAdvance,'held live XP offer must advance simulation');liveOffers.waitSeconds+=sim.elapsed-beforeAdvance;if(!sim.runResult)assert.equal(sim.progression.offer,offer,'pending live offer retains identity');}
     if(c.g08){for(const cue of sim.drainFusionCues()){if(c.fusionCapstones&&cue.weapon==='neural'&&cue.phase==='impact'&&cue.capstone==='execution-relay')relayImpacts++;if(c.momentumProbe&&cue.weapon==='kinetic'&&cue.phase==='release'&&cue.capstone==='momentum-shockwave')momentumReleases++;if(cue.weapon!=='fortress')continue;if(c.bastionProbe&&cue.phase==='pulse'&&cue.capstone==='bastion-pulse'&&cue.intercepted)bastionPulses++;if(cue.phase==='pulse')defense.fortressPulses++;if(cue.phase==='break')defense.fortressBreaks++;if(cue.phase==='absorb')defense.fortressAbsorbed+=cue.absorbed??0;}for(const cue of sim.drainEvolutionCues()){if(cue.weapon==='membrane'&&cue.phase==='absorb')defense.membraneAbsorbed+=cue.absorbed??0;if(c.capstones&&cue.phase==='release'&&cue.capstone)capstoneReleases[cue.capstone]++;if(c.mutationSynergies&&cue.weapon==='bone'&&cue.phase==='release')fractureBursts+=cue.targets?.filter(t=>t.synergy==='fracture-burst').length??0;}assert.ok(sim.shield>=0&&sim.shield<=sim.maxShield&&sim.membraneShield>=0&&sim.membraneShield<=sim.maxMembraneShield);}
     if(c.encounterWaves){const w=sim.encounterWave;wavePhases[w.phase]++;let newest=lastSeenEnemy,activeShooters=0,activeChargers=0;for(const e of sim.enemies){if(e.hp>0&&e.shooter)activeShooters++;if(e.hp>0&&e.charger)activeChargers++;if(e.id>lastSeenEnemy){const kind=e.shooter?'shooter':e.charger?'charger':e.boss||e.elite||e.variant||e.tactical||e.exploder||e.splitter?'other':'normal';waveExposure[kind]++;newest=Math.max(newest,e.id);}}lastSeenEnemy=newest;waveExposure.shooterActorSteps+=activeShooters;waveExposure.peakShooters=Math.max(waveExposure.peakShooters,activeShooters);waveExposure.chargerActorSteps+=activeChargers;waveExposure.peakChargers=Math.max(waveExposure.peakChargers,activeChargers);}
     if(c.advancedBoss){const a=sim.enemyAttackSnapshots.find(q=>q.kind==='boss');if(a?.pattern&&a.id!==lastBossAttack){lastBossAttack=a.id;bossPatterns[a.pattern]++;}}
-    if(c.sporeMortar){
-      for(const cue of sim.drainMortarCues()){
-        if(cue.phase==='launch')arsenalReceipts.mortarLaunches++;
-        else if(cue.phase==='detonate'){
-          arsenalReceipts.mortarDetonations++;
-          assert.ok(cue.targets.length<=4);
-          assert.equal(new Set(cue.targets.map(t=>t.id)).size,cue.targets.length);
-          arsenalReceipts.mortarTargets+=cue.targets.length;
-          if(!cue.targets.length)arsenalReceipts.mortarEmptyBlasts++;
-        }
-      }
-    }
-    if(c.reactiveCarapace){
-      for(const cue of sim.drainCarapaceCues()){
-        assert.ok(cue.incomingHpDamage>0);
-        arsenalReceipts.carapaceStrikes++;
-        arsenalReceipts.carapaceHpDamage+=cue.target.hpDamage;
-        arsenalReceipts.carapaceIncomingHp+=cue.incomingHpDamage;
-      }
-    }
     if(c.starterWeapon){
       sim.drainPistonCues();sim.drainSpineCues();
       const f=sim.returningSpineSnapshot;if(f)assert.ok(f.hitCount<=3,'one shared contact budget');
     }
-    for(const event of sim.drainImpacts()){
-      if(event.target===-1){
-        damageTaken+=event.amount;
-        if(c.bossObservation&&beforeAdvance+1e-8>=BOSS_RULES.appearAt)bossObservation.postScheduleHpDamage+=event.amount;
-      }else if(c.bossObservation&&observedBossId!==null&&event.target===observedBossId)bossObservation.postScheduleBossHpDamage+=event.amount;
-    }
+    for(const event of sim.drainImpacts())if(event.target===-1)damageTaken+=event.amount;
     if(firstKillAt===null&&sim.runStats.kills>0)firstKillAt=sim.elapsed;if(firstLevelAt===null&&sim.progression.level>1)firstLevelAt=sim.elapsed;
     maxEnemies=Math.max(maxEnemies,sim.enemies.length);maxThreat=Math.max(maxThreat,sim.threat);minHpRatio=Math.min(minHpRatio,sim.hp/sim.progression.maxHp);
     if(c.starterWeapon&&earlyIndex<earlyMarks.length&&sim.elapsed+1e-8>=earlyMarks[earlyIndex]){
@@ -328,14 +181,6 @@ function run(c){
     assert.ok(Math.abs(totals.hpDamage-contributions.total.hpDamage)<1e-6);assert.equal(totals.hits,contributions.total.hits);assert.equal(totals.kills,contributions.total.kills);assert.equal(totals.kills,sim.runStats.kills);
     assert.equal(sim.progression.starterWeapon,c.starterWeapon);
   }
-  if(c.sporeMortar){
-    const m=sim.sporeMortarStats;
-    assert.equal(arsenalReceipts.mortarLaunches,m.launches);
-    assert.equal(arsenalReceipts.mortarDetonations,m.detonations);
-    assert.ok(m.detonations<=m.launches&&m.launches-m.detonations<=1);
-  }
-  if(c.reactiveCarapace)assert.equal(arsenalReceipts.carapaceStrikes,sim.reactiveCarapaceStats.strikes);
-  if(c.bossObservation){assert.ok(bossObservation.observedReleases+bossObservation.interruptedWindups<=bossObservation.attackStarts);assert.ok(bossObservation.activeTicks>=Object.values(bossObservation.phaseSteps).reduce((a,b)=>a+b,0));}
-  return {id:c.id,fixture:c,reason,hostSteps:steps,...(c.bossObservation?{bossObservation:{...bossObservation,activeToClearSeconds:bossObservation.activeAt!==null&&bossObservation.clearedAt!==null?bossObservation.clearedAt-bossObservation.activeAt:null}}:{}),...(c.starterWeapon&&(c.idle||c.starterOffer)?{earlyOfferDecisions}:{}),...(c.sporeMortar&&c.reactiveCarapace?{arsenalReceipts,mortarStats:sim.sporeMortarStats,carapaceStats:sim.reactiveCarapaceStats}:{}),...(c.starterWeapon?{earlyCheckpoints,contributions,pistonStats:sim.pistonFistStats,spineStats:sim.returningSpineStats}:{}),...(c.liveEconomy?{liveOffers}:{}),damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),checkpoints,...(c.g08?{defense,firstKillAt,firstLevelAt,damage,upgrades,...((c.buildAware||c.fresh)?{upgradeTimeline}:{}),...(c.capstones?{capstoneReleases}:{}),...(c.fusionCapstones?{relayImpacts}:{}),...(c.momentumProbe?{momentumReleases}:{}),...(c.bastionProbe?{bastionPulses,bastionInterceptions:sim.bastionInterceptions}:{}),...(c.mutationSynergies?{fractureBursts}:{}),...(c.defensiveSynergies?{homeostasisRestored:sim.homeostasisRecovery.total}:{}),...(c.acidTrail?{acidTrailStats:sim.acidTrailStats}:{}),...(c.parasiteSeeds?{parasiteStats:sim.parasiteSeedsStats}:{}),...(c.chitinBlades?{chitinStats:sim.chitinBladeStats}:{}),...(c.toxicGlands?{toxicStats:sim.toxicGlandStats}:{}),...(c.bioelectricHorn?{hornStats:sim.bioelectricHornStats}:{}),...(c.serratedTissue?{serratedStats:sim.serratedTissueStats,serratedDiagnostics:sim.serratedTissueDiagnostics}:{}),...(c.adaptiveMembrane?{adaptiveStats:sim.adaptiveMembraneStats}:{}),...(c.fresh?{initial:checkpoints[0],fusionHistory:sim.progression.fusionHistory}:{}),interceptions:sim.projectileInterceptions,...(c.encounterWaves?{wavePhases,waveExposure}:{}),...(c.advancedBoss?{bossPatterns,terminalActors:sim.enemies.map(e=>({id:e.id,hp:e.hp,distance:Math.hypot(e.x-sim.position.x,e.y-sim.position.y),kind:e.boss?'boss':e.shooter?'shooter':e.charger?'charger':e.elite?'elite':e.tactical?.kind??e.variant??'normal',phase:e.elite?.phase??e.shooter?.phase??e.charger?.phase??null})),terminalPhase:sim.runPhase,terminalBoss:sim.bossEncounter}:{})}:{})};
+  return {id:c.id,fixture:c,reason,hostSteps:steps,...(c.starterWeapon?{earlyCheckpoints,contributions,pistonStats:sim.pistonFistStats,spineStats:sim.returningSpineStats}:{}),...(c.liveEconomy?{liveOffers}:{}),damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),checkpoints,...(c.g08?{defense,firstKillAt,firstLevelAt,damage,upgrades,...((c.buildAware||c.fresh)?{upgradeTimeline}:{}),...(c.capstones?{capstoneReleases}:{}),...(c.fusionCapstones?{relayImpacts}:{}),...(c.momentumProbe?{momentumReleases}:{}),...(c.bastionProbe?{bastionPulses,bastionInterceptions:sim.bastionInterceptions}:{}),...(c.mutationSynergies?{fractureBursts}:{}),...(c.defensiveSynergies?{homeostasisRestored:sim.homeostasisRecovery.total}:{}),...(c.acidTrail?{acidTrailStats:sim.acidTrailStats}:{}),...(c.parasiteSeeds?{parasiteStats:sim.parasiteSeedsStats}:{}),...(c.chitinBlades?{chitinStats:sim.chitinBladeStats}:{}),...(c.toxicGlands?{toxicStats:sim.toxicGlandStats}:{}),...(c.bioelectricHorn?{hornStats:sim.bioelectricHornStats}:{}),...(c.serratedTissue?{serratedStats:sim.serratedTissueStats,serratedDiagnostics:sim.serratedTissueDiagnostics}:{}),...(c.adaptiveMembrane?{adaptiveStats:sim.adaptiveMembraneStats}:{}),...(c.fresh?{initial:checkpoints[0],fusionHistory:sim.progression.fusionHistory}:{}),interceptions:sim.projectileInterceptions,...(c.encounterWaves?{wavePhases,waveExposure}:{}),...(c.advancedBoss?{bossPatterns,terminalActors:sim.enemies.map(e=>({id:e.id,hp:e.hp,distance:Math.hypot(e.x-sim.position.x,e.y-sim.position.y),kind:e.boss?'boss':e.shooter?'shooter':e.charger?'charger':e.elite?'elite':e.tactical?.kind??e.variant??'normal',phase:e.elite?.phase??e.shooter?.phase??e.charger?.phase??null})),terminalPhase:sim.runPhase,terminalBoss:sim.bossEncounter}:{})}:{})};
 }
 console.log(JSON.stringify({schema:1,difficultyTuning:DIFFICULTY_TUNING_ID,simulationSecondsLimit:seconds,scenarios:selected.map(run)},null,2));

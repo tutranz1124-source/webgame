@@ -53,7 +53,6 @@ export const STARTER_WEAPON_IDS=Object.freeze(['spit','slappy','bubble','wiring'
 export type StarterWeaponId=typeof STARTER_WEAPON_IDS[number];
 export function isStarterWeaponId(id:unknown):id is StarterWeaponId{return typeof id==='string'&&(STARTER_WEAPON_IDS as readonly string[]).includes(id);}
 export function availableStarterWeapons(gates:XpWeaponGates):readonly StarterWeaponId[]{return Object.freeze(STARTER_WEAPON_IDS.filter(id=>!isXpWeaponId(id)||xpWeaponEnabled(gates,id)));}
-
 // Reactive Carapace remains a legal XP mutation but is not a viable solo
 // starter in the current balance evidence. Keep the diagnostic catalog intact
 // so historical simulations and receipt fixtures are reproducible.

@@ -28,15 +28,3 @@ export function difficultyPressureAt(id:DifficultyId,elapsed:number):DifficultyP
  const hp=Math.max(0,Math.min(1,(at-HARD_RAMP.hpStart)/(HARD_RAMP.hpFull-HARD_RAMP.hpStart)));
  return Object.freeze({enemyHp:hp===1?target.enemyHp:1+(target.enemyHp-1)*hp,spawnInterval:pressure===1?target.spawnInterval:1+(target.spawnInterval-1)*pressure,threat:pressure===1?target.threat:1+(target.threat-1)*pressure});
 }
-
-// Isolated late Hard experiment. The existing first 300 seconds, boss HP,
-// actor caps, telegraphs and damage remain unchanged.
-export const LATE_HARD_PRESSURE_ID='g14-hard-late-pressure-v1' as const;
-export const LATE_HARD_PRESSURE=Object.freeze({start:300,full:450,enemyHp:1.4,spawnInterval:.72,threat:1.3});
-export function encounterPressureAt(id:DifficultyId,elapsed:number,lateHard=false):DifficultyPressure {
- const base=difficultyPressureAt(id,elapsed);
- if(id!=='hard'||lateHard!==true||!Number.isFinite(elapsed)||elapsed<=LATE_HARD_PRESSURE.start)return base;
- const target=LATE_HARD_PRESSURE,t=Math.min(1,(elapsed-target.start)/(target.full-target.start));
- const blend=(from:number,to:number)=>t===1?to:from+(to-from)*t;
- return Object.freeze({enemyHp:blend(base.enemyHp,target.enemyHp),spawnInterval:blend(base.spawnInterval,target.spawnInterval),threat:blend(base.threat,target.threat)});
-}
