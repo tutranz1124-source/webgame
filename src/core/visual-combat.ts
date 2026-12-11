@@ -276,13 +276,13 @@ export class VisualCombat extends Foundation {
     if(f){
       if(at-f.born+1e-9>=SPINE_RULES.maxLife){this.spineCue(f,'expire');this.spineFlight=null;return;}
       const from={x:f.x,y:f.y},to=spineSegment(f,this.position,dt);
+      if(f.phase==='returning'&&to.length>0)f.angle=Math.atan2(to.y-f.y,to.x-f.x);
       for(const e of spineContacts(from,to,this.enemies,at,f.hitIds)){
         f.hitIds.add(e.id); // Shield-only contact also consumes this target, never retry on return.
         const before=e.hp,impactId=this.hit(e,f.damage,from,'spit','returningSpine')??null,hpDamage=before-Math.max(0,e.hp);
         if(hpDamage>0)this.spineHits++;
         this.spineCue(f,'hit',Object.freeze({id:e.id,x:e.x,y:e.y,hpDamage,impactId}));
       }
-      if(f.phase==='returning'&&to.length>0)f.angle=Math.atan2(to.y-f.y,to.x-f.x);
       f.x=to.x;f.y=to.y;
       if(f.phase==='outbound'){
         f.remaining=Math.max(0,f.remaining-to.length);

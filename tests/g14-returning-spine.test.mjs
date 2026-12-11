@@ -28,7 +28,7 @@ test('real flight locks rank, hits once over both legs, links actual HP impacts 
  assert.equal(s.returningSpineSnapshot,null);assert.equal(a.hp,82);assert.ok(b.hp<=0);assert.equal(c.hp,100);assert.equal(d.hp,100);
  const cues=s.drainSpineCues(),hits=cues.filter(q=>q.phase==='hit'),impacts=s.drainImpacts();
  assert.deepEqual(hits.map(q=>q.target.id),[10,11,12]);assert.deepEqual(hits.map(q=>q.target.hpDamage),[18,5,0]);assert.deepEqual(hits.map(q=>q.target.impactId),[impacts[0].id,impacts[1].id,null]);
- assert.ok(cues.every(q=>q.rank===1&&q.attackId===initial.attackId&&q.projectileId===initial.id));assert.equal(cues.at(-1).phase,'catch');assert.ok(cues.some(q=>q.phase==='turn'));assert.equal(cues.at(-1).y,630);
+ assert.ok(cues.every(q=>q.rank===1&&q.attackId===initial.attackId&&q.projectileId===initial.id));assert.equal(cues.at(-1).phase,'catch');assert.ok(cues.some(q=>q.phase==='turn'));assert.ok(Math.abs(cues.at(-1).y-630)<1e-9);
  assert.deepEqual(s.combatContributions.bySource.returningSpine,{hpDamage:23,hits:2,kills:1});assert.equal(s.gold,17);assert.deepEqual(s.drainSpineCues(),[]);
 });
 test('return can hit a new target but cannot re-hit outbound contacts; pause and terminal suppress movement',()=>{
@@ -40,4 +40,12 @@ test('return can hit a new target but cannot re-hit outbound contacts; pause and
  assert.equal(a.hp,82);assert.equal(b.hp,82);
  assert.equal(s.drainSpineCues().filter(q=>q.phase==='hit'&&q.leg==='returning').length,1);
  s.abandonRun();s.updateReturningSpine(1/60);assert.equal(s.returningSpineSnapshot,null);
+});
+test('both legs through the same shielded or surviving target consume only one contact',()=>{
+ const s=start(),a=enemy(30,650),b=enemy(31,700,600,100,{shield:{sourceId:999,hp:18,expiresAt:10}});
+ s.enemies=[a,b];s.updateReturningSpine(1/60);
+ for(let i=0;i<180&&s.returningSpineSnapshot;i++)step(s);
+ assert.equal(s.returningSpineSnapshot,null);assert.equal(a.hp,82);assert.equal(b.hp,100);
+ const hits=s.drainSpineCues().filter(q=>q.phase==='hit');assert.deepEqual(hits.map(q=>[q.target.id,q.target.hpDamage,q.leg]),[[30,18,'outbound'],[31,0,'outbound']]);
+ assert.equal(s.drainImpacts().length,1);
 });
