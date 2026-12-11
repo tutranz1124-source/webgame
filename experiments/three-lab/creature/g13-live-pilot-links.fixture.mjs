@@ -55,3 +55,34 @@ test('actual shield-only contact is acknowledged without inventing a health impa
   assert.deepEqual(samplePlayerPresentation(quiet.state,input).pilotImpactLinks,{contacts:[],casts:[]});
  }
 });
+test('actual bounded impact queue eviction preserves historical Chitin receipt without fabricating a match',()=>{
+ const s=start();s.progression.chitinBlades=1;
+ const blade=s.chitinBladeSnapshots[0],victim=enemy(100,blade.x+2);
+ s.enemies.push(victim);s.updateChitinBlades(0);
+ // Real nonlethal core hits fill the separate bounded impact queue.
+ for(let i=0;i<128;i++){
+  const e=enemy(1000+i,800);s.enemies.push(e);
+  s.hit(e,1,s.position,'slap');
+ }
+ const events=drain(s);
+ assert.equal(events.chitin.length,1);
+ assert.equal(events.horn.length,0);
+ assert.equal(events.impacts.length,128);
+ const receipt=events.chitin[0];
+ assert.ok(receipt.hpDamage>0&&Number.isSafeInteger(receipt.impactId));
+ assert.ok(events.impacts.every(e=>e.id!==receipt.impactId));
+ assert.ok(events.impacts.every(e=>e.kind==='slap'&&e.amount===1));
+ const original=JSON.stringify(events),hp=s.enemies.map(e=>e.hp),kills=s.kills;
+ const input=frame(s,events),p=samplePlayerPresentation(null,input);
+ assert.equal(p.pilotImpactLinks.contacts.length,1);
+ const contact=p.pilotImpactLinks.contacts[0];
+ assert.equal(contact.id,receipt.id);
+ assert.equal(contact.target.targetId,receipt.targetId);
+ assert.equal(contact.target.impactId,receipt.impactId);
+ assert.equal(contact.target.hpDamage,receipt.hpDamage);
+ assert.equal(contact.target.status,'missing');
+ assert.deepEqual(samplePlayerPresentation(p.state,input).pilotImpactLinks,{contacts:[],casts:[]});
+ assert.deepEqual(drain(s),{chitin:[],horn:[],impacts:[]});
+ assert.equal(JSON.stringify(events),original);
+ assert.deepEqual(s.enemies.map(e=>e.hp),hp);assert.equal(s.kills,kills);
+});
