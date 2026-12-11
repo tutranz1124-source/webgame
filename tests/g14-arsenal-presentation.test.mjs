@@ -55,3 +55,36 @@ test('pause preserves simulation snapshots; terminal packet clears active visual
  const fresh=start('returningSpine').drainArsenalPresentation();assert.equal(fresh.terminal,false);assert.equal(fresh.time,0);assert.deepEqual(fresh.attacks,[]);assertEmpty(fresh);
  assert.equal(p.spine.rank,1);assert.equal(p.spineReceipts[0].phase,'launch');
 });
+
+test('confirmed paused Piston abandonment followed by a default starter creates a clean arsenal packet',()=>{
+ const wallet=new GoldWallet(0);
+ const common={cosmeticOnlyGold:true,pauseOnLevelUp:false};
+ const create=options=>{const s=new VisualCombat(true,wallet,false,false,{...common,...options},true,true,true);s.setPause('start',false);s.spawnTimer=1000;return s;};
+ const old=create({pistonFist:true,starterWeapon:'pistonFist',selectableStartersOnly:true});
+ old.enemies=[actor(old,99601,58,500)];
+ let accepted;
+ for(let i=0;i<180&&!accepted;i++){
+  old.advance(STEP,{x:0,y:0});
+  accepted=old.drainArsenalPresentation().pistonReceipts.find(r=>r.target.hpDamage>0);
+ }
+ assert.ok(accepted,'actual Piston receipt before restart');
+ assert.equal(old.progression.pistonFist,1);assert.equal(old.progression.spit,0);
+ old.setPause('manual',true);
+ const held=old.drainArsenalPresentation();
+ assert.equal(held.paused,true);assertEmpty(held);
+ assert.equal(old.abandonRun(),true,'confirmed abandonment must work while manually paused');
+ const terminal=old.drainArsenalPresentation();
+ assert.equal(terminal.terminal,true);assert.deepEqual(terminal.attacks,[]);assertEmpty(terminal);
+ const fresh=create({});
+ const initial=fresh.drainArsenalPresentation();
+ assert.equal(fresh.progression.spit,1);assert.equal(fresh.progression.pistonFist,0);
+ assert.equal(fresh.progression.pistonFistEnabled,false);
+ assert.equal(fresh.progression.activeSlots,1);
+ assert.deepEqual(initial.progression,{pistonFist:0,returningSpine:0,sporeMortar:0,reactiveCarapace:0});
+ assert.equal(initial.time,0);assert.equal(initial.paused,false);assert.equal(initial.terminal,false);
+ assert.deepEqual(initial.attacks,[]);assert.equal(initial.spine,null);assert.equal(initial.mortar,null);assertEmpty(initial);
+ fresh.enemies=[actor(fresh,99601,58,500)];
+ for(let i=0;i<180;i++){fresh.advance(STEP,{x:0,y:0});assertEmpty(fresh.drainArsenalPresentation());}
+ assert.equal(fresh.progression.pistonFist,0);assert.equal(wallet.balance,0);
+ assert.equal(old.drainArsenalPresentation().terminal,true);
+});
