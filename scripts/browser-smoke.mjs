@@ -8,7 +8,8 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const host='http://127.0.0.1:4173',key='mutation-mayhem:profile';
 // D14/D15 descend from D13; preserve its inherited acceptance contract.
-const actualRef=process.env.GITHUB_REF;
+// D21 is a cumulative D20 acceptance candidate; preserve every inherited gate.
+const actualRef=process.env.GITHUB_REF==='refs/heads/dev/g08-g14d21-practice-controls-review'?'refs/heads/dev/g08-g14d20-duel-camera-review':process.env.GITHUB_REF;
 const reviewRef=inheritedBrowserRef(actualRef);
 const output='preview/g03-smoke';
 // D4 descends from D3: retain every inherited browser gate, including archive recovery.
@@ -58,7 +59,9 @@ try{
   const rows=[],url=host+'/?practice=1&g08=1&profile=1&director=1&heroCamera=1&heroFraming=1&heroTorso=1&heroForm=athletic&humanoidLiveTorso=1&humanoidJointReview=1&humanoidBiped=1&humanoidCombatReview=1&humanoidLiveArms=1&humanoidLiveHead=1&humanoidTalons=1&humanoidJointDeformation=1&humanoidPalette=infernal&pistonReview=1&pistonFixture=1&preset=piston-fist';
   const save=()=>writeFile(output+'/g14-live-piston.json',JSON.stringify({commit:process.env.GITHUB_SHA,rows,scope:'real core rank-one starter, accepted hit and rendered pose; practice only'},null,2));
   try{
-   await page.goto(url);await gameReady(page);assert.equal(await page.locator('#stage').getAttribute('data-piston-review'),'true');assert.equal(await page.locator('#preset').inputValue(),'piston-fist');
+   await seed(page);
+   await page.goto(url);await gameReady(page);assert.equal(await page.locator('#stage').getAttribute('data-piston-review'),'true');
+   const savedProfile=await page.evaluate(k=>localStorage.getItem(k),key);assert.deepEqual(JSON.parse(savedProfile),{version:1,revision:0,gold:100});assert.equal(await page.locator('#preset').inputValue(),'piston-fist');
    const h=await page.waitForFunction(()=>{const v=JSON.parse(document.querySelector('#stage').dataset.pistonEvidence??'null');return v?.rank===1&&v.spit===0&&v.art?.mode==='piston'&&v.mode==='articulated'&&v.receipt?.target?.hpDamage>0&&v.motion?.piston?.id===v.receipt.attackId?v:false;},{},{timeout:30000});
    const active=await h.jsonValue();await h.dispose();rows.push({label:'accepted',active});await save();
    assert.equal(active.art.triangles,720);assert.equal(active.art.vertices,active.handGeometryVertices);assert.ok(active.accepted.some(a=>a.weapon==='pistonFist'&&a.id===active.receipt.attackId));assert.ok(active.receiptCount>=1);
@@ -66,10 +69,21 @@ try{
    await page.locator('#pause').click();await page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.pistonEvidence??'null')?.paused===true);
    const paused=JSON.parse(await page.locator('#stage').getAttribute('data-piston-evidence'));await page.waitForTimeout(250);const held=JSON.parse(await page.locator('#stage').getAttribute('data-piston-evidence'));assert.equal(held.time,paused.time);assert.equal(held.receiptCount,paused.receiptCount);
    rows.push({label:'paused',paused,held});await save();
-   const dialogs=[];page.on('dialog',d=>{dialogs.push(d.message());return d.accept();});
-   await page.locator('#preset').selectOption('base');assert.equal(await page.locator('#preset').inputValue(),'base');await gameReady(page);await page.waitForFunction(runId=>{const v=JSON.parse(document.querySelector('#stage').dataset.pistonEvidence??'null');return v?.runId>runId&&v.rank===0&&v.spit===1&&v.receiptCount===0;},active.runId);assert.ok(dialogs.some(s=>s.includes('Abandon this run')));rows.push({label:'base',value:JSON.parse(await page.locator('#stage').getAttribute('data-piston-evidence'))});
+   // Cancel first: the exact paused run, preset and accepted receipt must survive.
+   const dialogs=[];
+   const changePreset=async accept=>{
+    const handle=async d=>{dialogs.push({type:d.type(),message:d.message(),accept});if(accept&&d.type()==='confirm'&&d.message().startsWith('Abandon this run and forfeit '))await d.accept();else await d.dismiss();};
+    page.on('dialog',handle);try{await page.locator('#preset').selectOption('base');}finally{page.off('dialog',handle);}
+   };
+   await changePreset(false);
+   assert.equal(await page.locator('#preset').inputValue(),'piston-fist');
+   const cancelled=JSON.parse(await page.locator('#stage').getAttribute('data-piston-evidence'));
+   assert.equal(cancelled.runId,held.runId);assert.equal(cancelled.paused,true);assert.equal(cancelled.time,held.time);assert.equal(cancelled.receiptCount,held.receiptCount);assert.equal(cancelled.rank,1);
+   rows.push({label:'cancelled',cancelled,dialogs:[...dialogs]});await save();
+   assert.equal(dialogs.length,1);assert.equal(dialogs[0].type,'confirm');assert.match(dialogs[0].message,/^Abandon this run and forfeit /);
+   await changePreset(true);assert.equal(await page.locator('#preset').inputValue(),'base');await gameReady(page);await page.waitForFunction(runId=>{const v=JSON.parse(document.querySelector('#stage').dataset.pistonEvidence??'null');return v?.runId>runId&&v.rank===0&&v.spit===1&&v.receiptCount===0;},active.runId);assert.equal(dialogs.length,2);assert.equal(dialogs[1].type,'confirm');assert.match(dialogs[1].message,/^Abandon this run and forfeit /);rows.push({label:'base',value:JSON.parse(await page.locator('#stage').getAttribute('data-piston-evidence'))});
    assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:run-archive')),null);
-   assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:profile')),null);
+   assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),savedProfile);
    await save();pass('G14D19 actual Piston starter core receipt, animated right hand and reversible gauntlet');
   }finally{await save();await c.close();}
  }
@@ -87,6 +101,17 @@ try{
     const active=await hit.jsonValue();await hit.dispose();rows.push({viewport,initial,active});await save();
     assert.equal(active.e.automaticMovement,false);assert.deepEqual(active.e.position,initial.position);assert.equal(active.e.camera.mode,'hero');assert.ok(active.e.offset[0]>0&&active.e.bounds.heightFraction>0);assert.ok(active.p.receiptCount>=1);
     await page.screenshot({path:output+'/g14-duel-'+viewport.width+'.png'});
+    // Idle-first is not movement-locked: check manual input on desktop only.
+    if(viewport.width>viewport.height){
+     await page.evaluate(()=>document.activeElement?.blur());
+     await page.keyboard.down('d');
+     try{
+      const moved=await page.waitForFunction(start=>{const e=JSON.parse(document.querySelector('#stage').dataset.duelEvidence??'null');return e&&!e.automaticMovement&&e.position.x>start.x+1?e:false;},active.e.position,{timeout:10000});
+      rows.push({label:'manual-movement',value:await moved.jsonValue()});await moved.dispose();
+     }finally{await page.keyboard.up('d');}
+    }
+    assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),null);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:run-archive')),null);
    }finally{await save();await c.close();}
   }
   pass('G14D20 stationary Piston practice in side-oriented desktop and portrait duel camera');
