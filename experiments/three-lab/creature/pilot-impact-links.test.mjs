@@ -52,6 +52,13 @@ test('rank, geometry, timestamps and lifecycle gates fail safely with no delayed
  const a=run(null),b=run(a.state,{time:1.4,chitin:[{...c,id:2,born:1.39}],horn:[]});
  assert.deepEqual(b.links,{contacts:[],casts:[]});
 });
+test('rewind preserves consumed IDs, duplicate attack claims and unknown actor classes never match',()=>{
+ const a=run(null),b=run(a.state,{time:.95,chitin:[],horn:[]});
+ assert.deepEqual(b.links,{contacts:[],casts:[]});assert.deepEqual(run(b.state).links,{contacts:[],casts:[]});
+ const other={...h,id:2,targets:[{id:103,x:90,y:0,hpDamage:0,impactId:null}]};
+ assert.deepEqual(run(null,{horn:[h,other]}).links.casts.map(c=>c.attackStatus),['mismatch','mismatch']);
+ assert.equal(run(null,{impacts:[{...hit,creature:undefined},electric]}).links.contacts[0].target.status,'mismatch');
+});
 test('pilot correlation is optional metadata, never a second pose or damage response',()=>{
  const frame={time:1.01,dt:1/60,heading:0,progression:{chitinBlades:3,bioelectricHorn:5},animation:{attacks:[attack]},chitinResponse:{receipts:[c]}};
  const legacy=samplePlayerPresentation(null,frame);

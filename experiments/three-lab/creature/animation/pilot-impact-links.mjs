@@ -19,7 +19,7 @@ function link(target,receipt,kind,impacts,claims){
  else if(!id(impactId)||target.hpDamage<=0||claims.get(impactId)!==1)status='mismatch';
  else if(impacts.has(impactId)){
   const hit=impacts.get(impactId);
-  status=hit&&hit.kind===kind&&hit.creature!=='player'&&hit.target===target.id&&
+  status=hit&&hit.kind===kind&&['enemy','biter','intern','reject'].includes(hit.creature)&&hit.target===target.id&&
    hit.born===receipt.born&&hit.amount===target.hpDamage&&hit.x===target.x&&hit.y===target.y?'matched':'mismatch';
  }
  return freeze({targetId:target.id,x:target.x,y:target.y,hpDamage:target.hpDamage,impactId,status});
@@ -34,16 +34,20 @@ function matchCast(c,attacks){
 }
 export function samplePilotImpactLinks(previous,{time,enabled=false,reset=false,quiet=false,reduced=false,paused=false,chitin=[],horn=[],impacts=[],attacks=[]}={}){
  if(!enabled||!finite(time)||time<0)return {state:null,links:null};
- const old=!reset&&previous&&time>=previous.time?previous:null;
+ const old=!reset&&previous?previous:null;
+ const rewind=!!old&&time<old.time;
  let chitinHigh=old?.chitinHigh??0,hornHigh=old?.hornHigh??0;
  const contactRows=unique(batch(chitin)),castRows=unique(batch(horn)),impactRows=unique(batch(impacts)),attackRows=unique(batch(attacks));
- const claims=new Map();
+ const claims=new Map(),attackClaims=new Map();
  const claim=t=>{if(id(t?.impactId))claims.set(t.impactId,(claims.get(t.impactId)??0)+1);};
  // Duplicate ownership never becomes an accepted match, even across weapons.
  for(const c of contactRows.values())if(c)claim(c);
- for(const c of castRows.values())if(c)for(const t of batch(c.targets,16))claim(t);
+ for(const c of castRows.values())if(c){
+  if(id(c.attackId))attackClaims.set(c.attackId,(attackClaims.get(c.attackId)??0)+1);
+  for(const t of batch(c.targets,16))claim(t);
+ }
  const contacts=[],casts=[];
- const mute=reset||quiet||reduced||paused||!!(old&&time-old.time>.25);
+ const mute=reset||quiet||reduced||paused||rewind||!!(old&&time-old.time>.25);
  for(const [key,c] of [...contactRows].sort((a,b)=>a[0]-b[0])){
   if(key<=chitinHigh)continue;
   if(c&&(!finite(c.born)||c.born<0||c.born>time))continue;
@@ -64,7 +68,7 @@ export function samplePilotImpactLinks(previous,{time,enabled=false,reset=false,
     !Array.isArray(c.targets)||!c.targets.length||c.targets.length>16||
     !c.targets.every(validTarget)||unique(c.targets).size!==c.targets.length)continue;
   casts.push(freeze({id:key,attackId:c.attackId,born:c.born,rank:c.rank,x:c.x,y:c.y,angle:c.angle,length:c.length,halfWidth:c.halfWidth,
-   attackStatus:matchCast(c,attackRows),targets:freeze(c.targets.map(t=>link(t,c,'electric',impactRows,claims)))}));
+   attackStatus:attackClaims.get(c.attackId)===1?matchCast(c,attackRows):'mismatch',targets:freeze(c.targets.map(t=>link(t,c,'electric',impactRows,claims)))}));
  }
  return {state:freeze({time,chitinHigh,hornHigh}),links:freeze({contacts:freeze(contacts),casts:freeze(casts)})};
 }
