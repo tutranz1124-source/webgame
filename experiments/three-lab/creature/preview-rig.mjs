@@ -28,7 +28,7 @@ import {createBossMetamorphRig,createBossPartGeometryBank} from './boss-metamorp
 import {surfaceFrame,createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
 import {ornamentLayout,sculptOrnamentGeometry} from './species-ornaments.mjs';
 // Preview-only rig, independent of main.mjs, gameplay state and renderer host.
-export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroForm='classic',heroFaceStudy='baseline',heroLimbStudy='baseline',heroHumanoidStudy='baseline',heroHumanoidRefinement='baseline',heroHumanoidTorso='baseline',heroHumanoidExtremities='baseline',heroHumanoidMask='baseline',heroHumanoidPalette='bioelectric',starterWeaponArt=null,heroCoherentArmor=false,heroMaterials=false,enemyMinimal=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
+export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroForm='classic',heroFaceStudy='baseline',heroLimbStudy='baseline',heroHumanoidStudy='baseline',heroHumanoidRefinement='baseline',heroHumanoidTorso='baseline',heroHumanoidExtremities='baseline',heroHumanoidMask='baseline',heroHumanoidPalette='bioelectric',starterWeaponArt=null,heroCoherentArmor=false,heroSiegePiston=false,heroMaterials=false,enemyMinimal=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
  const cleanup=[],root=new THREE.Group(),body=new THREE.Group();
  root.add(body);scene.add(root);
  cleanup.push(()=>scene.remove(root));
@@ -102,7 +102,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  })():null;
  // Synthetic installed weapon reference only. Live host must supply actual
  // accepted snapshots and retain existing mutation-specific hand precedence.
- const starterGeometry=starterArt?own(createStarterArtGeometry(THREE,starterArt.weapon,starterArt.rank,{pistonStyle:coherent?'forged':'baseline'})):null;
+ const starterGeometry=starterArt?own(createStarterArtGeometry(THREE,starterArt.weapon,starterArt.rank,{pistonStyle:coherent?(heroSiegePiston===true?'siege':'forged'):'baseline'})):null;
  const starterMaterial=starterArt?mat(0xffffff,{vertexColors:true,roughness:.48}):null;
  const spineStudy=starterArt?.weapon==='returningSpine'?mesh(starterGeometry,starterMaterial,root):null;
  if(spineStudy)spineStudy.visible=false;
