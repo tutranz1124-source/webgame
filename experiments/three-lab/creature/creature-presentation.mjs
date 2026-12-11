@@ -5,6 +5,8 @@ import {DIRECT_MUTATION_IDS} from './animation/direct-mutations.mjs';
 import {sampleOrganMotion} from './animation/organ-motion.mjs';
 import {sampleMutationGrowth,applyMutationGrowth} from './animation/mutation-growth.mjs';
 import {sampleLocalGrowth} from './animation/local-growth.mjs';
+import {samplePilotImpactLinks} from './animation/pilot-impact-links.mjs';
+import {sampleHeroWeightTransfer,applyHeroWeightTransfer} from './animation/hero-weight-transfer.mjs';
 import {sampleFusionResponse} from './animation/fusion-response.mjs';
 import {sampleEvolutionResponse,applyEvolutionBody} from './animation/evolution-response.mjs';
 import {sampleCombatStyle,applyCombatStyle} from './animation/combat-styles.mjs';
@@ -27,14 +29,17 @@ export function samplePlayerPresentation(previous,input={}){
  const quiet=defeated||['settlement','victory','abandoned','defeat'].includes(input.runPhase);
  const heading=defeated&&old?.death?.active?old.heading:Number.isFinite(input.heading)?input.heading:0;
  // Opt-in authoritative snapshots. The G07 caller remains on its unchanged legacy path.
- const director=input.animation?sampleAnimationDirector(old?.director,{time:input.time,heading,progression,gait:input.gait,bounce:input.bounce,gaitRoll:input.gaitRoll,runPhase:input.runPhase,runOutcome:input.runOutcome,reduced,defeated,reset,attacks:input.animation.attacks,hit:input.animation.hit,paused:input.animation.paused}):null;
+ const director=input.animation?sampleAnimationDirector(old?.director,{time:input.time,heading,progression,gait:input.gait,bounce:input.bounce,gaitRoll:input.gaitRoll,runPhase:input.runPhase,runOutcome:input.runOutcome,reduced,defeated,reset,attacks:input.animation.attacks,hit:input.animation.hit,paused:input.animation.paused,heroLocomotion:input.animation.heroLocomotion===true}):null;
  const cues=director?director.pose.cues:legacyCues;
+ const pilotLinks=director&&input.animation.pilotImpactLinks?samplePilotImpactLinks(old?.pilotLinks,{
+  ...input.animation.pilotImpactLinks,attacks:input.animation.attacks,time:input.time,enabled:true,reset,
+  quiet,reduced,paused:!!input.animation.paused}):null;
  const organMotion=director?sampleOrganMotion(old?.organMotion,{time:input.time,progression,cues,paused:input.animation.paused,neutral:reduced||quiet,reset}):null;
  // Existing practice-gated director route observes committed core progression only.
  // Receipt-backed pilot replaces the old inferred whole-body acknowledgment.
  const receiptPilot=input.animation?.localGrowth===true&&input.animation.mutationReceipts!==undefined;
  const growth=director&&!receiptPilot?sampleMutationGrowth(old?.growth,{time:input.time,progression,reduced,quiet,reset}):null;
- const localGrowth=director&&input.animation?.localGrowth===true?sampleLocalGrowth(old?.localGrowth,{time:input.time,progression,enabled:true,reduced,quiet,reset,mutationReceipts:input.animation.mutationReceipts}):null;
+ const localGrowth=director&&input.animation?.localGrowth===true?sampleLocalGrowth(old?.localGrowth,{time:input.time,progression,enabled:true,reduced,quiet,reset,mutationReceipts:input.animation.mutationReceipts,anatomicalTransition:input.animation.anatomicalTransition===true}):null;
  // Separate opt-in: receipt-only A1 hosts need not enable continuous B1 snapshots.
  const fusionResponse=input.fusionResponse?sampleFusionResponse(old?.fusionResponse,{time:input.time,heading,progression,runPhase:input.runPhase,reduced,defeated,reset,receipts:input.fusionResponse.receipts,kineticCharge:input.fusionResponse.kineticCharge,shield:input.fusionResponse.shield,maxShield:input.fusionResponse.maxShield}):null;
  const evolutionResponse=input.evolutionResponse?sampleEvolutionResponse(old?.evolutionResponse,{time:input.time,heading,progression,runPhase:input.runPhase,reduced,defeated,reset,receipts:input.evolutionResponse.receipts,shield:input.evolutionResponse.shield,maxShield:input.evolutionResponse.maxShield,homeostasisRecovery:input.evolutionResponse.homeostasisRecovery,paused:!!(input.animation?.paused||input.evolutionResponse.paused)}):null;
@@ -64,11 +69,20 @@ export function samplePlayerPresentation(previous,input={}){
  const secondary=elastic?.motion??rawSecondary;
  if(!death.active){const result=applyPlayerSecondary(attack,arms,secondary);attack=result.attack;arms=result.arms;}
  // Authored additive style layer only for the authoritative director path.
- const combatStyle=director?sampleCombatStyle(director.pose.attacks,director.pose.heading,reduced||quiet,evolutionResponse?.pose,{directChoreography:input.animation?.directChoreography===true}):null;
+ let combatStyle=director?sampleCombatStyle(director.pose.attacks,director.pose.heading,reduced||quiet,evolutionResponse?.pose,{directChoreography:input.animation?.directChoreography===true}):null;
  if(combatStyle&&!reduced&&!quiet&&!death.active){
   const styled=applyCombatStyle(attack,body,arms,combatStyle);
   attack=styled.attack;body=styled.body;arms=finalGlandClearance?styled.arms:styled.arms.map(a=>handFloorClearance(a,body).arm);
   if(!finalGlandClearance)arms=clearAttachedGland(arms,attack,body);
+ }
+ const heroWeightTransfer=director&&input.animation?.heroWeightTransfer===true?sampleHeroWeightTransfer({
+  time:input.time,progression,attacks:director.pose.attacks,heading:director.pose.heading,
+  moving:director.pose.moving,chitinWeight:chitinResponse?.pose.weight,neutral:reduced||quiet||death.active
+ }):null;
+ if(heroWeightTransfer?.load&&combatStyle){
+  const grounded=applyHeroWeightTransfer(body,combatStyle,heroWeightTransfer);
+  body=grounded.body;combatStyle=grounded.style;
+  if(!finalGlandClearance)arms=clearAttachedGland(arms.map(a=>handFloorClearance(a,body).arm),attack,body);
  }
  // A2 receipt accents affect the torso only; no duplicate attacking limbs.
  if(evolutionResponse&&!reduced&&!quiet&&!death.active&&Object.values(evolutionResponse.pose.body).some(v=>v!==0)){
@@ -100,7 +114,7 @@ export function samplePlayerPresentation(previous,input={}){
  attack.gland.scale=attachment.glandScale;
  const acidMorph=sampleAcidMorph(old?.acidMorph,{attack,glandPosition,time:input.time,reduced,quiet,reset});
  attack.gut.scale=acidMorph.gutScale;
- return {state:{...(localGrowth?.state?{localGrowth:localGrowth.state}:{}),...(growth?.state?{growth:growth.state}:{}),...(elastic?{elastic:elastic.state}:{}),...(director?{director:director.state}:{}),...(organMotion?.state?{organMotion:organMotion.state}:{}),...(fusionResponse?{fusionResponse:fusionResponse.state}:{}),...(evolutionResponse?{evolutionResponse:evolutionResponse.state}:{}),...(chitinResponse?{chitinResponse:chitinResponse.state}:{}),death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,terminal:terminal.state,acidMorph:acidMorph.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},...(director?{animation:director.pose,combatStyle,...(growth?.state?{mutationGrowth:{weight:growth.weight,changed:growth.changed}}:{})}:{}),...(organMotion?.state?{organMotion:organMotion.organs}:{}),...(localGrowth?.state?{localGrowth:localGrowth.organs}:{}),...(fusionResponse?{fusionResponse:fusionResponse.pose}:{}),...(evolutionResponse?{evolutionResponse:evolutionResponse.pose}:{}),...(chitinResponse?{chitinResponse:chitinResponse.pose}:{}),heading,attack,death,fusion,body,arms,glandPosition,attachment,secondary,terminal,acidMorph};
+ return {state:{...(pilotLinks?.state?{pilotLinks:pilotLinks.state}:{}),...(localGrowth?.state?{localGrowth:localGrowth.state}:{}),...(growth?.state?{growth:growth.state}:{}),...(elastic?{elastic:elastic.state}:{}),...(director?{director:director.state}:{}),...(organMotion?.state?{organMotion:organMotion.state}:{}),...(fusionResponse?{fusionResponse:fusionResponse.state}:{}),...(evolutionResponse?{evolutionResponse:evolutionResponse.state}:{}),...(chitinResponse?{chitinResponse:chitinResponse.state}:{}),death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,terminal:terminal.state,acidMorph:acidMorph.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},...(director?{animation:director.pose,combatStyle,...(growth?.state?{mutationGrowth:{weight:growth.weight,changed:growth.changed}}:{})}:{}),...(heroWeightTransfer?{heroWeightTransfer}:{}),...(pilotLinks?.links?{pilotImpactLinks:pilotLinks.links}:{}),...(organMotion?.state?{organMotion:organMotion.organs}:{}),...(localGrowth?.state?{localGrowth:localGrowth.organs}:{}),...(fusionResponse?{fusionResponse:fusionResponse.pose}:{}),...(evolutionResponse?{evolutionResponse:evolutionResponse.pose}:{}),...(chitinResponse?{chitinResponse:chitinResponse.pose}:{}),heading,attack,death,fusion,body,arms,glandPosition,attachment,secondary,terminal,acidMorph};
 }
 
 export function creatureSurfaceTint(x,y,z,kind='enemy'){
