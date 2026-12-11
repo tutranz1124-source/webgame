@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {summarizeGoldIncome} from '../src/core/cosmetic-economy.mjs';
 const probe=fileURLToPath(new URL('../scripts/balance-probe.mjs',import.meta.url));
 function run(seconds,group){
  const args=['--experimental-strip-types',probe,String(seconds),...(group?[group]:[])];
@@ -16,6 +17,7 @@ function validate(seconds,group,expected){
   if(x.reason==='sample-limit')assert.ok(x.final.elapsed>=seconds-1e-6,x.id+' simulation stalled before sample limit');
   assert.ok(Number.isFinite(x.final.hp)&&x.final.hp>=0&&x.final.hp<=x.final.maxHp);
   assert.ok(x.maxEnemies<=36);
+  if(x.fixture.liveEconomy)console.log('G08_GOLD_INCOME '+JSON.stringify(summarizeGoldIncome(x)));
   console.log('G08_PROBE '+JSON.stringify({id:x.id,liveOffers:x.liveOffers,outcome:x.reason,elapsed:x.final.elapsed,hp:x.final.hp,maxHp:x.final.maxHp,kills:x.final.kills,level:x.final.level,damageTaken:x.damageTaken,maxEnemies:x.maxEnemies,goldSpent:x.final.goldSpent,build:x.final.build,defense:x.defense,xpEconomy:x.final.xpEconomy,damage:x.damage&&{total:x.damage.total,sources:Object.fromEntries(Object.entries(x.damage.sources).filter(([,v])=>v.hits>0)),firstHitAt:x.damage.firstHitAt,lastHit:x.damage.lastHit},upgrades:x.upgrades,upgradeTimeline:x.upgradeTimeline,initial:x.initial,fusionHistory:x.fusionHistory,capstoneReleases:x.capstoneReleases,relayImpacts:x.relayImpacts,momentumReleases:x.momentumReleases,bastionPulses:x.bastionPulses,bastionInterceptions:x.bastionInterceptions,fractureBursts:x.fractureBursts,homeostasisRestored:x.homeostasisRestored,acidTrailStats:x.acidTrailStats,parasiteStats:x.parasiteStats,chitinStats:x.chitinStats,toxicStats:x.toxicStats,hornStats:x.hornStats,serratedStats:x.serratedStats,serratedDiagnostics:x.serratedDiagnostics,adaptiveStats:x.adaptiveStats,interceptions:x.interceptions,bossPatterns:x.bossPatterns,wavePhases:x.wavePhases,waveExposure:x.waveExposure,terminalActors:x.terminalActors,terminalPhase:x.terminalPhase,terminalBoss:x.terminalBoss,firstKillAt:x.firstKillAt,firstLevelAt:x.firstLevelAt}));
  }
  if(group==='g08-wave'||group==='g08-build-aware'||group==='g08-fresh'||group==='g08-focus'||group==='g08-capstone'||group==='g08-branches'||group==='g08-defense-first'||group==='g08-homeostasis'){for(const x of result.scenarios){const e=x.waveExposure;assert.ok(e&&Object.values(e).every(v=>Number.isSafeInteger(v)&&v>=0));assert.ok(e.normal>0);assert.ok(e.peakShooters<=1);assert.ok(e.peakChargers<=2);const phaseSteps=Object.values(x.wavePhases).reduce((a,b)=>a+b,0);assert.ok(e.shooterActorSteps<=phaseSteps);assert.ok(e.chargerActorSteps<=2*phaseSteps);}}
