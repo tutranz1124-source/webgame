@@ -76,7 +76,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  const makeLimb=(p,count)=>{const l=coherent?createOrganicLimb(THREE,p,coherentLimbMaterial,count,8,{uv:!!limbMaps,humanoidPigment:{role:count===4?'arm':'leg',palette:heroPalette}}):createAdaptiveOrganicLimb(THREE,p,limbMaterial(skin),count,adaptive&&!player&&kind!=='professor',{uv:!!limbMaps});own(l);return l;};
  const legs=Array.from({length:upright?2:gameKind==='reject'||kind==='swarm'||kind==='armored'?6:4},()=>makeLimb(root,3));
  const arms=Array.from({length:2},()=>({limb:makeLimb(body,4),hand:orb(body,skin)}));
- const focusedLimbs=kind==='enemy'&&focusedEnemyLimbStudy===true?own(createFocusedEnemyLimbVisual({THREE,material:mat(skinColor,{flatShading:true})})):null;
+ const focusedLimbs=['enemy','biter'].includes(kind)&&focusedEnemyLimbStudy===true?own(createFocusedEnemyLimbVisual({THREE,material:mat(skinColor,{flatShading:true})})):null;
  if(focusedLimbs)root.add(focusedLimbs.mesh);
  const focusedPoint=focusedLimbs?new THREE.Vector3():null;
  const gland=orb(body,glandMat),gut=orb(body,gutMat),acidResidual=player?orb(body,glandMat):null;
