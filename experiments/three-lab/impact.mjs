@@ -1,9 +1,27 @@
 // Cosmetic reaction envelopes; no physics or gameplay writes.
 export const IMPACT_LIFE=.34,MAX_IMPACTS=32;
+// Shared cosmetic strength and type weighting. Amount is actual HP damage.
+export function impactStrength(amount){return Math.min(1,.35+Math.sqrt(Math.max(0,amount))*.12);}
+export function impactKindWeight(kind){return kind==='slap'||kind==='charge'?1:kind==='blast'?.9:kind==='bubble'?.7:kind==='electric'?.45:.75;}
+export function localImpactDirection(dx,dy,heading){
+ if(![dx,dy,heading].every(Number.isFinite))return [0,0];
+ const n=Math.max(1,Math.hypot(dx,dy)),c=Math.cos(heading),s=Math.sin(heading);
+ return [c*(dx/n)-s*(dy/n),s*(dx/n)+c*(dy/n)];
+}
+// Director-only angular reaction. D still owns legacy translation/compression.
+// Preserve the short existing hit-react window and do not add another impact event.
+export function sampleImpactAngles(event,t,heading){
+ if(!event||!Number.isFinite(t)||!Number.isFinite(event.born)||event.born<0||!Number.isFinite(event.amount)||event.amount<=0||t<event.born||t-event.born>=.22)return {pitch:0,roll:0};
+ const [x,z]=localImpactDirection(event.dx,event.dy,heading);
+ const u=Math.max(0,Math.min(1,1-(t-event.born)/.22));
+ const weight=u*impactStrength(event.amount)*impactKindWeight(event.kind);
+ return {pitch:z*weight*.08,roll:x*weight*.16};
+}
 export function impactPose(event,t,heading,reduced=false){
  const u=Math.max(0,Math.min(1,(t-event.born)/IMPACT_LIFE));
- const strength=Math.min(1,.35+Math.sqrt(Math.max(0,event.amount))*.12);
- const pulse=Math.exp(-7*u)*strength*(1-u),kick=reduced?0:pulse*5;
+ const strength=impactStrength(event.amount);
+ // Longer, monotonic recovery with the same initial impulse and lifetime.
+ const pulse=(1+4*u)*Math.exp(-6*u)*strength*(1-u)**2,kick=reduced?0:pulse*5;
  const localX=Math.cos(heading)*event.dx-Math.sin(heading)*event.dy;
  const localZ=Math.sin(heading)*event.dx+Math.cos(heading)*event.dy;
  return {u,flash:pulse,offsetX:localX*kick,offsetZ:localZ*kick,compress:reduced?1:1-.22*pulse,spread:reduced?1:1+.14*pulse,tilt:reduced?0:localX*pulse*.22};
@@ -30,7 +48,7 @@ export function combineImpactPoses(events,t,heading,reduced=false){
   const len=Math.hypot(e.dx,e.dy);
   const normalized={...e,dx:len>1?e.dx/len:e.dx,dy:len>1?e.dy/len:e.dy};
   const p=impactPose(normalized,t,heading,reduced);
-  const weight=e.kind==='slap'||e.kind==='charge'?1:e.kind==='blast'?.9:e.kind==='bubble'?.7:e.kind==='electric'?.45:.75;
+  const weight=impactKindWeight(e.kind);
   out.u=Math.min(out.u,p.u);out.flash=Math.max(out.flash,p.flash);
   out.offsetX+=p.offsetX*weight;out.offsetZ+=p.offsetZ*weight;
   out.compress-= (1-p.compress)*weight;out.spread+=(p.spread-1)*weight;out.tilt+=p.tilt*weight;
@@ -48,4 +66,23 @@ export function indexImpactsByTarget(events){
  const grouped=new Map();
  for(const e of events||[]){if(!e||!Number.isSafeInteger(e.target))continue;let list=grouped.get(e.target);if(!list){list=[];grouped.set(e.target,list);}list.push(e);}
  return grouped;
+}
+
+// G11B5: optional presentation-only visual mass. Apply once AFTER the existing
+// multi-hit composition. The host supplies known actor identity and phase;
+// never derive mass from HP, damage, or a warning's geometry.
+const MASS_PROFILES=Object.freeze({
+ armored:Object.freeze([.55,.68,.55]),
+ reject:Object.freeze([.48,.64,.48]),
+ boss:Object.freeze([.34,.55,.35])
+});
+export function weightImpactPose(pose,{kind,phase,reduced=false}={}){
+ if(!pose||reduced||!Object.hasOwn(MASS_PROFILES,kind))return pose;
+ if(![pose.offsetX,pose.offsetZ,pose.compress,pose.spread,pose.tilt].every(Number.isFinite))return pose;
+ const [travel,deform,angle]=MASS_PROFILES[kind];
+ // During an accepted tell or charge preserve its readable posture.
+ const brace=phase==='windup'||phase==='charge'?.65:1;
+ return {...pose,offsetX:pose.offsetX*travel*brace,offsetZ:pose.offsetZ*travel*brace,
+  compress:1+(pose.compress-1)*deform*brace,spread:1+(pose.spread-1)*deform*brace,
+  tilt:pose.tilt*angle*brace};
 }
