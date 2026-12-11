@@ -1,3 +1,4 @@
+import {SPINE_RULES,selectSpineTarget,launchSpine,spineSegment,spineContacts,type SpineFlight,type SpinePhase} from './returning-spine.ts';
 import {PISTON_RULES,pistonStats,selectPistonTarget} from './piston-fist.ts';
 import type {StarterWeaponId} from './xp-weapon-registry.ts';
 import {ADAPTIVE_RULES,adaptDamage,type Adaptation} from './adaptive-membrane.ts';
@@ -49,10 +50,11 @@ export type Sweep = Vec & {angle:number;born:number;radius?:number};
 export type ImpactKind = 'contact'|'spit'|'slap'|'bubble'|'electric'|'charge'|'blast'|'hostile';
 /** Additive presentation links: separate namespaces, exact simulation-time source and rank. */
 export type ChitinContactCue=Readonly<Vec & {id:number;bladeId:number;targetId:number;born:number;hpDamage:number;rank:number;bladeX:number;bladeY:number;bladeAngle:number;impactId:number|null}>;
+export type SpineCue=Readonly<Vec & {id:number;projectileId:number;attackId:number;rank:number;born:number;phase:'launch'|'turn'|'hit'|'catch'|'expire';leg:SpinePhase;angle:number;target?:Readonly<Vec&{id:number;hpDamage:number;impactId:number|null}>}>;
 export type PistonStrikeCue=Readonly<Vec & {id:number;attackId:number;rank:number;born:number;angle:number;range:number;target:Readonly<Vec&{id:number;hpDamage:number;impactId:number|null}>}>;
 export type HornDischargeCue=Readonly<Vec & {id:number;attackId:number;rank:number;born:number;angle:number;length:number;halfWidth:number;targets:readonly Readonly<Vec&{id:number;hpDamage:number;impactId:number|null}>[]}>;
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
-export type EcosystemOptions=Readonly<{difficulty?:DifficultyId;seed?:number;pistonFist?:boolean;starterWeapon?:StarterWeaponId;exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean;acidTrail?:boolean;parasiteSeeds?:boolean;chitinBlades?:boolean;toxicGlands?:boolean;bioelectricHorn?:boolean;serratedTissue?:boolean;adaptiveMembrane?:boolean;pauseOnLevelUp?:boolean;cosmeticOnlyGold?:boolean;settleDefeatGold?:boolean}>;
+export type EcosystemOptions=Readonly<{difficulty?:DifficultyId;seed?:number;pistonFist?:boolean;returningSpine?:boolean;starterWeapon?:StarterWeaponId;exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean;acidTrail?:boolean;parasiteSeeds?:boolean;chitinBlades?:boolean;toxicGlands?:boolean;bioelectricHorn?:boolean;serratedTissue?:boolean;adaptiveMembrane?:boolean;pauseOnLevelUp?:boolean;cosmeticOnlyGold?:boolean;settleDefeatGold?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
 export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';capstone?:'execution-relay'|'momentum-shockwave'|'bastion-pulse';innerRadius?:number;phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
 export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;capstone?:EvolutionCapstone;innerRadius?:number;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number;synergy?:'fracture-burst'}>[]}>;
@@ -81,6 +83,7 @@ export class VisualCombat extends Foundation {
         case 'toxicGlands':return Math.max(0,this.toxicNextPulse-this.elapsed);
         case 'bioelectricHorn':return Math.max(0,this.hornNextCast-this.elapsed);
         case 'pistonFist':return Math.max(0,this.pistonNextStrike-this.elapsed);
+        case 'returningSpine':return Math.max(0,this.spineNextLaunch-this.elapsed);
       }
     });
   }
@@ -251,6 +254,51 @@ export class VisualCombat extends Foundation {
     }
     this.bleedExposures=next;
   }
+  private spineNextLaunch=0;
+  private spineFlight:SpineFlight|null=null;
+  private spineSequence=0;
+  private spineLaunches=0;
+  private spineHits=0;
+  private spineCues:SpineCue[]=[];
+  get returningSpineStats(){return Object.freeze({launches:this.spineLaunches,hits:this.spineHits});}
+  get returningSpineSnapshot(){
+    const f=this.spineFlight;
+    return f&&!this.defeated&&!this.runResult&&!this.lifecycle.settlementReady?Object.freeze({id:f.id,attackId:f.attackId,rank:f.rank,born:f.born,x:f.x,y:f.y,angle:f.angle,phase:f.phase,hitCount:f.hitIds.size}):null;
+  }
+  drainSpineCues():SpineCue[]{const cues=this.spineCues;this.spineCues=[];return cues;}
+  private spineCue(f:SpineFlight,phase:SpineCue['phase'],target?:SpineCue['target']):void{
+    if(this.spineCues.length>=128)this.spineCues.shift();
+    this.spineCues.push(Object.freeze({id:++this.spineSequence,projectileId:f.id,attackId:f.attackId,rank:f.rank,born:this.elapsed,x:f.x,y:f.y,angle:f.angle,leg:f.phase,phase,...(target?{target}:{})}));
+  }
+  private updateReturningSpine(dt:number):void{
+    if(!this.progression.returningSpineEnabled||this.paused||this.defeated||this.runResult||this.lifecycle.settlementReady)return;
+    const f=this.spineFlight,at=this.elapsed;
+    if(f){
+      if(at-f.born+1e-9>=SPINE_RULES.maxLife){this.spineCue(f,'expire');this.spineFlight=null;return;}
+      const from={x:f.x,y:f.y},to=spineSegment(f,this.position,dt);
+      for(const e of spineContacts(from,to,this.enemies,at,f.hitIds)){
+        f.hitIds.add(e.id); // Shield-only contact also consumes this target, never retry on return.
+        const before=e.hp,impactId=this.hit(e,f.damage,from,'spit','returningSpine')??null,hpDamage=before-Math.max(0,e.hp);
+        if(hpDamage>0)this.spineHits++;
+        this.spineCue(f,'hit',Object.freeze({id:e.id,x:e.x,y:e.y,hpDamage,impactId}));
+      }
+      if(f.phase==='returning'&&to.length>0)f.angle=Math.atan2(to.y-f.y,to.x-f.x);
+      f.x=to.x;f.y=to.y;
+      if(f.phase==='outbound'){
+        f.remaining=Math.max(0,f.remaining-to.length);
+        if(to.arrived){f.phase='returning';this.spineCue(f,'turn');}
+      }else if(to.arrived){this.spineCue(f,'catch');this.spineFlight=null;}
+      return;
+    }
+    if(at+1e-9<this.spineNextLaunch)return;
+    const rank=this.progression.returningSpine,target=selectSpineTarget(this.position,this.enemies,at,rank);
+    if(!target)return;
+    const angle=Math.atan2(target.y-this.position.y,target.x-this.position.x),interval=SPINE_RULES.interval/this.progression.attackFactor;
+    this.spineNextLaunch=at+interval;
+    const attackId=this.playerRelease('returningSpine',interval,SPINE_RULES.visualWindow,angle);
+    this.spineFlight=launchSpine(++this.spineLaunches,attackId,rank,at,this.position,angle);
+    this.spineCue(this.spineFlight,'launch');
+  }
   private pistonNextStrike=0;
   private pistonSequence=0;
   private pistonHits=0;
@@ -416,7 +464,7 @@ export class VisualCombat extends Foundation {
   private zones:ControlZone[]=[];
   get controlZones():readonly ControlZone[]{return Object.freeze([...this.zones]);}
   private activeEnemy(e:Enemy):boolean{return e.hp>0&&(e.emergesAt??0)<=this.elapsed;}
-  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.difficulty=ecosystem.difficulty===undefined?'standard':ecosystem.difficulty;this.difficultyProfile=difficultyRules(this.difficulty);this.seed=resolveRunRules({seed:ecosystem.seed===undefined?0:ecosystem.seed}).seed;this.extendedXpAttraction=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.projectileCounterplayEnabled=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.ecosystem=Object.freeze({...ecosystem});this.pauseForMutation=ecosystem.pauseOnLevelUp!==false;this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled,ecosystem.evolutionCapstones===true,ecosystem.fusionCapstones===true,ecosystem.acidTrail===true,ecosystem.parasiteSeeds===true,ecosystem.chitinBlades===true,ecosystem.toxicGlands===true,ecosystem.bioelectricHorn===true,ecosystem.serratedTissue===true,ecosystem.adaptiveMembrane===true,ecosystem.cosmeticOnlyGold===true,ecosystem.pistonFist===true,ecosystem.starterWeapon===undefined?'spit':ecosystem.starterWeapon);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.difficulty=ecosystem.difficulty===undefined?'standard':ecosystem.difficulty;this.difficultyProfile=difficultyRules(this.difficulty);this.seed=resolveRunRules({seed:ecosystem.seed===undefined?0:ecosystem.seed}).seed;this.extendedXpAttraction=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.projectileCounterplayEnabled=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.ecosystem=Object.freeze({...ecosystem});this.pauseForMutation=ecosystem.pauseOnLevelUp!==false;this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled,ecosystem.evolutionCapstones===true,ecosystem.fusionCapstones===true,ecosystem.acidTrail===true,ecosystem.parasiteSeeds===true,ecosystem.chitinBlades===true,ecosystem.toxicGlands===true,ecosystem.bioelectricHorn===true,ecosystem.serratedTissue===true,ecosystem.adaptiveMembrane===true,ecosystem.cosmeticOnlyGold===true,ecosystem.pistonFist===true,ecosystem.starterWeapon===undefined?'spit':ecosystem.starterWeapon,ecosystem.returningSpine===true);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   /** Immutable run-local difficulty; omitted options retain the legacy standard. */
@@ -816,6 +864,7 @@ export class VisualCombat extends Foundation {
     if(this.progression.toxicGlandsEnabled)this.updateToxicGlands();
     if(this.progression.bioelectricHornEnabled)this.updateBioelectricHorn();
     if(this.progression.pistonFistEnabled)this.updatePistonFist();
+    if(this.progression.returningSpineEnabled)this.updateReturningSpine(dt);
     if(this.progression.serratedTissueEnabled)this.updateBleeds();
     this.enemies = this.enemies.filter(e => e.hp > 0);
     this.attackPresentation.retainEnemies(new Set(this.enemies.map(e=>e.id)));
