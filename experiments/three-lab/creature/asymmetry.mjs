@@ -1,5 +1,5 @@
 // Deterministic, render-only torso sculpt. No random seeds or gameplay writes.
-import { sculptPoint } from '../anatomy.mjs';
+import { sculptPoint,heroTorsoPoint } from '../anatomy.mjs';
 import {creatureMorphology,MORPH_KEYS,VISUAL_RANK_CAPS} from './morphology.mjs';
 
 const KEYS=MORPH_KEYS;
@@ -25,7 +25,7 @@ const regions=[
 
 // Pass the authoritative ranks (or morphology.ranks). Capture once per change.
 // Sampler uses unit-sphere inputs, as does the existing sculptPoint.
-export function createBodySurface(ranks) {
+export function createBodySurface(ranks,{heroDetail=false}={}) {
   if (!ranks||typeof ranks!=='object'||Array.isArray(ranks)) throw new TypeError('Expected ranks');
   const valid=creatureMorphology(ranks).ranks;
   const r={};
@@ -38,17 +38,17 @@ export function createBodySurface(ranks) {
   if(r.slobber&&(r.spit||r.slappy)) throw new RangeError('Conflicting Slobber snapshot');
   if(r.acid&&(r.spit||r.bubble||r.shock||r.slobber))throw new RangeError('Conflicting Acid snapshot');
   r.retainedHealth=r.fortress>0?1:r.health;r.retainedSpeed=r.kinetic>0?1:r.speed;
-  return surfaceFromWeights(r);
+  return surfaceFromWeights(r,heroDetail===true);
 }
 
 // Cosmetic fractional weights are not accepted gameplay ranks. Mixed source/target
 // fusion weights exist only inside a bounded render transition.
-function surfaceFromWeights(weights){
+function surfaceFromWeights(weights,heroDetail=false){
   const r=Object.freeze({...weights});
   const active=regions.filter(([k])=>r[k]>0).map(([k,dir,amp,power])=>[dir,amp*r[k],power]);
   const key=[...KEYS,'retainedHealth','retainedSpeed'].map(k=>r[k]).join(':');
   const sculpt=(x,y,z,kind)=>{
-    const base=sculptPoint(x,y,z,kind);
+    const base=(heroDetail?heroTorsoPoint:sculptPoint)(x,y,z,kind);
     if(kind!=='player') return base;
     let bulge=0;
     for(const [[dx,dy,dz],amp,power] of active) {
@@ -61,14 +61,15 @@ function surfaceFromWeights(weights){
     const f=1+clamp(bulge-waist+shell,-.08,.32);
     return base.map(v=>v*f);
   };
-  return Object.freeze({key,sculpt,weights:r});
+  return Object.freeze({key:heroDetail?'hero:'+key:key,sculpt,weights:r,...(heroDetail?{heroDetail:true}:{})});
 }
 
 export function blendBodySurfaces(from,to,progress){
  if(!Number.isFinite(progress))throw new RangeError('Invalid surface progress');
+ if(Boolean(from.heroDetail)!==Boolean(to.heroDetail))throw new RangeError('Cannot blend different torso art modes');
  if(progress<=0)return from;if(progress>=1)return to;
  const weights={};for(const k of [...KEYS,'retainedHealth','retainedSpeed'])weights[k]=from.weights[k]+(to.weights[k]-from.weights[k])*progress;
- return surfaceFromWeights(weights);
+ return surfaceFromWeights(weights,from.heroDetail===true);
 }
 // The passive is retained throughout source-to-fusion morph, regardless of
 // transferred weapon rank. Blend the effective traits, not result rank weights.
