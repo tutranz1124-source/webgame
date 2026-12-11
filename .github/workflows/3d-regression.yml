@@ -105,12 +105,12 @@ jobs:
       - name: Native 3D and engine regression
         run: npm run test:3d
       - name: Required combined B/D contract
-        if: github.ref == 'refs/heads/dev/g08-d24-archive-integration-review' || github.ref == 'refs/heads/dev/g08-integration-review' || github.ref == 'refs/heads/integration/g08' || github.ref == 'refs/heads/dev/g08-4-engine-experience' || github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
+        if: github.ref == 'refs/heads/dev/g08-g13d1-visual-review' || github.ref == 'refs/heads/dev/g08-d24-archive-integration-review' || github.ref == 'refs/heads/dev/g08-integration-review' || github.ref == 'refs/heads/integration/g08' || github.ref == 'refs/heads/dev/g08-4-engine-experience' || github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
         run: npm run test:3d:integration
       - name: Production build
         run: npm run build
       - name: Deterministic gameplay smoke
-        if: github.ref == 'refs/heads/dev/g08-d24-archive-integration-review' || github.ref == 'refs/heads/dev/g08-integration-review' || github.ref == 'refs/heads/integration/g08' || github.ref == 'refs/heads/dev/g08-4-engine-experience' || github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
+        if: github.ref == 'refs/heads/dev/g08-g13d1-visual-review' || github.ref == 'refs/heads/dev/g08-d24-archive-integration-review' || github.ref == 'refs/heads/dev/g08-integration-review' || github.ref == 'refs/heads/integration/g08' || github.ref == 'refs/heads/dev/g08-4-engine-experience' || github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
         run: |
           mkdir -p preview
           node --experimental-strip-types scripts/balance-probe.mjs 60 ranged-xp-only > preview/probe-a.json
@@ -120,10 +120,10 @@ jobs:
           node --experimental-strip-types scripts/balance-probe.mjs 180 experimental-ecosystem > preview/ecosystem-b.json
           cmp preview/ecosystem-a.json preview/ecosystem-b.json
       - name: Install browser
-        if: github.ref == 'refs/heads/dev/g08-d24-archive-integration-review' || github.ref == 'refs/heads/dev/g08-integration-review' || github.ref == 'refs/heads/integration/g08' || github.ref == 'refs/heads/dev/g08-4-engine-experience' || github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
+        if: github.ref == 'refs/heads/dev/g08-g13d1-visual-review' || github.ref == 'refs/heads/dev/g08-d24-archive-integration-review' || github.ref == 'refs/heads/dev/g08-integration-review' || github.ref == 'refs/heads/integration/g08' || github.ref == 'refs/heads/dev/g08-4-engine-experience' || github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
         run: npm exec -- playwright install --with-deps chromium
       - name: Browser acceptance
-        if: github.ref == 'refs/heads/dev/g08-d24-archive-integration-review' || github.ref == 'refs/heads/dev/g08-integration-review' || github.ref == 'refs/heads/integration/g08' || github.ref == 'refs/heads/dev/g08-4-engine-experience' || github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
+        if: github.ref == 'refs/heads/dev/g08-g13d1-visual-review' || github.ref == 'refs/heads/dev/g08-d24-archive-integration-review' || github.ref == 'refs/heads/dev/g08-integration-review' || github.ref == 'refs/heads/integration/g08' || github.ref == 'refs/heads/dev/g08-4-engine-experience' || github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
         run: npm run test:browser
       - name: Export diagnostic evidence
         if: always()
