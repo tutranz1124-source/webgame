@@ -15,6 +15,7 @@ import {EVOLUTION_CATALOG,evolutionDamage,evolutionFootprint,evolutionTargetDama
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 import { GoldWallet, GoldLoot, type GoldDrop, type GoldEnemy } from './gold-economy.ts';
 import { makeRunReport, type RunReport } from './run-report.ts';
+import { MutationReceiptJournal,snapshotMutationRanks,type MutationReceiptWindow } from './mutation-receipts.ts';
 import { resolveRunRules, type RunRules } from './challenges.ts';
 import { speciesOf, validSpeciesKills, type SpeciesId } from './species.ts';
 import {VARIANT_RULES,selectVariant,toxicStep,supportTarget,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
@@ -42,6 +43,9 @@ export type Burst = Vec & {id:number;radius:number;born:number;chain?:Vec[]};
 export type Arc = {points:Vec[];born:number};
 export type Sweep = Vec & {angle:number;born:number;radius?:number};
 export type ImpactKind = 'contact'|'spit'|'slap'|'bubble'|'electric'|'charge'|'blast'|'hostile';
+/** Additive presentation links: separate namespaces, exact simulation-time source and rank. */
+export type ChitinContactCue=Readonly<Vec & {id:number;bladeId:number;targetId:number;born:number;hpDamage:number;rank:number;bladeX:number;bladeY:number;bladeAngle:number;impactId:number|null}>;
+export type HornDischargeCue=Readonly<Vec & {id:number;attackId:number;rank:number;born:number;angle:number;length:number;halfWidth:number;targets:readonly Readonly<Vec&{id:number;hpDamage:number;impactId:number|null}>[]}>;
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
 export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean;acidTrail?:boolean;parasiteSeeds?:boolean;chitinBlades?:boolean;toxicGlands?:boolean;bioelectricHorn?:boolean;serratedTissue?:boolean;adaptiveMembrane?:boolean;pauseOnLevelUp?:boolean;cosmeticOnlyGold?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
@@ -49,8 +53,11 @@ export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural
 export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;capstone?:EvolutionCapstone;innerRadius?:number;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number;synergy?:'fracture-burst'}>[]}>;
 export class VisualCombat extends Foundation {
   private readonly attackPresentation=new AttackPresentation();
-  private playerRelease(weapon:PlayerAttackWeapon,cooldown:number,window:number,angle?:number):void{
-    this.attackPresentation.release(weapon,this.elapsed,cooldown,window,angle===undefined?undefined:worldHeading(Math.cos(angle),Math.sin(angle)));
+  private readonly mutationJournal=new MutationReceiptJournal();
+  /** Accepted XP transactions only. Presentation readers maintain independent cursors. */
+  mutationReceipts(afterId=0):MutationReceiptWindow{return this.mutationJournal.read(afterId);}
+  private playerRelease(weapon:PlayerAttackWeapon,cooldown:number,window:number,angle?:number):number{
+    return this.attackPresentation.release(weapon,this.elapsed,cooldown,window,angle===undefined?undefined:worldHeading(Math.cos(angle),Math.sin(angle)));
   }
   /** No synthetic player windup: existing attacks are instantaneous on release. */
   get playerAttackSnapshots(){
@@ -150,7 +157,7 @@ export class VisualCombat extends Foundation {
   private chitinContacts=new Map<number,number>();
   private chitinHitCount=0;
   private chitinContactSequence=0;
-  private chitinCues:Readonly<Vec & {id:number;bladeId:number;targetId:number;born:number;hpDamage:number}>[]=[];
+  private chitinCues:ChitinContactCue[]=[];
   get chitinBladeSnapshots():readonly ChitinBlade[]{
     if(!this.progression.chitinBladesEnabled||this.defeated||this.runResult||this.lifecycle.settlementReady)return Object.freeze([]);
     return chitinBlades(this.position,this.progression.chitinBlades,this.chitinAngle);
@@ -168,10 +175,10 @@ export class VisualCombat extends Foundation {
       if(!this.activeEnemy(e)||(this.chitinContacts.get(e.id)??-Infinity)>at)continue;
       const blade=chitinContact(blades,e);if(!blade)continue;
       this.chitinContacts.set(e.id,at+CHITIN_RULES.contactCooldown);
-      const before=e.hp;this.hit(e,stats.damage,blade,'slap');const hpDamage=before-Math.max(0,e.hp);
+      const before=e.hp,impactId=this.hit(e,stats.damage,blade,'slap')??null;const hpDamage=before-Math.max(0,e.hp);
       if(hpDamage>0)this.chitinHitCount++;
       if(this.chitinCues.length>=128)this.chitinCues.shift();
-      this.chitinCues.push(Object.freeze({id:++this.chitinContactSequence,bladeId:blade.id,targetId:e.id,born:at,x:e.x,y:e.y,hpDamage}));
+      this.chitinCues.push(Object.freeze({id:++this.chitinContactSequence,bladeId:blade.id,targetId:e.id,born:at,x:e.x,y:e.y,hpDamage,rank:this.progression.chitinBlades,bladeX:blade.x,bladeY:blade.y,bladeAngle:blade.angle,impactId}));
     }
   }
   private toxicExposures:PoisonExposure[]=[];
@@ -241,7 +248,7 @@ export class VisualCombat extends Foundation {
   private hornNextCast=0;
   private hornCastCount=0;
   private hornHitCount=0;
-  private hornCues:Readonly<Vec & {id:number;born:number;angle:number;length:number;halfWidth:number;targets:readonly Readonly<Vec&{id:number;hpDamage:number}>[]}>[]=[];
+  private hornCues:HornDischargeCue[]=[];
   get bioelectricHornStats(){return Object.freeze({casts:this.hornCastCount,hits:this.hornHitCount});}
   drainHornCues(){const cues=this.hornCues;this.hornCues=[];return cues;}
   private updateBioelectricHorn():void{
@@ -250,10 +257,10 @@ export class VisualCombat extends Foundation {
     if(!cast?.targets.length)return;
     const origin={...this.position},at=this.elapsed,interval=HORN_RULES.interval/this.progression.attackFactor;
     this.hornNextCast=at+interval;
-    this.playerRelease('bioelectricHorn',interval,.24,cast.angle);
-    const targets=cast.targets.map(e=>{const before=e.hp;this.hit(e,cast.damage,origin,'electric');const hpDamage=before-Math.max(0,e.hp);if(hpDamage>0)this.hornHitCount++;return Object.freeze({id:e.id,x:e.x,y:e.y,hpDamage});});
+    const attackId=this.playerRelease('bioelectricHorn',interval,.24,cast.angle);
+    const targets=cast.targets.map(e=>{const before=e.hp,impactId=this.hit(e,cast.damage,origin,'electric')??null;const hpDamage=before-Math.max(0,e.hp);if(hpDamage>0)this.hornHitCount++;return Object.freeze({id:e.id,x:e.x,y:e.y,hpDamage,impactId});});
     if(this.hornCues.length>=128)this.hornCues.shift();
-    this.hornCues.push(Object.freeze({id:++this.hornCastCount,born:at,...origin,angle:cast.angle,length:cast.length,halfWidth:cast.halfWidth,targets:Object.freeze(targets)}));
+    this.hornCues.push(Object.freeze({id:++this.hornCastCount,attackId,rank:this.progression.bioelectricHorn,born:at,...origin,angle:cast.angle,length:cast.length,halfWidth:cast.halfWidth,targets:Object.freeze(targets)}));
   }
   private updateToxicGlands():void{
     const stats=toxicStats(this.progression.toxicGlands);
@@ -557,10 +564,12 @@ export class VisualCombat extends Foundation {
   choose(offerId:number,choice:UpgradeId,confirmed=false,recipe?:FusionPreview['recipe'],specialization?:SpecializationId):boolean {
     if(this.runResult||this.lifecycle.settlementReady||this.defeated||this.shopOpen||this.machineOpen)return false;
     const oldMax=this.progression.maxHp;
+    const before=snapshotMutationRanks(this.progression);
     if(!this.progression.accept(offerId,choice,confirmed,recipe,specialization))return false;
     if(choice==='fusion')this.resetFusionTimers(this.progression.fusionHistory.at(-1)?.result.id);
     if(this.progression.maxHp!==oldMax)this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
     if(choice==='recover')this.hp=Math.min(this.progression.maxHp,this.hp+15);
+    else this.mutationJournal.record(this.elapsed,offerId,this.progression.level,choice,before,snapshotMutationRanks(this.progression),choice==='fusion'?this.progression.fusionHistory.at(-1)?.recipe:undefined,specialization);
     if(this.pauseForMutation)this.setPause('upgrade',!!this.progression.offer);this.prepareSettlement();return true;
   }
   private resetFusionTimers(result:FusionResult|undefined):void {
@@ -576,11 +585,12 @@ export class VisualCombat extends Foundation {
   private impactEvents: ImpactEvent[] = [];
   private impactSequence = 0;
   drainImpacts(): ImpactEvent[] {const out=this.impactEvents;this.impactEvents=[];return out;}
-  private recordImpact(target:number,p:Vec,source:Vec,amount:number,dead:boolean,kind:ImpactKind='contact',creature:ImpactEvent['creature']='enemy'):void {
+  private recordImpact(target:number,p:Vec,source:Vec,amount:number,dead:boolean,kind:ImpactKind='contact',creature:ImpactEvent['creature']='enemy'):number|undefined {
     if(!(amount>0)||!Number.isFinite(amount))return;
     const dx=p.x-source.x,dy=p.y-source.y,n=Math.hypot(dx,dy);
     if(this.impactEvents.length>=128)this.impactEvents.shift();
-    this.impactEvents.push({id:++this.impactSequence,born:this.elapsed,target,x:p.x,y:p.y,amount,dx:n>1e-8?dx/n:0,dy:n>1e-8?dy/n:0,dead,kind,creature});
+    const id=++this.impactSequence;
+    this.impactEvents.push({id,born:this.elapsed,target,x:p.x,y:p.y,amount,dx:n>1e-8?dx/n:0,dy:n>1e-8?dy/n:0,dead,kind,creature});return id;
   }
   kills = 0;
   enemies: Enemy[] = [];
@@ -976,7 +986,7 @@ export class VisualCombat extends Foundation {
     }
     return points;
   }
-  private hit(e:Enemy,damage:number,source:Vec=this.position,kind:ImpactKind='contact'):void {
+  private hit(e:Enemy,damage:number,source:Vec=this.position,kind:ImpactKind='contact'):number|undefined {
     if(this.runResult||this.lifecycle.settlementReady||e.hp<=0||!Number.isFinite(damage)||damage<=0)return;
     if(!(kind==='blast'&&source===e)){
       if(e.tactical?.kind==='tank'&&(kind==='spit'||kind==='slap'))damage=tankDamage(damage,e,e.tactical.facing,source,kind);
@@ -984,8 +994,9 @@ export class VisualCombat extends Foundation {
       if(absorbed.shield)e.shield=absorbed.shield;else delete e.shield;
       if(damage<=0)return;
     }
-    const before=e.hp;e.hp-=damage;this.recordImpact(e.id,e,source,before-Math.max(0,e.hp),e.hp<=0,kind,e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');if(e.hp<=0){this.kills++;this.recordReportKill(e);if(e.tactical?.kind==='controller')this.zones=this.zones.filter(z=>z.sourceId!==e.id);if(e.splitter!=='child'){this.dropXp(e,e.boss?BOSS_RULES.xp:e.elite?ELITE.xp:1);this.goldLoot.drop(e,e.boss?'boss':e.elite?'elite':e.charger||e.shooter||e.exploder||e.tactical||e.splitter==='parent'?'special':'normal');}if(e.splitter==='parent')this.pendingSplits.push(...splitPositions(e.x,e.y,e.id,WORLD,RADIUS));if(e.boss)this.bossCleared=true;}
+    const before=e.hp;e.hp-=damage;const impactId=this.recordImpact(e.id,e,source,before-Math.max(0,e.hp),e.hp<=0,kind,e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');if(e.hp<=0){this.kills++;this.recordReportKill(e);if(e.tactical?.kind==='controller')this.zones=this.zones.filter(z=>z.sourceId!==e.id);if(e.splitter!=='child'){this.dropXp(e,e.boss?BOSS_RULES.xp:e.elite?ELITE.xp:1);this.goldLoot.drop(e,e.boss?'boss':e.elite?'elite':e.charger||e.shooter||e.exploder||e.tactical||e.splitter==='parent'?'special':'normal');}if(e.splitter==='parent')this.pendingSplits.push(...splitPositions(e.x,e.y,e.id,WORLD,RADIUS));if(e.boss)this.bossCleared=true;}
     else if(kind==='slap'&&this.progression.serratedTissueEnabled)this.applyBleed(e);
+    return impactId;
   }
   private dropXp(p:Vec,value=1):void {
     this.runXpEarned+=value;
