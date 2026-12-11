@@ -11,7 +11,7 @@ test('upright art and animation agree on transformed sockets and exactly-once an
   const posture=sampleHumanoidPosture({joints:HUMANOID_JOINTS,anchors,body:{y:3,pitch,roll,scale},hipDeltas,shoulderDeltas});
   const result=reviewHumanoidJointContract(posture,{hipDeltas,shoulderDeltas,bodyOffset});
   assert.equal(result.coordinatesAgree,true);assert.deepEqual(result.ankleTargets,[[8,2.4,2.5],[-8,2.4,2.5]]);
-  assert.equal(result.armLengthsAgree,false);assert.ok(result.armLengthDelta.upper>0&&result.armLengthDelta.forearm>0);count++;
+  assert.equal(result.neutralArmGeometryAgrees,true);assert.equal(result.neutralArmError,0);assert.equal(result.armLengthsAgree,false);assert.ok(result.armLengthDelta.upper>0&&result.armLengthDelta.forearm>0);count++;
  }
  assert.equal(count,36);
 });
@@ -21,4 +21,17 @@ test('bridge reports a mismatched foot convention or socket instead of silently 
  assert.equal(wrongFoot.coordinatesAgree,false);assert.equal(wrongFoot.ankleError,2.4);
  const wrongSocket=reviewHumanoidJointContract({...p,hips:p.hips.map(v=>[v[0]+1,v[1],v[2]])});
  assert.equal(wrongSocket.coordinatesAgree,false);assert.equal(wrongSocket.maxSocketError,1);
+});
+
+test('provisional arm profile must not silently override the exact neutral geometry',()=>{
+ const p=sampleHumanoidPosture({joints:HUMANOID_JOINTS,anchors,body:{y:0,pitch:0,roll:0,scale:[1,1,1]}});
+ const exact=reviewHumanoidJointContract(p);
+ assert.equal(exact.neutralArmGeometryAgrees,true);
+ assert.deepEqual(exact.neutralArmLengths,[exact.animationArmLengths,exact.animationArmLengths]);
+ assert.deepEqual(exact.provisionalArmLengths,{upper:13,forearm:13});
+ const provisional=reviewHumanoidJointContract({...p,profile:{...p.profile,upperArm:13,forearm:13}});
+ assert.equal(provisional.armLengthsAgree,true);
+ assert.equal(provisional.neutralArmGeometryAgrees,false);
+ assert.ok(provisional.neutralArmError>1);
+ assert.equal(provisional.coordinatesAgree,true);
 });
