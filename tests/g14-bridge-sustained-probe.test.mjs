@@ -7,11 +7,11 @@ import {DEFAULT_AUTO_UPGRADE} from '../src/core/auto-upgrade.ts';
 import {autoPilot} from '../src/core/auto-pilot.ts';
 import {STEP,RADIUS,withinBattlefield,bridgeSpawnAnchor,bridgeSpawnDistance,bridgeMachineSites} from '../src/core/feasibility.ts';
 import {MACHINE_RULES} from '../src/core/unstable.ts';
-const LIMIT=300,seed=17,zero={x:0,y:0};
+const LIMIT=300,zero={x:0,y:0};
 const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:false,style:'balanced',buildAware:true};
 const round=n=>Math.round(n*1000)/1000;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-function run(starter,control,size,stationaryAware=false){
+function run(starter,control,size,stationaryAware=false,seed=17){
  const xpPolicy=stationaryAware?{...policy,stationaryAware:true}:policy;
  assert.ok(!stationaryAware||control==='stationary');
  const wallet=new GoldWallet(0),s=new VisualCombat(false,wallet,false,false,{
@@ -107,4 +107,28 @@ test('matched 300-second bridge diagnostic: sustained pressure, anchor clearance
   console.log('G14_SUSTAINED_SUMMARY '+JSON.stringify({size,pairs:r.length,survived:r.filter(q=>q.outcome==='sample-limit').length,reachedMachineTime:r.filter(q=>q.machine.eligibleSamples>0).length,machineAvailable:r.filter(q=>q.machine.availableAt!==null).length,machineOpenOpportunity:r.filter(q=>q.machine.firstOpenOpportunity!==null).length,anchorBlockedSamples:r.reduce((a,q)=>a+q.congestion.noLegalAnchor,0),samples:r.reduce((a,q)=>a+q.congestion.samples,0),damage:r.reduce((a,q)=>a+q.pressure.damage,0)}));
  }
  // Diagnostic outcomes are evidence, never force survival or a successful machine interaction.
+});
+
+test('compact stationary policy replication on two predeclared independent seeds',()=>{
+ const rows=[];
+ // Same seed panel as previous starter balance diagnostics; no seed selection by outcomes.
+ for(const seed of [0,2027])for(const starter of ['pistonFist','returningSpine']){
+  const baseline=run(starter,'stationary','compact',false,seed);
+  const candidate=run(starter,'stationary','compact',true,seed);
+  assert.equal(baseline.seed,candidate.seed);assert.equal(baseline.movement,0);assert.equal(candidate.movement,0);
+  const pair={seed,starter,baseline,candidate};rows.push(pair);
+  console.log('G14_STATIONARY_REPLICATION_PAIR '+JSON.stringify(pair));
+ }
+ assert.equal(rows.length,4);
+ const summarize=key=>({
+  survived:rows.filter(q=>q[key].outcome==='sample-limit').length,
+  reachedMachineTime:rows.filter(q=>q[key].machine.eligibleSamples>0).length,
+  meanElapsed:round(rows.reduce((n,q)=>n+q[key].elapsed,0)/rows.length),
+  meanXpPerMinute:round(rows.reduce((n,q)=>n+q[key].xpPerMinute,0)/rows.length),
+  damagePerMinute:round(rows.reduce((n,q)=>n+q[key].pressure.damage,0)*60/rows.reduce((n,q)=>n+q[key].elapsed,0)),
+  totalDamage:round(rows.reduce((n,q)=>n+q[key].pressure.damage,0))
+ });
+ const delta=rows.map(q=>({seed:q.seed,starter:q.starter,elapsed:round(q.candidate.elapsed-q.baseline.elapsed),xpPerMinute:round(q.candidate.xpPerMinute-q.baseline.xpPerMinute),baselineOutcome:q.baseline.outcome,candidateOutcome:q.candidate.outcome}));
+ console.log('G14_STATIONARY_REPLICATION_SUMMARY '+JSON.stringify({pairs:rows.length,baseline:summarize('baseline'),candidate:summarize('candidate'),delta}));
+ // No forced win threshold: report worse or unchanged outcomes as well as improvements.
 });
