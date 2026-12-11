@@ -1,3 +1,4 @@
+import {MORTAR_RULES,selectMortarTarget,launchMortar,mortarContacts,type MortarFlight} from './spore-mortar.ts';
 import {SPINE_RULES,selectSpineTarget,launchSpine,spineSegment,spineContacts,type SpineFlight,type SpinePhase} from './returning-spine.ts';
 import {PISTON_RULES,pistonStats,selectPistonTarget} from './piston-fist.ts';
 import type {StarterWeaponId} from './xp-weapon-registry.ts';
@@ -50,11 +51,12 @@ export type Sweep = Vec & {angle:number;born:number;radius?:number};
 export type ImpactKind = 'contact'|'spit'|'slap'|'bubble'|'electric'|'charge'|'blast'|'hostile';
 /** Additive presentation links: separate namespaces, exact simulation-time source and rank. */
 export type ChitinContactCue=Readonly<Vec & {id:number;bladeId:number;targetId:number;born:number;hpDamage:number;rank:number;bladeX:number;bladeY:number;bladeAngle:number;impactId:number|null}>;
+export type MortarCue=Readonly<Vec & {id:number;projectileId:number;attackId:number;rank:number;born:number;impactAt:number;origin:Readonly<Vec>;angle:number;radius:number;phase:'launch'|'detonate';targets:readonly Readonly<Vec&{id:number;hpDamage:number;impactId:number|null}>[]}>;
 export type SpineCue=Readonly<Vec & {id:number;projectileId:number;attackId:number;rank:number;born:number;phase:'launch'|'turn'|'hit'|'catch'|'expire';leg:SpinePhase;angle:number;target?:Readonly<Vec&{id:number;hpDamage:number;impactId:number|null}>}>;
 export type PistonStrikeCue=Readonly<Vec & {id:number;attackId:number;rank:number;born:number;angle:number;range:number;target:Readonly<Vec&{id:number;hpDamage:number;impactId:number|null}>}>;
 export type HornDischargeCue=Readonly<Vec & {id:number;attackId:number;rank:number;born:number;angle:number;length:number;halfWidth:number;targets:readonly Readonly<Vec&{id:number;hpDamage:number;impactId:number|null}>[]}>;
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
-export type EcosystemOptions=Readonly<{difficulty?:DifficultyId;seed?:number;pistonFist?:boolean;returningSpine?:boolean;bubbleBalance?:boolean;starterWeapon?:StarterWeaponId;exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean;acidTrail?:boolean;parasiteSeeds?:boolean;chitinBlades?:boolean;toxicGlands?:boolean;bioelectricHorn?:boolean;serratedTissue?:boolean;adaptiveMembrane?:boolean;pauseOnLevelUp?:boolean;cosmeticOnlyGold?:boolean;settleDefeatGold?:boolean}>;
+export type EcosystemOptions=Readonly<{difficulty?:DifficultyId;seed?:number;pistonFist?:boolean;returningSpine?:boolean;bubbleBalance?:boolean;sporeMortar?:boolean;starterWeapon?:StarterWeaponId;exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean;acidTrail?:boolean;parasiteSeeds?:boolean;chitinBlades?:boolean;toxicGlands?:boolean;bioelectricHorn?:boolean;serratedTissue?:boolean;adaptiveMembrane?:boolean;pauseOnLevelUp?:boolean;cosmeticOnlyGold?:boolean;settleDefeatGold?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
 export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';capstone?:'execution-relay'|'momentum-shockwave'|'bastion-pulse';innerRadius?:number;phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
 export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;capstone?:EvolutionCapstone;innerRadius?:number;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number;synergy?:'fracture-burst'}>[]}>;
@@ -84,6 +86,7 @@ export class VisualCombat extends Foundation {
         case 'bioelectricHorn':return Math.max(0,this.hornNextCast-this.elapsed);
         case 'pistonFist':return Math.max(0,this.pistonNextStrike-this.elapsed);
         case 'returningSpine':return Math.max(0,this.spineNextLaunch-this.elapsed);
+        case 'sporeMortar':return Math.max(0,this.mortarNextLaunch-this.elapsed);
       }
     });
   }
@@ -253,6 +256,47 @@ export class VisualCombat extends Foundation {
       const remaining=advanceBleedExposure(s);if(!remaining||e.hp<=0)this.bleedCompleted++;else next.push(remaining);
     }
     this.bleedExposures=next;
+  }
+  private mortarNextLaunch=0;
+  private mortarFlight:MortarFlight|null=null;
+  private mortarSequence=0;
+  private mortarLaunches=0;
+  private mortarDetonations=0;
+  private mortarHits=0;
+  private mortarCues:MortarCue[]=[];
+  get sporeMortarStats(){return Object.freeze({launches:this.mortarLaunches,detonations:this.mortarDetonations,hits:this.mortarHits});}
+  get sporeMortarSnapshot(){
+    const f=this.mortarFlight;
+    return f&&!this.defeated&&!this.runResult&&!this.lifecycle.settlementReady?Object.freeze({...f,progress:Math.max(0,Math.min(1,(this.elapsed-f.born)/(f.impactAt-f.born)))}):null;
+  }
+  drainMortarCues():MortarCue[]{const cues=this.mortarCues;this.mortarCues=[];return cues;}
+  private mortarCue(f:MortarFlight,phase:MortarCue['phase'],targets:MortarCue['targets']=Object.freeze([])):void{
+    if(this.mortarCues.length>=128)this.mortarCues.shift();
+    this.mortarCues.push(Object.freeze({id:++this.mortarSequence,projectileId:f.id,attackId:f.attackId,rank:f.rank,born:this.elapsed,impactAt:f.impactAt,origin:f.origin,x:f.x,y:f.y,angle:f.angle,radius:f.radius,phase,targets}));
+  }
+  private updateSporeMortar():void{
+    if(!this.progression.sporeMortarEnabled||this.paused||this.defeated||this.runResult||this.lifecycle.settlementReady)return;
+    const at=this.elapsed,f=this.mortarFlight;
+    if(f){
+      if(at+1e-9<f.impactAt)return;
+      this.mortarFlight=null;
+      const targets=mortarContacts(f,this.enemies,at).map(e=>{
+        const before=e.hp,impactId=this.hit(e,f.damage,f,'bubble','sporeMortar')??null,hpDamage=before-Math.max(0,e.hp);
+        if(hpDamage>0)this.mortarHits++;
+        return Object.freeze({id:e.id,x:e.x,y:e.y,hpDamage,impactId});
+      });
+      this.mortarDetonations++;
+      this.mortarCue(f,'detonate',Object.freeze(targets));
+      return;
+    }
+    if(at+1e-9<this.mortarNextLaunch)return;
+    const rank=this.progression.sporeMortar,target=selectMortarTarget(this.position,this.enemies,at,rank);
+    if(!target)return;
+    const angle=Math.atan2(target.y-this.position.y,target.x-this.position.x),interval=MORTAR_RULES.interval/this.progression.attackFactor;
+    this.mortarNextLaunch=at+interval;
+    const attackId=this.playerRelease('sporeMortar',interval,MORTAR_RULES.visualWindow,angle);
+    this.mortarFlight=launchMortar(++this.mortarLaunches,attackId,rank,at,this.position,target);
+    this.mortarCue(this.mortarFlight,'launch');
   }
   private spineNextLaunch=0;
   private spineFlight:SpineFlight|null=null;
@@ -464,7 +508,7 @@ export class VisualCombat extends Foundation {
   private zones:ControlZone[]=[];
   get controlZones():readonly ControlZone[]{return Object.freeze([...this.zones]);}
   private activeEnemy(e:Enemy):boolean{return e.hp>0&&(e.emergesAt??0)<=this.elapsed;}
-  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.difficulty=ecosystem.difficulty===undefined?'standard':ecosystem.difficulty;this.difficultyProfile=difficultyRules(this.difficulty);this.seed=resolveRunRules({seed:ecosystem.seed===undefined?0:ecosystem.seed}).seed;this.extendedXpAttraction=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.projectileCounterplayEnabled=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.ecosystem=Object.freeze({...ecosystem});this.pauseForMutation=ecosystem.pauseOnLevelUp!==false;this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled,ecosystem.evolutionCapstones===true,ecosystem.fusionCapstones===true,ecosystem.acidTrail===true,ecosystem.parasiteSeeds===true,ecosystem.chitinBlades===true,ecosystem.toxicGlands===true,ecosystem.bioelectricHorn===true,ecosystem.serratedTissue===true,ecosystem.adaptiveMembrane===true,ecosystem.cosmeticOnlyGold===true,ecosystem.pistonFist===true,ecosystem.starterWeapon===undefined?'spit':ecosystem.starterWeapon,ecosystem.returningSpine===true,ecosystem.bubbleBalance===true);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.difficulty=ecosystem.difficulty===undefined?'standard':ecosystem.difficulty;this.difficultyProfile=difficultyRules(this.difficulty);this.seed=resolveRunRules({seed:ecosystem.seed===undefined?0:ecosystem.seed}).seed;this.extendedXpAttraction=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.projectileCounterplayEnabled=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.ecosystem=Object.freeze({...ecosystem});this.pauseForMutation=ecosystem.pauseOnLevelUp!==false;this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled,ecosystem.evolutionCapstones===true,ecosystem.fusionCapstones===true,ecosystem.acidTrail===true,ecosystem.parasiteSeeds===true,ecosystem.chitinBlades===true,ecosystem.toxicGlands===true,ecosystem.bioelectricHorn===true,ecosystem.serratedTissue===true,ecosystem.adaptiveMembrane===true,ecosystem.cosmeticOnlyGold===true,ecosystem.pistonFist===true,ecosystem.starterWeapon===undefined?'spit':ecosystem.starterWeapon,ecosystem.returningSpine===true,ecosystem.bubbleBalance===true,ecosystem.sporeMortar===true);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   /** Immutable run-local difficulty; omitted options retain the legacy standard. */
@@ -868,6 +912,7 @@ export class VisualCombat extends Foundation {
     if(this.progression.bioelectricHornEnabled)this.updateBioelectricHorn();
     if(this.progression.pistonFistEnabled)this.updatePistonFist();
     if(this.progression.returningSpineEnabled)this.updateReturningSpine(dt);
+    if(this.progression.sporeMortarEnabled)this.updateSporeMortar();
     if(this.progression.serratedTissueEnabled)this.updateBleeds();
     this.enemies = this.enemies.filter(e => e.hp > 0);
     this.attackPresentation.retainEnemies(new Set(this.enemies.map(e=>e.id)));
