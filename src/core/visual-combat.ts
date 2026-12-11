@@ -746,7 +746,7 @@ export class VisualCombat extends Foundation {
   private updateMachine():void {
     if(this.machinePhase!=='waiting'||this.elapsed+1e-8<MACHINE_RULES.appearAt)return;
     // Choose an unoccupied, reachable floor landmark; retry later if none is clear.
-    for(const p of this.battlefield==='bridge'?[{x:820,y:600},{x:380,y:600},{x:720,y:550},{x:480,y:650}]:[{x:1000,y:760},{x:200,y:440},{x:1000,y:440},{x:200,y:760}]){
+    for(const p of this.battlefield==='bridge'?[{x:760,y:600},{x:440,y:600},{x:735,y:550},{x:465,y:650}]:[{x:1000,y:760},{x:200,y:440},{x:1000,y:440},{x:200,y:760}]){
       if(Math.hypot(p.x-this.position.x,p.y-this.position.y)<MACHINE_RULES.playerClearance)continue;
       if(this.enemies.some(e=>e.hp>0&&Math.hypot(p.x-e.x,p.y-e.y)<MACHINE_RULES.enemyClearance))continue;
       this.machineSite=Object.freeze(p);this.machinePhase='available';return;
@@ -1254,7 +1254,7 @@ export class VisualCombat extends Foundation {
     for (let i=0;i<16;i++) {
       const anchor=spawnAnchor(this.spawnIndex++,this.seed),a=anchor*Math.PI/8;
       const {x,y}=this.battlefield==='bridge'?bridgeSpawnAnchor(anchor):clampBattlefield({x:this.position.x+Math.cos(a)*320,y:this.position.y+Math.sin(a)*320},this.battleBounds,RADIUS);
-      if (Math.hypot(x-this.position.x,y-this.position.y)<(this.battlefield==='bridge'?160:230)) continue;
+      if (Math.hypot(x-this.position.x,y-this.position.y)<(this.battlefield==='bridge'?120:230)) continue;
       if(this.enemies.some(e=>e.hp>0&&Math.hypot(e.x-x,e.y-y)<30))continue;
       this.enemies.push({id:this.nextId++,x,y,hp:bossDue?this.bossMaxHp:(eliteDue?ELITE.hp:tactical?tacticalHp(tactical):exploder?EXPLODER.hp:splitter?SPLITTER.hp:shooter?SHOOTER.hp:charger?CHARGER.hp:variant?VARIANT_RULES[variant].hp:20)*this.encounterPressure.enemyHp,emergesAt:this.elapsed+SPAWN_WARNING,...(bossDue?{elite:newElite(),boss:newBoss()}:eliteDue?{elite:newElite()}:tactical?{tactical:newTactical(tactical)}:exploder?{exploder:newExploder()}:splitter?{splitter:'parent' as const}:shooter?{shooter:newShooter()}:charger?{charger:newCharger()}:variant?{variant}:{})});
       if(bossDue)this.bossSpawned=true;

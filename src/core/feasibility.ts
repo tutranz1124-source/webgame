@@ -7,7 +7,7 @@ export type BattlefieldId='arena'|'bridge';
 export type BattlefieldBounds=Readonly<{minX:number;maxX:number;minZ:number;maxZ:number}>;
 const ARENA_BOUNDS:BattlefieldBounds=Object.freeze({minX:0,maxX:WORLD,minZ:0,maxZ:WORLD});
 // Gameplay y is renderer z. Provisional dimensions, not a production stage.
-const BRIDGE_BOUNDS:BattlefieldBounds=Object.freeze({minX:300,maxX:900,minZ:510,maxZ:690});
+const BRIDGE_BOUNDS:BattlefieldBounds=Object.freeze({minX:420,maxX:780,minZ:530,maxZ:670});
 export function battlefieldBounds(id:BattlefieldId='arena'):BattlefieldBounds{
   if(id==='arena')return ARENA_BOUNDS;
   if(id==='bridge')return BRIDGE_BOUNDS;
@@ -26,7 +26,7 @@ export function battlefieldRay(p:Readonly<Vec>,dx:number,dy:number,bounds:Battle
 /** Eight deterministic end-gate positions. Any seeded permutation of 16 visits all eight. */
 export function bridgeSpawnAnchor(anchor:number):Vec{
   const b=BRIDGE_BOUNDS,i=anchor%8;
-  return {x:i%2===0?b.minX+28:b.maxX-28,y:(b.minZ+b.maxZ)/2+[-54,-18,18,54][Math.floor(i/2)]};
+  return {x:i%2===0?b.minX+28:b.maxX-28,y:(b.minZ+b.maxZ)/2+[-45,-15,15,45][Math.floor(i/2)]};
 }
 export function normalize(v: Vec): Vec {
   const length = Math.hypot(v.x, v.y);
