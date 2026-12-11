@@ -8,7 +8,10 @@ import {hornStats} from '../src/core/bioelectric-horn.ts';
 // Seed only the prior build; the next rank is an actual accepted XP transaction.
 // Direct combat fixture calls isolate attribution and queue order from movement.
 function exercise(weapon,rank,eager){
- const s=new VisualCombat(false,new GoldWallet(17),false,false,{[weapon]:true,pauseOnLevelUp:false,cosmeticOnlyGold:true});
+ // Expansion mutations require the parent evolution gate; keep fusion disabled.
+ const s=new VisualCombat(false,new GoldWallet(17),false,false,{[weapon]:true,pauseOnLevelUp:false,cosmeticOnlyGold:true},false,true);
+ assert.equal(s.progression.evolutionEnabled,true);
+ assert.equal(s.progression[weapon+'Enabled'],true);
  s.setPause('start',false);
  Object.assign(s.progression,{spit:0,slappy:5,bubble:5,wiring:5,attack:3,speed:3,health:3,[weapon]:rank-1});
  const chitin=weapon==='chitinBlades',cues=[],impacts=[],expected=[];
