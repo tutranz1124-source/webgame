@@ -17,6 +17,15 @@ test('accepted cast and contact drive bounded independent grounded load, never s
  assert.equal(sample({...base,attacks:[attack,attack]}).load,0);
  assert.equal(sample({...base,progression:{bioelectricHorn:0,chitinBlades:6},chitinWeight:1}).load,0);
 });
+test('neutral lateral axes have canonical positive zero for strict pose equality',()=>{
+ for(const heading of [0,-0,Math.PI/2,Math.PI,-Math.PI]){
+  const c=sample({...base,heading,attacks:[],chitinWeight:.8});
+  assert.equal(c.roll,0);assert.equal(c.weightShift,0);
+  assert.ok(!Object.is(c.roll,-0)&&!Object.is(c.weightShift,-0));
+ }
+ const forward=sample({...base,heading:attack.heading});
+ assert.equal(forward.roll,0);assert.equal(forward.weightShift,0);
+});
 test('Horn recovery is continuous and symmetric across rank and headings, with exact neutral endpoint',()=>{
  for(const rank of [1,3,5])for(const heading of [-Math.PI,-Math.PI/2,0,Math.PI/2,Math.PI]){
   let last=sample({...base,heading,progression:{bioelectricHorn:rank}});

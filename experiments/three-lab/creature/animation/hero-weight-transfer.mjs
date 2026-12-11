@@ -22,8 +22,8 @@ export function sampleHeroWeightTransfer({time,progression={},attacks=[],heading
  if(!load)return ZERO;
  // Reuse current stance; avoid summing load on simultaneous impacts.
  // Chitin has no signed aim, Horn uses accepted +Z-forward world heading.
- const locomotion=moving?.45:1,shift=side*horn*.18*locomotion;
- return Object.freeze({load,chitin,horn,y:-.45*load*locomotion,roll:-.018*side*horn*locomotion,
+ const locomotion=moving?.45:1,shift=(side*horn*.18*locomotion)||0;
+ return Object.freeze({load,chitin,horn,y:-.45*load*locomotion,roll:(-.018*side*horn*locomotion)||0,
   brace:.68*load,weightShift:shift});
 }
 export function applyHeroWeightTransfer(body,style,pose){
