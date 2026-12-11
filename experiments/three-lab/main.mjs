@@ -1,3 +1,4 @@
+import {motionTraceEnabled,createCombatMotionTrace,TRACE_ACTOR_LIMIT} from './engine/combat-motion-trace.mjs';
 import {bridgePracticeEnabled,bridgeCoreOptions,createBridgeHost,bridgeObservation,bridgeAutoMode,bridgeOpeningOptions} from './engine/bridge-practice-host.mjs';
 import {createFocusedBattlefield} from './world/focused-battlefield.mjs';
 import {spinePracticeEnabled,spineCoreOptions,emptySpineEvidence,observeSpineReceipts} from './engine/spine-practice-host.mjs';
@@ -401,7 +402,7 @@ const deathRingGeo=new THREE.RingGeometry(.82,1,32),deathRingMat=new THREE.MeshB
 const combatFeedback=createCombatFeedback(),fusionHost=createFusionHost(),evolutionHost=createEvolutionHost(),impactTint=new THREE.Color();
 $('impact-camera').checked=params.get('impactCamera')==='1';
 let impacts=[],impactGroups=new Map();const latestHits=new Map();const particles=new THREE.InstancedMesh(ball,new THREE.MeshBasicMaterial({color:0xffffff}),MAX_IMPACTS*6);particles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);particles.frustumCulled=false;particles.count=0;particles.setColorAt(0,impactTint.setHex(0xd4bf8a));particles.instanceColor.setUsage(THREE.DynamicDrawUsage);scene.add(particles);const particleTransform=new THREE.Object3D();
-function updateImpacts(reduced,rewards,budget,batch){const {events,cue}=combatFeedback.consume(batch===undefined?sim.drainImpacts():batch,sim.elapsed,rewards);polish.push(events);if(cue)audio.cue(cue);queueDeaths(events,reduced);impacts=activeImpacts(impacts,events,sim.elapsed);impactGroups=indexImpactsByTarget(impacts);latestHits.clear();let count=0;for(const event of impacts){latestHits.set(event.target,event);if(!budget.particles)continue;impactTint.setHex(impactColor(event));for(let i=0;i<budget.particles;i++){const p=impactParticle(event,i,sim.elapsed);particleTransform.position.set(p.x,p.y,p.z);particleTransform.scale.setScalar(p.size);particleTransform.updateMatrix();particles.setColorAt(count,impactTint);particles.setMatrixAt(count++,particleTransform.matrix);}}particles.count=count;particles.instanceMatrix.needsUpdate=true;if(count)particles.instanceColor.needsUpdate=true;}
+function updateImpacts(reduced,rewards,budget,batch){const {events,cue}=combatFeedback.consume(batch===undefined?sim.drainImpacts():batch,sim.elapsed,rewards);if(motionTrace)traceEvents=events;polish.push(events);if(cue)audio.cue(cue);queueDeaths(events,reduced);impacts=activeImpacts(impacts,events,sim.elapsed);impactGroups=indexImpactsByTarget(impacts);latestHits.clear();let count=0;for(const event of impacts){latestHits.set(event.target,event);if(!budget.particles)continue;impactTint.setHex(impactColor(event));for(let i=0;i<budget.particles;i++){const p=impactParticle(event,i,sim.elapsed);particleTransform.position.set(p.x,p.y,p.z);particleTransform.scale.setScalar(p.size);particleTransform.updateMatrix();particles.setColorAt(count,impactTint);particles.setMatrixAt(count++,particleTransform.matrix);}}particles.count=count;particles.instanceMatrix.needsUpdate=true;if(count)particles.instanceColor.needsUpdate=true;}
 function hitFor(id,heading,reduced){const events=impactGroups.get(id);return events?.length?combineImpactPoses(events,sim.elapsed,heading,reduced):null;}
 const shotMat=mat(0xadd96b,.32),hostileMat=mat(combatColors.hostile,.45),coinMat=mat(0x70cae5,.32);
 const batch=(material,height,size,initialCapacity,geometry=ball)=>createSphereBatch({THREE,scene,geometry,material,height,size,initialCapacity});
@@ -459,6 +460,7 @@ const practice=params.get('practice')==='1',ecosystem=practice&&params.get('ecos
  const bridgeReview=bridgePracticeEnabled(params,{duel:duelCamera,practice,deck:typeof createFocusedBattlefield==='function'&&!!arenaDetails.group});
  const bridgeHost=bridgeReview?createBridgeHost({legacy:[floor,grid,arenaDetails.group],factory:bounds=>createFocusedBattlefield(THREE,scene,bounds,{theme:'containment',quality:'high'})}):null;
  let bridgeVisual=null;stage.dataset.bridgeReview=String(bridgeReview);
+ const motionTrace=motionTraceEnabled(params,bridgeReview)?createCombatMotionTrace():null;let traceEvents=[];stage.dataset.combatMotionTrace=String(!!motionTrace);
  // G14D18: evaluate after ALL dependencies initialize (including tactics).
  const crowdedStatus=crowdedHeroReviewStatus(params,{jointDeformation:!!humanoidJointDeformation,head:!!humanoidLiveHead,talons:!!humanoidTalons,palette:!!livePalette,framing:heroFraming,danger:heroDanger,lighting:visualConfig.lighting,tactics:tacticalPractice});
  const crowdedHeroReview=crowdedStatus.enabled;stage.dataset.crowdedHeroReview=String(crowdedHeroReview);
@@ -557,6 +559,7 @@ function newSimulation(wallet){
  s.setPause('start',false);return s;
 }
 function resetScene(){
+ motionTrace?.reset();traceEvents=[];delete stage.dataset.combatMotionEvidence;
  // Match the actual core rectangle before starting a new render loop.
  bridgeVisual=bridgeHost?.sync(sim)??null;delete stage.dataset.bridgeEvidence;
  stage.dataset.bridgeAutoMode=bridgeAutoMode(params,bridgeReview,sim);
@@ -645,6 +648,9 @@ function teardown(){
 window.addEventListener('pagehide',teardown);
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
 void boot().catch(error=>{status.textContent='Startup failed';console.error(error);if(profile?.ok)void profile.close().catch(console.error);});
+function motionPose(o,id,hp,phase){
+ return {id,hp,phase,hitId:latestHits.get(id)?.id??null,position:o.root.position.toArray(),heading:o.root.rotation.y,moving:!!o.gait?.moving,gait:o.gait?.phase??null,body:[o.body.position.y,o.body.rotation.x,o.body.rotation.z],scale:o.body.scale.toArray(),hands:o.arms.map(a=>a[3].position.toArray())};
+}
 function frame(_now,dt,frameMs){
  if(benchmarkMode&&!gameBenchmark){gameBenchmark=createGameBenchmark(benchmarkConfig(),activeCrowd()?CROWD_WINDOW:undefined);stage.dataset.benchmarkStatus='recording';if(resolution.mode==='adaptive'||!tacticalPractice||$('preset').value!=='tactical-test'&&!activeCrowd())cancelBenchmark('requires fixed quality tactical practice preset');}
  let measuring=gameBenchmark?.status==='recording';
@@ -671,6 +677,7 @@ function frame(_now,dt,frameMs){
  const kick=combatFeedback.cameraOffset(sim.elapsed,{enabled:$('impact-camera').checked&&budget.streaks>0,reduced,paused:sim.paused,terminal:!!sim.runResult});
  const cameraOffset=combatCameraOffset(cameraState.distance,duelActive);
  camera.position.set(sim.position.x+kick.x+cameraOffset[0],cameraOffset[1],sim.position.y+cameraOffset[2]+kick.z);camera.lookAt(sim.position.x+kick.x,cameraState.targetY,sim.position.y+kick.z);spatial.updateCamera(camera);
+ const traceRows=motionTrace&&sim.battlefield==='bridge'&&activePreset==='piston-fist'&&!sim.paused&&!sim.runResult?[]:null;
  const exp=sim.playerExpression,w=weaponPose(sim,exp,reduced,rules);player.gait=gaitSample(player.gait,sim.position.x,sim.position.y,sim.elapsed,'player',reduced);const moving=player.gait.moving;
  if(exp.aiming&&Math.hypot(exp.aimX,exp.aimY)>.01)heading=Math.atan2(exp.aimX,exp.aimY);else if(Math.hypot(sim.position.x-oldX,sim.position.y-oldY)>.001)heading=Math.atan2(sim.position.x-oldX,sim.position.y-oldY);
  // Three.js uses world X/Z; the Canvas sweep vector is projected, so use the actual world angle.
@@ -678,6 +685,7 @@ function frame(_now,dt,frameMs){
  // Drain and render Chitin once, before the player samples this frame's accepted contacts.
  chitinHost.sync(sim,reduced,pilotBatches?.chitin);
  player.root.position.set(sim.position.x,0,sim.position.y);poseCreature(player,sim.elapsed,0,heading,moving,sim.progression,w,reduced,undefined,hitFor(-1,heading,reduced),dt,sim.defeated,latestHits.get(-1),{gaze:exp.aiming?[exp.aimX,exp.aimY]:null});
+ if(traceRows)traceRows.push(motionPose(player,-1,sim.hp,'player'));
  if(spineArt&&arsenalPacket&&spineEvidence)spineEvidence.art=spineArt.update({enabled:arsenalPacket.progression.returningSpine>0,runId:String(arsenalRunId),time:arsenalPacket.time,snapshot:arsenalPacket.spine,terminal:arsenalPacket.terminal});
  if(heroOrgans)chitinHost.applyHeroSurface(growthOrgans.chitinBlades,{reduced,quiet:sim.defeated||sim.runPhase==='settlement'||!!sim.runResult});
  if(profiling&&heroOrgans)stage.dataset.heroChitin=JSON.stringify(chitinHost.heroSnapshot());
@@ -685,7 +693,7 @@ function frame(_now,dt,frameMs){
  const enemyAttacks=enemyAttackReader.read(sim),acceptedEnemyAttacks=profiling?[]:null;
  const coreBossWarning=sim.bossWarning,bossTell=bossTelegraph?.sync(coreBossWarning,{reduced})??null;
  const exploderWarnings=new Map(sim.exploderWarnings.map(w=>[w.id,w])),controlZones=new Map(sim.controlZones.map(z=>[z.sourceId,z]));
- const live=new Set();for(const e of sim.enemies){if(e.hp<=0)continue;live.add(e.id);let o=actors.get(e.id);if(!o){o=creaturePool.acquire(tacticalVisual(e)?.rig??ecosystemVisualKind(e));actors.set(e.id,o);}o.root.position.set(e.x,0,e.y);const act=enemyAct(e,sim.elapsed,enemyRules,WORLD,e.boss?coreBossWarning:undefined,exploderWarnings.get(e.id),enemyAttackReader.enabled?{attackSnapshot:enemyAttacks.get(e.id)}:undefined);if(acceptedEnemyAttacks&&act.attackSnapshot)acceptedEnemyAttacks.push(act.attackSnapshot);const zone=controlZones.get(e.id);if(!act.emerging&&zone)act.warning=controlWarning(e,zone,sim.elapsed,CONTROLLER_RULES.windup);o.root.visible=!act.emerging;o.gait=gaitSample(o.gait,e.x,e.y,sim.elapsed,act.kind,reduced);updateWarning(o.warning,e,bossTell?.id===e.id?null:act.warning);if(!spatial.shouldPose(o.visualKind,e.x,e.y)){spatial.skip(o);o.enemyTransition=null;skippedCount++;continue;}spatial.consumeStale(o);posedCount++;const face=e.tactical?.kind==='tank'?Math.atan2(e.tactical.facing.x,e.tactical.facing.y):act.heading??Math.atan2(sim.position.x-e.x,sim.position.y-e.y);poseCreature(o,sim.elapsed,e.id,face,o.gait.moving,{}, {},reduced,act,hitFor(e.id,face,reduced),dt,false,null,{hp:e.hp,maxHp:e.boss?sim.bossEncounter.maxHp:e.tactical?tacticalHp(e.tactical.kind):e.exploder?EXPLODER.hp:e.splitter==='parent'?SPLITTER.hp:e.splitter==='child'?SPLITTER.childHp:e.variant?VARIANT_RULES[e.variant]?.hp:undefined,boss:e.boss?sim.bossEncounter:undefined,gaze:[sim.position.x-e.x,sim.position.y-e.y]});}
+ const live=new Set();for(const e of sim.enemies){if(e.hp<=0)continue;live.add(e.id);let o=actors.get(e.id);if(!o){o=creaturePool.acquire(tacticalVisual(e)?.rig??ecosystemVisualKind(e));actors.set(e.id,o);}o.root.position.set(e.x,0,e.y);const act=enemyAct(e,sim.elapsed,enemyRules,WORLD,e.boss?coreBossWarning:undefined,exploderWarnings.get(e.id),enemyAttackReader.enabled?{attackSnapshot:enemyAttacks.get(e.id)}:undefined);if(acceptedEnemyAttacks&&act.attackSnapshot)acceptedEnemyAttacks.push(act.attackSnapshot);const zone=controlZones.get(e.id);if(!act.emerging&&zone)act.warning=controlWarning(e,zone,sim.elapsed,CONTROLLER_RULES.windup);o.root.visible=!act.emerging;o.gait=gaitSample(o.gait,e.x,e.y,sim.elapsed,act.kind,reduced);updateWarning(o.warning,e,bossTell?.id===e.id?null:act.warning);if(!spatial.shouldPose(o.visualKind,e.x,e.y)){spatial.skip(o);o.enemyTransition=null;skippedCount++;continue;}spatial.consumeStale(o);posedCount++;const face=e.tactical?.kind==='tank'?Math.atan2(e.tactical.facing.x,e.tactical.facing.y):act.heading??Math.atan2(sim.position.x-e.x,sim.position.y-e.y);poseCreature(o,sim.elapsed,e.id,face,o.gait.moving,{}, {},reduced,act,hitFor(e.id,face,reduced),dt,false,null,{hp:e.hp,maxHp:e.boss?sim.bossEncounter.maxHp:e.tactical?tacticalHp(e.tactical.kind):e.exploder?EXPLODER.hp:e.splitter==='parent'?SPLITTER.hp:e.splitter==='child'?SPLITTER.childHp:e.variant?VARIANT_RULES[e.variant]?.hp:undefined,boss:e.boss?sim.bossEncounter:undefined,gaze:[sim.position.x-e.x,sim.position.y-e.y]});if(traceRows&&traceRows.length<TRACE_ACTOR_LIMIT&&o.root.visible)traceRows.push(motionPose(o,e.id,e.hp,act.phase));}
  for(const [id,o] of actors)if(!live.has(id)){removeActor(o);actors.delete(id);}updateCorpses(reduced);
  const poseEnd=mark();
  // Presentation-only batches; gameplay arrays remain authoritative.
@@ -703,7 +711,7 @@ function frame(_now,dt,frameMs){
  const nextRatio=adaptive.sample(frameMs,!sim.paused&&!sim.runResult&&!runHost.saveBlocked);if(nextRatio!==null){renderer.setPixelRatio(nextRatio);publishQuality();frameMetrics.reset();frames=9;}
  const rigidCounts=rigidBatch?.prepare(actors.values(),camera)??{parts:0,draws:0};
  acidTrailHost.sync(sim);parasiteHost.sync(sim,reduced);toxicHost.sync(sim,reduced);if(toxicCloudEnabled)toxicCloud.sync(toxicHost.snapshot().pulses,sim.elapsed,$('combat-effects').value,reduced,viewportHeight*adaptive.ratio);hornHost.sync(sim,reduced,pilotBatches?.horn);if(hornArcsEnabled)hornArcs.sync(hornHost.snapshot(),sim.elapsed,$('combat-effects').value,reduced);bleedHost.sync(sim,reduced);adaptiveHost.sync(sim,reduced);
- const batchEnd=mark();try{renderer.render(scene,camera);}finally{rigidBatch?.finish();}const submitEnd=mark();if(sim.runResult&&journal?.record(sim.runResult,sim.progression.fusionHistory))refreshCosmetics();ui.refresh();polish.refresh(sim,dt,reduced);
+ const batchEnd=mark();try{renderer.render(scene,camera);}finally{rigidBatch?.finish();}const submitEnd=mark();if(traceRows){motionTrace.sample(sim.elapsed,traceRows,traceEvents,arsenalPacket?.pistonReceipts??[]);stage.dataset.combatMotionEvidence=JSON.stringify(motionTrace.snapshot());}if(sim.runResult&&journal?.record(sim.runResult,sim.progression.fusionHistory))refreshCosmetics();ui.refresh();polish.refresh(sim,dt,reduced);
  const uiEnd=mark();
  if(measuring&&frameMs>0){const info=renderer.info;gameBenchmark.record({frameMs,elapsed:sim.elapsed,simulationMs:simulationEnd-begin,poseMs:poseEnd-simulationEnd,batchMs:batchEnd-poseEnd,submitMs:submitEnd-batchEnd,uiMs:uiEnd-submitEnd,cpuMs:uiEnd-begin,drawCalls:info.render.calls,triangles:info.render.triangles,geometries:info.memory.geometries,textures:info.memory.textures,actors:actors.size,posed:posedCount,skipped:skippedCount,items:visibleItems,streaks:streakCount,particles:particles.count,rigidParts:rigidCounts.parts,rigidDraws:rigidCounts.draws},benchmarkConfig(),benchmarkState(sim));publishBenchmark();}
   if(profiling&&heroMaterials)stage.dataset.heroMaterialEvidence=JSON.stringify({...heroMaterialEvidence.snapshot(),materials:organicBank.size,roughness:player.core.material.roughness});
