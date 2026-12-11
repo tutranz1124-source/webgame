@@ -7,8 +7,10 @@ import {fileURLToPath} from 'node:url';
 // the same TypeScript stripping flag as the repository's gameplay suite.
 test('actual core to presentation receipt contract (two native callbacks)',()=>{
  const path=fileURLToPath(new URL('./g13-live-pilot-links.fixture.mjs',import.meta.url));
+ // A fresh child test runner must not inherit the parent's recursion guard.
+ const env={...process.env};delete env.NODE_TEST_CONTEXT;
  const child=spawnSync(process.execPath,['--experimental-strip-types','--test','--test-reporter=tap',path],
-  {encoding:'utf8',timeout:30000,maxBuffer:1024*1024});
+  {env,encoding:'utf8',timeout:30000,maxBuffer:1024*1024});
  if(child.error)throw child.error;
  const output=(child.stdout??'')+'\n'+(child.stderr??'');
  // Retain the child verdict and diagnostics in the native CI log.
