@@ -109,9 +109,14 @@ export function humanoidMixedOrganGalleryFixtures(){
 export function humanoidExtremityGalleryFixtures(){
  return humanoidTorsoGalleryFixtures().map(f=>({...f,id:f.id.replace('g14-hero-integrated-','g14-hero-talons-'),heroHumanoidExtremities:'talons'}));
 }
+// Weapon concept rows deliberately do not invent accepted core progression or attacks.
+export function humanoidStarterArtGalleryFixtures(){
+ const base=humanoidExtremityGalleryFixtures()[0];
+ return ['pistonFist','returningSpine'].flatMap(weapon=>[1,3,5].map(rank=>({...base,id:'g14-art-'+weapon+'-'+rank,starterWeaponArt:{weapon,rank}})));
+}
 // Only the explicit art fixtures enable the pilot. Legacy gallery rows and
 // all gameplay callers retain their existing rendering options.
 export function heroStudyRigOptions(fixture){
  return fixture?.kind==='player'&&fixture.heroStudy===true
-  ?{heroDetail:true,heroForm:fixture.heroForm,heroMaterials:true,...(fixture.heroForm==='athletic'&&fixture.heroFaceStudy==='integrated'?{heroFaceStudy:'integrated'}:{}),...(fixture.heroForm==='athletic'&&fixture.heroLimbStudy==='sculpted'?{heroLimbStudy:'sculpted'}:{}),...(fixture.heroForm==='athletic'&&fixture.heroHumanoidStudy==='upright'?{heroHumanoidStudy:'upright'}:{}),...(fixture.heroHumanoidRefinement==='carapace'?{heroHumanoidRefinement:'carapace'}:{}),...(fixture.heroHumanoidTorso==='integrated'?{heroHumanoidTorso:'integrated'}:{}),...(fixture.heroHumanoidExtremities==='talons'?{heroHumanoidExtremities:'talons'}:{})}:{};
+  ?{heroDetail:true,heroForm:fixture.heroForm,heroMaterials:true,...(fixture.heroForm==='athletic'&&fixture.heroFaceStudy==='integrated'?{heroFaceStudy:'integrated'}:{}),...(fixture.heroForm==='athletic'&&fixture.heroLimbStudy==='sculpted'?{heroLimbStudy:'sculpted'}:{}),...(fixture.heroForm==='athletic'&&fixture.heroHumanoidStudy==='upright'?{heroHumanoidStudy:'upright'}:{}),...(fixture.heroHumanoidRefinement==='carapace'?{heroHumanoidRefinement:'carapace'}:{}),...(fixture.heroHumanoidTorso==='integrated'?{heroHumanoidTorso:'integrated'}:{}),...(fixture.heroHumanoidExtremities==='talons'?{heroHumanoidExtremities:'talons'}:{}),...(fixture.starterWeaponArt?{starterWeaponArt:fixture.starterWeaponArt}:{})}:{};
 }
