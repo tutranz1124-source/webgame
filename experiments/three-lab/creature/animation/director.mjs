@@ -1,4 +1,5 @@
 import {sampleImpactAngles} from '../../impact.mjs';
+import {sampleDirectionalReaction} from './directional-reaction.mjs';
 import {sampleLocomotionInertia} from './locomotion-inertia.mjs';
 import {sampleHeroLocomotion} from './hero-locomotion.mjs';
 import {DIRECT_CAST_IDS,directCast,validDirectRank,validDirectRelease} from './direct-mutations.mjs';
@@ -81,11 +82,12 @@ export function sampleAnimationDirector(previous,input={}){
  const time=Number.isFinite(input.time)?input.time:0;
  const heading=Number.isFinite(input.heading)?input.heading:0;
  const reduced=!!input.reduced,terminal=terminalPhase(input);
+ const directionalImpact=input.directionalImpact===true;
  const reset=!!input.reset||!previous||time<previous.time||time-previous.time>.25;
  const old=reset?null:previous;
  // A paused shop can consume source weapons. Do not keep their previous pose alive.
  const held=input.paused&&old&&!terminal&&old.terminal===null?readAttacks({...input,attacks:old.pose.attacks}):null;
- if(held&&held.length===old.pose.attacks.length&&old.reduced===reduced&&!!old.heroLocomotionEnabled===(input.heroLocomotion===true)){
+ if(held&&held.length===old.pose.attacks.length&&old.reduced===reduced&&!!old.heroLocomotionEnabled===(input.heroLocomotion===true)&&!!old.directionalImpactEnabled===directionalImpact){
   // A committed rank change during pause may alter optional cue topology even
   // when no attack is active. Preserve the held pose/clock, not stale keys.
   const previousCues=old.pose.cues;
@@ -104,9 +106,11 @@ export function sampleAnimationDirector(previous,input={}){
  const moving=!!input.gait?.moving&&!terminal;
  const attacks=terminal?Object.freeze([]):held??readAttacks(input);
  let hit=terminal?null:old?.hit??null;
+ let nonfatal=directionalImpact&&!!hit&&old?.directionalHitId===hit.id;
  const incoming=input.hit;
  if(!terminal&&incoming&&validId(incoming.id)&&incoming.target===-1&&Number.isFinite(incoming.born)&&incoming.born>=0&&incoming.born<=time&&time-incoming.born<.22&&Number.isFinite(incoming.amount)&&incoming.amount>0&&Number.isFinite(incoming.dx)&&Number.isFinite(incoming.dy)&&(!hit||incoming.id>hit.id)){
   hit=Object.freeze({id:incoming.id,born:incoming.born,amount:incoming.amount,dx:incoming.dx,dy:incoming.dy,kind:incoming.kind});
+  nonfatal=directionalImpact&&incoming.dead===false;
  }
  const hitWeight=hit?clamp(1-(time-hit.born)/.22):0;
  // Only cosmetic base motion blends. Attack phase/release is never delayed or synthesized.
@@ -114,7 +118,11 @@ export function sampleAnimationDirector(previous,input={}){
  const turn=old&&dt===0?old.turn:old?old.turn+(turnTarget-old.turn)*Math.min(1,dt*12):0;
  const neutral=reduced||!!terminal;
  const gait=input.gait??{};
- const reaction=neutral?{pitch:0,roll:0}:sampleImpactAngles(hit,time,heading);
+ // G14B30: replace angles at their original ownership boundary, before
+ // roll clamp, attack styles, attachment clearance and articulated sockets.
+ // Preserve the existing hit identity, load and expiry even if opt-in fails.
+ const replacement=directionalImpact&&nonfatal&&hitWeight>0&&!neutral;
+ const reaction=neutral?{pitch:0,roll:0}:replacement?sampleDirectionalReaction({...hit,dead:false},time,heading,{actorKind:'player'}):sampleImpactAngles(hit,time,heading);
  const inertia=sampleLocomotionInertia(old?.inertia,{time,gait,heading:input.heading,neutral,paused:input.paused,reset});
  // The opt-in hero layer replaces base bob only. Accepted attack poses, aim,
  // turn inertia, hit reactions and planted-foot targets remain authoritative.
@@ -132,7 +140,7 @@ export function sampleAnimationDirector(previous,input={}){
  const cues=neutral?zeroCues():weaponCues(attacks,heading);
  // Preserve legacy cue shape for builds without installed direct weapons.
  for(const w of DIRECT_CAST_IDS)if(validDirectRank(input.progression?.[w]))cues[w+'Release']??=0;
- const pose=Object.freeze({primary,attacks,body:Object.freeze(body),cues:Object.freeze(cues),hitId:hitWeight>0?hit.id:null,hitWeight:neutral?0:hitWeight,moving,heading,...(heroLocomotion?.state?{heroLocomotion:heroLocomotion.pose}:{})});
- const state=Object.freeze({time,heading,turn:neutral?0:turn,hit,terminal,reduced,pose,...(input.heroLocomotion===true?{heroLocomotionEnabled:true}:{}),...(heroLocomotion?.state?{heroLocomotion:heroLocomotion.state}:{}),...(inertia.state?{inertia:inertia.state}:{})});
+ const pose=Object.freeze({primary,attacks,body:Object.freeze(body),cues:Object.freeze(cues),hitId:hitWeight>0?hit.id:null,hitWeight:neutral?0:hitWeight,moving,heading,...(directionalImpact?{impactAngularMode:replacement?'replace':'legacy',impactAngularId:replacement?hit.id:null}:{}),...(heroLocomotion?.state?{heroLocomotion:heroLocomotion.pose}:{})});
+ const state=Object.freeze({time,heading,turn:neutral?0:turn,hit,terminal,reduced,pose,...(directionalImpact?{directionalImpactEnabled:true,directionalHitId:nonfatal?hit.id:null}:{}),...(input.heroLocomotion===true?{heroLocomotionEnabled:true}:{}),...(heroLocomotion?.state?{heroLocomotion:heroLocomotion.state}:{}),...(inertia.state?{inertia:inertia.state}:{})});
  return {state,pose};
 }
