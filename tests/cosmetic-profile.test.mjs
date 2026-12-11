@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openCosmeticProfile } from '../src/core/cosmetic-profile.mjs';
+import { openCosmeticProfile, createCosmeticAuthority } from '../src/core/cosmetic-profile.mjs';
 import { openProfile, PROFILE_KEY } from '../src/core/profile-save.ts';
 
 const catalog=[{id:'test-amber',price:25},{id:'test-violet',price:40}];
 function fixture(data={version:1,gold:100,revision:4},items=catalog) {
-  let raw=data===null?null:JSON.stringify(data),writes=0,blocked=false,hook=null;
-  const storage={getItem(){return raw;},setItem(key,value){assert.equal(key,PROFILE_KEY);if(blocked)throw Error('quota');if(hook)hook();raw=value;writes++;}};
-  const opened=openCosmeticProfile(storage,items);
-  return {opened,s:opened.session,storage,get raw(){return raw;},get writes(){return writes;},
-    block(value){blocked=value;},hook(fn){hook=fn;}};
+  let raw=data===null?null:JSON.stringify(data),writes=0,blocked=false,hook=null,readHook=null;
+  const authority=createCosmeticAuthority('lobby');
+  const storage={getItem(){if(readHook)readHook();return raw;},setItem(key,value){assert.equal(key,PROFILE_KEY);if(blocked)throw Error('quota');if(hook)hook();raw=value;writes++;}};
+  const opened=openCosmeticProfile(storage,items,authority);
+  return {opened,s:opened.session,storage,authority,get raw(){return raw;},get writes(){return writes;},
+    block(value){blocked=value;},hook(fn){hook=fn;},readHook(fn){readHook=fn;}};
 }
 test('v0 lazy migration and v1 credit do not create cosmetic schema',()=>{
   const f=fixture({version:0,gold:100});assert.equal(f.opened.migrationPending,true);assert.equal(f.writes,0);
@@ -23,11 +24,11 @@ test('purchase commits exact debit and ownership in one write; equip separate',(
   assert.equal(f.s.equip('test-amber'),true);assert.equal(f.writes,2);
   assert.equal(f.s.equip('base'),true);assert.equal(f.writes,3);
 });
-test('reload, later credits and spends preserve metadata; legacy reader fails closed',()=>{
+test('reload, later credits preserve metadata and direct spends are blocked; legacy reader fails closed',()=>{
   const f=fixture();f.s.purchase(f.s.quote('test-amber'));f.s.equip('test-amber');
-  const reopened=openCosmeticProfile(f.storage,catalog);assert.equal(reopened.ok,true);
+  const reopened=openCosmeticProfile(f.storage,catalog,createCosmeticAuthority('lobby'));assert.equal(reopened.ok,true);
   const s=reopened.session;assert.equal(s.equippedCosmetic,'test-amber');assert.equal(s.wallet.credit(12),true);
-  assert.equal(s.wallet.spend(2),true);assert.equal(s.profile.gold,85);assert.deepEqual(s.ownedCosmetics,['test-amber']);
+  assert.equal(s.wallet.spend(2),false);assert.equal(s.profile.gold,87);assert.deepEqual(s.ownedCosmetics,['test-amber']);
   const old=openProfile(f.storage);assert.equal(old.ok,false);assert.equal(old.reason,'unsupported-version');assert.equal(old.raw,f.raw);
   assert.equal(Object.isFrozen(s.profile),true);assert.equal(Object.isFrozen(s.profile.ownedCosmetics),true);
 });
@@ -47,7 +48,7 @@ test('quota failure has no partial ownership/debit; recovery never replays purch
   assert.equal(f.s.purchase(q),true);assert.equal(f.s.wallet.balance,75);
 });
 test('stale storage session conflicts without overwrite',()=>{
-  const f=fixture(),other=openCosmeticProfile(f.storage,catalog).session,q=other.quote('test-amber');
+  const f=fixture(),other=openCosmeticProfile(f.storage,catalog,createCosmeticAuthority('lobby')).session,q=other.quote('test-amber');
   f.s.wallet.credit(2);const raw=f.raw;assert.equal(other.purchase(q),false);assert.equal(other.status,'conflict');
   assert.equal(other.wallet.balance,100);assert.equal(other.retryStorage(),false);assert.equal(f.raw,raw);
 });
@@ -84,4 +85,73 @@ test('empty profile stays unwritten until transaction and snapshots cannot mutat
   assert.equal(f.s.wallet.credit(25),true);assert.equal(f.s.purchase(f.s.quote('test-amber')),true);
   assert.throws(()=>f.s.ownedCosmetics.push('test-violet'),TypeError);
   assert.equal(f.s.wallet.balance,0);assert.equal(f.writes,2);
+});
+
+test('authority required, single-use, and practice cannot open persistent storage',()=>{
+  const f=fixture();let reads=0;
+  const storage={getItem(){reads++;return null;},setItem(){throw Error('unexpected write');}};
+  for(const authority of [undefined,{},f.authority,createCosmeticAuthority('practice')]){
+    assert.equal(openCosmeticProfile(storage,catalog,authority).reason,'unauthorized');
+  }
+  const revoked=createCosmeticAuthority('lobby');revoked.revoke();
+  assert.equal(openCosmeticProfile(storage,catalog,revoked).reason,'unauthorized');
+  assert.equal(reads,0);
+  const failed=createCosmeticAuthority('lobby');
+  assert.equal(openCosmeticProfile({getItem(){throw Error('unavailable');}},catalog,failed).reason,'unavailable');
+  assert.equal(openCosmeticProfile(storage,catalog,failed).reason,'unauthorized');
+});
+test('combat and pause cannot shop, but combat credits remain available',()=>{
+  const f=fixture(),q=f.s.quote('test-amber');
+  for(const mode of ['combat','paused']){
+    assert.equal(f.authority.setMode(mode),true);assert.equal(f.s.mode,mode);
+    assert.equal(f.s.quote('test-amber'),null);assert.equal(f.s.purchase(q),false);
+    assert.equal(f.s.equip('base'),false);assert.equal(f.s.wallet.spend(1),false);
+  }
+  assert.equal(f.writes,0);
+  f.authority.setMode('combat');assert.equal(f.s.wallet.credit(2),true);
+  f.authority.setMode('terminal');assert.equal(f.s.purchase(q),false);
+  assert.equal(f.s.purchase(f.s.quote('test-amber')),true);assert.equal(f.s.wallet.balance,77);
+});
+test('mode roundtrip invalidates quote even without revision change',()=>{
+  const f=fixture(),q=f.s.quote('test-amber');
+  f.authority.setMode('paused');f.authority.setMode('lobby');
+  assert.equal(f.s.profile.revision,4);assert.equal(f.s.purchase(q),false);
+  const fresh=f.s.quote('test-amber');assert.equal(f.authority.setMode('lobby'),true);
+  assert.equal(f.s.purchase(fresh),true);assert.equal(f.writes,1);
+});
+test('practice mode blocks every durable mutation and recovery',()=>{
+  const f=fixture(),q=f.s.quote('test-amber');f.block(true);assert.equal(f.s.purchase(q),false);f.block(false);
+  f.authority.setMode('practice');
+  assert.equal(f.s.retryStorage(),false);assert.equal(f.s.wallet.credit(5),false);
+  assert.equal(f.s.wallet.spend(5),false);assert.equal(f.s.purchase(q),false);assert.equal(f.s.equip('base'),false);
+  assert.equal(f.writes,0);assert.equal(f.s.wallet.balance,100);
+  f.authority.setMode('lobby');assert.equal(f.s.retryStorage(),true);assert.equal(f.s.purchase(q),false);
+});
+test('revocation disables old wallet and quote references permanently',()=>{
+  const f=fixture(),q=f.s.quote('test-amber'),wallet=f.s.wallet;
+  f.authority.revoke();assert.equal(f.authority.active,false);assert.equal(f.s.status,'lock-lost');
+  assert.equal(f.authority.setMode('lobby'),false);assert.equal(wallet.credit(1),false);
+  assert.equal(wallet.spend(1),false);assert.equal(f.s.quote('test-amber'),null);
+  assert.equal(f.s.purchase(q),false);assert.equal(f.s.equip('base'),false);
+  assert.equal(f.s.retryStorage(),false);assert.equal(f.writes,0);assert.equal(wallet.balance,100);
+});
+test('revocation or mode switch during CAS read blocks write before commit',()=>{
+  const f=fixture(),q=f.s.quote('test-amber');f.readHook(()=>f.authority.revoke());
+  assert.equal(f.s.purchase(q),false);assert.equal(f.s.status,'lock-lost');assert.equal(f.writes,0);
+  const g=fixture(),r=g.s.quote('test-amber');g.readHook(()=>g.authority.setMode('combat'));
+  assert.equal(g.s.purchase(r),false);assert.equal(g.s.status,'ready');assert.equal(g.writes,0);
+  assert.equal(g.s.wallet.balance,100);
+});
+test('revocation after successful synchronous write retains committed state',()=>{
+  const f=fixture(),q=f.s.quote('test-amber');f.hook(()=>f.authority.revoke());
+  assert.equal(f.s.purchase(q),true);assert.equal(f.writes,1);assert.equal(f.s.wallet.balance,75);
+  assert.deepEqual(f.s.ownedCosmetics,['test-amber']);assert.equal(f.s.status,'lock-lost');
+  assert.equal(f.s.wallet.credit(1),false);
+});
+test('catalog is snapshotted and direct wallet spending cannot bypass purchase',()=>{
+  const items=[{id:'test-amber',price:25}],f=fixture(undefined,items);
+  items[0].price=1;items.push({id:'test-extra',price:1});
+  assert.equal(f.s.quote('test-extra'),null);assert.equal(f.s.wallet.spend(25),false);
+  assert.equal(f.s.quote('test-amber').price,25);assert.equal(f.s.purchase(f.s.quote('test-amber')),true);
+  assert.equal(f.s.wallet.balance,75);
 });
