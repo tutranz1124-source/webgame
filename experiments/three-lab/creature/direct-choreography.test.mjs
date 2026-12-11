@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sampleCombatStyle} from './combat-styles.mjs';
-import {DIRECT_CAST_IDS} from './direct-mutations.mjs';
+import {sampleCombatStyle} from './animation/combat-styles.mjs';
+import {DIRECT_CAST_IDS} from './animation/direct-mutations.mjs';
 const opt={directChoreography:true};
 const cast=(weapon,phase,progress,heading=.7)=>({weapon,phase,progress,heading,releasedAt:1,id:1});
 const style=(a,options=opt,neutral=false)=>sampleCombatStyle([a],0,neutral,null,options);
