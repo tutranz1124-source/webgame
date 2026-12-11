@@ -13,8 +13,8 @@ import {readArtSpecializations,forkTipAnchors,acceptedTendrilPose,acceptedSpineP
 import {createOrganicLimb} from './organic-limb.mjs';
 import {createNeckUVGeometry} from './neck-uv.mjs';
 
-export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank,heroDetail=false,heroMaterials=false,torsoUnitGeometry=unitGeometry,torsoMaterial=null,bodyDuration=0,playerSkinPattern,limbMaterial=null,appendageLimbFactory=null,neckMaterial=null}){
- const controller=createCreatureController({bodyDuration,heroDetail}),nodes=new Map(),appendages=new Map(),anchors=new Map(),baseAnchors=new Map();
+export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank,heroDetail=false,heroForm='classic',heroMaterials=false,torsoUnitGeometry=unitGeometry,torsoMaterial=null,bodyDuration=0,playerSkinPattern,limbMaterial=null,appendageLimbFactory=null,neckMaterial=null}){
+ const controller=createCreatureController({bodyDuration,heroDetail,heroForm}),nodes=new Map(),appendages=new Map(),anchors=new Map(),baseAnchors=new Map();
  const pattern=createPlayerSkinPattern(playerSkinPattern);
  const geometryBank=createOrganGeometryBank(unitGeometry),passives=createPassiveRig({THREE,actor,geometryBank,bank});
  // A distinct Horn template never increases the other organs' topology.

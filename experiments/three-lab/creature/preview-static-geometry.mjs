@@ -1,12 +1,12 @@
-import {sculptPoint,heroTorsoPoint,minimalEnemyPoint,MINIMAL_ENEMY_KINDS} from '../anatomy.mjs';
+import {sculptPoint,heroFormSampler,minimalEnemyPoint,MINIMAL_ENEMY_KINDS} from '../anatomy.mjs';
 import {livingSkinTint} from './living-skin.mjs';
 import {createSpeciesTeeth,createFaceGeometryBank,FACE_PARTS} from './species-face.mjs';
 export const STATIC_PREVIEW_KINDS=Object.freeze(['enemy','biter','intern','reject']);
 // Preserve the original torso geometry. Player morphs and deforming limbs
 // remain actor-owned, never borrowed from this bank.
-export function createPreviewCoreGeometry(THREE,kind,pattern=null,{heroDetail=false,enemyMinimal=false}={}){
+export function createPreviewCoreGeometry(THREE,kind,pattern=null,{heroDetail=false,heroForm='classic',enemyMinimal=false}={}){
  const hero=heroDetail===true&&kind==='player';
- const sculpt=hero?heroTorsoPoint:enemyMinimal===true?minimalEnemyPoint:sculptPoint;
+ const sculpt=hero?heroFormSampler(heroForm):enemyMinimal===true?minimalEnemyPoint:sculptPoint;
  const geometry=new THREE.SphereGeometry(1,hero?48:28,hero?32:20);
  try{
   const attr=geometry.attributes.position,colors=new Float32Array(attr.count*3);

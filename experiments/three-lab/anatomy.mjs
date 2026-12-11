@@ -96,6 +96,45 @@ export function heroTorsoPoint(x,y,z,kind='player'){
  const depth=mask*(.075*scapula-.045*spinal+.055*hip*back);
  return [p[0]*(1+width),p[1],p[2]*(1+depth)];
 }
+// G13 shape-language studies. Distinct broad volumes rather than fine detail.
+// Preserve the front attachment plane and poles; torso/socket users must share
+// this sampler. The selected study is an art mode, not a gameplay mutation.
+export const HERO_FORM_STUDIES=Object.freeze(['athletic','armored','asymmetric']);
+export function normalizeHeroForm(value){return HERO_FORM_STUDIES.includes(value)?value:'classic';}
+export function heroFormPoint(x,y,z,kind='player',form='classic'){
+ const p=heroTorsoPoint(x,y,z,kind);
+ form=normalizeHeroForm(form);
+ if(kind!=='player'||form==='classic'||z>=.45||Math.abs(y)>=1)return p;
+ const mask=(1-smooth01((z-.02)/.43))*Math.max(0,1-y*y);
+ const upper=bell(y,.43,.34),waist=bell(y,-.08,.34),hip=bell(y,-.48,.28);
+ const back=smooth01((-z-.04)/.66);
+ let w=0,d=0;
+ switch(form){
+  case 'athletic':
+   w=.13*upper-.29*waist-.09*hip;
+   d=back*(.055*upper-.16*waist-.06*hip);break;
+  case 'armored':
+   w=.16*upper-.17*waist+.06*hip;
+   d=back*(.13*upper-.07*waist+.025*hip);break;
+  case 'asymmetric':
+   // Blend across the sagittal plane: base lean means p[0] is not zero
+   // at x=0, and a hard sign branch also jumps on the dorsal surface.
+   {const side=smooth01((x+.25)/.50);
+    w=(.025+.125*side)*upper-.20*waist+(.10-.17*side)*hip;
+    d=back*((.025+.085*side)*upper-.10*waist);}
+   break;
+ }
+ const q=[p[0]*(1+mask*w),p[1],p[2]*(1+mask*d)];
+ // Bound lateral expansion relative to the pre-existing hero radial envelope.
+ // Retain Y exactly; no translation or scale of the actor or its collision.
+ const cap=Math.sqrt(Math.max(0,1.58**2-q[1]**2)),r=Math.hypot(q[0],q[2]);
+ if(r>cap&&r>0){q[0]*=cap/r;q[2]*=cap/r;}
+ return q;
+}
+export function heroFormSampler(form='classic'){
+ const selected=normalizeHeroForm(form);
+ return (x,y,z,kind)=>heroFormPoint(x,y,z,kind,selected);
+}
 // G13 minimalist enemies: large, low-frequency contractions only. Preserve
 // frontal facial plane, axial poles, actor scale and topology; never use this
 // art surface as a gameplay collision or movement envelope.
