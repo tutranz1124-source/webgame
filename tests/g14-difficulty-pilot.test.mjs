@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {VisualCombat} from '../src/core/visual-combat.ts';
+import {GoldWallet} from '../src/core/gold-economy.ts';
+import {difficultyRules,isDifficultyId} from '../src/core/difficulty.ts';
+import {BOSS_RULES} from '../src/core/boss-director.ts';
+import {openRunArchive} from '../src/core/run-archive.ts';
+const start=(options={})=>{const s=new VisualCombat(true,new GoldWallet(),true,false,options,true,true);s.setPause('start',false);return s;};
+test('standard is exact legacy; hard is strictly intermediate and malformed options fail closed',()=>{
+ const a=start(),b=start({difficulty:'standard',seed:0});
+ for(let i=0;i<1200;i++){a.advance(1/60,{x:0,y:0});b.advance(1/60,{x:0,y:0});}
+ assert.deepEqual(a.enemies,b.enemies);assert.deepEqual(a.runStats,b.runStats);assert.deepEqual(a.pickups,b.pickups);
+ const st=difficultyRules('standard'),h=difficultyRules('hard'),c=difficultyRules('chaos');
+ for(const k of ['enemyHp','bossHp','threat'])assert.ok(st[k]<h[k]&&h[k]<c[k]);
+ assert.ok(st.spawnInterval>h.spawnInterval&&h.spawnInterval>c.spawnInterval);
+ assert.equal(isDifficultyId('toString'),false);
+ assert.throws(()=>start({difficulty:'unknown'}),RangeError);
+ assert.throws(()=>start({seed:-1}),RangeError);
+});
+test('seeded spawn, HP and cadence are authoritative, repeatable and preserve warnings',()=>{
+ const out=(difficulty,seed)=>{const s=start({difficulty,seed});s.spawnTimer=0;s.advance(1/60,{x:0,y:0});const e=s.enemies[0];return {x:e.x,y:e.y,hp:e.hp,emergesAt:e.emergesAt,interval:s.spawnTimer};};
+ const a=out('standard',0),h=out('hard',0),c=out('chaos',0);
+ assert.equal(a.hp,20);assert.equal(h.hp,25);assert.equal(c.hp,30);
+ assert.ok(a.interval>h.interval&&h.interval>c.interval);
+ assert.equal(a.emergesAt,h.emergesAt);assert.equal(h.emergesAt,c.emergesAt);
+ assert.deepEqual(out('hard',17),out('hard',17));
+ assert.notDeepEqual([out('hard',17).x,out('hard',17).y],[h.x,h.y]);
+});
+test('scaled boss tiers use original health fractions; report and archive preserve selected difficulty and seed',()=>{
+ const s=start({difficulty:'hard',seed:17,advancedBoss:true,cosmeticOnlyGold:true});
+ s.elapsed=BOSS_RULES.appearAt;s.spawn();
+ const boss=s.enemies.find(e=>e.boss);assert.ok(boss);
+ assert.equal(boss.hp,BOSS_RULES.hp*1.4);assert.equal(s.bossEncounter.maxHp,boss.hp);
+ assert.equal(s.bossEncounter.tier,1);boss.hp=s.bossEncounter.maxHp*.69;assert.equal(s.bossEncounter.tier,2);
+ boss.hp=s.bossEncounter.maxHp*.34;assert.equal(s.bossEncounter.tier,3);
+ s.abandonRun();assert.equal(s.runReport.difficulty,'hard');assert.equal(s.runReport.rules.seed,17);
+ const data=new Map(),storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
+ const archive=openRunArchive(storage).session,id=archive.beginRun().id;
+ assert.equal(archive.recordRun(id,s.runReport),'ok');const saved=openRunArchive(storage).session.snapshot.entries[0];
+ assert.equal(saved.difficulty,'hard');assert.equal(saved.seed,17);assert.equal(saved.goldSpent,0);
+});
+test('difficulty never creates spawn backlog or breaches the existing actor cap',()=>{
+ for(const difficulty of ['standard','hard','chaos']){
+  const s=start({difficulty,seed:2027,encounterWaves:true,cosmeticOnlyGold:true});
+  s.progression.spit=0;s.hp=100000;
+  for(let i=0;i<3600;i++){s.advance(1/60,{x:0,y:0});assert.ok(s.enemies.length<=36);}
+  assert.equal(s.gold,0);assert.equal(s.kills,0);assert.equal(s.progression.level,1);
+ }
+});

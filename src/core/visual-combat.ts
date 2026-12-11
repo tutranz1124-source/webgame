@@ -17,7 +17,8 @@ import { GoldWallet, GoldLoot, type GoldDrop, type GoldEnemy } from './gold-econ
 import { makeRunReport, type RunReport } from './run-report.ts';
 import { CombatContributions,type ContributionId } from './combat-contributions.ts';
 import { MutationReceiptJournal,snapshotMutationRanks,type MutationReceiptWindow } from './mutation-receipts.ts';
-import { resolveRunRules, type RunRules } from './challenges.ts';
+import { resolveRunRules, spawnAnchor, type RunRules } from './challenges.ts';
+import {difficultyRules,type DifficultyId} from './difficulty.ts';
 import { speciesOf, validSpeciesKills, type SpeciesId } from './species.ts';
 import {VARIANT_RULES,selectVariant,toxicStep,supportTarget,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
 import {EXPLODER,newExploder,SPLITTER,reservedActorCount,splitPositions,SYNERGY_RULES,wiringHitDamage,FRACTURE_RULES,fractureReady,fractureActive,type ExploderState,type SplitterKind} from './ecosystem.ts';
@@ -48,7 +49,7 @@ export type ImpactKind = 'contact'|'spit'|'slap'|'bubble'|'electric'|'charge'|'b
 export type ChitinContactCue=Readonly<Vec & {id:number;bladeId:number;targetId:number;born:number;hpDamage:number;rank:number;bladeX:number;bladeY:number;bladeAngle:number;impactId:number|null}>;
 export type HornDischargeCue=Readonly<Vec & {id:number;attackId:number;rank:number;born:number;angle:number;length:number;halfWidth:number;targets:readonly Readonly<Vec&{id:number;hpDamage:number;impactId:number|null}>[]}>;
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
-export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean;acidTrail?:boolean;parasiteSeeds?:boolean;chitinBlades?:boolean;toxicGlands?:boolean;bioelectricHorn?:boolean;serratedTissue?:boolean;adaptiveMembrane?:boolean;pauseOnLevelUp?:boolean;cosmeticOnlyGold?:boolean;settleDefeatGold?:boolean}>;
+export type EcosystemOptions=Readonly<{difficulty?:DifficultyId;seed?:number;exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean;acidTrail?:boolean;parasiteSeeds?:boolean;chitinBlades?:boolean;toxicGlands?:boolean;bioelectricHorn?:boolean;serratedTissue?:boolean;adaptiveMembrane?:boolean;pauseOnLevelUp?:boolean;cosmeticOnlyGold?:boolean;settleDefeatGold?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
 export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';capstone?:'execution-relay'|'momentum-shockwave'|'bastion-pulse';innerRadius?:number;phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
 export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;capstone?:EvolutionCapstone;innerRadius?:number;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number;synergy?:'fracture-burst'}>[]}>;
@@ -392,9 +393,15 @@ export class VisualCombat extends Foundation {
   private zones:ControlZone[]=[];
   get controlZones():readonly ControlZone[]{return Object.freeze([...this.zones]);}
   private activeEnemy(e:Enemy):boolean{return e.hp>0&&(e.emergesAt??0)<=this.elapsed;}
-  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.extendedXpAttraction=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.projectileCounterplayEnabled=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.ecosystem=Object.freeze({...ecosystem});this.pauseForMutation=ecosystem.pauseOnLevelUp!==false;this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled,ecosystem.evolutionCapstones===true,ecosystem.fusionCapstones===true,ecosystem.acidTrail===true,ecosystem.parasiteSeeds===true,ecosystem.chitinBlades===true,ecosystem.toxicGlands===true,ecosystem.bioelectricHorn===true,ecosystem.serratedTissue===true,ecosystem.adaptiveMembrane===true,ecosystem.cosmeticOnlyGold===true);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.difficulty=ecosystem.difficulty===undefined?'standard':ecosystem.difficulty;this.difficultyProfile=difficultyRules(this.difficulty);this.seed=resolveRunRules({seed:ecosystem.seed===undefined?0:ecosystem.seed}).seed;this.extendedXpAttraction=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.projectileCounterplayEnabled=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.ecosystem=Object.freeze({...ecosystem});this.pauseForMutation=ecosystem.pauseOnLevelUp!==false;this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled,ecosystem.evolutionCapstones===true,ecosystem.fusionCapstones===true,ecosystem.acidTrail===true,ecosystem.parasiteSeeds===true,ecosystem.chitinBlades===true,ecosystem.toxicGlands===true,ecosystem.bioelectricHorn===true,ecosystem.serratedTissue===true,ecosystem.adaptiveMembrane===true,ecosystem.cosmeticOnlyGold===true);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
+  /** Immutable run-local difficulty; omitted options retain the legacy standard. */
+  readonly difficulty:DifficultyId;
+  readonly seed:number;
+  private readonly difficultyProfile:ReturnType<typeof difficultyRules>;
+  private get bossMaxHp():number{return BOSS_RULES.hp*this.difficultyProfile.bossHp;}
+  private bossBaselineHp(hp:number):number{return hp/this.difficultyProfile.bossHp;}
   private readonly lifecycle=new RunLifecycle();
   private terminalReport:RunReport|null=null;
   private readonly contributions=new CombatContributions();
@@ -406,10 +413,9 @@ export class VisualCombat extends Foundation {
   private readonly reportSpecies:Partial<Record<SpeciesId,number>>={};
   private reportSpeciesComplete=true;
   private reportBossStarts=0;
-  /** VisualCombat currently implements classic standard rules and seed-zero anchors.
-   * Cosmetic biome selection is not an authoritative gameplay stage. */
+  /** Classic rules with explicit optional seeded anchors; cosmetic biome is not a gameplay stage. */
   get runRules():RunRules {
-    return resolveRunRules({challenge:'classic',seed:0,stage:'laboratory',
+    return resolveRunRules({challenge:'classic',seed:this.seed,stage:'laboratory',
       synergies:this.ecosystem.synergies===true,exploders:this.ecosystem.exploders===true,
       splitters:this.ecosystem.splitters===true,tactics:this.ecosystem.tactics===true,bossLanes:false});
   }
@@ -465,7 +471,7 @@ export class VisualCombat extends Foundation {
   private finishRun(outcome:RunOutcome):boolean {
     if(!this.lifecycle.finish(outcome,this.captureRunStats()))return false;
     const result=this.lifecycle.result!;
-    this.terminalReport=makeRunReport(result,'standard',this.advancedBossEnabled,this.progression,
+    this.terminalReport=makeRunReport(result,this.difficulty,this.advancedBossEnabled,this.progression,
       this.hp,this.reportDamage,this.reportKills,this.reportBossStarts,this.runRules,
       this.reportSpeciesComplete&&validSpeciesKills(this.reportSpecies,result.kills)?this.reportSpecies:undefined);
     this.shopSession=null;
@@ -651,10 +657,10 @@ export class VisualCombat extends Foundation {
     const e=this.enemies.find(e=>this.activeEnemy(e)&&e.boss?.pattern&&e.elite?.phase==='windup');
     return e?.boss?.pattern&&e.elite?bossPatternWarning(e.id,e.boss.pattern,e.elite.remaining):null;
   }
-  private eliteRange(e:Enemy):number{return e.boss&&this.advancedBossEnabled?BOSS_PATTERNS[nextBossPattern(e.boss,e.hp)].range:ELITE.range;}
+  private eliteRange(e:Enemy):number{return e.boss&&this.advancedBossEnabled?BOSS_PATTERNS[nextBossPattern(e.boss,this.bossBaselineHp(e.hp))].range:ELITE.range;}
   get bossEncounter(){
     const boss=this.enemies.find(e=>e.hp>0&&e.boss);
-    return Object.freeze({status:bossStatus(this.elapsed,this.bossSpawned,this.bossCleared,!!boss&&(boss.emergesAt??0)>this.elapsed),hp:boss?Math.max(0,boss.hp):null,maxHp:BOSS_RULES.hp,tier:boss?bossTier(boss.hp):null,attackTier:boss?.boss?.tier??null,attacks:boss?.boss?.attacks??0});
+    return Object.freeze({status:bossStatus(this.elapsed,this.bossSpawned,this.bossCleared,!!boss&&(boss.emergesAt??0)>this.elapsed),hp:boss?Math.max(0,boss.hp):null,maxHp:this.bossMaxHp,tier:boss?bossTier(this.bossBaselineHp(boss.hp)):null,attackTier:boss?.boss?.tier??null,attacks:boss?.boss?.attacks??0});
   }
   get threat():number {return this.enemies.reduce((sum,e)=>sum+(e.hp>0?(e.elite?ELITE.threat:e.charger||e.shooter||e.exploder||e.tactical||e.splitter==='parent'?3:e.variant?VARIANT_RULES[e.variant].threat:1):0),0);}
   // Read-only animation snapshot; these cues never delay or trigger attacks.
@@ -698,7 +704,9 @@ export class VisualCombat extends Foundation {
     this.hurtTimer = Math.max(0, this.hurtTimer - dt);
     this.zones=this.zones.filter(z=>z.endsAt>this.elapsed&&this.enemies.some(e=>e.id===z.sourceId&&e.hp>0));
     if (this.spawnTimer <= 0) {
-      this.spawnTimer = this.bossSpawned?BOSS_RULES.addInterval:(this.encounterWave?.interval??encounterBand(this.elapsed).interval);
+      // Retain the first spawn and authored breather cadence. No accumulated spawn debt.
+      const wave=this.encounterWave;
+      this.spawnTimer = (this.bossSpawned?BOSS_RULES.addInterval:(wave?.interval??encounterBand(this.elapsed).interval))*(wave?.phase==='breather'?1:this.difficultyProfile.spawnInterval);
       if (!this.bossCleared&&bossSpawnAllowed(reservedActorCount(this.enemies))) this.spawn();
     }
     // Snapshot positions before steering so earlier actors do not move later actors' obstacles.
@@ -781,7 +789,7 @@ export class VisualCombat extends Foundation {
     if(this.progression.serratedTissueEnabled)this.updateBleeds();
     this.enemies = this.enemies.filter(e => e.hp > 0);
     this.attackPresentation.retainEnemies(new Set(this.enemies.map(e=>e.id)));
-    for(const p of this.pendingSplits){if(this.enemies.length>=36)break;this.enemies.push({id:this.nextId++,...p,hp:SPLITTER.childHp,splitter:'child',emergesAt:this.elapsed+SPAWN_WARNING});}
+    for(const p of this.pendingSplits){if(this.enemies.length>=36)break;this.enemies.push({id:this.nextId++,...p,hp:SPLITTER.childHp*this.difficultyProfile.enemyHp,splitter:'child',emergesAt:this.elapsed+SPAWN_WARNING});}
     this.pendingSplits=[];
     this.shots = this.shots.filter(s => s.life > 0 && s.x>=0 && s.y>=0 && s.x<=WORLD && s.y<=WORLD);
     this.runGoldCollected+=this.goldLoot.collect(this.position,dt,this.wallet);
@@ -934,7 +942,7 @@ export class VisualCombat extends Foundation {
     if(d>range){this.moveEnemy(e,crowd,ELITE.speed,dt,range,range);return;}
     if(this.enemies.some(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup'||a.elite?.phase==='windup'||(a.variant==='toxic'&&a.variantState?.phase==='windup'))))return;
     if(this.hostileShots.length||this.exploderActive()||this.controllerActive())return;
-    if(e.boss){e.boss=this.advancedBossEnabled?beginAdvancedBossAttack(e.boss,e.hp,e,this.position):beginBossAttack(e.boss,e.hp);this.reportBossStarts++;}
+    if(e.boss){e.boss=this.advancedBossEnabled?beginAdvancedBossAttack(e.boss,this.bossBaselineHp(e.hp),e,this.position):beginBossAttack(e.boss,this.bossBaselineHp(e.hp));this.reportBossStarts++;}
     const pattern=e.boss?.pattern;
     s.phase='windup';s.remaining=pattern?.windup??ELITE.windup;
     this.attackPresentation.begin(e.id,e.boss?'boss':'elite',this.elapsed,s.remaining,{x:pattern?.x??e.x,y:pattern?.y??e.y,radius:pattern?.radius??ELITE.radius,...(e.boss?{attackTier:e.boss.tier}:{}),...(pattern?{pattern:pattern.kind}:{}),...(pattern?.kind==='inspection'?{endX:pattern.endX!,endY:pattern.endY!,heading:worldHeading(pattern.endX!-pattern.x,pattern.endY!-pattern.y),length:Math.hypot(pattern.endX!-pattern.x,pattern.endY!-pattern.y)}:{})});
@@ -1050,19 +1058,20 @@ export class VisualCombat extends Foundation {
   }
   private spawn(): void {
     if(this.bossCleared)return;
-    const originalBand=encounterBand(this.elapsed),wave=this.encounterWave,band=wave?{...originalBand,threat:wave.threat}:originalBand,threat=this.threat;
+    const originalBand=encounterBand(this.elapsed),wave=this.encounterWave,baseThreat=wave?.threat??originalBand.threat;
+    const band={...originalBand,threat:Math.floor(baseThreat*(wave?.phase==='breather'?1:this.difficultyProfile.threat))},threat=this.threat;
     const bossDue=!this.bossSpawned&&this.elapsed>=BOSS_RULES.appearAt;
     const eliteDue=!bossDue&&!this.bossSpawned&&!this.eliteSpawned&&this.elapsed>=ELITE.appearAt;
     // Boss uses a separate threat allocation, but never exceeds the global actor cap.
     if(!bossDue){
-      if(this.bossSpawned){if(!canSpawnBossAdd(threat-ELITE.threat))return;}
+      if(this.bossSpawned){if(!canSpawnBossAdd((threat-ELITE.threat+1)/this.difficultyProfile.threat-1))return;}
       else if(threat+(eliteDue?ELITE.threat:1)>band.threat)return;
     }
     const chargers=this.enemies.filter(e=>e.hp>0&&e.charger).length;
     const shooters=this.enemies.filter(e=>e.hp>0&&e.shooter).length;
     const ordinary=!bossDue&&!this.bossSpawned&&!eliteDue;
     const specialAllowed=!wave||wave.phase!=='breather';
-    const selectedRole=wave?waveRole(wave,this.waveCursor,threat,chargers,shooters):null;
+    const selectedRole=wave?waveRole({...wave,threat:band.threat},this.waveCursor,threat,chargers,shooters):null;
     const tactical=ordinary&&specialAllowed&&this.ecosystem.tactics&&threat+TACTICAL_SPAWN.threat<=band.threat?chooseTactical(this.spawned,this.elapsed,this.enemies):null;
     const exploder=ordinary&&specialAllowed&&!tactical&&this.ecosystem.exploders&&this.elapsed>=EXPLODER.appearAt&&this.enemies.filter(e=>e.hp>0&&e.exploder).length<EXPLODER.cap&&threat+3<=band.threat&&this.spawned%7===0;
     const splitter=ordinary&&specialAllowed&&!tactical&&!exploder&&this.ecosystem.splitters&&this.elapsed>=SPLITTER.appearAt&&this.enemies.filter(e=>e.hp>0&&e.splitter==='parent').length<SPLITTER.cap&&reservedActorCount(this.enemies)+SPLITTER.children<=36&&threat+SPLITTER.threat<=band.threat&&this.spawned%11===0;
@@ -1071,12 +1080,12 @@ export class VisualCombat extends Foundation {
     const variant=this.experimentalEncounters&&ordinary&&specialAllowed&&!tactical&&!exploder&&!splitter&&!shooter&&!charger?selectVariant(this.elapsed,this.spawned,band.threat-threat,this.enemies):null;
     // Deterministic bounded anchor search; no queued backlog.
     for (let i=0;i<16;i++) {
-      const a = (this.spawnIndex++ % 16) * Math.PI/8;
+      const a = spawnAnchor(this.spawnIndex++,this.seed) * Math.PI/8;
       const x = Math.max(RADIUS,Math.min(WORLD-RADIUS,this.position.x+Math.cos(a)*320));
       const y = Math.max(RADIUS,Math.min(WORLD-RADIUS,this.position.y+Math.sin(a)*320));
       if (Math.hypot(x-this.position.x,y-this.position.y)<230) continue;
       if(this.enemies.some(e=>e.hp>0&&Math.hypot(e.x-x,e.y-y)<30))continue;
-      this.enemies.push({id:this.nextId++,x,y,hp:bossDue?BOSS_RULES.hp:eliteDue?ELITE.hp:tactical?tacticalHp(tactical):exploder?EXPLODER.hp:splitter?SPLITTER.hp:shooter?SHOOTER.hp:charger?CHARGER.hp:variant?VARIANT_RULES[variant].hp:20,emergesAt:this.elapsed+SPAWN_WARNING,...(bossDue?{elite:newElite(),boss:newBoss()}:eliteDue?{elite:newElite()}:tactical?{tactical:newTactical(tactical)}:exploder?{exploder:newExploder()}:splitter?{splitter:'parent' as const}:shooter?{shooter:newShooter()}:charger?{charger:newCharger()}:variant?{variant}:{})});
+      this.enemies.push({id:this.nextId++,x,y,hp:bossDue?this.bossMaxHp:(eliteDue?ELITE.hp:tactical?tacticalHp(tactical):exploder?EXPLODER.hp:splitter?SPLITTER.hp:shooter?SHOOTER.hp:charger?CHARGER.hp:variant?VARIANT_RULES[variant].hp:20)*this.difficultyProfile.enemyHp,emergesAt:this.elapsed+SPAWN_WARNING,...(bossDue?{elite:newElite(),boss:newBoss()}:eliteDue?{elite:newElite()}:tactical?{tactical:newTactical(tactical)}:exploder?{exploder:newExploder()}:splitter?{splitter:'parent' as const}:shooter?{shooter:newShooter()}:charger?{charger:newCharger()}:variant?{variant}:{})});
       if(bossDue)this.bossSpawned=true;
       if(eliteDue)this.eliteSpawned=true;
       this.spawned++;if(wave&&ordinary&&wave.phase==='pressure')this.waveCursor++;
