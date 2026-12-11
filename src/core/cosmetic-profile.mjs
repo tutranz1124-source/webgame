@@ -1,11 +1,12 @@
 import { GoldWallet } from './gold-economy.ts';
 import { PROFILE_KEY } from './profile-save.ts';
+import { LEGACY_SKIN_IDS, legacySkinEntitlements } from './cosmetic-catalog.mjs';
 
 // The host must hold the existing exclusive profile Web Lock for this session's
 // lifetime and revoke its authority before releasing ownership. This is a trusted
 // host lifecycle guard, not a substitute for a cross-tab lock.
 const natural = n => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
-const reserved = new Set(['base', 'conductive', 'survivor', 'predator']);
+const reserved = new Set(['base', ...LEGACY_SKIN_IDS]);
 const paidId = id => typeof id === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(id) && !reserved.has(id);
 const v1 = (gold, revision) => Object.freeze({version:1, revision, gold});
 const v2 = (gold, revision, ownedCosmetics, equippedCosmetic) =>
@@ -17,13 +18,19 @@ const authorities=new WeakMap();
 /** Single-use authority. Keep the controller in the locked host, not in shop UI. */
 export function createCosmeticAuthority(initialMode) {
   if (!modes.has(initialMode)) throw new TypeError('Invalid cosmetic session mode');
-  const state={mode:initialMode,epoch:0,revoked:false,claimed:false};
+  const state={mode:initialMode,epoch:0,revoked:false,claimed:false,legacy:Object.freeze([])};
   const controller=Object.freeze({
     get mode(){return state.mode;},
     get active(){return !state.revoked;},
     setMode(mode){
       if (state.revoked || !modes.has(mode)) return false;
       if (state.mode!==mode){state.mode=mode;state.epoch++;}
+      return true;
+    },
+    updateLegacyEvidence(evidence){
+      if(state.revoked||state.mode==='practice')return false;
+      const next=legacySkinEntitlements(evidence);
+      if(next.join(',')!==state.legacy.join(',')){state.legacy=next;state.epoch++;}
       return true;
     },
     revoke(){state.revoked=true;}
@@ -61,7 +68,7 @@ export function openCosmeticProfile(storage, catalog, authority, key=PROFILE_KEY
     else {
       const ids=data.ownedCosmetics;
       if (!Array.isArray(ids) || !ids.every(paidId) || new Set(ids).size!==ids.length ||
-          (data.equippedCosmetic!=='base' && !ids.includes(data.equippedCosmetic))) return fail('corrupt');
+          (!reserved.has(data.equippedCosmetic) && !ids.includes(data.equippedCosmetic))) return fail('corrupt');
       profile=v2(data.gold,data.revision,ids,data.equippedCosmetic);
     }
   }
@@ -69,6 +76,7 @@ export function openCosmeticProfile(storage, catalog, authority, key=PROFILE_KEY
   const issued=new WeakMap();
   const owned=()=>profile.version===2 ? profile.ownedCosmetics : [];
   const equipped=()=>profile.version===2 ? profile.equippedCosmetic : 'base';
+  const entitled=id=>id==='base'||access.legacy.includes(id)||(prices.has(id)&&owned().includes(id));
   const active=()=>!access.revoked && access.mode!=='practice';
   const ready=()=>active() && status==='ready' && !busy;
   const canShop=()=>ready() && (access.mode==='lobby' || access.mode==='terminal');
@@ -113,7 +121,7 @@ export function openCosmeticProfile(storage, catalog, authority, key=PROFILE_KEY
     finally {pending=null;}
   }
   function equip(id) {
-    if (!canShop() || pending || (id!=='base' && (!prices.has(id) || !owned().includes(id)))) return false;
+    if (!canShop() || pending || !entitled(id)) return false;
     if (equipped()===id) return true;
     const revision=nextRevision();
     return revision!==null && write(v2(profile.gold,revision,owned(),id));
@@ -135,7 +143,8 @@ export function openCosmeticProfile(storage, catalog, authority, key=PROFILE_KEY
   }
   const session=Object.freeze({wallet,get status(){return access.revoked?'lock-lost':status;},get mode(){return access.mode;},get profile(){return profile;},
     get ownedCosmetics(){return Object.freeze([...owned()]);},
-    get equippedCosmetic(){const id=equipped();return prices.has(id)?id:'base';},
+    get legacyEntitlements(){return access.legacy;},
+    get equippedCosmetic(){const id=equipped();return entitled(id)?id:'base';},
     quote,purchase,equip,retryStorage});
   return {ok:true,session,migrationPending};
 }

@@ -1,3 +1,4 @@
+import type { DurableLegacyEvidence, LegacySkinId } from './cosmetic-catalog.mjs';
 import type { GoldWallet } from './gold-economy.ts';
 import type { Profile, ProfileStorage, SaveStatus } from './profile-save.ts';
 
@@ -12,6 +13,7 @@ export type CosmeticAuthority=Readonly<{
   mode:CosmeticMode;
   active:boolean;
   setMode:(mode:CosmeticMode)=>boolean;
+  updateLegacyEvidence:(evidence:DurableLegacyEvidence|null)=>boolean;
   revoke:()=>void;
 }>;
 export type CosmeticSession=Readonly<{
@@ -20,6 +22,7 @@ export type CosmeticSession=Readonly<{
   mode:CosmeticMode;
   profile:CosmeticProfile;
   ownedCosmetics:readonly string[];
+  legacyEntitlements:readonly LegacySkinId[];
   equippedCosmetic:string;
   quote:(id:string)=>CosmeticQuote|null;
   purchase:(quote:CosmeticQuote|null)=>boolean;

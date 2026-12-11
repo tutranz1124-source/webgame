@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openCosmeticProfile, createCosmeticAuthority } from '../src/core/cosmetic-profile.mjs';
+import { createPaidCosmeticCatalog, legacySkinEntitlements, PAID_SKIN_DESIGNS } from '../src/core/cosmetic-catalog.mjs';
 import { openProfile, PROFILE_KEY } from '../src/core/profile-save.ts';
 
 const catalog=[{id:'test-amber',price:25},{id:'test-violet',price:40}];
@@ -154,4 +155,52 @@ test('catalog is snapshotted and direct wallet spending cannot bypass purchase',
   assert.equal(f.s.quote('test-extra'),null);assert.equal(f.s.wallet.spend(25),false);
   assert.equal(f.s.quote('test-amber').price,25);assert.equal(f.s.purchase(f.s.quote('test-amber')),true);
   assert.equal(f.s.wallet.balance,75);
+});
+
+const evidence=(patch={})=>({durable:true,practice:false,victories:1,bestKills:100,discoveries:['shock-bubbles'],...patch});
+test('paid catalog requires configured prices and actual supported visual keys',()=>{
+  assert.deepEqual(createPaidCosmeticCatalog({},PAID_SKIN_DESIGNS.map(x=>x.visualKey)),[]);
+  assert.deepEqual(createPaidCosmeticCatalog({'amber-chitin':100},[]),[]);
+  const config={'amber-chitin':100,'violet-spore':200},items=createPaidCosmeticCatalog(config,['amber-chitin']);
+  assert.equal(items.length,1);assert.equal(items[0].id,'amber-chitin');assert.equal(items[0].price,100);
+  config['amber-chitin']=1;assert.equal(items[0].price,100);
+  assert.equal(Object.isFrozen(items),true);assert.equal(Object.isFrozen(items[0]),true);
+  assert.equal(Object.hasOwn(items[0],'damage'),false);assert.equal(Object.hasOwn(items[0],'stats'),false);
+  for(const invalid of [{'conductive':1},{unknown:1},{'amber-chitin':0},{'amber-chitin':1.5}]){
+    assert.throws(()=>createPaidCosmeticCatalog(invalid,[]),TypeError);
+  }
+});
+test('legacy evidence preserves original unlock thresholds, never practice or non-durable evidence',()=>{
+  assert.deepEqual(legacySkinEntitlements(evidence()),['conductive','survivor','predator']);
+  assert.deepEqual(legacySkinEntitlements(evidence({durable:false})),[]);
+  assert.deepEqual(legacySkinEntitlements(evidence({practice:true})),[]);
+  assert.deepEqual(legacySkinEntitlements(evidence({victories:0,bestKills:99,discoveries:[]})),[]);
+  assert.deepEqual(legacySkinEntitlements(evidence({victories:0,bestKills:100,discoveries:[]})),['predator']);
+  assert.deepEqual(legacySkinEntitlements(null),[]);
+});
+test('legacy achievement equipment is free, never becomes paid ownership',()=>{
+  const f=fixture();assert.equal(f.s.equip('survivor'),false);assert.equal(f.s.quote('survivor'),null);
+  assert.equal(f.authority.updateLegacyEvidence(evidence()),true);
+  assert.equal(f.s.equip('survivor'),true);assert.equal(f.s.wallet.balance,100);assert.equal(f.writes,1);
+  assert.deepEqual(f.s.ownedCosmetics,[]);assert.equal(f.s.equippedCosmetic,'survivor');
+  const authority=createCosmeticAuthority('lobby'),r=openCosmeticProfile(f.storage,catalog,authority);
+  assert.equal(r.ok,true);assert.equal(r.session.equippedCosmetic,'base');assert.equal(r.session.profile.equippedCosmetic,'survivor');
+  authority.updateLegacyEvidence(evidence());assert.equal(r.session.equippedCosmetic,'survivor');assert.equal(f.writes,1);
+  authority.updateLegacyEvidence(null);assert.equal(r.session.equippedCosmetic,'base');assert.equal(f.writes,1);
+  assert.equal(r.session.wallet.credit(1),true);assert.equal(r.session.profile.equippedCosmetic,'survivor');
+});
+test('paid and legacy entitlements coexist; evidence changes invalidate stale quotes',()=>{
+  const f=fixture(),q=f.s.quote('test-amber');f.authority.updateLegacyEvidence(evidence());
+  assert.equal(f.s.purchase(q),false);assert.equal(f.s.purchase(f.s.quote('test-amber')),true);
+  assert.equal(f.s.equip('conductive'),true);assert.equal(f.s.wallet.balance,75);
+  assert.deepEqual(f.s.ownedCosmetics,['test-amber']);assert.equal(f.s.equip('test-amber'),true);
+  f.authority.updateLegacyEvidence(null);assert.equal(f.s.equippedCosmetic,'test-amber');
+  f.authority.setMode('practice');assert.equal(f.authority.updateLegacyEvidence(evidence()),false);
+  f.authority.revoke();assert.equal(f.authority.updateLegacyEvidence(evidence()),false);
+});
+test('unsupported art never sells; mapped catalog uses exact configured price',()=>{
+  const items=createPaidCosmeticCatalog({'amber-chitin':40,'violet-spore':30},['amber-chitin']),f=fixture(undefined,items);
+  assert.equal(f.s.quote('violet-spore'),null);assert.equal(f.s.purchase(f.s.quote('amber-chitin')),true);
+  assert.equal(f.s.wallet.balance,60);assert.deepEqual(f.s.ownedCosmetics,['amber-chitin']);
+  assert.equal(f.s.equip('amber-chitin'),true);
 });
