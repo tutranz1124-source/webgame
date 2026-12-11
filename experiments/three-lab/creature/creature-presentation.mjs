@@ -6,6 +6,7 @@ import {sampleOrganMotion} from './animation/organ-motion.mjs';
 import {sampleMutationGrowth,applyMutationGrowth} from './animation/mutation-growth.mjs';
 import {sampleLocalGrowth} from './animation/local-growth.mjs';
 import {samplePilotImpactLinks} from './animation/pilot-impact-links.mjs';
+import {sampleHeroCounterpose,applyHeroCounterpose} from './animation/hero-counterpose.mjs';
 import {sampleHeroWeightTransfer,applyHeroWeightTransfer} from './animation/hero-weight-transfer.mjs';
 import {sampleFusionResponse} from './animation/fusion-response.mjs';
 import {sampleEvolutionResponse,applyEvolutionBody} from './animation/evolution-response.mjs';
@@ -99,6 +100,15 @@ export function samplePlayerPresentation(previous,input={}){
   if(!finalGlandClearance)arms=arms.map(a=>handFloorClearance(a,body).arm);
   if(!finalGlandClearance)arms=clearAttachedGland(arms,attack,body);
  }
+ // Independently gated support-arm choreography; run before final attachment clearance.
+ const heroCounterpose=director&&input.animation?.heroCounterpose===true?sampleHeroCounterpose({
+  time:input.time,progression,attacks:director.pose.attacks,heading:director.pose.heading,
+  moving:director.pose.moving,chitinWeight:chitinResponse?.pose.weight,neutral:reduced||quiet||death.active
+ }):null;
+ if(heroCounterpose?.load){
+  arms=applyHeroCounterpose(arms,heroCounterpose);
+  if(!finalGlandClearance)arms=[handFloorClearance(arms[0],body).arm,arms[1]];
+ }
  // Capture the last visible living pose once. Do not revive attack cues during the blend.
  const entry=death.active&&!reduced&&!death.done?(old?.death?.active?old.entry:old?.lastVisual):null;
  if(entry){const blended=blendDeathEntry(entry,body,arms,death.state.elapsed);body=blended.body;arms=blended.arms;}
@@ -114,7 +124,7 @@ export function samplePlayerPresentation(previous,input={}){
  attack.gland.scale=attachment.glandScale;
  const acidMorph=sampleAcidMorph(old?.acidMorph,{attack,glandPosition,time:input.time,reduced,quiet,reset});
  attack.gut.scale=acidMorph.gutScale;
- return {state:{...(pilotLinks?.state?{pilotLinks:pilotLinks.state}:{}),...(localGrowth?.state?{localGrowth:localGrowth.state}:{}),...(growth?.state?{growth:growth.state}:{}),...(elastic?{elastic:elastic.state}:{}),...(director?{director:director.state}:{}),...(organMotion?.state?{organMotion:organMotion.state}:{}),...(fusionResponse?{fusionResponse:fusionResponse.state}:{}),...(evolutionResponse?{evolutionResponse:evolutionResponse.state}:{}),...(chitinResponse?{chitinResponse:chitinResponse.state}:{}),death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,terminal:terminal.state,acidMorph:acidMorph.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},...(director?{animation:director.pose,combatStyle,...(growth?.state?{mutationGrowth:{weight:growth.weight,changed:growth.changed}}:{})}:{}),...(heroWeightTransfer?{heroWeightTransfer}:{}),...(pilotLinks?.links?{pilotImpactLinks:pilotLinks.links}:{}),...(organMotion?.state?{organMotion:organMotion.organs}:{}),...(localGrowth?.state?{localGrowth:localGrowth.organs}:{}),...(fusionResponse?{fusionResponse:fusionResponse.pose}:{}),...(evolutionResponse?{evolutionResponse:evolutionResponse.pose}:{}),...(chitinResponse?{chitinResponse:chitinResponse.pose}:{}),heading,attack,death,fusion,body,arms,glandPosition,attachment,secondary,terminal,acidMorph};
+ return {state:{...(pilotLinks?.state?{pilotLinks:pilotLinks.state}:{}),...(localGrowth?.state?{localGrowth:localGrowth.state}:{}),...(growth?.state?{growth:growth.state}:{}),...(elastic?{elastic:elastic.state}:{}),...(director?{director:director.state}:{}),...(organMotion?.state?{organMotion:organMotion.state}:{}),...(fusionResponse?{fusionResponse:fusionResponse.state}:{}),...(evolutionResponse?{evolutionResponse:evolutionResponse.state}:{}),...(chitinResponse?{chitinResponse:chitinResponse.state}:{}),death:{state:death.state,active:death.active},fusion:fusion.state,attachment:attachment.state,terminal:terminal.state,acidMorph:acidMorph.state,heading,entry:death.active&&death.state.elapsed<.16?entry:null,lastVisual:death.active?null:{body,arms}},...(director?{animation:director.pose,combatStyle,...(growth?.state?{mutationGrowth:{weight:growth.weight,changed:growth.changed}}:{})}:{}),...(heroWeightTransfer?{heroWeightTransfer}:{}),...(heroCounterpose?{heroCounterpose}:{}),...(pilotLinks?.links?{pilotImpactLinks:pilotLinks.links}:{}),...(organMotion?.state?{organMotion:organMotion.organs}:{}),...(localGrowth?.state?{localGrowth:localGrowth.organs}:{}),...(fusionResponse?{fusionResponse:fusionResponse.pose}:{}),...(evolutionResponse?{evolutionResponse:evolutionResponse.pose}:{}),...(chitinResponse?{chitinResponse:chitinResponse.pose}:{}),heading,attack,death,fusion,body,arms,glandPosition,attachment,secondary,terminal,acidMorph};
 }
 
 export function creatureSurfaceTint(x,y,z,kind='enemy'){
