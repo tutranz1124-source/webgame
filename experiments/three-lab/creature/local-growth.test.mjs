@@ -69,3 +69,51 @@ test('localized growth presentation is opt-in and leaves existing attack and spr
  const e=run(d.state,.12,q);assert.ok(e.organs.bioelectricHorn.surface>d.organs.bioelectricHorn.surface);
  const f=run(e.state,.12,{...q,level:4,bioelectricHorn:5});assert.deepEqual(e.organs.bioelectricHorn.scale,f.organs.bioelectricHorn.scale);
 });
+
+const window=(latestId,receipts=[],gap=false)=>({mutationReceipts:{latestId,receipts,gap}});
+const receipt=(id,at,changes)=>({id,at,offerId:id,level:2,choice:'bioelectricHorn',changes});
+const change=(id,from,to)=>({id,from,to});
+test('receipt authority rejects inferred upgrades and initial history, accepts same-level real receipt',()=>{
+ const a=run(null,0,base,window(0)),p={...base,bioelectricHorn:1};
+ const b=run(a.state,.01,p,window(1,[receipt(1,.01,[change('bioelectricHorn',0,1)])]));
+ const c=run(b.state,.06,p,window(1));assert.ok(c.organs.bioelectricHorn.weight>0);
+ assert.deepEqual(run(c.state,.06,p,window(1,[receipt(1,.01,[change('bioelectricHorn',0,1)])])),c);
+ assert.ok(neutral(run(a.state,.01,{...p,level:2},window(0)).organs.bioelectricHorn));
+ assert.ok(neutral(run(null,.06,p,window(1,[receipt(1,.01,[change('bioelectricHorn',0,1)])])).organs.bioelectricHorn));
+});
+test('same-time receipts retarget in order without duplicate or consumed organ growth',()=>{
+ const a=run(null,0,base,window(0)),p={...base,chitinBlades:2,bioelectricHorn:1};
+ const events=[receipt(1,.01,[change('chitinBlades',0,1)]),receipt(2,.01,[change('chitinBlades',1,2),change('bioelectricHorn',0,1)])];
+ const b=run(a.state,.06,p,window(2,events));
+ assert.ok(b.organs.chitinBlades.weight>0&&b.organs.bioelectricHorn.weight>0);
+ assert.deepEqual(run(b.state,.06,p,window(2,events)),b);
+ const c=run(b.state,.07,{...p,chitinBlades:0},window(3,[receipt(3,.07,[change('chitinBlades',2,0)])]));
+ assert.equal(c.organs.chitinBlades,undefined);assert.ok(c.organs.bioelectricHorn.weight>0);
+});
+test('gaps, malformed and future windows fail closed without rank inference',()=>{
+ const a=run(null,0,base,window(0)),p={...base,level:2,bioelectricHorn:1},r=receipt(1,.01,[change('bioelectricHorn',0,1)]);
+ for(const w of [window(1,[],true),window(2,[r]),window(1,[{...r,at:.2}]),window(1,[{...r,changes:[...r.changes,...r.changes]}]),{mutationReceipts:null}]){
+  const b=run(a.state,.06,p,w);assert.ok(neutral(b.organs.bioelectricHorn));
+  assert.ok(neutral(run(b.state,.07,p,window(1)).organs.bioelectricHorn));
+ }
+});
+test('receipt clock uses original event time and resets on quiet, gap, rewind or mode change',()=>{
+ const a=run(null,0,base,window(0)),p={...base,bioelectricHorn:1},r=receipt(1,.01,[change('bioelectricHorn',0,1)]);
+ const b=run(a.state,.06,p,window(1,[r]));assert.ok(b.organs.bioelectricHorn.weight>0);
+ for(const flags of [{quiet:true},{reduced:true},{reset:true}]){
+  const c=run(b.state,.06,p,{...window(1),...flags});
+  assert.ok(neutral(c.organs.bioelectricHorn));assert.ok(neutral(run(c.state,.07,p,window(1)).organs.bioelectricHorn));
+ }
+ assert.ok(neutral(run(b.state,.6,p,window(1)).organs.bioelectricHorn));
+ assert.ok(neutral(run(b.state,.07,{...p,level:3}).organs.bioelectricHorn));
+ const prior=run(null,.4,base,window(0));
+ assert.ok(neutral(run(prior.state,.41,p,window(1,[r])).organs.bioelectricHorn));
+});
+test('receipt pilot suppresses inferred global growth while preserving local acknowledgment',()=>{
+ const a={time:0,dt:1/60,heading:0,progression:base,animation:{attacks:[],localGrowth:true,...window(0)}};
+ const p={...base,level:2,bioelectricHorn:1};
+ const b={...a,time:.01,progression:p,animation:{...a.animation,...window(1,[receipt(1,.01,[change('bioelectricHorn',0,1)])])}};
+ const c={...b,time:.06,animation:{...b.animation,...window(1)}};
+ let state=null,out;for(const frame of [a,b,c]){out=samplePlayerPresentation(state,frame);state=out.state;}
+ assert.equal(out.mutationGrowth,undefined);assert.ok(out.localGrowth.bioelectricHorn.weight>0);
+});

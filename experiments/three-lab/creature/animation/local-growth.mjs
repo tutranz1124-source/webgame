@@ -16,19 +16,66 @@ const weight=(row,time,profile,peak=1,key='start')=>{
  if(age<0||age>=profile.life)return 0;
  return age<profile.rise?row[key]+(peak-row[key])*smooth(age/profile.rise):peak*(1-smooth((age-profile.rise)/(profile.life-profile.rise)));
 };
-export function sampleLocalGrowth(previous,{time,progression,enabled=false,reduced=false,quiet=false,reset=false}={}){
+// Undefined alone means legacy API unavailable; a gap or malformed window never
+// falls back to rank inference. The host resets the reader on every new run.
+function receiptBatch(old,window,time){
+ const latest=window?.latestId,cursor=Number.isSafeInteger(latest)&&latest>=0?latest:null;
+ if(!old||cursor===null||window.gap!==false||!Array.isArray(window.receipts)||window.receipts.length>32||
+    !Number.isSafeInteger(old.cursor)||latest<old.cursor)return {cursor,events:null};
+ const events=window.receipts.filter(r=>r?.id>old.cursor);
+ if(events.length!==latest-old.cursor)return {cursor,events:null};
+ let lastAt=-1;
+ for(let i=0;i<events.length;i++){
+  const r=events[i];
+  if(r.id!==old.cursor+i+1||!Number.isFinite(r.at)||r.at<lastAt||r.at<0||r.at>time||
+     !Array.isArray(r.changes)||r.changes.length>64)return {cursor,events:null};
+  const seen=new Set();
+  for(const c of r.changes){
+   if(!c||typeof c.id!=='string'||seen.has(c.id)||!Number.isSafeInteger(c.from)||!Number.isSafeInteger(c.to)||
+      c.from<0||c.to<0)return {cursor,events:null};
+   seen.add(c.id);
+  }
+  lastAt=r.at;
+ }
+ return {cursor,events};
+}
+export function sampleLocalGrowth(previous,{time,progression,enabled=false,reduced=false,quiet=false,reset=false,mutationReceipts}={}){
  const level=progression?.level;
  if(!enabled||!Number.isFinite(time)||time<0||!Number.isSafeInteger(level)||level<0)return {state:null,organs:EMPTY};
- const old=reset||!previous||time<previous.time||time-previous.time>.25||level<previous.level?null:previous;
+ const authoritative=mutationReceipts!==undefined;
+ const old=reset||!previous||time<previous.time||time-previous.time>.25||level<previous.level||
+  !!previous.authoritative!==authoritative?null:previous;
+ const batch=authoritative?receiptBatch(old,mutationReceipts,time):null;
  const channels={},organs={};
  for(const id of IDS){
   const current=rank(progression[id]),prior=old?.channels[id],spec=PROFILES[id];
   let born=null,start=0,startSurface=0;
-  if(current&&prior&&current===prior.rank&&prior.born!==null&&time>=prior.born&&time-prior.born<spec.life){born=prior.born;start=prior.start;startSurface=prior.startSurface;}
-  // A rank-only edit must update the baseline, not later replay as a paid/earned upgrade.
-  if(current&&prior&&level>old.level&&current>prior.rank&&!reduced&&!quiet){
-   start=weight(prior,time,spec);startSurface=weight(prior,time,spec,amplitude(prior.rank),'startSurface');born=time;
-  }else if(current!==prior?.rank){born=null;start=0;startSurface=0;}
+  if(authoritative){
+   // Process each accepted transaction at its actual time, not frame arrival.
+   let row=prior;
+   if(batch.events&&!reduced&&!quiet&&row){
+    for(const receipt of batch.events){
+     const change=receipt.changes.find(c=>c.id===id);
+     if(!change)continue;
+     const to=rank(change.to);
+     if(!to||change.from!==row.rank||change.to<=change.from||
+        (row.born!==null&&receipt.at<row.born)){
+      row={rank:to,born:null,start:0,startSurface:0};continue;
+     }
+     row={rank:to,born:receipt.at,start:weight(row,receipt.at,spec),
+      startSurface:weight(row,receipt.at,spec,amplitude(row.rank),'startSurface')};
+    }
+    if(current&&row.rank===current&&row.born!==null&&time>=row.born&&time-row.born<spec.life){
+     born=row.born;start=row.start;startSurface=row.startSurface;
+    }
+   }
+  }else{
+   if(current&&prior&&current===prior.rank&&prior.born!==null&&time>=prior.born&&time-prior.born<spec.life){born=prior.born;start=prior.start;startSurface=prior.startSurface;}
+   // A rank-only edit must update the baseline, not later replay as a paid/earned upgrade.
+   if(current&&prior&&level>old.level&&current>prior.rank&&!reduced&&!quiet){
+    start=weight(prior,time,spec);startSurface=weight(prior,time,spec,amplitude(prior.rank),'startSurface');born=time;
+   }else if(current!==prior?.rank){born=null;start=0;startSurface=0;}
+  }
   if(reduced||quiet||!current){born=null;start=0;startSurface=0;}
   const row=Object.freeze({rank:current,born,start,startSurface});
   channels[id]=row;
@@ -42,5 +89,5 @@ export function sampleLocalGrowth(previous,{time,progression,enabled=false,reduc
   const y=id==='bioelectricHorn'?1+.04*strength:1;
   organs[id]=Object.freeze({rank:current,weight:w,surface:strength,scale:Object.freeze([x,y,1/(x*y)])});
  }
- return {state:Object.freeze({time,level,channels:Object.freeze(channels)}),organs:Object.freeze(organs)};
+ return {state:Object.freeze({time,level,channels:Object.freeze(channels),...(authoritative?{authoritative:true,cursor:batch.cursor}:{})}),organs:Object.freeze(organs)};
 }
