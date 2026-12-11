@@ -1,3 +1,4 @@
+import {createContactTraceReader} from './engine/contact-trace-host.mjs';
 import {combatTraceEnabled,traceTargets,traceActor,createCombatTrace} from './engine/combat-trace-host.mjs';
 import {bridgePracticeEnabled,bridgeCoreOptions,createBridgeHost,bridgeObservation,bridgeAutoMode,bridgeOpeningOptions,bridgeSizeOptions,bridgeDeckLabel} from './engine/bridge-practice-host.mjs';
 import {createFocusedBattlefield} from './world/focused-battlefield.mjs';
@@ -466,6 +467,7 @@ const practice=params.get('practice')==='1',ecosystem=practice&&params.get('ecos
  const bridgeHost=bridgeReview?createBridgeHost({legacy:[floor,grid,arenaDetails.group],factory:bounds=>createFocusedBattlefield(THREE,scene,bounds,{theme:'containment',quality:'high'})}):null;
  let bridgeVisual=null;stage.dataset.bridgeReview=String(bridgeReview);
  const combatTraceReview=combatTraceEnabled(params,bridgeReview,profiling),combatTrace=combatTraceReview?createCombatTrace():null;stage.dataset.combatTraceReview=String(combatTraceReview);
+ const contactTraceReader=createContactTraceReader(combatTraceReview&&params.get('contactTrace')==='1');
  const focusedEnemyReview=focusedEnemyReviewEnabled(params,{bridge:bridgeReview,rigid:!!rigidBatch,detail:detailLOD,marks:damageMarks||directionalMarks});stage.dataset.focusedEnemyReview=String(focusedEnemyReview);
  const focusedEnemyBank=focusedEnemyReview?createFocusedEnemyBank({THREE,mergeGeometries}):null;
  const groundedBridgeReview=bridgeReview&&!!humanoidBiped&&humanoidLiveArms&&pistonReview&&params.get('groundedCombat')==='1';stage.dataset.groundedBridgeReview=String(groundedBridgeReview);
@@ -568,7 +570,7 @@ function newSimulation(wallet){
 }
 function resetScene(){
  // Match the actual core rectangle before starting a new render loop.
- bridgeVisual=bridgeHost?.sync(sim)??null;delete stage.dataset.bridgeEvidence;delete stage.dataset.focusedEnemyEvidence;combatTrace?.reset();delete stage.dataset.combatTrace;
+ bridgeVisual=bridgeHost?.sync(sim)??null;delete stage.dataset.bridgeEvidence;delete stage.dataset.focusedEnemyEvidence;combatTrace?.reset();contactTraceReader.reset();delete stage.dataset.combatTrace;
  stage.dataset.bridgeAutoMode=bridgeAutoMode(params,bridgeReview,sim);stage.dataset.bridgeSize=sim.battlefield==='bridge'?sim.bridgeSize:'arena';
  stage.dataset.bridgeOpeningMode=sim.battlefield==='bridge'&&sim.encounterWavesEnabled&&bridgeOpeningOptions(params,bridgeReview,activePreset,cosmeticOnlyGold).bridgeOpeningPacing===true?'paced':'standard';
  if(bridgeReview){stage.dataset.bridgeMode=bridgeVisual.mode;$('floor-surface-status').textContent=bridgeVisual.mode==='bridge'?bridgeDeckLabel(sim.battleBounds):floorSurfaceHost.mode==='panels'?'Laboratory panels':'Reference grid';if(bridgeVisual.mode==='bridge')$('auto').checked=false;}
@@ -687,7 +689,7 @@ function frame(_now,dt,frameMs){
  if(sim.sweep){const u=Math.max(0,Math.min(1,(sim.elapsed-sim.sweep.born)/.18)),a=sim.sweep.angle+(2*u*u*(3-2*u)-1)*Math.PI/3;w.slapWorldHeading=Math.atan2(Math.cos(a),Math.sin(a));}else w.slapWorldHeading=heading;
  // Drain and render Chitin once, before the player samples this frame's accepted contacts.
  chitinHost.sync(sim,reduced,pilotBatches?.chitin);
- const traceDue=combatTrace&&bridgeVisual?.mode==='bridge'&&combatTrace.due(sim.elapsed,freshImpacts),traceIds=traceDue?traceTargets(sim.enemies,sim.position,impacts):null,traceEnemies=traceDue?[]:null;
+ const traceDue=combatTrace&&bridgeVisual?.mode==='bridge'&&combatTrace.due(sim.elapsed,freshImpacts),contactFrame=traceDue?contactTraceReader.read(sim,sim.elapsed,freshImpacts):null,traceIds=traceDue?traceTargets(sim.enemies,sim.position,[...impacts,...contactFrame.contacts.filter(c=>c.linked).map(c=>({target:c.actorId}))]):null,traceEnemies=traceDue?[]:null;
  player.root.position.set(sim.position.x,0,sim.position.y);poseCreature(player,sim.elapsed,0,heading,moving,sim.progression,w,reduced,undefined,hitFor(-1,heading,reduced),dt,sim.defeated,latestHits.get(-1),{gaze:exp.aiming?[exp.aimX,exp.aimY]:null});
  if(spineArt&&arsenalPacket&&spineEvidence)spineEvidence.art=spineArt.update({enabled:arsenalPacket.progression.returningSpine>0,runId:String(arsenalRunId),time:arsenalPacket.time,snapshot:arsenalPacket.spine,terminal:arsenalPacket.terminal});
  if(heroOrgans)chitinHost.applyHeroSurface(growthOrgans.chitinBlades,{reduced,quiet:sim.defeated||sim.runPhase==='settlement'||!!sim.runResult});
@@ -698,14 +700,14 @@ function frame(_now,dt,frameMs){
  const exploderWarnings=new Map(sim.exploderWarnings.map(w=>[w.id,w])),controlZones=new Map(sim.controlZones.map(z=>[z.sourceId,z]));
  const focusedActive=!!focusedEnemyBank&&bridgeVisual?.mode==='bridge',focusedFrame=focusedActive?{focused:0,legacy:0,critical:0,triangles:0,maxLift:0}:null;
  const live=new Set();for(const e of sim.enemies){if(e.hp<=0)continue;live.add(e.id);let o=actors.get(e.id);if(!o){o=creaturePool.acquire(tacticalVisual(e)?.rig??ecosystemVisualKind(e));actors.set(e.id,o);}o.focusedEnemyVisual?.prepare();o.root.position.set(e.x,0,e.y);const act=enemyAct(e,sim.elapsed,enemyRules,WORLD,e.boss?coreBossWarning:undefined,exploderWarnings.get(e.id),enemyAttackReader.enabled?{attackSnapshot:enemyAttacks.get(e.id)}:undefined);if(acceptedEnemyAttacks&&act.attackSnapshot)acceptedEnemyAttacks.push(act.attackSnapshot);const zone=controlZones.get(e.id);if(!act.emerging&&zone)act.warning=controlWarning(e,zone,sim.elapsed,CONTROLLER_RULES.windup);o.root.visible=!act.emerging;o.gait=gaitSample(o.gait,e.x,e.y,sim.elapsed,act.kind,reduced);updateWarning(o.warning,e,bossTell?.id===e.id?null:act.warning);if(!spatial.shouldPose(o.visualKind,e.x,e.y)){spatial.skip(o);o.enemyTransition=null;skippedCount++;continue;}spatial.consumeStale(o);posedCount++;const face=e.tactical?.kind==='tank'?Math.atan2(e.tactical.facing.x,e.tactical.facing.y):act.heading??Math.atan2(sim.position.x-e.x,sim.position.y-e.y);const enemyHit=hitFor(e.id,face,reduced);poseCreature(o,sim.elapsed,e.id,face,o.gait.moving,{}, {},reduced,act,enemyHit,dt,false,null,{hp:e.hp,maxHp:e.boss?sim.bossEncounter.maxHp:e.tactical?tacticalHp(e.tactical.kind):e.exploder?EXPLODER.hp:e.splitter==='parent'?SPLITTER.hp:e.splitter==='child'?SPLITTER.childHp:e.variant?VARIANT_RULES[e.variant]?.hp:undefined,boss:e.boss?sim.bossEncounter:undefined,gaze:[sim.position.x-e.x,sim.position.y-e.y]});
-  if(traceIds?.has(e.id)&&o.root.visible)traceEnemies.push(traceActor(o,e.id,e.hp,impactGroups.get(e.id)??[],act));
+  if(traceIds?.has(e.id)&&o.root.visible)traceEnemies.push({...traceActor(o,e.id,e.hp,impactGroups.get(e.id)??[],act),coreMotion:contactFrame.enemies.get(e.id)??null});
   if(focusedActive){const critical=focusedEnemyCritical(e,act,enemyHit,o.warning?.root.visible);if(!critical&&!o.focusedEnemyVisual&&o.visualKind==='enemy'){const roots=focusedEnemyRoots(o);if(roots)o.focusedEnemyVisual=createFocusedEnemyVisual({THREE,actor:o,bank:focusedEnemyBank,legacyRoots:roots,protectedRoots:[o.shadow]});}
    const art=o.focusedEnemyVisual?.apply({enabled:true,critical,batchSafe:!rigidBatch})??{mode:'legacy'};
    if(art.mode==='focused'){focusedFrame.focused++;focusedFrame.triangles+=art.triangles;focusedFrame.maxLift=Math.max(focusedFrame.maxLift,art.localFloorLift);}else{focusedFrame.legacy++;if(critical)focusedFrame.critical++;}
   }
  }
  for(const [id,o] of actors)if(!live.has(id)){removeActor(o);actors.delete(id);}updateCorpses(reduced);
- if(traceDue){combatTrace.append({time:sim.elapsed,runId:arsenalRunId,reduced,paused:sim.paused,player:traceActor(player,-1,sim.hp,impactGroups.get(-1)??[]),enemies:traceEnemies,events:freshImpacts.slice(-16).map(e=>({id:e.id,target:e.target,born:e.born,amount:e.amount,kind:e.kind,dx:e.dx,dy:e.dy,dead:e.dead})),piston:(arsenalPacket?.pistonReceipts??[]).slice(-8).map(r=>({attackId:r.attackId,target:r.target})),spine:(arsenalPacket?.spineReceipts??[]).filter(r=>r.phase==='hit').slice(-8).map(r=>({attackId:r.attackId,target:r.target})),motion:pistonEvidence?.motion?.piston??null});stage.dataset.combatTrace=JSON.stringify(combatTrace.snapshot());}
+ if(traceDue){combatTrace.append({time:sim.elapsed,runId:arsenalRunId,reduced,paused:sim.paused,player:{...traceActor(player,-1,sim.hp,impactGroups.get(-1)??[]),coreMotion:contactFrame.player},contacts:contactFrame.contacts,contactStatus:contactFrame.status,contactGap:contactFrame.gap,enemies:traceEnemies,events:freshImpacts.slice(-16).map(e=>({id:e.id,target:e.target,born:e.born,amount:e.amount,kind:e.kind,dx:e.dx,dy:e.dy,dead:e.dead})),piston:(arsenalPacket?.pistonReceipts??[]).slice(-8).map(r=>({attackId:r.attackId,target:r.target})),spine:(arsenalPacket?.spineReceipts??[]).filter(r=>r.phase==='hit').slice(-8).map(r=>({attackId:r.attackId,target:r.target})),motion:pistonEvidence?.motion?.piston??null});stage.dataset.combatTrace=JSON.stringify(combatTrace.snapshot());}
  const poseEnd=mark();
  // Presentation-only batches; gameplay arrays remain authoritative.
  for(const list of Object.values(roleItems))list.length=0;for(const e of sim.enemies)if(e.hp>0&&(e.emergesAt??0)<=sim.elapsed){const role=tacticalVisual(e)?.marker??e.variant;if(role&&roleItems[role])roleItems[role].push(e);if(shieldVisible(e,sim.elapsed))roleItems.shield.push(e);}
