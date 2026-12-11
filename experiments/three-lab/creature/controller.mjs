@@ -20,6 +20,14 @@ export function acceptedOrganScale(id,motion,reduced=false){
  if(!Number.isFinite(row?.strain)||row.strain<0||row.strain>1||!vec3(s)||s.some(v=>v<.9||v>1.12)||Math.abs(s[0]*s[1]*s[2]-1)>1e-8||(row.strain===0&&s.some(v=>v!==1)))return NEUTRAL_SPRING;
  return s;
 }
+// Accept only the exact B-owned, rank-matched volume-preserving envelope.
+export function acceptedHornGrowth(rank,cue,{reduced=false,quiet=false}={}){
+ if(reduced||quiet||!Number.isInteger(rank)||rank<1||rank>5||cue?.rank!==rank||
+    !Number.isFinite(cue.surface)||cue.surface<0||cue.surface>1||!vec3(cue.scale))return NEUTRAL_SPRING;
+ const x=1-.018*cue.surface,y=1+.04*cue.surface,expected=[x,y,1/(x*y)];
+ if(cue.scale.some((v,i)=>Math.abs(v-expected[i])>1e-8)||cue.surface===0)return NEUTRAL_SPRING;
+ return expected;
+}
 function freezeTree(o) {
   if(o&&typeof o==='object'&&!Object.isFrozen(o)){
     for(const v of Object.values(o))freezeTree(v);
@@ -123,7 +131,7 @@ export function createCreatureController({growthDuration=.65,bodyDuration=0,hero
     current=next;time=elapsed;invalidate();
     return synced(delta);
   }
-  function pose({elapsed,coreScale,center=[0,24,0],weapon={},organMotion,fusionResponse,hit=0,reduced=false,protectedBounds,shockProgress,attachment,fusion,acidMorph}){
+  function pose({elapsed,coreScale,center=[0,24,0],weapon={},organMotion,localGrowth,quiet=false,fusionResponse,hit=0,reduced=false,protectedBounds,shockProgress,attachment,fusion,acidMorph}){
     if(!current)throw new Error('Sync progression before posing');
     checkTime(elapsed);
     if(!vec3(coreScale)||coreScale.some(v=>v<=0)||!vec3(center)||!weapon||typeof weapon!=='object')throw new RangeError('Invalid pose input');
@@ -157,7 +165,11 @@ export function createCreatureController({growthDuration=.65,bodyDuration=0,hero
       const flex=release-charge*.45,size=organ.neckSize;
       const pulse=1+charge*.12+release*.08;
       const rawScale=organ.id==='slobber-gland'?attachment.glandScale.slice():organ.scale.map((v,i)=>v*Math.sqrt(g)*(i===1?pulse:1+charge*.06+fortressPulse*.10));
-      const springScale=acceptedOrganScale(organ.id,organMotion,reduced);
+      const castScale=acceptedOrganScale(organ.id,organMotion,reduced);
+      // Cast deformation wins while active; do not multiply two local pulses.
+      // The chosen scale enters existing clearance/cache invalidation.
+      const springScale=heroDetail===true&&organ.id==='bioelectricHorn'&&castScale.every(v=>v===1)
+       ?acceptedHornGrowth(organ.rank,localGrowth?.bioelectricHorn,{reduced,quiet}):castScale;
       const deformed=springScale===NEUTRAL_SPRING?rawScale:rawScale.map((v,i)=>v*springScale[i]);
       const scale=morph?mix(old.scale,deformed,k):deformed;
       const allowed=organ.id==='slobber-gland'?['hand1']:[];

@@ -69,7 +69,19 @@ export function organPoint(shape,x,y,z){
  const [u,v]=distalProfiles[shape],w=Math.sin(Math.PI*y)**2;
  return [p[0]*(1-u*w),p[1],p[2]*(1-v*w)];
 }
-export function createOrganGeometryBank(unit){
+// Player-only conductor relief, contained within existing clearance geometry.
+export function heroHornPoint(shape,x,y,z){
+ const p=organPoint(shape,x,y,z);
+ if(!shape.startsWith('horn-')||Math.abs(y)>=1)return p;
+ const angle=Math.atan2(z,x),belt=Math.max(0,1-y*y);
+ const flute=(.5+.5*Math.cos((shape==='horn-crowned'?7:5)*angle+2*y))**2;
+ const rib=(.5+.5*Math.cos(5*Math.PI*y))**3;
+ const tier=shape==='horn-tapered'?1:shape==='horn-ribbed'?3:5;
+ const u=belt*(tier===1?.10:tier===3?.05+.12*rib:.06+.18*flute);
+ const v=belt*(tier===1?.16:tier===3?.12+.14*rib:.18+.20*flute)*(.55+.45*Math.max(0,y));
+ return [p[0]*(1-u),p[1],p[2]*(1-v)];
+}
+export function createOrganGeometryBank(unit,{sculpt=organPoint}={}){
  if(!unit||typeof unit.clone!=='function')throw new TypeError('Unit geometry required');
  const cache=new Map();let disposed=false;
  return {
@@ -78,7 +90,7 @@ export function createOrganGeometryBank(unit){
    if(!Object.hasOwn(PROFILES,shape))throw new RangeError('Unknown organ shape '+shape);
    if(!cache.has(shape)){
     const g=unit.clone(),p=g.attributes.position;
-    try{for(let i=0;i<p.count;i++)p.setXYZ(i,...organPoint(shape,p.getX(i),p.getY(i),p.getZ(i)));
+    try{for(let i=0;i<p.count;i++)p.setXYZ(i,...sculpt(shape,p.getX(i),p.getY(i),p.getZ(i)));
      p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();cache.set(shape,g);
     }catch(e){g.dispose();throw e;}
    }

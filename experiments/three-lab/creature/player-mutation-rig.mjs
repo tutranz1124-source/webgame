@@ -2,7 +2,7 @@
 import {createCreatureController} from './controller.mjs';
 import {createSocketSampler} from './sockets.mjs';
 import {anatomyProfile} from '../anatomy.mjs';
-import {createOrganGeometryBank} from './organ-shapes.mjs';
+import {createOrganGeometryBank,heroHornPoint} from './organ-shapes.mjs';
 import {passiveLayout,createPassiveRig} from './passive-visuals.mjs';
 import {applyLivingSkin} from './living-skin.mjs';
 import {createPlayerSkinPattern} from './skin-pattern.mjs';
@@ -16,6 +16,15 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
  const controller=createCreatureController({bodyDuration,heroDetail}),nodes=new Map(),appendages=new Map(),anchors=new Map(),baseAnchors=new Map();
  const pattern=createPlayerSkinPattern(playerSkinPattern);
  const geometryBank=createOrganGeometryBank(unitGeometry),passives=createPassiveRig({THREE,actor,geometryBank,bank});
+ // A distinct Horn template never increases the other organs' topology.
+ let hornUnit=null,hornBank=null;
+ function hornResources(){
+  if(!hornBank){const unit=new THREE.SphereGeometry(1,32,24);
+   try{hornBank=createOrganGeometryBank(unit,{sculpt:heroHornPoint});hornUnit=unit;}
+   catch(e){unit.dispose();throw e;}
+  }
+  return {unit:hornUnit,bank:hornBank};
+ }
  let surface=null,plan=null,ownedCore=null,disposed=false;
  const basis=new THREE.Matrix4(),x=new THREE.Vector3(),y=new THREE.Vector3(),z=new THREE.Vector3();
  const mesh=(geometry,material,parent)=>{const m=new THREE.Mesh(geometry,material);parent.add(m);return m;};
@@ -55,7 +64,7 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
  }
  function create(o){
   const group=new THREE.Group();actor.body.add(group);
-  const arm=o.anchorMode==='existing-arm-ik';
+  const arm=o.anchorMode==='existing-arm-ik',art=heroDetail===true&&o.id==='bioelectricHorn'?hornResources():{unit:unitGeometry,bank:geometryBank};
   let geometry=null,neck=null,core=null,mappedNeck=null;
   if(!arm){
    geometry=new THREE.BufferGeometry();
@@ -63,14 +72,14 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
    geometry.setIndex(new THREE.BufferAttribute(o.neck.indices,1));
    if(neckMaterial)mappedNeck=createNeckUVGeometry(THREE,geometry,o.neck);
    neck=mesh(mappedNeck?.geometry??geometry,neckMaterial?neckMaterial(skin()):skin(),group);neck.visible=false;
-   core=mesh(geometryBank.get(o.descriptor.shape),bank.get('player',o.descriptor.material),group);
+   core=mesh(art.bank.get(o.descriptor.shape),bank.get('player',o.descriptor.material),group);
   }
   const details=new THREE.Group();group.add(details);
-  const n={group,geometry,neck,core,mappedNeck,details,parts:new Map(),arm,morph:createShapeMorph(unitGeometry,geometryBank)};nodes.set(o.id,n);return n;
+  const n={group,geometry,neck,core,mappedNeck,details,parts:new Map(),arm,morph:createShapeMorph(art.unit,art.bank)};nodes.set(o.id,n);return n;
  }
- function pose({elapsed,weapon,organMotion,fusionResponse,evolutionResponse,sampleTendrilPose,sampleSpinePose,actorHeading=0,hit,reduced,protectedBounds,legAnchors=[],shockProgress,attachment,fusion,acidMorph}){
+ function pose({elapsed,weapon,organMotion,localGrowth,quiet=false,fusionResponse,evolutionResponse,sampleTendrilPose,sampleSpinePose,actorHeading=0,hit,reduced,protectedBounds,legAnchors=[],shockProgress,attachment,fusion,acidMorph}){
   if(disposed)throw new Error('Mutation rig disposed');
-  const p=controller.pose({elapsed,coreScale:actor.core.scale.toArray(),center:actor.core.position.toArray(),weapon,organMotion,fusionResponse,hit,reduced,protectedBounds,shockProgress,attachment,fusion,acidMorph});
+  const p=controller.pose({elapsed,coreScale:actor.core.scale.toArray(),center:actor.core.position.toArray(),weapon,organMotion,localGrowth,quiet,fusionResponse,hit,reduced,protectedBounds,shockProgress,attachment,fusion,acidMorph});
   const skinMat=bank.get('player','skin',{hit,reduced});
   actor.core.material=torsoMaterial?torsoMaterial(skinMat):skinMat;actor.lip.material=skinMat;
   for(const m of actor.eyeSockets||[])m.material=skinMat;
@@ -118,5 +127,5 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
   passives.update(passiveLayout(plan.body,surface,actor.core.scale.toArray(),actor.core.position.toArray(),legAnchors,plan.specializations),{hit,reduced});
   return p.clearance;
  }
- return {sync,anchorDelta,surfacePoint(direction,scale,center){if(!surface)throw new Error('Sync before sampling surface');return surface.sculpt(...direction,'player').map((v,i)=>v*scale[i]+center[i]);},pose,reset,dispose(){if(disposed)return;reset();geometryBank.dispose();disposed=true;}};
+ return {sync,anchorDelta,surfacePoint(direction,scale,center){if(!surface)throw new Error('Sync before sampling surface');return surface.sculpt(...direction,'player').map((v,i)=>v*scale[i]+center[i]);},pose,reset,dispose(){if(disposed)return;reset();geometryBank.dispose();hornBank?.dispose();hornUnit?.dispose();hornBank=hornUnit=null;disposed=true;}};
 }
