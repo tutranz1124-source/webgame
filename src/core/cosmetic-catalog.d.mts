@@ -5,5 +5,6 @@ export type PaidCosmetic=CosmeticDesign&Readonly<{price:number}>;
 export type DurableLegacyEvidence=Readonly<{durable:boolean;practice:boolean;victories:number;bestKills:number;discoveries:readonly string[]}>;
 export const LEGACY_SKIN_IDS:readonly LegacySkinId[];
 export const PAID_SKIN_DESIGNS:readonly CosmeticDesign[];
+export const PROVISIONAL_COSMETIC_PRICES:Readonly<Record<PaidSkinId,number>>;
 export function createPaidCosmeticCatalog(prices:Readonly<Partial<Record<PaidSkinId,number>>>,supportedVisuals:readonly string[]):readonly PaidCosmetic[];
 export function legacySkinEntitlements(evidence:DurableLegacyEvidence|null):readonly LegacySkinId[];

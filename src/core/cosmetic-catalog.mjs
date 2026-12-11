@@ -7,6 +7,9 @@ export const PAID_SKIN_DESIGNS=Object.freeze([
   Object.freeze({id:'glacier-membrane',name:'Glacier Membrane',family:'translucent',visualKey:'glacier-membrane'}),
   Object.freeze({id:'obsidian-stripe',name:'Obsidian Stripe',family:'pigment',visualKey:'obsidian-stripe'})
 ]);
+// Review-only prices derived from reconstructed 1,428–1,442 Gold victory payouts.
+// No default activation: explicitly pass an approved price map and supported art.
+export const PROVISIONAL_COSMETIC_PRICES=Object.freeze({'amber-chitin':250,'violet-spore':500,'glacier-membrane':900,'obsidian-stripe':1400});
 const nat=n=>Number.isSafeInteger(n)&&n>=0;
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 /** No default prices: the release owner supplies calibrated positive integers.
