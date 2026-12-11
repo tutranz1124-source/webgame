@@ -8,7 +8,8 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const host='http://127.0.0.1:4173',key='mutation-mayhem:profile';
 // D14/D15 descend from D13; preserve its inherited acceptance contract.
-const livingContactReview=process.env.GITHUB_REF==='refs/heads/dev/g08-g14d34-living-contact-review';
+const choreographyReview=process.env.GITHUB_REF==='refs/heads/dev/g08-g14d35-contact-choreography-review';
+const livingContactReview=choreographyReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d34-living-contact-review';
 const linkedContactReview=livingContactReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d33-linked-contact-review';
 const actualRef=linkedContactReview?'refs/heads/dev/g08-g14d32-contact-trace-host-review':process.env.GITHUB_REF;
 const reviewRef=inheritedBrowserRef(actualRef);
@@ -182,7 +183,7 @@ try{
    }
    const wideTraceGate=async()=>{
    if(['refs/heads/dev/g08-g14d30-combat-trace-review','refs/heads/dev/g08-g14d31-compact-combat-review','refs/heads/dev/g08-g14d32-contact-trace-host-review'].includes(actualRef)){
-    await page.goto(livingContactReview?url.replace('&battlefield=bridge','')+'&pistonFixture=1&combatTrace=1&contactTrace=1':url+'&bridgeOpening=paced&combatTrace=1&enemyDirector=1'+(linkedContactReview?'&contactTrace=1':''));await gameReady(page);
+    await page.goto(livingContactReview?url.replace('&battlefield=bridge','')+'&pistonFixture=1&combatTrace=1&contactTrace=1'+(choreographyReview?'&contactChoreography=1':''):url+'&bridgeOpening=paced&combatTrace=1&enemyDirector=1'+(linkedContactReview?'&contactTrace=1':''));await gameReady(page);
     assert.equal(await page.locator('#stage').getAttribute('data-combat-trace-review'),'true');if(livingContactReview){await page.locator('#auto').uncheck();}else assert.equal(await page.locator('#auto').isChecked(),false);
     // Capture bounded real simulation-frame sequences, not synthetic hits.
     const capture=async incoming=>{
@@ -208,6 +209,7 @@ try{
     const diagnostic=async(label,error)=>{rows.push({label,error:String(error),value:await page.evaluate(()=>JSON.parse(document.querySelector('#stage').dataset.combatTrace??'[]')).catch(()=>[])});await save();};
     const outgoing=await capture(false).catch(async e=>{await diagnostic('outgoing trace timeout',e);throw e;});rows.push({label:livingContactReview?'controlled living fixture player to enemy contact sequence':'player to enemy contact sequence',value:outgoing});await save();assert.equal(outgoing.receipt.target.impactId,outgoing.event.id);
     const incoming=await capture(true).catch(async e=>{await diagnostic('incoming trace timeout',e);throw e;});rows.push({label:livingContactReview?'controlled living fixture source-linked enemy to player contact sequence':'enemy to player contact sequence',value:incoming});await save();assert.equal(incoming.event.target,-1);
+    if(choreographyReview){assert.equal(await page.locator('#stage').getAttribute('data-contact-choreography-review'),'true');const h=await page.waitForFunction(()=>{const rows=JSON.parse(document.querySelector('#stage').dataset.combatTrace??'[]');for(const r of rows)for(const c of r.contacts){const e=r.enemies.find(e=>e.target===c.actorId);if(c.linked&&e?.choreography?.strike?.receiptId===c.id&&e.choreography.strike.impactId===c.impactId&&e.choreography.strike.weight>0)return {r,c,e};}return false;},{},{timeout:30000});rows.push({label:'actual ordinary enemy contact follow-through',value:await h.jsonValue()});await h.dispose();await save();}
     await page.screenshot({path:output+'/g14-combat-trace.png'});
     // Fresh run for real input movement, turn and stop, separate from damage capture.
     await page.goto(url+'&bridgeOpening=paced&combatTrace=1');await gameReady(page);
