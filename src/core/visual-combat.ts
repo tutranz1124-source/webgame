@@ -11,6 +11,7 @@ import {CHITIN_RULES,chitinStats,chitinPhase,chitinBlades,chitinContact,type Chi
 import {PARASITE_RULES,parasiteDamage,selectParasiteTarget,newParasiteInfection,type ParasiteInfection} from './parasite-seeds.ts';
 import {ACID_TRAIL_RULES,acidTrailStats,activeAcidPools,depositAcidPool,acidPoolAt,type AcidPool} from './acid-trail.ts';
 import {waveSnapshot,waveRole,bridgeOpeningWave} from './encounter-waves.ts';
+import {COMBAT_RECEIPT_LIMIT,readCombatReceiptWindow,type CombatReceiptWindow} from './combat-receipt-window.ts';
 import {AttackPresentation,worldHeading,type PlayerAttackWeapon,type EnemyAttackSnapshot,type EnemyAttackStart} from './attack-presentation.ts';
 import {selectIntercept,type InterceptReceipt,type CounterplayWeapon} from './projectile-counterplay.ts';
 import {IncomingDamageLedger,type DamageSource} from './incoming-damage.ts';
@@ -81,9 +82,12 @@ export class VisualCombat extends Foundation {
   enemyAttackDamageReceipts(afterId=0):readonly EnemyAttackDamageReceipt[]{
     return Object.freeze(this.specialContactEvents.filter(c=>c.id>afterId));
   }
+  enemyAttackDamageReceiptWindow(afterId=0):CombatReceiptWindow<EnemyAttackDamageReceipt>{
+    return readCombatReceiptWindow(this.specialContactEvents,this.specialContactSequence,afterId);
+  }
   private recordSpecialContact(attack:EnemyAttackStart,source:Readonly<Vec>,hpDamage:number,impactId:number|null):void{
     if(attack.releasedAt===undefined)return;
-    if(this.specialContactEvents.length>=128)this.specialContactEvents.shift();
+    if(this.specialContactEvents.length>=COMBAT_RECEIPT_LIMIT)this.specialContactEvents.shift();
     this.specialContactEvents.push(Object.freeze({id:++this.specialContactSequence,actorId:attack.actorId,attackId:attack.id,
       attackKind:attack.kind,projectileId:attack.projectileId??null,targetId:-1,target:Object.freeze({...this.position}),
       x:source.x,y:source.y,born:this.elapsed,releasedAt:attack.releasedAt,hpDamage,impactId,fatal:this.defeated}));
@@ -101,9 +105,12 @@ export class VisualCombat extends Foundation {
   enemyContactReceipts(afterId=0):readonly EnemyContactReceipt[]{
     return Object.freeze(this.contactEvents.filter(c=>c.id>afterId));
   }
+  enemyContactReceiptWindow(afterId=0):CombatReceiptWindow<EnemyContactReceipt>{
+    return readCombatReceiptWindow(this.contactEvents,this.contactSequence,afterId);
+  }
   private recordEnemyContact(attacker:Enemy,hpDamage:number,impactId:number|null):void{
     const dx=this.position.x-attacker.x,dy=this.position.y-attacker.y;
-    if(this.contactEvents.length>=128)this.contactEvents.shift();
+    if(this.contactEvents.length>=COMBAT_RECEIPT_LIMIT)this.contactEvents.shift();
     this.contactEvents.push(Object.freeze({id:++this.contactSequence,actorId:attacker.id,targetId:-1,born:this.elapsed,
       x:attacker.x,y:attacker.y,target:Object.freeze({...this.position}),heading:Math.hypot(dx,dy)>1e-8?worldHeading(dx,dy):null,
       hpDamage,impactId,fatal:this.defeated}));
@@ -819,13 +826,21 @@ export class VisualCombat extends Foundation {
   // Bounded presentation journal: independent of entity IDs, damage and RNG.
   private impactEvents: ImpactEvent[] = [];
   private impactSequence = 0;
+  private readonly impactHistory:ImpactEvent[]=[];
+  /** Non-destructive copy; the existing host drain remains independent. */
+  impactReceiptWindow(afterId=0):CombatReceiptWindow<ImpactEvent>{
+    return readCombatReceiptWindow(this.impactHistory,this.impactSequence,afterId);
+  }
   drainImpacts(): ImpactEvent[] {const out=this.impactEvents;this.impactEvents=[];return out;}
   private recordImpact(target:number,p:Vec,source:Vec,amount:number,dead:boolean,kind:ImpactKind='contact',creature:ImpactEvent['creature']='enemy'):number|undefined {
     if(!(amount>0)||!Number.isFinite(amount))return;
     const dx=p.x-source.x,dy=p.y-source.y,n=Math.hypot(dx,dy);
-    if(this.impactEvents.length>=128)this.impactEvents.shift();
+    if(this.impactEvents.length>=COMBAT_RECEIPT_LIMIT)this.impactEvents.shift();
     const id=++this.impactSequence;
-    this.impactEvents.push({id,born:this.elapsed,target,x:p.x,y:p.y,amount,dx:n>1e-8?dx/n:0,dy:n>1e-8?dy/n:0,dead,kind,creature});return id;
+    const event:ImpactEvent={id,born:this.elapsed,target,x:p.x,y:p.y,amount,dx:n>1e-8?dx/n:0,dy:n>1e-8?dy/n:0,dead,kind,creature};
+    this.impactEvents.push(event);
+    if(this.impactHistory.length>=COMBAT_RECEIPT_LIMIT)this.impactHistory.shift();
+    this.impactHistory.push(Object.freeze({...event}));return id;
   }
   kills = 0;
   enemies: Enemy[] = [];
