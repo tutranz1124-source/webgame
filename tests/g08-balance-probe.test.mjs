@@ -113,3 +113,27 @@ test('G08 Adaptive Membrane repeats two genuine XP-only fresh starts',{timeout:2
 test('G08 stationary-aware policy repeats eight matched genuine XP-only idle starts',{timeout:250000},()=>validate(720,'g08-stationary-policy',8));
 
 test('G08 live economy repeats four earned-only starts with delayed mutation acceptance and zero mutation Gold',{timeout:250000},()=>validate(720,'g08-live-economy',4));
+
+test('G13 matched opt-in defeat settlement conserves combat, XP and earned Gold across full runs',{timeout:250000},()=>{
+ const raw=run(720,'g13-defeat-settlement');assert.equal(raw,run(720,'g13-defeat-settlement'),'identical paired output');
+ const rows=JSON.parse(raw).scenarios;assert.equal(rows.length,8);
+ const controls=rows.filter(x=>!x.fixture.settleDefeatGold);assert.equal(controls.length,4);
+ let defeats=0,victories=0;
+ for(const control of controls){
+  const enabled=rows.find(x=>x.id===control.id+'-settle-defeat');assert.ok(enabled);
+  const {id,settleDefeatGold,...config}=enabled.fixture,{id:controlId,...controlConfig}=control.fixture;
+  assert.deepEqual(config,controlConfig);
+  assert.equal(control.reason,enabled.reason);assert.ok(['victory','defeat'].includes(control.reason));
+  if(control.reason==='defeat')defeats++;else victories++;
+  const before=summarizeGoldIncome(control),after=summarizeGoldIncome(enabled);
+  assert.equal(after.generated,before.generated);assert.equal(after.collected,before.generated);assert.equal(after.pending,0);
+  assert.equal(after.wallet,before.wallet+before.pending);
+  const {goldCollected:oldCollected,goldPending:oldPending,wallet:oldWallet,...oldFinal}=control.final;
+  const {goldCollected:newCollected,goldPending:newPending,wallet:newWallet,...newFinal}=enabled.final;
+  assert.deepEqual(newFinal,oldFinal,'terminal gameplay state apart from Gold');
+  const {id:a,fixture:b,final:c,...oldTrace}=control,{id:d,fixture:e,final:f,...newTrace}=enabled;
+  assert.deepEqual(newTrace,oldTrace,'full recorded trace including checkpoints and per-mutation contributions');
+  console.log('G13_DEFEAT_SETTLEMENT '+JSON.stringify({id:control.id,outcome:control.reason,elapsed:before.elapsed,kills:before.kills,priorCollected:before.collected,priorPending:before.pending,settledCollected:after.collected,settledPending:after.pending,generated:after.generated,contributions:enabled.contributions}));
+ }
+ assert.ok(defeats>0&&victories>0,'cover both terminal outcomes');
+});
