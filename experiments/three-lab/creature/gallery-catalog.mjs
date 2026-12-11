@@ -99,6 +99,13 @@ export function humanoidRefinedGalleryFixtures(){
 export function humanoidTorsoGalleryFixtures(){
  return humanoidRefinedGalleryFixtures().map(f=>({...f,id:f.id.replace('g14-hero-carapace-','g14-hero-integrated-'),heroHumanoidTorso:'integrated'}));
 }
+// G14C4: matched simultaneous direct organ study; installed ranks are synthetic.
+export function humanoidMixedOrganGalleryFixtures(){
+ return [...humanoidRefinedGalleryFixtures(),...humanoidTorsoGalleryFixtures()].filter(f=>f.progression.bioelectricHorn).map(f=>{
+  const rank=f.progression.bioelectricHorn;
+  return {...f,id:f.id.replace('-'+rank,'-mixed-'+rank),progression:{...f.progression,acidTrail:rank,parasiteSeeds:rank,toxicGlands:rank}};
+ });
+}
 // Only the explicit art fixtures enable the pilot. Legacy gallery rows and
 // all gameplay callers retain their existing rendering options.
 export function heroStudyRigOptions(fixture){
