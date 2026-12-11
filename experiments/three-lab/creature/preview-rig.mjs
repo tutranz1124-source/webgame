@@ -1,3 +1,4 @@
+import {humanoidMaskEnabled,HUMANOID_MASK,createHumanoidMaskGeometry} from './hero-mask-study.mjs';
 import {starterArtDescriptor,createStarterArtGeometry,returningSpineArtTransform} from './starter-weapon-art.mjs';
 import {humanoidExtremitiesEnabled,createHumanoidExtremityGeometry} from './hero-extremity-study.mjs';
 import {anatomyProfile,sculptPoint,heroFormSampler,normalizeHeroForm,fleshMotion} from '../anatomy.mjs';
@@ -23,7 +24,7 @@ import {createBossMetamorphRig,createBossPartGeometryBank} from './boss-metamorp
 import {surfaceFrame,createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
 import {ornamentLayout,sculptOrnamentGeometry} from './species-ornaments.mjs';
 // Preview-only rig, independent of main.mjs, gameplay state and renderer host.
-export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroForm='classic',heroFaceStudy='baseline',heroLimbStudy='baseline',heroHumanoidStudy='baseline',heroHumanoidRefinement='baseline',heroHumanoidTorso='baseline',heroHumanoidExtremities='baseline',starterWeaponArt=null,heroMaterials=false,enemyMinimal=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
+export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroForm='classic',heroFaceStudy='baseline',heroLimbStudy='baseline',heroHumanoidStudy='baseline',heroHumanoidRefinement='baseline',heroHumanoidTorso='baseline',heroHumanoidExtremities='baseline',heroHumanoidMask='baseline',starterWeaponArt=null,heroMaterials=false,enemyMinimal=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
  const cleanup=[],root=new THREE.Group(),body=new THREE.Group();
  root.add(body);scene.add(root);
  cleanup.push(()=>scene.remove(root));
@@ -35,7 +36,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  const palette=PREVIEW_PALETTE;
  const sharedMaterials=STATIC_PREVIEW_KINDS.includes(kind)&&staticMaterialBank?.matches(skinTextures,limbTextures)?staticMaterialBank:null;
  const partMat=(role,color,extra={})=>sharedMaterials?sharedMaterials.get(kind,role):mat(color,extra);
- const upright=humanoidStudyEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy}),refined=humanoidRefinementEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement}),integratedTorso=humanoidTorsoEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement,heroHumanoidTorso}),talons=humanoidExtremitiesEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement,heroHumanoidTorso,heroHumanoidExtremities}),starterArt=starterArtDescriptor({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement,heroHumanoidTorso,heroHumanoidExtremities,starterWeaponArt}),joints=HUMANOID_JOINTS;
+ const upright=humanoidStudyEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy}),refined=humanoidRefinementEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement}),integratedTorso=humanoidTorsoEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement,heroHumanoidTorso}),talons=humanoidExtremitiesEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement,heroHumanoidTorso,heroHumanoidExtremities}),starterArt=starterArtDescriptor({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement,heroHumanoidTorso,heroHumanoidExtremities,starterWeaponArt}),mask=humanoidMaskEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement,heroHumanoidTorso,heroHumanoidExtremities,heroHumanoidMask}),joints=HUMANOID_JOINTS;
  const skinColor=upright?HUMANOID_PALETTE.skin:kind==='player'?normalizePlayerSkinColor(playerSkinColor):palette[kind]??palette.enemy;
  const pattern=kind==='player'?createPlayerSkinPattern(playerSkinPattern):null;
  const premiumMaterials=kind==='player'&&heroMaterials===true;
@@ -82,6 +83,9 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
   if(refined){if(chest)chest.geometry=own(createHumanoidPartGeometry(ball,'chest'));skull.geometry=own(createHumanoidPartGeometry(ball,'skull'));
    const shoulderGeo=own(createHumanoidPartGeometry(ball,'shoulder')),bootGeo=own(createHumanoidPartGeometry(ball,'boot'));
    for(const m of shoulders)m.geometry=shoulderGeo;for(const m of feet)m.geometry=bootGeo;
+  }
+  if(mask){skull.geometry=own(createHumanoidMaskGeometry(THREE,ball));skull.material=mat(0xffffff,{vertexColors:true,roughness:.52});
+   for(const socket of eyeSockets)socket.scale.multiply(new THREE.Vector3(...HUMANOID_MASK.socketScale));
   }
   const extremityMat=talons?mat(0xffffff,{vertexColors:true,roughness:.55}):null;
   const handGeos=talons?[-1,1].map(side=>own(createHumanoidExtremityGeometry(THREE,mergeGeometries,'hand',side))):null;
@@ -132,9 +136,9 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
   const eyeOpen=player?p.death.active?p.death.eyeOpen:blink:blink*(sample.bossDetail?.eyeOpen??1);
   if(mutation){const j=shift('jaw');jaw.position.set(j[0],20+j[1],12+j[2]);lip.position.set(j[0],20+j[1],11+j[2]);jaw.scale.set(...jawScale);lip.scale.set(...jawScale.map((v,i)=>v*faceStudy.lip[i]));for(let i=0;i<2;i++){const d=shift(i?'eyeRight':'eyeLeft'),base=i?[5,28,9,3.5]:[-5,32,8,4.5];eyeSockets[i].position.set(base[0]+d[0],base[1]+d[1],base[2]+d[2]);eyeRigs[i].position.set(base[0]+d[0],base[1]+d[1],base[2]+base[3]*faceStudy.eyeDepth+d[2]);eyeRigs[i].scale.set(1,eyeOpen,1);}}
   else applyFacePose(actor,facePose(kind,posedScale,jawScale,eyeOpen));
-  if(humanoid){const layout=humanoidFaceLayout(),s=joints.faceScale;
-   jaw.position.set(...layout.jaw);lip.position.set(...layout.lip);jaw.scale.set(...jawScale.map(v=>v*s));lip.scale.set(...jawScale.map((v,i)=>v*s*faceStudy.lip[i]));
-   for(let i=0;i<2;i++){const e=layout.eyes[i],r=i?3.5:4.5;eyeSockets[i].position.set(...e);eyeRigs[i].position.set(e[0],e[1],e[2]+r*s*faceStudy.eyeDepth);eyeRigs[i].scale.set(s,s*eyeOpen,s);}
+  if(humanoid){const layout=mask?HUMANOID_MASK:humanoidFaceLayout(),s=joints.faceScale;
+   jaw.position.set(...layout.jaw);lip.position.set(...layout.lip);jaw.scale.set(...jawScale.map((v,i)=>v*s*(mask?HUMANOID_MASK.jawFactor[i]:1)));lip.scale.set(...jawScale.map((v,i)=>v*s*faceStudy.lip[i]*(mask?HUMANOID_MASK.jawFactor[i]:1)));
+   for(let i=0;i<2;i++){const e=layout.eyes[i],r=i?3.5:4.5;eyeSockets[i].position.set(...e);eyeRigs[i].position.set(e[0],e[1],e[2]+r*s*(mask?HUMANOID_MASK.eyeDepth:faceStudy.eyeDepth));if(mask){const [x,y,z]=HUMANOID_MASK.eyeScale;eyeRigs[i].scale.set(x,y*eyeOpen,z);}else eyeRigs[i].scale.set(s,s*eyeOpen,s);}
    // Chest follows the existing torso morph proportions, not an independent skeleton.
    if(humanoid.chest){humanoid.chest.scale.set(8.1*posedScale[0]/12,10.2*posedScale[1]/15,4.3*posedScale[2]/10);humanoid.chest.position.set(0,27,6.8*posedScale[2]/10);}
   }
