@@ -4,6 +4,8 @@ export function blendVertices(from,to,out,t){
  if(from.length!==to.length||from.length!==out.length)throw new RangeError('Morph topology mismatch');
  if(!Number.isFinite(t))throw new RangeError('Invalid morph progress');
  const u=Math.max(0,Math.min(1,t));
+ // Exact endpoints preserve Float32 bits, including signed zero at sphere poles.
+ if(u===0||u===1){const endpoint=u===0?from:to;for(let i=0;i<out.length;i++)out[i]=endpoint[i];return out;}
  for(let i=0;i<out.length;i++)out[i]=from[i]+(to[i]-from[i])*u;
  return out;
 }

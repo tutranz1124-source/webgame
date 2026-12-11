@@ -48,3 +48,11 @@ test('direct rank morphs preserve a bounded common topology at intermediate frac
   }
  }
 });
+
+
+test('blend endpoints copy signed zero and clamp exactly without changing shared source vertices',()=>{
+ const from=new Float32Array([-0,1,0,0,-1,-0]),to=new Float32Array([0,.75,-0,-0,-.75,0]),out=new Float32Array(from.length);
+ const a=from.slice(),b=to.slice();
+ for(const t of [-1,0,1,2]){assert.equal(blendVertices(from,to,out,t),out);assert.deepEqual(out,t<=0?a:b);}
+ assert.deepEqual(from,a);assert.deepEqual(to,b);
+});
