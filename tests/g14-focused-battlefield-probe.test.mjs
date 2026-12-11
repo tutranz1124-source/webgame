@@ -256,7 +256,7 @@ test('compact bridge is opt-in with authoritative bounds, anchors and reachable 
  assert.deepEqual(sim.position,{x:768,y:658});
  for(let i=0;i<300;i++)sim.advance(STEP,{x:-1,y:-1});
  assert.deepEqual(sim.position,{x:432,y:542});
- for(const size of ['wide','compact']){
+ for(const size of ['wide','compact','extended']){
   const b=battlefieldBounds('bridge',size),anchors=Array.from({length:8},(_,i)=>bridgeSpawnAnchor(i,size)),distance=bridgeSpawnDistance(size);
   assert.equal(new Set(anchors.map(p=>p.x+','+p.y)).size,8);
   assert.ok(anchors.every(q=>withinBattlefield(q,b,RADIUS)));
@@ -304,4 +304,40 @@ test('compact boss warnings retain sampled escape endpoints without live dodging
  }
  console.log('G14_COMPACT_ESCAPE '+JSON.stringify({found:rows.filter(r=>r.sampledEscape).length,total:rows.length,rows}));
  assert.ok(rows.some(r=>r.kind==='reactor'&&r.sampledEscape));
+});
+
+test('extended bridge geometry is explicit and preserves legacy geometry and clamps',()=>{
+ const b=battlefieldBounds('bridge','extended');
+ assert.deepEqual(b,{minX:370,maxX:830,minZ:530,maxZ:670});
+ assert.ok(Object.isFrozen(b));
+ assert.deepEqual(battlefieldBounds('bridge'),{minX:300,maxX:900,minZ:510,maxZ:690});
+ assert.deepEqual(battlefieldBounds('bridge','compact'),{minX:420,maxX:780,minZ:530,maxZ:670});
+ assert.equal(bridgeSpawnDistance('extended'),140);
+ assert.deepEqual(new Foundation('arena','extended').battleBounds,battlefieldBounds('arena'));
+ const s=new Foundation('bridge','extended');assert.equal(s.bridgeSize,'extended');s.setPause('start',false);
+ for(let i=0;i<360;i++)s.advance(STEP,{x:1,y:1});
+ assert.deepEqual(s.position,{x:818,y:658});
+ for(let i=0;i<360;i++)s.advance(STEP,{x:-1,y:-1});
+ assert.deepEqual(s.position,{x:382,y:542});
+ const anchors=Array.from({length:8},(_,i)=>bridgeSpawnAnchor(i,'extended'));
+ assert.deepEqual(anchors.map(q=>q.x),[398,802,398,802,398,802,398,802]);
+ for(const p of bridgeMachineSites('extended'))assert.ok(withinBattlefield(p,b,RADIUS));
+});
+test('extended geometry only: matched 120-second compact, extended and wide combat',()=>{
+ const rows=[];
+ for(const seed of [0,17,2027])for(const starter of ['pistonFist','returningSpine'])for(const control of ['stationary','anchored']){
+  const pair={seed,starter,control};
+  for(const size of ['compact','extended','wide'])pair[size]=run({field:'bridge',starter,seed,control,pacing:true,size});
+  rows.push(pair);console.log('G14_EXTENDED_BRIDGE_PAIR '+JSON.stringify(pair));
+ }
+ assert.equal(rows.length,12);
+ for(const starter of ['pistonFist','returningSpine'])for(const control of ['stationary','anchored']){
+  const panel=rows.filter(q=>q.starter===starter&&q.control===control);
+  const summarize=size=>({survived:panel.filter(q=>q[size].outcome==='sample-limit').length,
+   elapsed:mean(panel.map(q=>q[size].elapsed)),damage:mean(panel.map(q=>q[size].damage)),
+   xpPerMinute:mean(panel.map(q=>q[size].xpPerMinute)),movement:mean(panel.map(q=>q[size].movement)),
+   starterReleases:mean(panel.map(q=>q[size].byWeapon[starter]??0)),spawned:mean(panel.map(q=>q[size].spawned))});
+  console.log('G14_EXTENDED_BRIDGE_SUMMARY '+JSON.stringify({starter,control,compact:summarize('compact'),extended:summarize('extended'),wide:summarize('wide')}));
+ }
+ // Geometry isolation only; no assumed survival improvement or difficulty approval.
 });
