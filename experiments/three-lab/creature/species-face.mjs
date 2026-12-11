@@ -101,8 +101,26 @@ export function faceArtClass(kind){
  if(kind==='swarm'||kind==='support')return 'cluster';
  return 'soft';
 }
-export function facePartPoint(part,x,y,z,kind){
+// Player-only premium sculpt. Preserve the rear seam and local rig anchors.
+// All details are baked into the four existing meshes, not extra draw calls.
+function heroFacePartPoint(part,x,y,z){
+ const w=Math.max(0,z)**2;
+ const brow=Math.max(0,y),lower=Math.max(0,-y),corner=Math.abs(x);
+ const ridge=Math.exp(-(((y-.38)/.28)**2)); // broad supraorbital arch
+ if(part==='socket'){
+  const arch=.17*brow+.12*ridge*corner;
+  const cheek=.13*lower*(.5+.5*corner);
+  return [x*(1+w*(.075+.045*lower)),y*(1+w*(arch+cheek)),z*(1+w*(arch-.05*lower))];
+ }
+ if(part==='eye')return [x*(1+.055*w),y*(1-w*(.08+.055*brow)),z*(1-.16*w)];
+ if(part==='pupil')return [x*(1-.17*w),y*(1+.09*w),z*(1-.10*w)];
+ const rim=.17*corner+.11*lower;
+ return [x*(1+.065*w),y*(1+w*rim),z*(1+w*(rim-.105))];
+}
+export function facePartPoint(part,x,y,z,kind,{heroDetail=false}={}){
+
  if(!FACE_PARTS.includes(part))throw new RangeError('Unknown face part');
+ if(heroDetail===true&&kind==='player')return heroFacePartPoint(part,x,y,z);
  const group=faceArtClass(kind),heavy=group==='heavy',single=group==='single',cluster=group==='cluster';
  // All shapes keep original local center/axes, back unchanged. A positive
  // front mask tapers deformation toward the seam; no added eyelid meshes.
@@ -118,15 +136,16 @@ export function facePartPoint(part,x,y,z,kind){
  const rim=.10*Math.abs(x)+.08*Math.max(0,-y);
  return [x*(1+.04*w),y*(1+w*rim),z*(1+w*(rim-.07))];
 }
-export function createFaceGeometryBank(THREE){
+export function createFaceGeometryBank(THREE,{heroDetail=false}={}){
  const cache=new Map();let disposed=false;
  return {get(kind,part){
   if(disposed)throw Error('Face geometry bank disposed');
   if(!FACE_PARTS.includes(part))throw new RangeError('Unknown face part');
-  const key=faceArtClass(kind)+':'+part;
+  const hero=heroDetail===true&&kind==='player';
+  const key=(hero?'hero':faceArtClass(kind))+':'+part;
   if(!cache.has(key)){
-   const geometry=new THREE.SphereGeometry(1,16,12);
-   try{const p=geometry.attributes.position;for(let i=0;i<p.count;i++)p.setXYZ(i,...facePartPoint(part,p.getX(i),p.getY(i),p.getZ(i),kind));p.needsUpdate=true;geometry.computeVertexNormals();geometry.computeBoundingSphere();cache.set(key,geometry);}
+   const geometry=new THREE.SphereGeometry(1,hero?32:16,hero?24:12);
+   try{const p=geometry.attributes.position;for(let i=0;i<p.count;i++)p.setXYZ(i,...facePartPoint(part,p.getX(i),p.getY(i),p.getZ(i),kind,{heroDetail:hero}));p.needsUpdate=true;geometry.computeVertexNormals();geometry.computeBoundingSphere();cache.set(key,geometry);}
    catch(error){geometry.dispose();throw error;}
   }
   return cache.get(key);

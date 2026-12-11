@@ -28,3 +28,23 @@ test('species collapse requires known live rig and captured finite heading',()=>
  actor.root.rotation.y=2;assert.deepEqual(p,{visualKind:'professor',heading:.7});assert.equal(Object.isFrozen(p),true);
  assert.equal(corpsePresentation(true,null),undefined);assert.equal(corpsePresentation(false,actor),undefined);assert.equal(corpsePresentation(true,{visualKind:'reject',root:{rotation:{y:NaN}}}),undefined);
 });
+
+test('paired player face bank gates baseline and premium without touching enemy geometry or spine',()=>{
+ const fallback={};let disposals=0;
+ for(const premium of [false,true]){
+  const created=[];const h=createCreatureArtHost({params:new URLSearchParams('practice=1&benchmark=1&heroFace='+Number(premium)),g08:true,faceFactory:(T,options)=>{
+   assert.deepEqual(options,{heroDetail:premium});const map=new Map();return {get(kind,part){assert.equal(kind,'player');if(!map.has(part)){const g={attributes:{position:{count:premium?825:221}},index:{count:(premium?1472:352)*3}};map.set(part,g);created.push(g);}return map.get(part);},dispose(){disposals++;}};
+  }});
+  for(const part of ['socket','eye','pupil','lip']){const a=h.geometry('player',part,fallback);assert.equal(h.geometry('player',part,fallback),a);assert.equal(h.owns(a),true);}
+  assert.equal(h.geometry('armored','eye',fallback),fallback);assert.equal(h.spineEnabled,false);assert.equal(created.length,4);
+  assert.deepEqual(h.heroFaceSnapshot(),{mode:premium?'premium':'baseline',geometries:4,vertices:4*(premium?825:221),triangles:4*(premium?1472:352)});
+  h.reset();assert.equal(h.heroFaceSnapshot().geometries,4);h.dispose();h.dispose();assert.equal(h.heroFaceSnapshot().mode,'off');assert.equal(h.owns(created[0]),false);
+ }
+ assert.equal(disposals,2);
+});
+test('hero face request ignored outside explicit practice G08 or with malformed value',()=>{
+ for(const [q,g08] of [['heroFace=1',true],['practice=1&heroFace=1',false],['practice=1&heroFace=2',true],['practice=1',true]]){
+  const h=createCreatureArtHost({params:new URLSearchParams(q),g08,faceFactory:()=>{throw Error('unexpected bank');}});
+  assert.deepEqual(h.heroFaceSnapshot(),{mode:'off',geometries:0,vertices:0,triangles:0});
+ }
+});
