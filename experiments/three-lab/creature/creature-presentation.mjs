@@ -60,7 +60,7 @@ export function samplePlayerPresentation(previous,input={}){
  const secondary=elastic?.motion??rawSecondary;
  if(!death.active){const result=applyPlayerSecondary(attack,arms,secondary);attack=result.attack;arms=result.arms;}
  // Authored additive style layer only for the authoritative director path.
- const combatStyle=director?sampleCombatStyle(director.pose.attacks,director.pose.heading,reduced||quiet,evolutionResponse?.pose):null;
+ const combatStyle=director?sampleCombatStyle(director.pose.attacks,director.pose.heading,reduced||quiet,evolutionResponse?.pose,{directChoreography:input.animation?.directChoreography===true}):null;
  if(combatStyle&&!reduced&&!quiet&&!death.active){
   const styled=applyCombatStyle(attack,body,arms,combatStyle);
   attack=styled.attack;body=styled.body;arms=finalGlandClearance?styled.arms:styled.arms.map(a=>handFloorClearance(a,body).arm);
