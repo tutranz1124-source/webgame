@@ -65,8 +65,12 @@ try{
  }
  const context=await browser.newContext({viewport:{width:1280,height:800}});
  const owner=await context.newPage();observe(owner);await seed(owner);owner.on('dialog',d=>d.accept());
- await owner.goto(host+'/?profile=1&g08=1');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-heavy-impact'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-mutation-tray'),'true');const supportsLiveMutation=await owner.locator('#stage').getAttribute('data-live-mutation')==='true';pass('persistent boot with real WebGL canvas and default arena tray');
+ await owner.goto(host+'/?profile=1&g08=1&creatureArt=1&roleArtTest=1&director=1&enemyDirector=1&advancedBoss=1&bossFixture=slam&interceptionTest=1&acidTrail=1&parasiteSeeds=1&chitinBlades=1&toxicGlands=1&bioelectricHorn=1&serratedTissue=1&adaptiveMembrane=1&expansionXpTest=acidTrail&mutationTrayTest=fusion&acidTrailXpTest=1&parasiteTest=1&chitinTest=1&toxicTest=1&hornTest=1&bleedTest=1&adaptiveTest=1&preset=g08-specialist');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-heavy-impact'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-mutation-tray'),'true');const supportsLiveMutation=await owner.locator('#stage').getAttribute('data-live-mutation')==='true';pass('persistent boot with real WebGL canvas and default arena tray');
  assert.ok(await owner.locator('canvas').count()===1);
+ const initial=JSON.parse(await owner.locator('#stage').getAttribute('data-initial-run'));
+ assert.deepEqual(initial,{practice:false,preset:'base',elapsed:0,level:1,spit:1,slots:1,enemies:0,pickups:0,hostileShots:0,xpCollected:0,goldCollected:0});
+ assert.equal(await owner.locator('#preset').inputValue(),'base');assert.ok(await owner.locator('#auto').isChecked());
+ await writeFile(output+'/ordinary-fixture-isolation.json',JSON.stringify(initial,null,2));pass('ordinary boot ignores adversarial practice fixture flags and starts from real baseline');
  await owner.locator('#advanced-settings > summary').click();
  const stationarySupported=await owner.locator('#stage').getAttribute('data-stationary-supported')==='true';
  if(integrated)assert.equal(stationarySupported,true,'Integrated stationary core contract missing');

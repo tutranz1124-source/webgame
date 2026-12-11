@@ -396,8 +396,11 @@ skin.onchange=applySkin;
 function newSimulation(wallet){
  const s=new VisualCombat(true,wallet,experimentalFusion,ecosystem,{exploders:tacticalPractice,splitters:tacticalPractice,tactics:tacticalPractice,synergies:tacticalPractice,advancedBoss:bossPractice.enabled,acidTrail,parasiteSeeds,chitinBlades,toxicGlands,bioelectricHorn,serratedTissue,adaptiveMembrane,cosmeticOnlyGold,pauseOnLevelUp:!liveMutation||$('pause-on-level-up').checked},g08.enabled,g08.enabled,g08.enabled);
  stage.dataset.coreCosmeticOnlyGold=String(s.progression.cosmeticOnlyGold===true);
- if(bossPractice.fixture&&$('preset').value==='boss'&&seedBossFixture(s,bossPractice.fixture,newBoss,newElite)){s.setPause('start',false);return s;}
+ if(practice&&bossPractice.fixture&&$('preset').value==='boss'&&seedBossFixture(s,bossPractice.fixture,newBoss,newElite)){s.setPause('start',false);return s;}
  if(practice){const preset=$('preset').value;if(preset==='all')Object.assign(s.progression,{slappy:1,bubble:1,wiring:1,speed:2});if(preset==='shock')Object.assign(s.progression,{slappy:1,shock:1,speed:2});if(preset==='melee')Object.assign(s.progression,{spit:0,slappy:3,speed:1});if(preset==='tank'){Object.assign(s.progression,{health:3,speed:1});s.hp=s.progression.maxHp;}if(preset==='boss'){Object.assign(s.progression,{spit:3,slappy:2,shock:2,health:2,speed:2});s.hp=s.progression.maxHp;s.elapsed=BOSS_RULES.appearAt;}if(preset==='slobber'&&experimentalFusion)Object.assign(s.progression,{spit:0,slappy:0,slobber:3,speed:2});if(preset==='acid'&&experimentalFusion)Object.assign(s.progression,{spit:0,acid:3,speed:2});if(preset==='handshake'&&experimentalFusion)Object.assign(s.progression,{spit:0,handshake:3,speed:2});if(preset==='dual-fusion'&&experimentalFusion)Object.assign(s.progression,{spit:0,acid:3,handshake:3,speed:2});}
+ // All rank injections, seeded enemies, projectiles and XP fixtures are practice-only,
+ // independently of renderer capability gates or future public expansion enablement.
+ if(practice){
  if(acidTrail&&$('preset').value==='acid-trail'){Object.assign(s.progression,{spit:0,acidTrail:1});}
  if(parasiteSeeds&&$('preset').value==='parasite-seeds'){Object.assign(s.progression,{spit:0,parasiteSeeds:1});if(params.get('parasiteTest')==='1'&&!benchmarkMode){s.spawnTimer=1000;s.enemies.push({id:94001,x:s.position.x+70,y:s.position.y,hp:100},{id:94002,x:s.position.x+105,y:s.position.y,hp:100});}}
  if(chitinBlades&&$('preset').value==='chitin-blades'){Object.assign(s.progression,{spit:0,chitinBlades:1});if(params.get('chitinTest')==='1'&&!benchmarkMode){s.spawnTimer=1000;for(const [i,y] of [130,-130].entries())s.enemies.push({id:99001+i,x:s.position.x,y:s.position.y+y,hp:100});}}
@@ -426,9 +429,11 @@ function newSimulation(wallet){
  if(practice&&liveMutation&&!benchmarkMode&&$('preset').value==='base'&&Object.hasOwn(xpTestGates,xpTestId)&&xpTestGates[xpTestId]&&Object.values(xpTestGates).filter(Boolean).length===1){
   s.spawnTimer=1000;s.pickups.push({id:93001,x:s.position.x,y:s.position.y,value:18});
  }
+ }
  s.setPause('start',false);return s;
 }
 function resetScene(){
+ if(profiling)stage.dataset.initialRun=JSON.stringify({practice,preset:practice?$('preset').value:'base',elapsed:sim.elapsed,level:sim.progression.level,spit:sim.progression.spit,slots:sim.progression.activeSlots,enemies:sim.enemies.length,pickups:sim.pickups.length,hostileShots:sim.hostileShots.length,xpCollected:sim.runStats.xpCollected,goldCollected:sim.runStats.goldCollected});
  cancelBenchmark('restart');gameBenchmark=null;delete stage.dataset.benchmark;delete stage.dataset.benchmarkStatus;
  rigidBatch?.clear();bossTelegraph?.clear();creatureArt.reset();interceptionEffects.reset();playerAttacks=[];directorPose=null;organEvidence=null;chitinBodyResponse=null;polish.reset();acidTrailHost.clear();parasiteHost.clear();chitinHost.clear();toxicHost.clear();toxicCloud.clear();hornHost.clear();hornArcs.clear();bleedHost.clear();adaptiveHost.clear();burstEffects.clear();combatStreaks.clear();evolutionEffects.clear();clearMap(actors);for(const id of corpses.keys())removeCorpse(id);for(const itemBatch of itemBatches)itemBatch.clear();
  combatFeedback.reset();fusionHost.reset();evolutionHost.reset();impacts=[];impactGroups.clear();latestHits.clear();particles.count=0;heading=0;cameraState=null;player.gait=null;player.feet=null;player.presentationState=null;player.limbRig.reset();playerMutation.reset();paused=false;resetInput();
@@ -443,7 +448,7 @@ function restart(){
 }
 async function boot(){
  $('preset').hidden=!practice;
- if(bossPractice.fixture&&$('preset').value==='boss'||chitinBlades&&$('preset').value==='chitin-blades'&&params.get('chitinTest')==='1'&&!benchmarkMode)$('auto').checked=false;
+ if(practice&&(bossPractice.fixture&&$('preset').value==='boss'||chitinBlades&&$('preset').value==='chitin-blades'&&params.get('chitinTest')==='1'&&!benchmarkMode))$('auto').checked=false;
  if(practice){profile={ok:true,active:true,session:{wallet:new GoldWallet(!cosmeticOnlyGold&&g08.enabled&&$('preset').value==='g08-specialist'?300:0),status:'ready'},close:async()=>{profile.active=false;}};$('notice').textContent='Practice mode · no saved Gold or progression · WASD / arrows or touch drag'+(ecosystem?' · experimental ecosystem: diamond Swarm, square Armored, green Toxic, purple ring Support':'')+(tacticalPractice?' · tactical arena: shield, guard, slow zone, detonation, splitters':'')+(g08.enabled?' · G08 experimental · '+g08.theme+' art theme (not a new gameplay stage)'+(!cosmeticOnlyGold&&$('preset').value==='g08-specialist'?' · 300 test Gold at startup':''):g08.requested?' · G08 modules unavailable':'');}
  else profile=await openProfileHost({locks:navigator.locks,getStorage:()=>window.localStorage,openProfile});
  if(closed){if(profile.ok)await profile.close();return;}
