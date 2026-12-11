@@ -473,24 +473,6 @@ try{
    }
   }
   // Runtime torso PBR maps, fixed quality per unsaved renderer lifetime.
-  if(visualPilotReview){
-   const control=crowdReports.find(r=>r.config.crowd===12&&!r.config.lod&&!r.config.spatial&&!r.config.rigidBatch);assert.ok(control);assert.equal(control.config.visualPilot,'baseline');
-   const visualReports=[control];
-   for(const mode of ['lighting','shadow','combined']){
-    const c=await browser.newContext({viewport:{width:1280,height:800},deviceScaleFactor:1,reducedMotion:'no-preference'}),page=await c.newPage();observe(page);
-    try{
-     await page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-arsenal&benchmark=1&dpr=0.75&crowd=12&visualPilot='+mode);await gameReady(page);
-     await page.waitForFunction(()=>['complete','cancelled'].includes(document.querySelector('#stage').dataset.benchmarkStatus),{},{timeout:180000});
-     const r=JSON.parse(await page.locator('#stage').getAttribute('data-benchmark')),v=JSON.parse(await page.locator('#stage').getAttribute('data-visual-pilot-evidence'));
-     assert.equal(r.status,'complete',JSON.stringify({reason:r.reason,changedKeys:r.changedKeys}));assert.equal(r.validFrames,45);assert.equal(r.warmupCompleted,15);assert.equal(r.invalidFrames,0);
-     assert.equal(v.mode,mode);assert.equal(r.config.visualPilot,mode);assert.equal(v.lighting,mode!=='shadow');assert.equal(v.shadow,mode!=='lighting');assert.equal(v.textureCount,mode==='lighting'?0:1);
-     assert.deepEqual({...r.config,visualPilot:'baseline'},control.config,'only the presentation pilot may vary');assert.deepEqual(r.final,control.final,'presentation pilot must preserve gameplay');
-     assert.equal(r.metrics.maxDrawCalls,control.metrics.maxDrawCalls);assert.equal(r.metrics.maxTriangles,control.metrics.maxTriangles);assert.equal(r.metrics.maxTextures,control.metrics.maxTextures+(mode==='lighting'?0:1));
-     visualReports.push(r);await page.screenshot({path:output+'/g13-visual-'+mode+'.png'});
-    }finally{await c.close();}
-   }
-   await writeFile(output+'/g13-visual-pilot.json',JSON.stringify({...benchmarkEvidence,reports:visualReports},null,2));pass('G13 matched lighting/contact shadow pilots preserve gameplay and topology with bounded texture cost');
-  }
   if(textureAvailable){
    const evidenceRows=[];
    for(const size of [0,256,512]){
@@ -612,6 +594,24 @@ try{
  const r=JSON.parse(await page.locator('#stage').getAttribute('data-benchmark'));await writeFile(output+'/crowd-36-rigid.json',JSON.stringify(r,null,2));
  const control=crowdReports.find(r=>r.config.crowd===36&&!r.config.lod&&!r.config.spatial);assert.equal(r.status,'complete',r.reason);assert.equal(r.validFrames,45);assert.equal(r.config.rigidBatch,true);assert.ok(r.metrics.maxRigidParts>r.metrics.maxRigidDraws);assert.ok(r.metrics.maxDrawCalls<control.metrics.maxDrawCalls);assert.deepEqual(r.final,control.final);crowdReports.push(r);await page.screenshot({path:output+'/crowd-36-rigid.png'});await c.close();pass('G08 rigid batching lowers draw calls with identical gameplay');
  await writeFile(output+'/g08-crowd-benchmark.json',JSON.stringify({...benchmarkEvidence,reports:crowdReports},null,2));for(const r of crowdReports)console.log('G08_CROWD',JSON.stringify({config:r.config,metrics:r.metrics}));pass('G08 12/24/36 actor crowd benchmark and gameplay parity');
+  if(visualPilotReview){
+   const control=crowdReports.find(r=>r.config.crowd===12&&!r.config.lod&&!r.config.spatial&&!r.config.rigidBatch);assert.ok(control);assert.equal(control.config.visualPilot,'baseline');
+   const visualReports=[control];
+   for(const mode of ['lighting','shadow','combined']){
+    const c=await browser.newContext({viewport:{width:1280,height:800},deviceScaleFactor:1,reducedMotion:'no-preference'}),page=await c.newPage();observe(page);
+    try{
+     await page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-arsenal&benchmark=1&dpr=0.75&crowd=12&visualPilot='+mode);await gameReady(page);
+     await page.waitForFunction(()=>['complete','cancelled'].includes(document.querySelector('#stage').dataset.benchmarkStatus),{},{timeout:180000});
+     const r=JSON.parse(await page.locator('#stage').getAttribute('data-benchmark')),v=JSON.parse(await page.locator('#stage').getAttribute('data-visual-pilot-evidence'));
+     assert.equal(r.status,'complete',JSON.stringify({reason:r.reason,changedKeys:r.changedKeys}));assert.equal(r.validFrames,45);assert.equal(r.warmupCompleted,15);assert.equal(r.invalidFrames,0);
+     assert.equal(v.mode,mode);assert.equal(r.config.visualPilot,mode);assert.equal(v.lighting,mode!=='shadow');assert.equal(v.shadow,mode!=='lighting');assert.equal(v.textureCount,mode==='lighting'?0:1);
+     assert.deepEqual({...r.config,visualPilot:'baseline'},control.config,'only the presentation pilot may vary');assert.deepEqual(r.final,control.final,'presentation pilot must preserve gameplay');
+     assert.equal(r.metrics.maxDrawCalls,control.metrics.maxDrawCalls);assert.equal(r.metrics.maxTriangles,control.metrics.maxTriangles);assert.equal(r.metrics.maxTextures,control.metrics.maxTextures+(mode==='lighting'?0:1));
+     visualReports.push(r);await page.screenshot({path:output+'/g13-visual-'+mode+'.png'});
+    }finally{await c.close();}
+   }
+   await writeFile(output+'/g13-visual-pilot.json',JSON.stringify({...benchmarkEvidence,reports:visualReports},null,2));pass('G13 matched lighting/contact shadow pilots preserve gameplay and topology with bounded texture cost');
+  }
  if(textureAvailable){
   const textureReports=[];
   for(const n of [12,24,36]){
