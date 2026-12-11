@@ -1,16 +1,17 @@
-import {sculptPoint} from '../anatomy.mjs';
+import {sculptPoint,heroTorsoPoint} from '../anatomy.mjs';
 import {livingSkinTint} from './living-skin.mjs';
 import {createSpeciesTeeth,createFaceGeometryBank,FACE_PARTS} from './species-face.mjs';
 export const STATIC_PREVIEW_KINDS=Object.freeze(['enemy','biter','intern','reject']);
 // Preserve the original torso geometry. Player morphs and deforming limbs
 // remain actor-owned, never borrowed from this bank.
-export function createPreviewCoreGeometry(THREE,kind,pattern=null){
- const geometry=new THREE.SphereGeometry(1,28,20);
+export function createPreviewCoreGeometry(THREE,kind,pattern=null,{heroDetail=false}={}){
+ const hero=heroDetail===true&&kind==='player';
+ const geometry=new THREE.SphereGeometry(1,hero?48:28,hero?32:20);
  try{
   const attr=geometry.attributes.position,colors=new Float32Array(attr.count*3);
   for(let i=0;i<attr.count;i++){
    const x=attr.getX(i),y=attr.getY(i),z=attr.getZ(i);
-   colors.set(livingSkinTint(x,y,z,kind,0,pattern),i*3);attr.setXYZ(i,...sculptPoint(x,y,z,kind));
+   colors.set(livingSkinTint(x,y,z,kind,0,pattern),i*3);attr.setXYZ(i,...(hero?heroTorsoPoint:sculptPoint)(x,y,z,kind));
   }
   attr.needsUpdate=true;geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));geometry.computeVertexNormals();geometry.computeBoundingSphere();return geometry;
  }catch(e){geometry.dispose();throw e;}

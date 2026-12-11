@@ -12,8 +12,8 @@ import {readArtSpecializations,forkTipAnchors,acceptedTendrilPose,acceptedSpineP
 import {createOrganicLimb} from './organic-limb.mjs';
 import {createNeckUVGeometry} from './neck-uv.mjs';
 
-export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank,torsoMaterial=null,bodyDuration=0,playerSkinPattern,limbMaterial=null,appendageLimbFactory=null,neckMaterial=null}){
- const controller=createCreatureController({bodyDuration}),nodes=new Map(),appendages=new Map(),anchors=new Map(),baseAnchors=new Map();
+export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank,heroDetail=false,torsoUnitGeometry=unitGeometry,torsoMaterial=null,bodyDuration=0,playerSkinPattern,limbMaterial=null,appendageLimbFactory=null,neckMaterial=null}){
+ const controller=createCreatureController({bodyDuration,heroDetail}),nodes=new Map(),appendages=new Map(),anchors=new Map(),baseAnchors=new Map();
  const pattern=createPlayerSkinPattern(playerSkinPattern);
  const geometryBank=createOrganGeometryBank(unitGeometry),passives=createPassiveRig({THREE,actor,geometryBank,bank});
  let surface=null,plan=null,ownedCore=null,disposed=false;
@@ -32,9 +32,9 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
   if(disposed)throw new Error('Mutation rig disposed');
   const result=controller.sync(progression,elapsed,{reduced});
   if(surface!==result.surface){
-   const g=bodyDuration>0&&ownedCore?ownedCore:unitGeometry.clone(),p=g.attributes.position,original=unitGeometry.attributes.position;
+   const g=bodyDuration>0&&ownedCore?ownedCore:torsoUnitGeometry.clone(),p=g.attributes.position,original=torsoUnitGeometry.attributes.position;
    for(let i=0;i<p.count;i++)p.setXYZ(i,...result.surface.sculpt(original.getX(i),original.getY(i),original.getZ(i),'player'));
-   if(torsoMaterial)applyLivingSkin(THREE,g,unitGeometry,'player',5*Math.max(...Object.values(result.surface.weights)),pattern);
+   if(torsoMaterial)applyLivingSkin(THREE,g,torsoUnitGeometry,'player',5*Math.max(...Object.values(result.surface.weights)),pattern);
    p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();
    actor.core.geometry=g;if(ownedCore!==g)ownedCore?.dispose();ownedCore=g;
    surface=result.surface;anchors.clear();

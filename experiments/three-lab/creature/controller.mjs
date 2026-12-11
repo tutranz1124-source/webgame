@@ -59,7 +59,7 @@ function externalFrame(start,end){
 // sync() before torso geometry/scale updates; pose() after final posed core scale.
 // No internal clock or simulation writes. Reset on a new simulation/run.
 // Returned neck buffers are borrowed, mutable storage; consume before next pose.
-export function createCreatureController({growthDuration=.65,bodyDuration=0}={}) {
+export function createCreatureController({growthDuration=.65,bodyDuration=0,heroDetail=false}={}) {
   if(!Number.isFinite(growthDuration)||growthDuration<0)throw new RangeError('Invalid growth duration');
   if(!Number.isFinite(bodyDuration)||bodyDuration<0)throw new RangeError('Invalid body duration');
   let current=null,surface=null,time=-Infinity,bodyTrack=null;
@@ -94,7 +94,7 @@ export function createCreatureController({growthDuration=.65,bodyDuration=0}={})
       advanceSurface(elapsed,reduced);return synced(null);
     }
     const next=freezeTree(creatureMorphology(progression));
-    const nextSurface=createBodySurface(next.ranks);
+    const nextSurface=createBodySurface(next.ranks,{heroDetail});
     advanceSurface(elapsed,reduced);
     const initial=current===null;
     const delta=morphologyDelta(current||creatureMorphology({}),next);

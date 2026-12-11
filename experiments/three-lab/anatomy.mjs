@@ -81,6 +81,21 @@ export function sculptPoint(x,y,z,kind){
  const relief=enemyDorsalRelief(x,y,z,kind);
  return [p[0]*(1+width),p[1],p[2]*(1+depth)*(1-relief)];
 }
+// Premium player-only torso surface. Broad musculature is sculpted into the
+// original continuous skin; no new meshes, collision or rig dimensions.
+// Front facial plane and poles remain exact. Mutations sample this same surface.
+export function heroTorsoPoint(x,y,z,kind='player'){
+ const p=sculptPoint(x,y,z,kind);
+ if(kind!=='player'||z>=.45||Math.abs(y)>=1)return p;
+ const mask=(1-smooth01((z-.02)/.43))*Math.max(0,1-y*y);
+ const flank=x*x,back=smooth01((-z-.08)/.72);
+ const shoulder=bell(y,.43,.27),waist=bell(y,-.08,.24),hip=bell(y,-.48,.25);
+ const scapula=bell(Math.abs(x),.46,.27)*bell(y,.36,.32)*back;
+ const spinal=bell(x,0,.21)*bell(y,.15,.61)*back;
+ const width=mask*(.105*shoulder+.06*hip-.055*waist)*(.45+.55*flank);
+ const depth=mask*(.075*scapula-.045*spinal+.055*hip*back);
+ return [p[0]*(1+width),p[1],p[2]*(1+depth)];
+}
 // Lathe profile for a unit-length tapered flesh segment; overlaps adjacent joints.
 export function limbProfile(t){
  const u=Math.max(0,Math.min(1,t));
