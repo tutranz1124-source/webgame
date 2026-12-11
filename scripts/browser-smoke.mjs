@@ -596,14 +596,14 @@ try{
  if(textureAvailable){
   const textureReports=[];
   for(const n of [12,24,36]){
-   const control=crowdReports.find(r=>r.config.crowd===n&&!r.config.lod&&!r.config.spatial&&!r.config.rigidBatch);assert.ok(control);assert.equal(control.config.skinTexture,0);textureReports.push(control);
+   const control=crowdReports.find(r=>r.config.crowd===n&&!r.config.lod&&!r.config.spatial&&!r.config.rigidBatch);assert.ok(control);assert.equal(control.config.skinTexture,0);assert.equal(control.config.organSurface,false);textureReports.push(control);
    for(const size of [256,512]){
     const c=await browser.newContext({viewport:{width:1280,height:800},deviceScaleFactor:1,reducedMotion:'no-preference'}),page=await c.newPage();observe(page);
     try{
-     await page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-arsenal&benchmark=1&dpr=0.75&crowd='+n+'&skinTexture='+size);await gameReady(page);
+     await page.goto(host+'/?practice=1&g08=1&tactics=1&preset=g08-arsenal&benchmark=1&dpr=0.75&crowd='+n+'&organSurface=0&skinTexture='+size);await gameReady(page);
      await page.waitForFunction(()=>['complete','cancelled'].includes(document.querySelector('#stage').dataset.benchmarkStatus),{},{timeout:180000});
      const r=JSON.parse(await page.locator('#stage').getAttribute('data-benchmark'));await writeFile(output+'/texture-crowd-'+n+'-'+size+'.json',JSON.stringify(r,null,2));
-     assert.equal(r.status,'complete',JSON.stringify({reason:r.reason,changedKeys:r.changedKeys}));assert.equal(r.validFrames,45);assert.equal(r.warmupCompleted,15);assert.equal(r.invalidFrames,0);assert.equal(r.config.skinTexture,size);
+     assert.equal(r.status,'complete',JSON.stringify({reason:r.reason,changedKeys:r.changedKeys}));assert.equal(r.validFrames,45);assert.equal(r.warmupCompleted,15);assert.equal(r.invalidFrames,0);assert.equal(r.config.skinTexture,size);assert.equal(r.config.organSurface,false);
      assert.deepEqual({...r.config,skinTexture:0},control.config,'only texture quality may vary');assert.deepEqual(r.final,control.final,'texture quality must not affect gameplay');
      assert.equal(r.metrics.maxDrawCalls,control.metrics.maxDrawCalls);assert.equal(r.metrics.maxTriangles,control.metrics.maxTriangles);assert.equal(r.metrics.maxTextures,control.metrics.maxTextures+3);
      textureReports.push(r);await page.screenshot({path:output+'/texture-crowd-'+n+'-'+size+'.png'});
