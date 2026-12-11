@@ -64,6 +64,7 @@ export class Progression {
   readonly pistonFistEnabled:boolean;
   readonly starterWeapon:StarterWeaponId;
   readonly bubbleBalanceEnabled:boolean;
+  readonly starterOfferEnabled:boolean;
   bioelectricHorn=0;
   readonly bioelectricHornEnabled:boolean;
   readonly evolutionEnabled:boolean;
@@ -87,7 +88,7 @@ export class Progression {
   }
   private history:FusionPreview[] = [];
   // Until the attack and confirmation UI ship, the normal game never opts in.
-  constructor(fusionEnabled=false,experimentalFusion=false,g08Fusion=false,evolutionEnabled=false,specializationEnabled=false,capstonesEnabled=false,fusionCapstonesEnabled=false,acidTrailEnabled=false,parasiteSeedsEnabled=false,chitinBladesEnabled=false,toxicGlandsEnabled=false,bioelectricHornEnabled=false,serratedTissueEnabled=false,adaptiveMembraneEnabled=false,cosmeticOnlyGold=false,pistonFistEnabled=false,starterWeapon:StarterWeaponId='spit',returningSpineEnabled=false,bubbleBalanceEnabled=false,sporeMortarEnabled=false,reactiveCarapaceEnabled=false){this.reactiveCarapaceEnabled=reactiveCarapaceEnabled===true;this.sporeMortarEnabled=sporeMortarEnabled===true;this.bubbleBalanceEnabled=bubbleBalanceEnabled===true;this.returningSpineEnabled=returningSpineEnabled===true;this.pistonFistEnabled=pistonFistEnabled===true;this.starterWeapon=starterWeapon;if(!availableStarterWeapons(this).includes(starterWeapon))throw new RangeError('Unavailable starter weapon');this.spit=0;this[starterWeapon]=1;this.cosmeticOnlyGold=cosmeticOnlyGold===true;this.adaptiveMembraneEnabled=evolutionEnabled&&adaptiveMembraneEnabled===true;this.serratedTissueEnabled=evolutionEnabled&&serratedTissueEnabled===true;this.bioelectricHornEnabled=evolutionEnabled&&bioelectricHornEnabled===true;this.toxicGlandsEnabled=evolutionEnabled&&toxicGlandsEnabled===true;this.chitinBladesEnabled=evolutionEnabled&&chitinBladesEnabled===true;this.parasiteSeedsEnabled=evolutionEnabled&&parasiteSeedsEnabled===true;this.acidTrailEnabled=evolutionEnabled&&acidTrailEnabled===true;this.fusionCapstonesEnabled=fusionEnabled&&experimentalFusion&&g08Fusion&&fusionCapstonesEnabled===true;this.evolutionEnabled=evolutionEnabled;this.capstonesEnabled=evolutionEnabled&&capstonesEnabled===true;this.specializationEnabled=evolutionEnabled&&specializationEnabled;this.g08Fusion=g08Fusion;this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;}
+  constructor(fusionEnabled=false,experimentalFusion=false,g08Fusion=false,evolutionEnabled=false,specializationEnabled=false,capstonesEnabled=false,fusionCapstonesEnabled=false,acidTrailEnabled=false,parasiteSeedsEnabled=false,chitinBladesEnabled=false,toxicGlandsEnabled=false,bioelectricHornEnabled=false,serratedTissueEnabled=false,adaptiveMembraneEnabled=false,cosmeticOnlyGold=false,pistonFistEnabled=false,starterWeapon:StarterWeaponId='spit',returningSpineEnabled=false,bubbleBalanceEnabled=false,sporeMortarEnabled=false,reactiveCarapaceEnabled=false,starterOfferEnabled=false){this.starterOfferEnabled=starterOfferEnabled===true;this.reactiveCarapaceEnabled=reactiveCarapaceEnabled===true;this.sporeMortarEnabled=sporeMortarEnabled===true;this.bubbleBalanceEnabled=bubbleBalanceEnabled===true;this.returningSpineEnabled=returningSpineEnabled===true;this.pistonFistEnabled=pistonFistEnabled===true;this.starterWeapon=starterWeapon;if(!availableStarterWeapons(this).includes(starterWeapon))throw new RangeError('Unavailable starter weapon');this.spit=0;this[starterWeapon]=1;this.cosmeticOnlyGold=cosmeticOnlyGold===true;this.adaptiveMembraneEnabled=evolutionEnabled&&adaptiveMembraneEnabled===true;this.serratedTissueEnabled=evolutionEnabled&&serratedTissueEnabled===true;this.bioelectricHornEnabled=evolutionEnabled&&bioelectricHornEnabled===true;this.toxicGlandsEnabled=evolutionEnabled&&toxicGlandsEnabled===true;this.chitinBladesEnabled=evolutionEnabled&&chitinBladesEnabled===true;this.parasiteSeedsEnabled=evolutionEnabled&&parasiteSeedsEnabled===true;this.acidTrailEnabled=evolutionEnabled&&acidTrailEnabled===true;this.fusionCapstonesEnabled=fusionEnabled&&experimentalFusion&&g08Fusion&&fusionCapstonesEnabled===true;this.evolutionEnabled=evolutionEnabled;this.capstonesEnabled=evolutionEnabled&&capstonesEnabled===true;this.specializationEnabled=evolutionEnabled&&specializationEnabled;this.g08Fusion=g08Fusion;this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;}
   get fusionHistory():ReadonlyArray<FusionPreview>{return Object.freeze([...this.history]);}
   attack = 0;
   speed = 0;
@@ -167,6 +168,19 @@ export class Progression {
     if(this.evolutionEnabled)order.push(...EVOLUTION_IDS);
     const start=(this.level-1)*3%order.length;
     const ordered=order.slice(start).concat(order.slice(0,start)).flatMap(id=>choices.filter(c=>c.id===id)).slice(0,3);
+    // First earned offer only. Select from canonical eligibility; never grant a
+    // weapon, rank, slot, recovery, or XP. The existing fusion/specialization
+    // confirmation paths below retain precedence.
+    if(this.starterOfferEnabled&&this.level===1){
+      const preferred:UpgradeId[]=[this.starterWeapon,this.starterWeapon==='spit'?'wiring':'spit','health'];
+      const first:Upgrade[]=[];
+      for(const id of preferred){
+        const q=choices.find(c=>c.id===id);
+        if(q&&!first.some(c=>c.id===id))first.push(q);
+      }
+      for(const q of ordered)if(first.length<3&&!first.some(c=>c.id===q.id))first.push(q);
+      ordered.splice(0,ordered.length,...first);
+    }
     const fusionOptions=this.availableFusions(),fusion=fusionOptions[0];
     if(fusion){
       ordered.splice(2);
