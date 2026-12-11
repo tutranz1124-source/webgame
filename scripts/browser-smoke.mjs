@@ -9,7 +9,7 @@ import {chromium} from 'playwright';
 const host='http://127.0.0.1:4173',key='mutation-mayhem:profile';
 // D14/D15 descend from D13; preserve its inherited acceptance contract.
 // D21 is a cumulative D20 acceptance candidate; preserve every inherited gate.
-const actualRef=['refs/heads/dev/g08-g14d21-practice-controls-review','refs/heads/dev/g08-g14d22-duel-diagnostic-budget-review'].includes(process.env.GITHUB_REF)?'refs/heads/dev/g08-g14d20-duel-camera-review':process.env.GITHUB_REF;
+const actualRef=['refs/heads/dev/g08-g14d21-practice-controls-review','refs/heads/dev/g08-g14d22-duel-diagnostic-budget-review','refs/heads/dev/g08-g14d25-grounded-piston-live-review'].includes(process.env.GITHUB_REF)?'refs/heads/dev/g08-g14d20-duel-camera-review':process.env.GITHUB_REF;
 const reviewRef=inheritedBrowserRef(actualRef);
 const output='preview/g03-smoke';
 // D4 descends from D3: retain every inherited browser gate, including archive recovery.
@@ -114,6 +114,18 @@ try{
      await page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,p=JSON.parse(d.pistonEvidence??'null');return p?.receipt?.target?.hpDamage>0&&p.art?.mode==='piston';},{},{timeout:30000});
      assert.equal(await page.locator('#stage').getAttribute('data-duel-evidence'),null);assert.equal(await page.locator('#auto').isChecked(),false);
      rows.push({label:'normal-duel-no-exact-capture',accepted:true});
+     if(process.env.GITHUB_REF==='refs/heads/dev/g08-g14d25-grounded-piston-live-review'){
+      await page.goto(url+'&groundedPiston=1');await gameReady(page);
+      assert.equal(await page.locator('#stage').getAttribute('data-grounded-piston'),'true');
+      const h=await page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,p=JSON.parse(d.pistonEvidence??'null'),e=JSON.parse(d.duelEvidence??'null');return p?.grounded?.allowed&&p.grounded.delta.some(n=>Math.abs(n)>1e-5)&&p.receipt?.target?.hpDamage>0&&p.motion?.piston?.id===p.receipt.attackId&&p.art?.mode==='piston'&&p.mode==='articulated'&&e?{p,e}:false;},{},{timeout:30000});
+      const grounded=await h.jsonValue();await h.dispose();rows.push({label:'grounded-piston',value:grounded});await save();
+      assert.deepEqual(grounded.p.grounded.applied,grounded.p.grounded.solved);
+      assert.ok(grounded.p.grounded.delta.every(Number.isFinite));assert.ok(grounded.p.grounded.delta[0]<0);
+      assert.equal(grounded.e.automaticMovement,false);assert.deepEqual(grounded.e.position,initial.position);
+      assert.equal(grounded.p.grounded.feet.length,2);assert.ok(grounded.p.grounded.feet.every(v=>v.length===3&&v.every(Number.isFinite)));
+      await page.screenshot({path:output+'/g14-grounded-piston.png'});
+      pass('G14D25 grounded Piston accepted hit and single applied body transform');
+     }
     }
     assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),null);
     assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:run-archive')),null);

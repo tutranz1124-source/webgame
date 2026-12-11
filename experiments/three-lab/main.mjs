@@ -13,7 +13,7 @@ import {humanoidLiveArmsEnabled,selectHumanoidLiveArms,articulatedArmAnchors} fr
 import {humanoidBipedEnabled,createHumanoidBipedHost} from './engine/humanoid-biped-host.mjs';
 import {humanoidLiveTorsoEnabled} from './engine/humanoid-live-torso.mjs';
 import {applyHumanoidTorsoPigment} from './creature/hero-humanoid-study.mjs';
-import {humanoidJointReviewEnabled,createHumanoidJointReview} from './engine/humanoid-joint-review.mjs';
+import {humanoidJointReviewEnabled,createHumanoidJointReview,groundedPistonEnabled} from './engine/humanoid-joint-review.mjs';
 import {warningPerimeterEnabled,createWarningPerimeter} from './engine/warning-perimeter-host.mjs';
 import {pilotLinksEnabled,capturePilotBatches} from './engine/pilot-links-host.mjs';
 import {combatContrastEnabled,combatPalette,sweepOpacity,combatMaterialEvidence} from './engine/combat-contrast-host.mjs';
@@ -304,7 +304,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
  if(o.mark){const m=directionalMark(latestHits.get(isPlayer?-1:id),t,heading,reduced,quiet);o.mark.visible=!!m;if(m){o.mark.position.set(...point(m.direction));o.mark.scale.set(...m.scale);o.mark.rotation.set(0,Math.atan2(m.direction[0],m.direction[2]),0);}}
  o.body.updateMatrix();let jointSample=null,arsenalMotion=null;
  if(isPlayer&&arsenalPacket){arsenalMotion=sampleArsenalFrame(arsenalState,{...arsenalPacket,runId:arsenalRunId,heading:visual.animation?.heading??heading,enabled:pistonReview,reduced,quiet:!!quiet});arsenalState=arsenalMotion.state;}
- if(isPlayer&&humanoidJointReview){const map=v=>new THREE.Vector3(...v).applyMatrix4(o.body.matrix).toArray();jointSample=humanoidReview.sample({x:o.root.position.x,z:o.root.position.z,heading,scale:bulk,time:t,world:WORLD,body,bodyOffset:[o.body.position.x,o.body.position.z],hipDeltas:[shift('hipFrontRight'),shift('hipFrontLeft')],shoulderDeltas:[shift('armRight'),shift('armLeft')],legacyHands:[map(visual.arms[1].end),map(visual.arms[0].end)],visual,attacks:playerAttacks,starterInput:arsenalMotion?.starterInput??null,stance:visual.combatStyle?.stance,gait,moving,speed:p.speed||0,reduced,terminal:!!quiet,paused:sim.paused});}
+ if(isPlayer&&humanoidJointReview){const map=v=>new THREE.Vector3(...v).applyMatrix4(o.body.matrix).toArray();jointSample=humanoidReview.sample({x:o.root.position.x,z:o.root.position.z,heading,scale:bulk,time:t,world:WORLD,body,bodyOffset:[o.body.position.x,o.body.position.z],hipDeltas:[shift('hipFrontRight'),shift('hipFrontLeft')],shoulderDeltas:[shift('armRight'),shift('armLeft')],legacyHands:[map(visual.arms[1].end),map(visual.arms[0].end)],visual,attacks:playerAttacks,starterInput:arsenalMotion?.starterInput??null,groundedCombat:groundedPiston&&activePreset==='piston-fist',stance:visual.combatStyle?.stance,gait,moving,speed:p.speed||0,reduced,terminal:!!quiet,paused:sim.paused});}
  const legAnchors=[];
  if(isPlayer&&humanoidBiped){legAnchors.push(...humanoidBiped.pose(jointSample,{type:'leg',kind:o.kind,floor:0,reduced,detail:o.detail,radiusScale:(plan?.body.legTaper??1)*1.42,...(humanoidJointDeformation?{preserveJointCenters:true}:{})},humanoidTalons));}
  else{
@@ -348,7 +348,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
    const hand=o.arms[1][3],ordinary=[ball];
    if(talonResult?.hands[1]?.mode==='talon')ordinary.push(hand.geometry);
    const art=pistonArt.apply({enabled:talonsAllowed,progression:p,ordinaryGeometries:ordinary,acceptGeometry:row=>pistonHandClearance(row,o.body.matrix,extremityFloorBottom)});
-   pistonEvidence={runId:arsenalRunId,time:t,paused:sim.paused,reduced,rank:p.pistonFist??0,spit:p.spit,art,mode:liveArms?.mode??null,motion:arsenalMotion?.motion??null,accepted:liveArms?.accepted??[],receiptCount:pistonReceiptCount,receipt:pistonLastReceipt,hand:hand.position.toArray(),handGeometryVertices:hand.geometry.attributes.position.count};
+   pistonEvidence={runId:arsenalRunId,time:t,paused:sim.paused,reduced,rank:p.pistonFist??0,spit:p.spit,art,mode:liveArms?.mode??null,motion:arsenalMotion?.motion??null,accepted:liveArms?.accepted??[],receiptCount:pistonReceiptCount,receipt:pistonLastReceipt,hand:hand.position.toArray(),handGeometryVertices:hand.geometry.attributes.position.count,...(groundedPiston&&jointSample?.grounded?{grounded:{...jointSample.grounded,solved:[jointSample.body.y,jointSample.body.pitch,jointSample.body.roll],applied:[o.body.position.y,o.body.rotation.x,o.body.rotation.z],feet:jointSample.legs.map(q=>q.end.slice())}}:{})};
   }
   if(humanoidJointDeformation){jointDeformationEvidence=inspectLiveHumanoidMesh(THREE,o,jointSample,liveArms,humanoidBiped.footMeshes());
    if(params.get('humanoidPosedClearance')==='1')jointDeformationEvidence.posedClearance=inspectPosedArmPacket(THREE,o,jointSample,liveArms,[{id:'torso',mesh:o.core},{id:'jaw',mesh:o.jaw},{id:'gland',mesh:o.gland},{id:'gut',mesh:o.gut},...o.eyeSockets.map((mesh,i)=>({id:'eye-socket-'+i,mesh})),...(humanoidLiveHead?.clearanceMeshes()??[])]);
@@ -382,6 +382,7 @@ const humanoidJointDeformation=humanoidJointDeformationEnabled(params,humanoidBi
  const pistonArt=pistonReview?createPistonHandArt({THREE,hand:player.arms[1][3]}):null;
  let arsenalPacket=null,arsenalState=null,arsenalRunId=0,pistonLastReceipt=null,pistonReceiptCount=0,pistonEvidence=null;
  stage.dataset.pistonReview=String(pistonReview);
+ const groundedPiston=groundedPistonEnabled(params,pistonReview,!!humanoidBiped);stage.dataset.groundedPiston=String(groundedPiston);
  const duelCamera=duelCameraEnabled(params,{piston:pistonReview,heroFraming,heroDanger});stage.dataset.duelCamera=String(duelCamera);
  const duelDiagnostics=duelDiagnosticsEnabled(params,duelCamera);stage.dataset.duelDiagnostics=String(duelDiagnostics);
 stage.dataset.heroTorso=JSON.stringify(heroTorso.snapshot(player.core.geometry));stage.dataset.heroForm=heroTorso.heroForm;
