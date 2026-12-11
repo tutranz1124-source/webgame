@@ -66,6 +66,7 @@ import {bossPracticeConfig,seedBossFixture,createBossTelegraph} from './engine/b
 import {createCreaturePool} from './engine/creature-pool.mjs';
 import {createCreatureVisibility} from './engine/spatial-visibility.mjs';
 import {resolutionConfig,createAdaptiveResolution} from './engine/adaptive-resolution.mjs';
+import {qualityPresetConfig,initialQualityPreset} from './engine/quality-presets.mjs';
 import {samplePlayerPresentation,creatureSurfaceTint} from './creature/creature-presentation.mjs';
 import {createOrganicLimb} from './creature/organic-limb.mjs';
 import {createCreatureLimbRig} from './creature/creature-rig-lifecycle.mjs';
@@ -480,14 +481,13 @@ $('preset').onchange=()=>{if(practice&&!restart())$('preset').value=activePreset
 $('pause-on-level-up').onchange=()=>{if(liveMutation&&sim&&ui.allowed()){sim.setPauseOnLevelUp($('pause-on-level-up').checked);frameLoop.resetClock();ui.refresh(true);}};
 $('pause').onclick=()=>{if(!ui.allowed())return;paused=!paused;sim.setPause('manual',paused);$('pause').textContent=paused?'Resume':'Pause';frameLoop.resetClock();};
 $('sound').onchange=()=>{if($('sound').checked)void audio.unlock();else audio.suspend();};
- const quality=$('quality'),initialQuality=resolution.mode==='manual'?'custom':resolution.mode==='adaptive'?'adaptive'+resolution.targetFps:'default';
+ const quality=$('quality'),initialQuality=initialQualityPreset(resolution);
  quality.querySelector('[value="custom"]').hidden=initialQuality!=='custom';quality.value=initialQuality;
+ function publishQuality(){stage.dataset.renderQuality=JSON.stringify({preset:quality.value,mode:resolution.mode,ratio:adaptive.ratio,min:resolution.min,max:resolution.max,targetFps:resolution.targetFps});}
+ publishQuality();
  quality.onchange=()=>{
-  const q=new URLSearchParams();
-  if(quality.value==='custom'){if(params.has('dpr'))q.set('dpr',params.get('dpr'));}else if(quality.value==='low')q.set('dpr','.75');
-  else if(quality.value==='adaptive30'||quality.value==='adaptive60'){q.set('adaptive','1');q.set('targetfps',quality.value.slice(8));}
-  resolution=resolutionConfig(q,window.devicePixelRatio);adaptive=createAdaptiveResolution(resolution);
-  renderer.setPixelRatio(adaptive.ratio);frameMetrics.reset();frames=9;frameLoop.resetClock();
+  resolution=qualityPresetConfig(quality.value,window.devicePixelRatio,params);adaptive=createAdaptiveResolution(resolution);
+  renderer.setPixelRatio(adaptive.ratio);publishQuality();frameMetrics.reset();frames=9;frameLoop.resetClock();
  };
 
 $('reduced').checked=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -559,7 +559,7 @@ function frame(_now,dt,frameMs){
  const intercepted=interceptionEffects.sync(fusionReceipts,evolutionReceipts,sim.elapsed,{reduced:reduced||!budget.streaks,terminal:!!sim.runResult});
  sweep.visible=!!sim.sweep&&!sim.runResult;if(sweep.visible){sweep.position.set(sim.sweep.x,.4,sim.sweep.y);const scale=sweepScale(sim.sweep);sweep.scale.set(scale,scale,1);sweep.rotation.set(-Math.PI/2,0,-sim.sweep.angle);sweep.material.opacity=reduced||!budget.streaks?.55:.55+.23*Math.max(0,1-(sim.elapsed-sim.sweep.born)/.18);}
  const points=sim.arc?.points||sim.bursts.find(b=>b.chain?.length>1)?.chain||[];const count=Math.min(32,points.length);for(let i=0;i<count;i++){arcPositions[i*3]=points[i].x;arcPositions[i*3+1]=16;arcPositions[i*3+2]=points[i].y;}arcGeo.attributes.position.needsUpdate=true;arcGeo.setDrawRange(0,count);electricArc.visible=count>1&&!sim.runResult;
- const nextRatio=adaptive.sample(frameMs,!sim.paused&&!sim.runResult&&!runHost.saveBlocked);if(nextRatio!==null){renderer.setPixelRatio(nextRatio);frameMetrics.reset();frames=9;}
+ const nextRatio=adaptive.sample(frameMs,!sim.paused&&!sim.runResult&&!runHost.saveBlocked);if(nextRatio!==null){renderer.setPixelRatio(nextRatio);publishQuality();frameMetrics.reset();frames=9;}
  const rigidCounts=rigidBatch?.prepare(actors.values(),camera)??{parts:0,draws:0};
  acidTrailHost.sync(sim);parasiteHost.sync(sim,reduced);toxicHost.sync(sim,reduced);if(toxicCloudEnabled)toxicCloud.sync(toxicHost.snapshot().pulses,sim.elapsed,$('combat-effects').value,reduced,viewportHeight*adaptive.ratio);hornHost.sync(sim,reduced);if(hornArcsEnabled)hornArcs.sync(hornHost.snapshot(),sim.elapsed,$('combat-effects').value,reduced);bleedHost.sync(sim,reduced);adaptiveHost.sync(sim,reduced);
  const batchEnd=mark();try{renderer.render(scene,camera);}finally{rigidBatch?.finish();}const submitEnd=mark();if(sim.runResult&&journal?.record(sim.runResult,sim.progression.fusionHistory))refreshCosmetics();ui.refresh();polish.refresh(sim,dt,reduced);

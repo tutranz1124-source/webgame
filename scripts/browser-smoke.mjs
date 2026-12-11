@@ -5,7 +5,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const host='http://127.0.0.1:4173',key='mutation-mayhem:profile';
 const output='preview/g03-smoke';
-const integrated=['refs/heads/integration/g08','refs/heads/dev/g08-integration-review','refs/heads/dev/g08-d24-archive-integration-review','refs/heads/dev/g08-g13d1-visual-review'].includes(process.env.GITHUB_REF);
+const integrated=['refs/heads/integration/g08','refs/heads/dev/g08-integration-review','refs/heads/dev/g08-d24-archive-integration-review','refs/heads/dev/g08-g13d1-visual-review','refs/heads/dev/g08-g13d2-quality-review'].includes(process.env.GITHUB_REF);
 await mkdir(output,{recursive:true});
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port','4173','--strictPort'],{stdio:'inherit'});
 let browser;
@@ -63,13 +63,13 @@ try{
   assert.deepEqual(await page.evaluate(({archiveKey,key})=>[localStorage.getItem(archiveKey),localStorage.getItem(key)],{archiveKey,key}),[original,wallet]);assert.equal(await page.locator('canvas').count(),0);
   await writeFile(output+'/g11-archive-projection.json',exported[1]);await exportContext.close();pass('integrated recovery exports original bytes and actual legacy projection without writes');
  }
- const archiveEnabled=['refs/heads/dev/g08-d24-archive-integration-review','refs/heads/dev/g08-g13d1-visual-review'].includes(process.env.GITHUB_REF);
+ const archiveEnabled=['refs/heads/dev/g08-d24-archive-integration-review','refs/heads/dev/g08-g13d1-visual-review','refs/heads/dev/g08-g13d2-quality-review'].includes(process.env.GITHUB_REF);
  const archiveKey='mutation-mayhem:run-archive';
  const context=await browser.newContext({viewport:{width:1280,height:800}});
  const owner=await context.newPage();observe(owner);await seed(owner);owner.on('dialog',d=>d.accept());
  await owner.goto(host+'/?profile=1&g08=1&creatureArt=1&roleArtTest=1&director=1&enemyDirector=1&advancedBoss=1&bossFixture=slam&interceptionTest=1&acidTrail=1&parasiteSeeds=1&chitinBlades=1&toxicGlands=1&bioelectricHorn=1&serratedTissue=1&adaptiveMembrane=1&expansionXpTest=acidTrail&mutationTrayTest=fusion&acidTrailXpTest=1&parasiteTest=1&chitinTest=1&toxicTest=1&hornTest=1&bleedTest=1&adaptiveTest=1&preset=g08-specialist&visualLighting=1&visualContact=1');await gameReady(owner);assert.equal(await owner.locator('#stage').getAttribute('data-g08'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-heavy-impact'),'false');assert.equal(await owner.locator('#stage').getAttribute('data-mutation-tray'),'true');const supportsLiveMutation=await owner.locator('#stage').getAttribute('data-live-mutation')==='true';pass('persistent boot with real WebGL canvas and default arena tray');
  assert.ok(await owner.locator('canvas').count()===1);
- if(process.env.GITHUB_REF==='refs/heads/dev/g08-g13d1-visual-review'){const visual=JSON.parse(await owner.locator('#stage').getAttribute('data-visual-pilot'));assert.equal(visual.lighting,false);assert.equal(visual.contact,false);assert.equal(visual.sharedContactTexture,false);}
+ if(['refs/heads/dev/g08-g13d1-visual-review','refs/heads/dev/g08-g13d2-quality-review'].includes(process.env.GITHUB_REF)){const visual=JSON.parse(await owner.locator('#stage').getAttribute('data-visual-pilot'));assert.equal(visual.lighting,false);assert.equal(visual.contact,false);assert.equal(visual.sharedContactTexture,false);}
  const initial=JSON.parse(await owner.locator('#stage').getAttribute('data-initial-run'));
  assert.deepEqual(initial,{practice:false,preset:'base',elapsed:0,level:1,spit:1,slots:1,enemies:0,pickups:0,hostileShots:0,xpCollected:0,goldCollected:0});
  assert.equal(await owner.locator('#preset').inputValue(),'base');assert.ok(await owner.locator('#auto').isChecked());
@@ -625,7 +625,7 @@ try{
   for(const r of textureReports)console.log('G10_TEXTURE_CROWD',JSON.stringify({config:r.config,metrics:r.metrics,final:r.final}));pass('G10 matched 12/24/36 actor texture tiers, draw topology and fixed-step gameplay parity');
  }
 }
- if(process.env.GITHUB_REF==='refs/heads/dev/g08-g13d1-visual-review'){
+ if(['refs/heads/dev/g08-g13d1-visual-review','refs/heads/dev/g08-g13d2-quality-review'].includes(process.env.GITHUB_REF)){
   const pairs=[];
   for(const [viewport,crowd] of [[{width:1280,height:800},12],[{width:390,height:844},24]]){
    const variants=[];
@@ -644,6 +644,21 @@ try{
   }
   await writeFile(output+'/g13-visual-pilot.json',JSON.stringify({browser:browser.version(),backend:'ANGLE SwiftShader (software)',commit:process.env.GITHUB_SHA,pairs},null,2));
   pass('G13 separate lighting/contact pilots preserve gameplay, topology and bounded shared texture in desktop and portrait');
+ }
+ if(process.env.GITHUB_REF==='refs/heads/dev/g08-g13d2-quality-review'){
+  const c=await browser.newContext({viewport:{width:1280,height:800},deviceScaleFactor:2}),page=await c.newPage();observe(page);
+  try{
+   await page.goto(host+'/?practice=1&profile=1');await gameReady(page);await page.locator('#pause').click();await page.waitForFunction(()=>document.querySelector('#stage').dataset.simPaused==='true');await openSettings(page);
+   const before=await page.locator('#stage').evaluate(e=>({elapsed:e.dataset.simElapsed,hp:e.dataset.simHp,initial:e.dataset.initialRun}));
+   for(const [preset,ratio] of [['low',.75],['medium',1],['high',1.5],['adaptive30',1.5],['default',1.5]]){
+    await page.locator('#quality').selectOption(preset);await page.waitForFunction(({preset,ratio})=>{const q=JSON.parse(document.querySelector('#stage').dataset.renderQuality);return q.preset===preset&&q.ratio===ratio;},{preset,ratio});
+    assert.deepEqual(await page.locator('#stage').evaluate(e=>({elapsed:e.dataset.simElapsed,hp:e.dataset.simHp,initial:e.dataset.initialRun})),before);
+    assert.equal(await page.locator('canvas').count(),1);
+   }
+   await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   await page.locator('#pause').click();await page.waitForFunction(elapsed=>Number(document.querySelector('#stage').dataset.simElapsed)>Number(elapsed),before.elapsed);
+  }finally{await c.close();}
+  pass('G13 quality presets change DPR without advancing paused gameplay or recreating canvas');
  }
  assert.deepEqual(evidence.errors,[]);
 }finally{
