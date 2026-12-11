@@ -11,7 +11,7 @@ const norm=v=>Math.hypot(...v);
 const nonzero=v=>v.some(x=>x!==0);
 const zero=()=>[0,0,0];
 const neutral=requiresAttachmentRemap=>({handTargets:[null,null],desired:[null,null],limited:[false,false],requiresAttachmentRemap});
-export function mapHumanoidCombatHands({posture,visual,starterInput=null,gaitBlend=null,reduced=false,quiet=false,defeated=false}={}){
+export function mapHumanoidCombatHands({posture,visual,starterInput=null,gaitBlend=null,clearanceStudy=false,reduced=false,quiet=false,defeated=false}={}){
  const attachment=visual?.attack?.gland?.visible===true&&visual.attack.gland.attachment==='dominant-hand';
  // Slobber migration still references the old body-local hand/tether.
  // Do not silently claim an integrated pose while that adapter is missing.
@@ -37,7 +37,16 @@ export function mapHumanoidCombatHands({posture,visual,starterInput=null,gaitBle
    .75*d[1]+10*t+accent[1]+counter[1],
    .65*d[2]+.55*accent[2]+counter[2]];
   const s=starter?.arms[i];
-  const mapped=s?.weight>0?local.map((v,j)=>v+(s.offset[j]-v)*s.weight):local;
+  // G14B14: opt-in cross-body visual reach study. Route excess inward
+  // displacement forward BEFORE the envelope, gait blend and reach clamp.
+  // No solver correction or collision guarantee; original aim stays intact.
+  // Provisional study units, not live anatomy dimensions.
+  let offset=s?.offset;
+  if(clearanceStudy===true&&s?.weight>0){
+   const inward=Math.max(0,-side*offset[0]),excess=Math.max(0,inward-6);
+   offset=[offset[0]+side*excess,offset[1],offset[2]+4*Math.min(1,excess/8)];
+  }
+  const mapped=s?.weight>0?local.map((v,j)=>v+(offset[j]-v)*s.weight):local;
   if(!nonzero(mapped))continue;
   const q=add(posture.restHands[i],humanoidBodyVector(mapped,posture.body));
   // Opt-in: join the exact same root-local relaxed swing as kinematics.
