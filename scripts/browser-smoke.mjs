@@ -273,6 +273,36 @@ try{
    await trail.click();await g08Page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset;return d.acidTrailRank==='1'&&JSON.parse(d.acidPools??'[]').length>0&&JSON.parse(d.acidTrailStats??'null')?.deposits>0;});
    const poolPair=await g08Page.locator('#stage').evaluate(el=>[JSON.parse(el.dataset.acidPools),JSON.parse(el.dataset.coreAcidPools)]);assert.deepEqual(...poolPair);assert.match(await g08Page.locator('#economy').innerText(),/Gold 0 · Level 4/);assert.match(await g08Page.locator('#build').innerText(),/Acid Trail 1/);assert.equal(await g08Page.locator('#stage').getAttribute('data-sim-paused'),'false');await g08Page.screenshot({path:output+'/g10-acid-trail-xp.png'});pass('G10 real sequential XP offers acquire Acid Trail in live combat without Gold');
   }
+  if(integrated){
+   const expansions=[['parasiteSeeds','parasite-seeds','Parasite Seeds','Weapon',2],['chitinBlades','chitin-blades','Chitin Blades','Weapon',2],['toxicGlands','toxic-glands','Toxic Glands','Weapon',2],['bioelectricHorn','bioelectric-horn','Bioelectric Horn','Weapon',2],['serratedTissue','serrated-tissue','Serrated Tissue','Passive',2],['adaptiveMembrane','adaptive-membrane','Adaptive Membrane','Passive',1]];
+   const xpEvidence=[];
+   for(const [id,gate,name,kind,slots] of expansions){
+    await g08Page.goto(host+'/?practice=1&g08=1&profile=1&preset=base&'+id+'=1&expansionXpTest='+id);await gameReady(g08Page);
+    await requiredGate(g08Page,gate);await requiredGate(g08Page,'live-mutation');await requiredGate(g08Page,'core-cosmetic-only-gold');
+    const rank=()=>g08Page.locator('#stage').evaluate((el,id)=>JSON.parse(el.dataset.expansionRanks??'{}')[id],id);
+    const choices=g08Page.locator('#stage #upgrade .mutation-choices button');
+    const names=id==='serratedTissue'?['Slappy Arm','Thick Skin']:['Spit Gland','Thick Skin'];
+    for(const choice of names){
+     const button=choices.filter({hasText:choice});await button.waitFor();assert.equal(await rank(),0);await button.click();
+    }
+    const target=choices.filter({hasText:name});await target.waitFor();
+    const card=await target.innerText();assert.ok(card.includes(kind+' · XP only'));assert.match(card,/Rank 0 → 1/);assert.equal(await rank(),0);
+    const before=await g08Page.locator('#stage').evaluate(el=>({time:Number(el.dataset.simElapsed),slots:document.querySelector('#build').textContent}));
+    assert.match(before.slots,new RegExp('Weapons '+(id==='serratedTissue'?2:1)+'/4'));
+    await g08Page.waitForFunction(t=>{const d=document.querySelector('#stage').dataset;return d.simPaused==='false'&&Number(d.simElapsed)>t+.2;},before.time);
+    await target.click();
+    await g08Page.waitForFunction(({id,name,kind,slots})=>{
+     const d=document.querySelector('#stage').dataset,build=document.querySelector('#build').textContent,bonuses=document.querySelector('#bonuses').textContent,economy=document.querySelector('#economy').textContent;
+     return JSON.parse(d.expansionRanks??'{}')[id]===1&&d.simPaused==='false'&&build.includes('Weapons '+slots+'/4')&&(kind==='Weapon'?build:bonuses).includes(name+' 1')&&economy==='Gold 0 · Level 4';
+    },{id,name,kind,slots});
+    await g08Page.locator('#upgrade').waitFor({state:'hidden'});
+    const after=await g08Page.locator('#stage').evaluate(el=>({ranks:JSON.parse(el.dataset.expansionRanks),time:Number(el.dataset.simElapsed),build:document.querySelector('#build').textContent,bonuses:document.querySelector('#bonuses').textContent,economy:document.querySelector('#economy').textContent}));
+    assert.equal(after.ranks[id],1);assert.ok(Object.entries(after.ranks).every(([other,n])=>other===id?n===1:n===0));assert.ok(after.time>before.time);
+    xpEvidence.push({id,kind,card,before,after});
+    pass('G11 actual sequential XP pickup transaction acquires '+name+' without Gold');
+   }
+   await writeFile(output+'/g11-expansion-xp-transactions.json',JSON.stringify(xpEvidence,null,2));
+  }
   await g08Page.goto(host+'/?practice=1&g08=1&parasiteSeeds=1&parasiteTest=1&preset=parasite-seeds&profile=1');await gameReady(g08Page);
   if(await requiredGate(g08Page,'parasite-seeds')){
    assert.match(await g08Page.locator('#build').innerText(),/Parasite Seeds 1/);
