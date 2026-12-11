@@ -39,7 +39,7 @@ export function samplePlayerPresentation(previous,input={}){
  // Receipt-backed pilot replaces the old inferred whole-body acknowledgment.
  const receiptPilot=input.animation?.localGrowth===true&&input.animation.mutationReceipts!==undefined;
  const growth=director&&!receiptPilot?sampleMutationGrowth(old?.growth,{time:input.time,progression,reduced,quiet,reset}):null;
- const localGrowth=director&&input.animation?.localGrowth===true?sampleLocalGrowth(old?.localGrowth,{time:input.time,progression,enabled:true,reduced,quiet,reset,mutationReceipts:input.animation.mutationReceipts}):null;
+ const localGrowth=director&&input.animation?.localGrowth===true?sampleLocalGrowth(old?.localGrowth,{time:input.time,progression,enabled:true,reduced,quiet,reset,mutationReceipts:input.animation.mutationReceipts,anatomicalTransition:input.animation.anatomicalTransition===true}):null;
  // Separate opt-in: receipt-only A1 hosts need not enable continuous B1 snapshots.
  const fusionResponse=input.fusionResponse?sampleFusionResponse(old?.fusionResponse,{time:input.time,heading,progression,runPhase:input.runPhase,reduced,defeated,reset,receipts:input.fusionResponse.receipts,kineticCharge:input.fusionResponse.kineticCharge,shield:input.fusionResponse.shield,maxShield:input.fusionResponse.maxShield}):null;
  const evolutionResponse=input.evolutionResponse?sampleEvolutionResponse(old?.evolutionResponse,{time:input.time,heading,progression,runPhase:input.runPhase,reduced,defeated,reset,receipts:input.evolutionResponse.receipts,shield:input.evolutionResponse.shield,maxShield:input.evolutionResponse.maxShield,homeostasisRecovery:input.evolutionResponse.homeostasisRecovery,paused:!!(input.animation?.paused||input.evolutionResponse.paused)}):null;

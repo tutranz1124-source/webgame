@@ -1,6 +1,7 @@
 // G13B3: independent localized rank acknowledgment, not an acquisition or cast event.
 // C/D consume local cosmetics only; Chitin's world-space orbit must remain unchanged.
 import {validDirectRank} from './direct-mutations.mjs';
+import {sampleRankReveal} from './rank-reveal.mjs';
 const IDS=Object.freeze(['chitinBlades','bioelectricHorn']);
 const PROFILES=Object.freeze({
  chitinBlades:Object.freeze({rise:.075,life:.30}),
@@ -39,13 +40,14 @@ function receiptBatch(old,window,time){
  }
  return {cursor,events};
 }
-export function sampleLocalGrowth(previous,{time,progression,enabled=false,reduced=false,quiet=false,reset=false,mutationReceipts}={}){
+export function sampleLocalGrowth(previous,{time,progression,enabled=false,reduced=false,quiet=false,reset=false,mutationReceipts,anatomicalTransition=false}={}){
  const level=progression?.level;
  if(!enabled||!Number.isFinite(time)||time<0||!Number.isSafeInteger(level)||level<0)return {state:null,organs:EMPTY};
  const authoritative=mutationReceipts!==undefined;
  const old=reset||!previous||time<previous.time||time-previous.time>.25||level<previous.level||
   !!previous.authoritative!==authoritative?null:previous;
  const batch=authoritative?receiptBatch(old,mutationReceipts,time):null;
+ const revealEnabled=authoritative&&anatomicalTransition===true;
  const channels={},organs={};
  for(const id of IDS){
   const current=rank(progression[id]),prior=old?.channels[id],spec=PROFILES[id];
@@ -77,7 +79,9 @@ export function sampleLocalGrowth(previous,{time,progression,enabled=false,reduc
    }else if(current!==prior?.rank){born=null;start=0;startSurface=0;}
   }
   if(reduced||quiet||!current){born=null;start=0;startSurface=0;}
-  const row=Object.freeze({rank:current,born,start,startSurface});
+  const reveal=revealEnabled?sampleRankReveal(prior?.revealTrack,{id,time,current,priorRank:prior?.rank,
+   events:batch.events,neutral:reduced||quiet}):null;
+  const row=Object.freeze({rank:current,born,start,startSurface,...(reveal?{revealTrack:reveal.track}:{})});
   channels[id]=row;
   if(!current)continue;
   const w=weight(row,time,spec);
@@ -87,7 +91,7 @@ export function sampleLocalGrowth(previous,{time,progression,enabled=false,reduc
   // suggestion, to be accepted by C's existing socket/clearance solver.
   const x=id==='bioelectricHorn'?1-.018*strength:1;
   const y=id==='bioelectricHorn'?1+.04*strength:1;
-  organs[id]=Object.freeze({rank:current,weight:w,surface:strength,scale:Object.freeze([x,y,1/(x*y)])});
+  organs[id]=Object.freeze({rank:current,weight:w,surface:strength,scale:Object.freeze([x,y,1/(x*y)]),...(reveal?{reveal:reveal.reveal}:{})});
  }
  return {state:Object.freeze({time,level,channels:Object.freeze(channels),...(authoritative?{authoritative:true,cursor:batch.cursor}:{})}),organs:Object.freeze(organs)};
 }
