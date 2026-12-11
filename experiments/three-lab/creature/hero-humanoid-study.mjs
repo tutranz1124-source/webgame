@@ -58,3 +58,34 @@ export function createHumanoidPartGeometry(unit,part){
   p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();return g;
  }catch(e){g.dispose();throw e;}
 }
+
+// G14C3: one continuous torso surface and integrated ventral pigment.
+export function humanoidTorsoEnabled(options={}){
+ return humanoidRefinementEnabled(options)&&options.heroHumanoidTorso==='integrated';
+}
+const torsoBell=(v,c,w)=>Math.exp(-(((v-c)/w)**2));
+export function humanoidTorsoPoint(base,x,y,z){
+ const belt=Math.max(0,1-y*y),front=Math.max(0,z);
+ const upper=torsoBell(y,.42,.37),waist=torsoBell(y,-.33,.30),pelvis=torsoBell(y,-.67,.24);
+ const width=1+belt*(.25*upper-.30*waist+.09*pelvis);
+ const depth=1+belt*(.07*upper-.22*waist-.08*pelvis);
+ // Bilateral chest relief fades toward the rear and sides.
+ const pec=.075*front*front*upper*torsoBell(Math.abs(x),.43,.25);
+ return [base[0]*width,base[1],base[2]*depth+pec];
+}
+const smoothstep=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
+export function humanoidVentralWeight(x,y,z){
+ // Broad upper chest narrows into abdomen; continuous at the edge.
+ const width=.50+.20*torsoBell(y,.40,.37)-.13*torsoBell(y,-.35,.27);
+ return smoothstep(.08,.64,z)*(1-smoothstep(width-.10,width+.06,Math.abs(x)))*smoothstep(-.82,-.48,y)*(1-smoothstep(.76,.96,y));
+}
+export function applyHumanoidTorsoPigment(THREE,target,unit){
+ const p=unit.attributes.position,c=target.attributes.color;
+ if(!c||p.count!==c.count)throw RangeError('Humanoid pigment topology mismatch');
+ const skin=new THREE.Color(HUMANOID_PALETTE.skin),ventral=new THREE.Color(HUMANOID_PALETTE.ventral);
+ for(let i=0;i<p.count;i++){
+  const w=humanoidVentralWeight(p.getX(i),p.getY(i),p.getZ(i));
+  c.setXYZ(i,c.getX(i)*(skin.r+(ventral.r-skin.r)*w),c.getY(i)*(skin.g+(ventral.g-skin.g)*w),c.getZ(i)*(skin.b+(ventral.b-skin.b)*w));
+ }
+ c.needsUpdate=true;return target;
+}

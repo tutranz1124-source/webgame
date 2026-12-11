@@ -4,7 +4,7 @@ import {enemyArmOffsets} from './enemy-personality.mjs';
 import {faceLayout,facePose,applyFacePose,createSpeciesTeeth,createFaceGeometryBank} from './species-face.mjs';
 import {heroFaceStudyProfile} from './hero-face-study.mjs';
 import {heroLimbStudyEnabled,createHeroClawGeometry} from './hero-limb-study.mjs';
-import {HUMANOID_PALETTE,HUMANOID_JOINTS,humanoidStudyEnabled,humanoidLimbAnchors,humanoidFaceLayout,humanoidRefinementEnabled,createHumanoidPartGeometry} from './hero-humanoid-study.mjs';
+import {HUMANOID_PALETTE,HUMANOID_JOINTS,humanoidStudyEnabled,humanoidLimbAnchors,humanoidFaceLayout,humanoidRefinementEnabled,createHumanoidPartGeometry,humanoidTorsoEnabled,applyHumanoidTorsoPigment} from './hero-humanoid-study.mjs';
 import {createOrganicLimb} from './organic-limb.mjs';
 import {createAdaptiveOrganicLimb,selectCreatureDetail} from './detail-feedback.mjs';
 import {createMutationAttachmentRig} from './mutation-attachment.mjs';
@@ -21,7 +21,7 @@ import {createBossMetamorphRig,createBossPartGeometryBank} from './boss-metamorp
 import {surfaceFrame,createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
 import {ornamentLayout,sculptOrnamentGeometry} from './species-ornaments.mjs';
 // Preview-only rig, independent of main.mjs, gameplay state and renderer host.
-export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroForm='classic',heroFaceStudy='baseline',heroLimbStudy='baseline',heroHumanoidStudy='baseline',heroHumanoidRefinement='baseline',heroMaterials=false,enemyMinimal=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
+export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroForm='classic',heroFaceStudy='baseline',heroLimbStudy='baseline',heroHumanoidStudy='baseline',heroHumanoidRefinement='baseline',heroHumanoidTorso='baseline',heroMaterials=false,enemyMinimal=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
  const cleanup=[],root=new THREE.Group(),body=new THREE.Group();
  root.add(body);scene.add(root);
  cleanup.push(()=>scene.remove(root));
@@ -33,11 +33,11 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  const palette=PREVIEW_PALETTE;
  const sharedMaterials=STATIC_PREVIEW_KINDS.includes(kind)&&staticMaterialBank?.matches(skinTextures,limbTextures)?staticMaterialBank:null;
  const partMat=(role,color,extra={})=>sharedMaterials?sharedMaterials.get(kind,role):mat(color,extra);
- const upright=humanoidStudyEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy}),refined=humanoidRefinementEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement}),joints=HUMANOID_JOINTS;
+ const upright=humanoidStudyEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy}),refined=humanoidRefinementEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement}),integratedTorso=humanoidTorsoEnabled({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement,heroHumanoidTorso}),joints=HUMANOID_JOINTS;
  const skinColor=upright?HUMANOID_PALETTE.skin:kind==='player'?normalizePlayerSkinColor(playerSkinColor):palette[kind]??palette.enemy;
  const pattern=kind==='player'?createPlayerSkinPattern(playerSkinPattern):null;
  const premiumMaterials=kind==='player'&&heroMaterials===true;
- const skin=partMat('skin',skinColor,premiumMaterials?{roughness:.50}:{}),coreMat=partMat('core',skinColor,{vertexColors:true,...(premiumMaterials?{roughness:.50}:{}),...(skinTextures?{...skinTextures.materialParams(),normalScale:new THREE.Vector2(.45,.45)}:{})});
+ const skin=partMat('skin',skinColor,premiumMaterials?{roughness:.50}:{}),coreMat=partMat('core',integratedTorso?0xffffff:skinColor,{vertexColors:true,...(premiumMaterials?{roughness:.50}:{}),...(skinTextures?{...skinTextures.materialParams(),normalScale:new THREE.Vector2(.45,.45)}:{})});
  const limbMaps=limbTextures&&skinTextures?skinTextures.materialParams():null,limbVariants=new Map();
  const limbMaterial=base=>{if(!limbMaps)return base;if(sharedMaterials&&base===skin)return sharedMaterials.get(kind,'limb');if(!limbVariants.has(base)){const variant=own(base.clone());Object.assign(variant,limbMaps,{normalScale:new THREE.Vector2(.20,.20)});limbVariants.set(base,variant);}return limbVariants.get(base);};
  const mappedLimb=(parent,material,count,sides=8)=>createOrganicLimb(THREE,parent,limbMaterial(material),count,sides,{uv:!!limbMaps});
@@ -70,14 +70,14 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  const humanoid=upright?(()=>{
   const ventral=mat(HUMANOID_PALETTE.ventral,{roughness:.46}),armor=mat(HUMANOID_PALETTE.armor,{roughness:.6}),claw=mat(HUMANOID_PALETTE.claw,{roughness:.46}),shadow=mat(HUMANOID_PALETTE.shadow,{roughness:.63});
   const neck=orb(body,skin,...joints.neck,4.6,6.2,4.4),pelvis=orb(body,shadow,...joints.pelvis,7.5,5.8,6.1);
-  const chest=orb(body,ventral,0,27,6.8,8.1,10.2,4.3),head=new THREE.Group();body.add(head);head.position.set(...joints.head);
+  const chest=integratedTorso?null:orb(body,ventral,0,27,6.8,8.1,10.2,4.3),head=new THREE.Group();body.add(head);head.position.set(...joints.head);
   const skull=orb(head,skin,0,0,0,7.8,9.1,7.1);
   for(const node of [jaw,lip,...eyeRigs,...eyeSockets])head.add(node);
   for(const socket of eyeSockets){socket.scale.set(socket.scale.x*joints.faceScale,socket.scale.y*joints.faceScale,socket.scale.z*joints.faceScale);}
   const shoulders=[-1,1].map(side=>orb(body,armor,side*joints.shoulderX,joints.shoulderY,0,4.7,5.1,4.8));
   const feet=Array.from({length:2},()=>orb(root,shadow,0,0,0,3.9,2.4,6.2));
   const palmGeo=refined?own(createHumanoidPartGeometry(ball,'palm')):null;
-  if(refined){chest.geometry=own(createHumanoidPartGeometry(ball,'chest'));skull.geometry=own(createHumanoidPartGeometry(ball,'skull'));
+  if(refined){if(chest)chest.geometry=own(createHumanoidPartGeometry(ball,'chest'));skull.geometry=own(createHumanoidPartGeometry(ball,'skull'));
    const shoulderGeo=own(createHumanoidPartGeometry(ball,'shoulder')),bootGeo=own(createHumanoidPartGeometry(ball,'boot'));
    for(const m of shoulders)m.geometry=shoulderGeo;for(const m of feet)m.geometry=bootGeo;
   }
@@ -88,7 +88,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  const organSurfaceParams=regionalTextures&&skinTextures?(premiumMaterials?createHeroOrganSurfaceParams: createOrganSurfaceParams)(THREE,skinTextures):null;
  const organicBank=player&&morphology?own(createOrganicMaterialBank(THREE.MeshStandardMaterial,{playerSkinColor:skinColor,organSurfaceParams,heroMaterials:premiumMaterials})):null;
  const torsoUnit=hero&&organicBank?own(new THREE.SphereGeometry(1,48,32)):ball;
- const mutation=organicBank?own(createPlayerMutationRig({THREE,actor,unitGeometry:ball,torsoUnitGeometry:torsoUnit,heroDetail:hero,heroForm:form,heroMaterials:premiumMaterials,baseGeometry:coreGeo,bank:organicBank,bodyDuration:.45,torsoMaterial:()=>coreMat,playerSkinPattern,limbMaterial:limbMaps?limbMaterial:null,appendageLimbFactory:limbMaps?mappedLimb:null,neckMaterial:limbMaps?limbMaterial:null})):null;
+ const mutation=organicBank?own(createPlayerMutationRig({THREE,actor,unitGeometry:ball,torsoUnitGeometry:torsoUnit,heroDetail:hero,heroForm:form,...(integratedTorso?{heroTorsoStudy:'integrated',torsoPigment:applyHumanoidTorsoPigment}:{}),heroMaterials:premiumMaterials,baseGeometry:coreGeo,bank:organicBank,bodyDuration:.45,torsoMaterial:()=>coreMat,playerSkinPattern,limbMaterial:limbMaps?limbMaterial:null,appendageLimbFactory:limbMaps?mappedLimb:null,neckMaterial:limbMaps?limbMaterial:null})):null;
  const concept=player&&appendage?own(createAppendageArtRig({THREE,parent:body,skinMaterial:skin,boneMaterial:ivory,form:appendage.form,createLimb:mappedLimb})):null;
  const bossParts=kind==='professor'&&bossMetamorph?own(createBossPartGeometryBank(ball)):null;
  const bossArt=bossParts?own(createBossMetamorphRig({THREE,parent:body,geometry:ball,partGeometry:bossParts,materials:{armor:ivory,organ:glandMat,core:electricMat}})):null;
@@ -125,7 +125,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
    jaw.position.set(...layout.jaw);lip.position.set(...layout.lip);jaw.scale.set(...jawScale.map(v=>v*s));lip.scale.set(...jawScale.map((v,i)=>v*s*faceStudy.lip[i]));
    for(let i=0;i<2;i++){const e=layout.eyes[i],r=i?3.5:4.5;eyeSockets[i].position.set(...e);eyeRigs[i].position.set(e[0],e[1],e[2]+r*s*faceStudy.eyeDepth);eyeRigs[i].scale.set(s,s*eyeOpen,s);}
    // Chest follows the existing torso morph proportions, not an independent skeleton.
-   humanoid.chest.scale.set(8.1*posedScale[0]/12,10.2*posedScale[1]/15,4.3*posedScale[2]/10);humanoid.chest.position.set(0,27,6.8*posedScale[2]/10);
+   if(humanoid.chest){humanoid.chest.scale.set(8.1*posedScale[0]/12,10.2*posedScale[1]/15,4.3*posedScale[2]/10);humanoid.chest.position.set(0,27,6.8*posedScale[2]/10);}
   }
   if(bossArt)bossArt.update(sample.bossMorph,{sampleSurface:direction=>surfaceFrame((x,y,z)=>sculptPoint(x,y,z,kind),direction,posedScale,[0,24,0]),bossPose:sample.bossDetail,reduced,visible:accents});
   const role=ornamentLayout(kind,posedScale,[0,24,0],sample.bossDetail??{},{enemyMinimal});for(let i=0;i<ornaments.length;i++){ornaments[i].position.set(...role[i].center);ornaments[i].scale.set(...role[i].scale);ornaments[i].visible=accents;}
