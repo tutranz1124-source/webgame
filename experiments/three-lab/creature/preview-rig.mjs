@@ -18,7 +18,7 @@ import {createBossMetamorphRig,createBossPartGeometryBank} from './boss-metamorp
 import {surfaceFrame,createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
 import {ornamentLayout,sculptOrnamentGeometry} from './species-ornaments.mjs';
 // Preview-only rig, independent of main.mjs, gameplay state and renderer host.
-export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroMaterials=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
+export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroMaterials=false,enemyMinimal=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
  const cleanup=[],root=new THREE.Group(),body=new THREE.Group();
  root.add(body);scene.add(root);
  cleanup.push(()=>scene.remove(root));
@@ -40,8 +40,8 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  const common=role=>partMat(role,PREVIEW_COMMON_COLORS[role]);
  const ivory=common('ivory'),pupil=common('pupil'),mouthMat=common('mouth'),glandMat=common('gland'),gutMat=common('gut'),acidMat=common('acid'),electricMat=common('electric'),scarMat=common('scar');
  const shared=STATIC_PREVIEW_KINDS.includes(kind)?staticGeometryBank:null;
- const staticPart=(part,create)=>shared?shared.get(kind,part):own(create());
- const ball=staticPart('ball',()=>new THREE.SphereGeometry(1,16,12)),rodGeo=staticPart('rod',()=>new THREE.CylinderGeometry(1,1,1,6)),coreGeo=staticPart('core',()=>createPreviewCoreGeometry(THREE,kind,pattern,{heroDetail}));
+ const staticPart=(part,create)=>shared?shared.get(kind,part,{enemyMinimal}):own(create());
+ const ball=staticPart('ball',()=>new THREE.SphereGeometry(1,16,12)),rodGeo=staticPart('rod',()=>new THREE.CylinderGeometry(1,1,1,6)),coreGeo=staticPart('core',()=>createPreviewCoreGeometry(THREE,kind,pattern,{heroDetail,enemyMinimal}));
  const mesh=(g,m,p)=>{const o=new THREE.Mesh(g,m);p.add(o);return o;};
  const orb=(p,m,x=0,y=0,z=0,sx=1,sy=sx,sz=sx)=>{const o=mesh(ball,m,p);o.position.set(x,y,z);o.scale.set(sx,sy,sz);return o;};
  const core=mesh(coreGeo,coreMat,body);core.position.set(0,24,0);
@@ -98,7 +98,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
   if(mutation){const j=shift('jaw');jaw.position.set(j[0],20+j[1],12+j[2]);lip.position.set(j[0],20+j[1],11+j[2]);jaw.scale.set(...jawScale);lip.scale.set(...jawScale.map((v,i)=>v*[1.16,1.22,1.18][i]));for(let i=0;i<2;i++){const d=shift(i?'eyeRight':'eyeLeft'),base=i?[5,28,9,3.5]:[-5,32,8,4.5];eyeSockets[i].position.set(base[0]+d[0],base[1]+d[1],base[2]+d[2]);eyeRigs[i].position.set(base[0]+d[0],base[1]+d[1],base[2]+base[3]*.3+d[2]);eyeRigs[i].scale.set(1,eyeOpen,1);}}
   else applyFacePose(actor,facePose(kind,posedScale,jawScale,eyeOpen));
   if(bossArt)bossArt.update(sample.bossMorph,{sampleSurface:direction=>surfaceFrame((x,y,z)=>sculptPoint(x,y,z,kind),direction,posedScale,[0,24,0]),bossPose:sample.bossDetail,reduced,visible:accents});
-  const role=ornamentLayout(kind,posedScale,[0,24,0],sample.bossDetail??{});for(let i=0;i<ornaments.length;i++){ornaments[i].position.set(...role[i].center);ornaments[i].scale.set(...role[i].scale);ornaments[i].visible=accents;}
+  const role=ornamentLayout(kind,posedScale,[0,24,0],sample.bossDetail??{},{enemyMinimal});for(let i=0;i<ornaments.length;i++){ornaments[i].position.set(...role[i].center);ornaments[i].scale.set(...role[i].scale);ornaments[i].visible=accents;}
   const legAnchors=[];for(let i=0;i<legs.length;i++){
    const side=i%2?-1:1,z=5-Math.floor(i/2)*8;
    const d=shift('hip'+(Math.floor(i/2)===0?'Front':'Rear')+(side<0?'Left':'Right'));hip.set(side*6+d[0],17+d[1],z+d[2]).applyMatrix4(body.matrix);

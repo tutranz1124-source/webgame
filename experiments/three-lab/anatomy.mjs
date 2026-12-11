@@ -96,6 +96,31 @@ export function heroTorsoPoint(x,y,z,kind='player'){
  const depth=mask*(.075*scapula-.045*spinal+.055*hip*back);
  return [p[0]*(1+width),p[1],p[2]*(1+depth)];
 }
+// G13 minimalist enemies: large, low-frequency contractions only. Preserve
+// frontal facial plane, axial poles, actor scale and topology; never use this
+// art surface as a gameplay collision or movement envelope.
+export const MINIMAL_ENEMY_KINDS=Object.freeze(['enemy','biter','intern','reject','swarm','armored','toxic','support']);
+// Upper, middle, lower flank contraction; rear depth contraction by band.
+const minimalProfiles=Object.freeze({
+ enemy:[.15,.045,.025,.16,.08,.03], // low pear
+ biter:[.02,.02,.18,.025,.02,.18], // forward wedge
+ intern:[.20,.17,.18,.16,.18,.20], // narrow spindle
+ reject:[.02,.015,.025,.10,.045,.12], // broad barrel
+ swarm:[.12,.19,.14,.025,.015,.025], // narrow, long beetle
+ armored:[.035,.01,.07,.04,.01,.08], // heavy rounded block
+ toxic:[.18,.025,.025,.20,.02,.02], // bottom-heavy reservoir
+ support:[.10,.22,.20,.08,.19,.18] // broad crest, narrow stem
+});
+export function minimalEnemyPoint(x,y,z,kind){
+ const p=sculptPoint(x,y,z,kind);
+ if(!Object.hasOwn(minimalProfiles,kind)||z>=.45||Math.abs(y)>=1)return p;
+ const [u,m,l,du,dm,dl]=minimalProfiles[kind],mask=(1-smooth01((z-.02)/.43))*Math.max(0,1-y*y);
+ const upper=bell(y,.48,.32),middle=bell(y,0,.32),lower=bell(y,-.48,.32);
+ const back=smooth01((-z-.03)/.55);
+ const width=Math.min(.22,u*upper+m*middle+l*lower);
+ const depth=Math.min(.22,du*upper+dm*middle+dl*lower);
+ return [p[0]*(1-mask*width),p[1],p[2]*(1-mask*back*depth)];
+}
 // Lathe profile for a unit-length tapered flesh segment; overlaps adjacent joints.
 export function limbProfile(t){
  const u=Math.max(0,Math.min(1,t));
