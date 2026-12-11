@@ -17,7 +17,7 @@ import {IncomingDamageLedger,type DamageSource} from './incoming-damage.ts';
 import {XP_RULES,xpMagnetRadius,xpAttractionSpeed} from './xp-loot.ts';
 import {specializedRegeneration,type SpecializationId} from './specialization.ts';
 import {EVOLUTION_CATALOG,evolutionDamage,evolutionFootprint,evolutionTargetDamage,selectEvolutionAttack,membraneCapacity,membraneStep,membraneHit,regenerationStep,homeostasisStep,type EvolutionWeapon,type EvolutionCapstone} from './evolution.ts';
-import { Foundation, WORLD, RADIUS, SPEED, battlefieldRay, clampBattlefield, withinBattlefield, bridgeSpawnAnchor, bridgeSpawnDistance, bridgeMachineSites, type BridgeSize, type BattlefieldId, type Vec } from './feasibility.ts';
+import { Foundation, WORLD, RADIUS, SPEED, STEP, battlefieldRay, clampBattlefield, withinBattlefield, bridgeSpawnAnchor, bridgeSpawnDistance, bridgeMachineSites, type BridgeSize, type BattlefieldId, type Vec } from './feasibility.ts';
 import { GoldWallet, GoldLoot, type GoldDrop, type GoldEnemy } from './gold-economy.ts';
 import { makeRunReport, type RunReport } from './run-report.ts';
 import { CombatContributions,type ContributionId } from './combat-contributions.ts';
