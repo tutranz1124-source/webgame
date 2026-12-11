@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {VisualCombat} from '../src/core/visual-combat.ts';
+import {openRunArchive,ARCHIVE_KEY} from '../src/core/run-archive.ts';
+import {PROFILE_KEY} from '../src/core/profile-save.ts';
+import {openCosmeticProfile,createCosmeticAuthority,prepareLegacyProfileRollback} from '../src/core/cosmetic-profile.mjs';
+import {createCosmeticAvailability} from '../src/core/cosmetic-catalog.mjs';
+
+// Explicitly separate profile and archive storage failures. This is a core
+// composition fixture, not a browser lock or crash-atomic cross-key protocol.
+test('failed wallet settlement, archive recovery and paid ownership conserve Gold across reopening',()=>{
+ const data=new Map(),blocked=new Set(),writes=[];
+ const storage={getItem:k=>data.get(k)??null,setItem(k,v){if(blocked.has(k))throw Error('quota');data.set(k,v);writes.push(k);}};
+ const config=createCosmeticAvailability({'amber-chitin':2},['amber-chitin']);
+ const authority=createCosmeticAuthority('lobby');
+ const opened=openCosmeticProfile(storage,config.catalog,authority,undefined,config);assert.equal(opened.ok,true);
+ const profile=opened.session,archive=openRunArchive(storage).session,id=archive.beginRun().id;
+ authority.setMode('combat');
+ const s=new VisualCombat(true,profile.wallet,true,false,{cosmeticOnlyGold:true,settleDefeatGold:true,chitinBlades:true},true,true);
+ s.setPause('start',false);s.progression.spit=0;s.progression.chitinBlades=1;
+ s.enemies.push({id:100,x:706,y:600,hp:1});s.updateChitinBlades(0);
+ s.hp=1;s.hurtPlayer(8,{x:620,y:600},'contact','contact');
+ assert.equal(s.settlementOutcome,'defeat');assert.equal(s.runStats.goldPending,2);
+ blocked.add(PROFILE_KEY);
+ assert.equal(s.settleRun(),false);assert.equal(s.runReport,null);assert.equal(profile.wallet.balance,0);
+ assert.equal(profile.status,'write-failed');assert.equal(s.runStats.goldPending,2);
+ assert.equal(archive.snapshot.totalRuns,0);assert.equal(profile.retryStorage(),false);
+ blocked.delete(PROFILE_KEY);
+ assert.equal(profile.retryStorage(),true);assert.equal(profile.wallet.balance,0);
+ assert.equal(s.settleRun(),true);assert.equal(s.settleRun(),false);
+ assert.equal(profile.wallet.balance,2);assert.equal(s.runResult.goldPending,0);
+ const paid=data.get(PROFILE_KEY),walletWrites=writes.filter(k=>k===PROFILE_KEY).length;
+ blocked.add(ARCHIVE_KEY);
+ assert.equal(archive.stageRun(id,s.runReport),'write-failed');
+ assert.equal(archive.readUnlockEvidence(false).evidence.bestKills,0);
+ assert.equal(s.settleRun(),false);assert.equal(data.get(PROFILE_KEY),paid);
+ blocked.delete(ARCHIVE_KEY);
+ assert.equal(archive.stageRun(id,s.runReport),'ok');
+ assert.equal(archive.stageRun(id,s.runReport),'ok');
+ blocked.add(ARCHIVE_KEY);
+ assert.equal(archive.commitStaged(),'write-failed');
+ assert.equal(archive.readUnlockEvidence(false).evidence.bestKills,0);
+ assert.equal(writes.filter(k=>k===PROFILE_KEY).length,walletWrites);
+ authority.revoke();assert.equal(profile.wallet.credit(2),false);
+ blocked.delete(ARCHIVE_KEY);
+ // The staged receipt is durable. Reopen; do not reconstruct or re-credit loot.
+ const owner=createCosmeticAuthority('terminal'),next=openCosmeticProfile(storage,config.catalog,owner,undefined,config).session;
+ const history=openRunArchive(storage).session;
+ assert.equal(next.wallet.balance,2);assert.equal(history.snapshot.pending.id,id);
+ assert.equal(history.readUnlockEvidence(true).evidence,null);
+ assert.equal(history.commitStaged(),'ok');assert.equal(history.commitStaged(),'duplicate-or-stale');
+ assert.equal(history.snapshot.totalRuns,1);assert.equal(history.snapshot.entries[0].goldCollected,2);
+ assert.equal(history.readUnlockEvidence(false).evidence.bestKills,1);
+ assert.equal(data.get(PROFILE_KEY),paid);
+ assert.equal(next.purchase(next.quote('amber-chitin')),true);
+ assert.equal(next.equip('amber-chitin'),true);assert.equal(next.wallet.balance,0);
+ assert.equal(next.quote('amber-chitin'),null);
+ const raw=data.get(PROFILE_KEY);
+ assert.equal(prepareLegacyProfileRollback(raw).reason,'paid-ownership');
+ owner.revoke();
+ const final=openCosmeticProfile(storage,config.catalog,createCosmeticAuthority('lobby'),undefined,config).session;
+ assert.equal(final.wallet.balance,0);assert.equal(final.equippedCosmetic,'amber-chitin');
+ assert.deepEqual(final.ownedCosmetics,['amber-chitin']);assert.equal(data.get(PROFILE_KEY),raw);
+});
