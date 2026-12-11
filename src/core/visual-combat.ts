@@ -370,6 +370,26 @@ export class VisualCombat extends Foundation {
   private pistonCues:PistonStrikeCue[]=[];
   get pistonFistStats(){return Object.freeze({strikes:this.pistonSequence,hits:this.pistonHits});}
   drainPistonCues():PistonStrikeCue[]{const cues=this.pistonCues;this.pistonCues=[];return cues;}
+  /** Single-consumer presentation transfer for the four expanded weapons.
+   * Call once per host update, after simulation stepping; fan out this same
+   * packet to motion, art and VFX. Do not also call the four individual drains.
+   * The host owns a fresh runId, heading and visual preference gates. Neither
+   * this method nor its consumers grant damage, XP or animation time.
+   */
+  drainArsenalPresentation(){
+    const p=this.progression;
+    return Object.freeze({
+      time:this.elapsed,paused:this.paused,
+      terminal:this.defeated||!!this.runResult||this.lifecycle.settlementReady,
+      progression:Object.freeze({pistonFist:p.pistonFist,returningSpine:p.returningSpine,sporeMortar:p.sporeMortar,reactiveCarapace:p.reactiveCarapace}),
+      attacks:this.playerAttackSnapshots,
+      spine:this.returningSpineSnapshot,mortar:this.sporeMortarSnapshot,
+      pistonReceipts:Object.freeze(this.drainPistonCues()),
+      spineReceipts:Object.freeze(this.drainSpineCues()),
+      mortarReceipts:Object.freeze(this.drainMortarCues()),
+      carapaceReceipts:Object.freeze(this.drainCarapaceCues())
+    });
+  }
   private updatePistonFist():void{
     if(!this.progression.pistonFistEnabled||this.paused||this.defeated||this.runResult||this.lifecycle.settlementReady||this.elapsed+1e-9<this.pistonNextStrike)return;
     const rank=this.progression.pistonFist,e=selectPistonTarget(this.position,this.enemies,this.elapsed,rank);
