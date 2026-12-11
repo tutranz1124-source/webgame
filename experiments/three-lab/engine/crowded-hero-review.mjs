@@ -8,3 +8,13 @@ export function heroScreenshotCrop(bounds,canvas,viewport,padding=16){
  const right=Math.min(viewport.width,canvas.x+canvas.width,Math.ceil(canvas.x+bounds.right+padding)),bottom=Math.min(viewport.height,canvas.y+canvas.height,Math.ceil(canvas.y+bounds.bottom+padding));
  return right-left>=1&&bottom-top>=1?{x:left,y:top,width:right-left,height:bottom-top}:null;
 }
+
+const requiredCrowdedGates=Object.freeze(['jointDeformation','head','talons','palette','framing','danger','lighting','tactics']);
+export function crowdedHeroReviewStatus(params,gates){
+ const requested=params.get('crowdedHeroReview')==='1';
+ const missing=requiredCrowdedGates.filter(k=>gates?.[k]!==true);
+ if(params.get('practice')!=='1')missing.push('practice');
+ if(params.get('profile')!=='1')missing.push('profile');
+ if(params.get('benchmark')==='1')missing.push('nonbenchmark');
+ return {requested,enabled:crowdedHeroReviewEnabled(params,missing.length===0),missing};
+}

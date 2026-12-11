@@ -1,4 +1,4 @@
-import {crowdedHeroReviewEnabled} from './engine/crowded-hero-review.mjs';
+import {crowdedHeroReviewStatus} from './engine/crowded-hero-review.mjs';
 import {inspectPosedArmPacket} from './engine/humanoid-posed-clearance.mjs';
 import {humanoidJointDeformationEnabled,inspectLiveHumanoidMesh} from './engine/humanoid-joint-deformation.mjs';
 import {selectLiveHumanoidPalette,pigmentSignature} from './engine/humanoid-live-palette.mjs';
@@ -366,7 +366,6 @@ const humanoidLiveArms=humanoidLiveArmsEnabled(params,humanoidBiped,params.get('
 const humanoidLiveHead=humanoidLiveHeadEnabled(params,humanoidBiped,humanoidLiveArms)?createHumanoidLiveHeadHost({THREE,actor:player,unit:ball,palette:livePalette?.colors}):null;stage.dataset.humanoidLiveHead=String(!!humanoidLiveHead);
 const humanoidTalons=humanoidTalonsEnabled(params,humanoidLiveHead)?createHumanoidTalonsHost({THREE,mergeGeometries,actor:player,unit:ball,palette:livePalette?.colors}):null;stage.dataset.humanoidTalons=String(!!humanoidTalons);
 const humanoidJointDeformation=humanoidJointDeformationEnabled(params,humanoidBiped,humanoidLiveArms);stage.dataset.humanoidJointDeformation=String(humanoidJointDeformation);let jointDeformationEvidence=null;
-const crowdedHeroReview=crowdedHeroReviewEnabled(params,!!(humanoidJointDeformation&&humanoidLiveHead&&humanoidTalons&&livePalette&&heroFraming&&heroDanger&&visualConfig.lighting&&tacticalPractice));stage.dataset.crowdedHeroReview=String(crowdedHeroReview);
 stage.dataset.heroTorso=JSON.stringify(heroTorso.snapshot(player.core.geometry));stage.dataset.heroForm=heroTorso.heroForm;
 const playerMutation=createPlayerMutationRig({THREE,actor:player,unitGeometry:ball,heroDetail:heroTorso.heroDetail,heroForm:heroTorso.heroForm,...(humanoidLiveTorso?{heroTorsoStudy:'integrated',torsoPigment:livePalette?(T,g,u)=>applyHumanoidTorsoPigment(T,g,u,livePalette.colors):applyHumanoidTorsoPigment}:{}),heroMaterials,torsoUnitGeometry:heroTorso.unitGeometry,baseGeometry:cores.player,bank:playerSkin,bodyDuration:.45,torsoMaterial:base=>base===playerFlashSkin?flashMats.player:coreMats.player});
 // Only detached enemy rigs are pooled; corpses keep their lease until removal.
@@ -431,6 +430,10 @@ sweep.rotation.x=-Math.PI/2;sweep.visible=false;
 const combatEvidence=()=>combatMaterialEvidence(combatContrast,{warning:warnMat,spawn:spawnMat,control:controlMat,sweep:sweep.material,hostile:hostileMat});stage.dataset.combatContrastEvidence=JSON.stringify(combatEvidence());
 let sim,profile,runHost,journal,archiveHost,recoveryUI,paused=false,heading=0,frames=9,closed=false,activePreset='base';
 const practice=params.get('practice')==='1',ecosystem=practice&&params.get('ecosystem')==='1',tacticalPractice=practice&&params.get('tactics')==='1';
+ // G14D18: evaluate after ALL dependencies initialize (including tactics).
+ const crowdedStatus=crowdedHeroReviewStatus(params,{jointDeformation:!!humanoidJointDeformation,head:!!humanoidLiveHead,talons:!!humanoidTalons,palette:!!livePalette,framing:heroFraming,danger:heroDanger,lighting:visualConfig.lighting,tactics:tacticalPractice});
+ const crowdedHeroReview=crowdedStatus.enabled;stage.dataset.crowdedHeroReview=String(crowdedHeroReview);
+ if(params.get('crowdedHeroReview')==='1')stage.dataset.crowdedHeroGate=JSON.stringify(crowdedStatus);
 $('tactical-preset').hidden=$('tactical-preset').disabled=!tacticalPractice;
 $('acid-trail-preset').hidden=$('acid-trail-preset').disabled=!acidTrail;
 $('parasite-seeds-preset').hidden=$('parasite-seeds-preset').disabled=!parasiteSeeds;
