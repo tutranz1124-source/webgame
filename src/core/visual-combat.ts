@@ -10,7 +10,7 @@ import {TOXIC_GLAND_RULES,toxicStats,toxicTargets,newPoisonExposure,advancePoiso
 import {CHITIN_RULES,chitinStats,chitinPhase,chitinBlades,chitinContact,type ChitinBlade} from './chitin-blades.ts';
 import {PARASITE_RULES,parasiteDamage,selectParasiteTarget,newParasiteInfection,type ParasiteInfection} from './parasite-seeds.ts';
 import {ACID_TRAIL_RULES,acidTrailStats,activeAcidPools,depositAcidPool,acidPoolAt,type AcidPool} from './acid-trail.ts';
-import {waveSnapshot,waveRole} from './encounter-waves.ts';
+import {waveSnapshot,waveRole,bridgeOpeningWave} from './encounter-waves.ts';
 import {AttackPresentation,worldHeading,type PlayerAttackWeapon,type EnemyAttackSnapshot} from './attack-presentation.ts';
 import {selectIntercept,type InterceptReceipt,type CounterplayWeapon} from './projectile-counterplay.ts';
 import {IncomingDamageLedger,type DamageSource} from './incoming-damage.ts';
@@ -58,7 +58,7 @@ export type SpineCue=Readonly<Vec & {id:number;projectileId:number;attackId:numb
 export type PistonStrikeCue=Readonly<Vec & {id:number;attackId:number;rank:number;born:number;angle:number;range:number;target:Readonly<Vec&{id:number;hpDamage:number;impactId:number|null}>}>;
 export type HornDischargeCue=Readonly<Vec & {id:number;attackId:number;rank:number;born:number;angle:number;length:number;halfWidth:number;targets:readonly Readonly<Vec&{id:number;hpDamage:number;impactId:number|null}>[]}>;
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
-export type EcosystemOptions=Readonly<{difficulty?:DifficultyId;battlefield?:BattlefieldId;seed?:number;pistonFist?:boolean;returningSpine?:boolean;bubbleBalance?:boolean;sporeMortar?:boolean;reactiveCarapace?:boolean;selectableStartersOnly?:boolean;starterWeapon?:StarterWeaponId;exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean;acidTrail?:boolean;parasiteSeeds?:boolean;chitinBlades?:boolean;toxicGlands?:boolean;bioelectricHorn?:boolean;serratedTissue?:boolean;adaptiveMembrane?:boolean;pauseOnLevelUp?:boolean;cosmeticOnlyGold?:boolean;settleDefeatGold?:boolean}>;
+export type EcosystemOptions=Readonly<{difficulty?:DifficultyId;battlefield?:BattlefieldId;bridgeOpeningPacing?:boolean;seed?:number;pistonFist?:boolean;returningSpine?:boolean;bubbleBalance?:boolean;sporeMortar?:boolean;reactiveCarapace?:boolean;selectableStartersOnly?:boolean;starterWeapon?:StarterWeaponId;exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean;acidTrail?:boolean;parasiteSeeds?:boolean;chitinBlades?:boolean;toxicGlands?:boolean;bioelectricHorn?:boolean;serratedTissue?:boolean;adaptiveMembrane?:boolean;pauseOnLevelUp?:boolean;cosmeticOnlyGold?:boolean;settleDefeatGold?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
 export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';capstone?:'execution-relay'|'momentum-shockwave'|'bastion-pulse';innerRadius?:number;phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
 export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;capstone?:EvolutionCapstone;innerRadius?:number;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number;synergy?:'fracture-burst'}>[]}>;
@@ -807,7 +807,8 @@ export class VisualCombat extends Foundation {
   get encounterWavesEnabled():boolean{return this.ecosystem.encounterWaves===true;}
   get encounterWave(){
     if(!this.encounterWavesEnabled)return null;
-    const wave=waveSnapshot(this.elapsed,this.bossSpawned,this.bossCleared);
+    const base=waveSnapshot(this.elapsed,this.bossSpawned,this.bossCleared);
+    const wave=this.ecosystem.bridgeOpeningPacing===true&&this.battlefield==='bridge'&&this.cosmeticOnlyGold&&this.difficulty==='standard'?bridgeOpeningWave(base,this.elapsed):base;
     // Keep Standard and authored relief windows byte-compatible.
     if(this.difficulty==='standard'||wave.phase==='breather'||wave.phase==='cleanup')return wave;
     const pressure=this.encounterPressure;

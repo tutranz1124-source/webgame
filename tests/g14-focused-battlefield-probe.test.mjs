@@ -5,6 +5,7 @@ import {VisualCombat} from '../src/core/visual-combat.ts';
 import {GoldWallet} from '../src/core/gold-economy.ts';
 import {DEFAULT_AUTO_UPGRADE} from '../src/core/auto-upgrade.ts';
 import {autoPilot} from '../src/core/auto-pilot.ts';
+import {waveSnapshot,bridgeOpeningWave,BRIDGE_OPENING_PACING} from '../src/core/encounter-waves.ts';
 import {STEP,SPEED,RADIUS,battlefieldBounds,withinBattlefield,clampBattlefield} from '../src/core/feasibility.ts';
 import {beginAdvancedBossAttack,bossPatternDistance,newBoss,BOSS_RULES,BOSS_PATTERNS} from '../src/core/boss-director.ts';
 
@@ -16,12 +17,12 @@ const starters=['spit','pistonFist','returningSpine'];
 const seeds=[0,17];
 const controls=['stationary','auto'];
 const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:false,style:'balanced',buildAware:true};
-function run({field,starter,seed,control}){
+function run({field,starter,seed,control,pacing=false}){
  const wallet=new GoldWallet(0);
  // Deliberately disable fusion and specialization for a fully automatic,
  // comparable early progression sample; both arms share all other flags.
  const s=new VisualCombat(false,wallet,false,false,{
-  battlefield:field,seed,starterWeapon:starter,pistonFist:true,returningSpine:true,
+  battlefield:field,seed,starterWeapon:starter,pistonFist:true,returningSpine:true,bridgeOpeningPacing:pacing,
   selectableStartersOnly:true,cosmeticOnlyGold:true,pauseOnLevelUp:false,
   advancedBoss:true,encounterWaves:true
  },false,true,false);
@@ -32,7 +33,7 @@ function run({field,starter,seed,control}){
  const releases={},upgrades={},enemyRoles={normal:0,charger:0,shooter:0,other:0};
  let damage=0,distance=0,stillSteps=0,attackStillSteps=0,attackSteps=0,steps=0;
  let firstKill=null,firstLevel=null,firstDamage=null,firstRelease=null,peakEnemies=0;
- let minimumHp=1,offerAge=0,observedOffer=null;
+ let minimumHp=1,offerAge=0,observedOffer=null;const early={};
  for(let i=0;i<Math.ceil(sampleSeconds/STEP)&&!s.runResult;i++){
   const offer=s.progression.offer;
   if(offer!==observedOffer){observedOffer=offer;offerAge=s.elapsed;}
@@ -67,6 +68,7 @@ function run({field,starter,seed,control}){
   minimumHp=Math.min(minimumHp,s.hp/s.progression.maxHp);
   if(s.kills>0)firstKill??=s.elapsed;
   if(s.progression.level>1)firstLevel??=s.elapsed;
+  for(const mark of [10,20,30,45,60])if(!early[mark]&&s.elapsed+1e-8>=mark)early[mark]={kills:s.kills,spawned:actors.size,level:s.progression.level,hp:s.hp,xp:s.runStats.xpCollected};
   // Actual per-step bounds and conservation; no assertion that either map wins.
   assert.ok(withinBattlefield(s.position,s.battleBounds,RADIUS));
   assert.ok(s.enemies.every(e=>withinBattlefield(e,s.battleBounds,RADIUS)));
@@ -87,12 +89,12 @@ function run({field,starter,seed,control}){
  assert.ok(steps>0&&Number.isFinite(distance));
  if(control==='stationary')assert.equal(distance,0);
  const time=s.elapsed;
- return {field,starter,seed,control,outcome:s.runResult?.outcome??'sample-limit',elapsed:round(time),
+ return {field,starter,seed,control,pacing,outcome:s.runResult?.outcome??'sample-limit',elapsed:round(time),
   level:r.level,kills:r.kills,xpEarned:xp.earned,xpCollected:xp.collected,xpPending:xp.pending,
   xpPerMinute:round(xp.collected*60/time),damage:round(damage),minimumHp:round(minimumHp),
   goldCollected:r.goldCollected,goldPending:r.goldPending,movement:round(distance),stillFraction:round(stillSteps/steps),releaseFramesStill:attackSteps?round(attackStillSteps/attackSteps):null,
   releases:attacks.size,releasesPerMinute:round(attacks.size*60/time),byWeapon:releases,
-  spawned:actors.size,enemyRoles,peakEnemies,upgrades,
+  spawned:actors.size,enemyRoles,peakEnemies,upgrades,early,
   firstKill:firstKill===null?null:round(firstKill),firstLevel:firstLevel===null?null:round(firstLevel),
   firstDamage:firstDamage===null?null:round(firstDamage),firstRelease:firstRelease===null?null:round(firstRelease)};
 }
@@ -194,4 +196,51 @@ test('matched bridge standard versus anchored steering reports actual tradeoffs'
  console.log('G14_ANCHOR_SUMMARY '+JSON.stringify({pairs:pairs.length,standard:summarize('standard'),anchored:summarize('anchored')}));
  // Diagnostics only: a worse candidate must be reported, not hidden by retries,
  // synthetic resources or changing the standard control arm.
+});
+
+test('bridge opening cadence is explicit, bounded and leaves nonopening waves untouched',()=>{
+ const base=waveSnapshot(0);
+ assert.equal(bridgeOpeningWave(base,0).interval,1.8);
+ assert.equal(bridgeOpeningWave(waveSnapshot(20),20).interval,1.8);
+ let prev=Infinity;
+ for(let i=0;i<=450;i++){
+  const elapsed=i/10,w=waveSnapshot(elapsed),p=bridgeOpeningWave(w,elapsed);
+  assert.ok(p.interval<=prev+1e-9&&p.interval>=w.interval);
+  assert.deepEqual({...p,interval:w.interval},w);
+  assert.ok(Object.isFrozen(p));prev=p.interval;
+ }
+ for(const at of [45,48,60,90,330,600]){
+  const w=waveSnapshot(at);assert.equal(bridgeOpeningWave(w,at),w);
+ }
+ for(const w of [waveSnapshot(1,true),waveSnapshot(1,false,true),waveSnapshot(50)])assert.equal(bridgeOpeningWave(w,1),w);
+ for(const elapsed of [-1,NaN,Infinity])assert.equal(bridgeOpeningWave(base,elapsed),base);
+ const start=(extra={})=>new VisualCombat(false,new GoldWallet(0),false,false,{battlefield:'bridge',cosmeticOnlyGold:true,encounterWaves:true,bridgeOpeningPacing:true,...extra},false,true,false);
+ const a=start();assert.equal(a.encounterWave.interval,1.8);
+ for(const g of [{battlefield:'arena'},{cosmeticOnlyGold:false},{bridgeOpeningPacing:false}]){
+  assert.equal(start(g).encounterWave.interval,base.interval);
+ }
+ const hard=start({difficulty:'hard'}),legacy=start({difficulty:'hard',bridgeOpeningPacing:false});
+ assert.deepEqual(hard.encounterWave,legacy.encounterWave);
+ assert.equal(start({encounterWaves:false}).encounterWave,null);
+ // Real spawn clock, same seed and zero movement, no rank injections.
+ const baseline=start({bridgeOpeningPacing:false}),candidate=start();
+ for(const s of [baseline,candidate])s.setPause('start',false);
+ const counts=[new Set(),new Set()];
+ for(let i=0;i<60*10;i++)for(const [j,s] of [baseline,candidate].entries()){
+  if(s.progression.offer)s.choose(s.progression.offer.id,s.progression.offer.choices[0].id);
+  s.advance(STEP,zero);for(const e of s.enemies)counts[j].add(e.id);
+ }
+ assert.ok(counts[1].size>0&&counts[1].size<counts[0].size);
+});
+test('matched stationary bridge opening cadence reports survival versus XP throughput',()=>{
+ const pairs=[];
+ for(const starter of starters)for(const seed of [0,17,2027]){
+  const control=run({field:'bridge',starter,seed,control:'stationary'});
+  const candidate=run({field:'bridge',starter,seed,control:'stationary',pacing:true});
+  assert.equal(control.movement,0);assert.equal(candidate.movement,0);
+  pairs.push({starter,seed,control,candidate});
+ }
+ for(const row of pairs)console.log('G14_PACING_PAIR '+JSON.stringify(row));
+ const summarize=key=>({survived:pairs.filter(p=>p[key].outcome==='sample-limit').length,elapsed:mean(pairs.map(p=>p[key].elapsed)),xpPerMinute:mean(pairs.map(p=>p[key].xpPerMinute)),damage:mean(pairs.map(p=>p[key].damage)),level:mean(pairs.map(p=>p[key].level)),spawned:mean(pairs.map(p=>p[key].spawned))});
+ console.log('G14_PACING_SUMMARY '+JSON.stringify({pairs:pairs.length,control:summarize('control'),candidate:summarize('candidate')}));
 });
