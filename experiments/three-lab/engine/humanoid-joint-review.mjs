@@ -8,9 +8,11 @@ export function humanoidJointReviewEnabled(params,g08,director,heroForm){
 }
 import {reviewHumanoidJointContract} from './humanoid-joint-contract.mjs';
 import {sampleCombatWristReview,finishCombatWristReview} from './humanoid-combat-review.mjs';
+import {createHumanoidAttachmentReview} from './humanoid-attachment-review.mjs';
 const anchors=[humanoidLimbAnchors(1),humanoidLimbAnchors(-1)];
 const offset=(p,x,z)=>[p[0]+x,p[1],p[2]+z];
-export function createHumanoidJointReview(enabled,combatEnabled=false){
+export function createHumanoidJointReview(enabled,combatEnabled=false,attachmentEnabled=false){
+ const attachmentReview=attachmentEnabled?createHumanoidAttachmentReview():null;
  let acceptedMappedFrames=0,attachmentBlockedFrames=0,targetMissFrames=0;
  let state=null,latest=null,frames=0,movingFrames=0,unreachableFrames=0,legacyOutsideFrames=0;
  return {sample(input){
@@ -19,7 +21,9 @@ export function createHumanoidJointReview(enabled,combatEnabled=false){
   const p=sampleHumanoidPosture({joints:HUMANOID_JOINTS,anchors,body,hipDeltas,shoulderDeltas,stance,moving,terminal,neutral:reduced});
   const [ox,oz]=bodyOffset;
   const combat=combatEnabled?sampleCombatWristReview(p,{...input,bodyOffset}):null;
-  const q=sampleHumanoidKinematics(state,{...input,hips:p.hips.map(v=>offset(v,ox,oz)),shoulders:p.shoulders.map(v=>offset(v,ox,oz)),restHands:p.restHands.map(v=>offset(v,ox,oz)),elbowPoles:p.elbowPoles,profile:p.profile,handTargets:combat?.targets??[null,null]});
+  const kinInput={...input,hips:p.hips.map(v=>offset(v,ox,oz)),shoulders:p.shoulders.map(v=>offset(v,ox,oz)),restHands:p.restHands.map(v=>offset(v,ox,oz)),elbowPoles:p.elbowPoles,profile:p.profile,handTargets:combat?.targets??[null,null]};
+  const q=sampleHumanoidKinematics(state,kinInput);
+  const attachment=attachmentReview?.sample(p,input,kinInput,state);
   state=q.state;
   // Legacy LEFT/RIGHT wrist values are explicitly remapped by host.
   // Range comparison is diagnostic only, not a new attack target.
@@ -31,7 +35,7 @@ export function createHumanoidJointReview(enabled,combatEnabled=false){
   const contract=reviewHumanoidJointContract(p,{hipDeltas,shoulderDeltas,bodyOffset});
   const combatEvidence=combat?finishCombatWristReview(combat,q.pose.arms,p.body,bodyOffset):null;
   if(combatEvidence){if(combatEvidence.requested&&combatEvidence.accepted.length&&!input.paused&&!terminal)acceptedMappedFrames++;if(combatEvidence.attachmentBlocked)attachmentBlockedFrames++;if(combatEvidence.targetMiss)targetMissFrames++;}
-  latest={...(combatEvidence?{combat:combatEvidence}:{}),contract,time:input.time,paused:!!input.paused,reduced:!!reduced,terminal:!!terminal,body:p.body,profile:p.profile,legs:q.pose.legs,arms:q.pose.arms,feet:state.feet.feet.map(f=>({x:f.x,y:f.y,z:f.z})),unreachable:q.pose.unreachable,legacyReach:reach};
+  latest={...(attachment?{attachmentReview:attachment}:{}),...(combatEvidence?{combat:combatEvidence}:{}),contract,time:input.time,paused:!!input.paused,reduced:!!reduced,terminal:!!terminal,body:p.body,profile:p.profile,legs:q.pose.legs,arms:q.pose.arms,feet:state.feet.feet.map(f=>({x:f.x,y:f.y,z:f.z})),unreachable:q.pose.unreachable,legacyReach:reach};
   return latest;
- },snapshot(){return {frames,movingFrames,unreachableFrames,legacyOutsideFrames,latest,...(combatEnabled?{combat:{acceptedMappedFrames,attachmentBlockedFrames,targetMissFrames}}:{})};},reset(){acceptedMappedFrames=attachmentBlockedFrames=targetMissFrames=0;state=latest=null;frames=movingFrames=unreachableFrames=legacyOutsideFrames=0;}};
+ },snapshot(){return {frames,movingFrames,unreachableFrames,legacyOutsideFrames,latest,...(attachmentReview?{attachmentReview:attachmentReview.snapshot()}:{}),...(combatEnabled?{combat:{acceptedMappedFrames,attachmentBlockedFrames,targetMissFrames}}:{})};},reset(){attachmentReview?.reset();acceptedMappedFrames=attachmentBlockedFrames=targetMissFrames=0;state=latest=null;frames=movingFrames=unreachableFrames=legacyOutsideFrames=0;}};
 }

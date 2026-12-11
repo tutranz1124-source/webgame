@@ -331,7 +331,7 @@ const organicBank=createOrganicMaterialBank(THREE.MeshStandardMaterial,{organSur
 const playerSkin={get(kind,tag,cues){return tag==='skin'?(cues?.hit>.22?playerFlashSkin:mats.player):regionalSurface.track(heroMaterialEvidence.track(organicBank.get(kind,tag,cues),cues),tag);}};
 const heroRankReview=profiling&&heroOrgans&&params.get('heroRankReview')==='1';stage.dataset.heroRankReview=String(heroRankReview);
 const heroTorso=createHeroTorsoHost({params,g08:g08.enabled,THREE,unitGeometry:ball});
-const humanoidJointReview=humanoidJointReviewEnabled(params,g08.enabled,useDirector,heroTorso.heroForm),humanoidReview=createHumanoidJointReview(humanoidJointReview,humanoidJointReview&&params.get('humanoidCombatReview')==='1');stage.dataset.humanoidJointReview=String(humanoidJointReview);
+const humanoidJointReview=humanoidJointReviewEnabled(params,g08.enabled,useDirector,heroTorso.heroForm),humanoidReview=createHumanoidJointReview(humanoidJointReview,humanoidJointReview&&params.get('humanoidCombatReview')==='1',humanoidJointReview&&params.get('humanoidCombatReview')==='1'&&params.get('humanoidAttachmentReview')==='1');stage.dataset.humanoidJointReview=String(humanoidJointReview);
 stage.dataset.heroTorso=JSON.stringify(heroTorso.snapshot(player.core.geometry));stage.dataset.heroForm=heroTorso.heroForm;
 const playerMutation=createPlayerMutationRig({THREE,actor:player,unitGeometry:ball,heroDetail:heroTorso.heroDetail,heroForm:heroTorso.heroForm,heroMaterials,torsoUnitGeometry:heroTorso.unitGeometry,baseGeometry:cores.player,bank:playerSkin,bodyDuration:.45,torsoMaterial:base=>base===playerFlashSkin?flashMats.player:coreMats.player});
 // Only detached enemy rigs are pooled; corpses keep their lease until removal.
