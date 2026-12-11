@@ -11,7 +11,7 @@ const norm=v=>Math.hypot(...v);
 const nonzero=v=>v.some(x=>x!==0);
 const zero=()=>[0,0,0];
 const neutral=requiresAttachmentRemap=>({handTargets:[null,null],desired:[null,null],limited:[false,false],requiresAttachmentRemap});
-export function mapHumanoidCombatHands({posture,visual,starterInput=null,reduced=false,quiet=false,defeated=false}={}){
+export function mapHumanoidCombatHands({posture,visual,starterInput=null,gaitBlend=null,reduced=false,quiet=false,defeated=false}={}){
  const attachment=visual?.attack?.gland?.visible===true&&visual.attack.gland.attachment==='dominant-hand';
  // Slobber migration still references the old body-local hand/tether.
  // Do not silently claim an integrated pose while that adapter is missing.
@@ -40,6 +40,15 @@ export function mapHumanoidCombatHands({posture,visual,starterInput=null,reduced
   const mapped=s?.weight>0?local.map((v,j)=>v+(s.offset[j]-v)*s.weight):local;
   if(!nonzero(mapped))continue;
   const q=add(posture.restHands[i],humanoidBodyVector(mapped,posture.body));
+  // Opt-in: join the exact same root-local relaxed swing as kinematics.
+  // The legacy/direct attack offset already contains its release envelope.
+  // Attenuate gait by its magnitude and starter weight, not a new clock.
+  // At zero offset the null target and explicit target converge.
+  if(gaitBlend?.enabled===true&&gaitBlend.gait?.moving){
+   const swing=clamp(gaitBlend.gait.swing,-1,1)*posture.profile.armSwing*(1-.65*clamp(gaitBlend.combatLoad,0,1));
+   const load=Math.max(s?.weight??0,clamp(norm(mapped)/8,0,1));
+   q[2]+=side*swing*(1-load);
+  }
   desired[i]=q;
   const rel=sub(q,posture.shoulders[i]),len=norm(rel);
   limited[i]=len>max;
