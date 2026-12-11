@@ -1,3 +1,4 @@
+import {carapaceArtDescriptor,createCarapaceArtGeometry,updateCarapaceArtGeometry} from './carapace-weapon-art.mjs';
 import {mortarArtDescriptor,mortarArtFrame,createMortarArtGeometry} from './mortar-weapon-art.mjs';
 import {prepareHumanoidRenderFrame} from './hero-render-frame.mjs';
 import {humanoidPaletteFor} from './hero-palette-study.mjs';
@@ -102,6 +103,9 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  const starterMaterial=starterArt?mat(0xffffff,{vertexColors:true,roughness:.48}):null;
  const spineStudy=starterArt?.weapon==='returningSpine'?mesh(starterGeometry,starterMaterial,root):null;
  if(spineStudy)spineStudy.visible=false;
+ const carapaceArt=carapaceArtDescriptor({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement,heroHumanoidTorso,heroHumanoidExtremities,starterWeaponArt});
+ const carapaceStudy=carapaceArt?mesh(own(createCarapaceArtGeometry(THREE,carapaceArt.rank)),mat(0xffffff,{vertexColors:true,roughness:.5,metalness:.12}),body):null;
+ if(carapaceStudy){carapaceStudy.name='g14-carapace-study';carapaceStudy.visible=false;}
  const mortarArt=mortarArtDescriptor({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement,heroHumanoidTorso,heroHumanoidExtremities,starterWeaponArt});
  const mortarStudy=mortarArt?mesh(own(createMortarArtGeometry(THREE,mortarArt.rank)),mat(0xffffff,{vertexColors:true,roughness:.6}),root):null;
  const mortarWarning=mortarArt?mesh(own(new THREE.RingGeometry(.94,1,64)),own(new THREE.MeshBasicMaterial({color:0xdcb76a,transparent:true,opacity:.55,side:THREE.DoubleSide,depthWrite:false})),root):null;
@@ -193,6 +197,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
    mortarStudy.visible=mortarWarning.visible=accents;mortarStudy.position.set(...q.position);mortarStudy.rotation.y=q.yaw;mortarStudy.scale.setScalar(q.scale);
    mortarWarning.position.set(...q.warning.center);mortarWarning.scale.setScalar(q.warning.radius);
   }
+  if(carapaceStudy){carapaceStudy.visible=accents&&!!mutation;if(carapaceStudy.visible)updateCarapaceArtGeometry(THREE,carapaceStudy.geometry,carapaceArt.rank,d=>mutation.surfacePoint(d,core.scale.toArray(),core.position.toArray()),{reduced});}
   if(concept){if(!accents)concept.clear();else{const input={rank:appendage.rank,sculpt:hero?heroFormSampler(form):sculptPoint,scale:posedScale,center:[0,24,0]};concept.update(appendage.form==='tendril'?{anchors:tendrilArtAnchors(input),rank:appendage.rank,reduced}:{spines:spineArtLayout(input),rank:appendage.rank,reduced});}}
   details.update(sample.growth.details,accents&&!mutation);
   // Optional cosmetic energy tissue; never a real damage beam.
