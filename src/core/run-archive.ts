@@ -21,7 +21,7 @@ export type DiscoveryId=typeof DISCOVERY_IDS[number];
 export const ACHIEVEMENT_IDS=['first-victory','chaos-victory','untouched-victory','fusion-discovery','hundred-kills','thousand-kills'] as const;
 export type AchievementId=typeof ACHIEVEMENT_IDS[number];
 export type ArchiveEntry=Readonly<{id:number;outcome:RunOutcome;difficulty:DifficultyId;challenge:ChallengeId;stage?:StageId;seed:number;elapsed:number;kills:number;damageTaken:number;goldCollected:number;goldSpent:number;level:number;build:ArchiveBuild;specializations?:SpecializationSnapshot;speciesKills?:SpeciesKills;discoveries:readonly DiscoveryId[]}>;
-export type Archive=Readonly<{version:1;revision:number;nextId:number;activeId:number|null;pending?:ArchiveEntry|null;entries:readonly ArchiveEntry[];speciesDiscovered?:readonly SpeciesId[];recordLedger?:RecordLedger;discoveries:readonly DiscoveryId[];achievements:readonly AchievementId[];totalRuns:number;victories:number;totalKills:number;bestVictorySeconds:number|null}>;
+export type Archive=Readonly<{version:1;revision:number;nextId:number;activeId:number|null;pending?:ArchiveEntry|null;entries:readonly ArchiveEntry[];speciesDiscovered?:readonly SpeciesId[];recordLedger?:RecordLedger;discoveries:readonly DiscoveryId[];achievements:readonly AchievementId[];totalRuns:number;victories:number;totalKills:number;bestVictorySeconds:number|null;bestNonAbandonedKills?:number}>;
 export type ArchiveWrite='ok'|'duplicate-or-stale'|'invalid'|'conflict'|'write-failed'|'exhausted';
 const nat=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;
 const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
@@ -31,6 +31,10 @@ function ids<T extends string>(x:unknown,allowed:readonly T[]):x is T[]{return A
 function validBuild(x:unknown):x is ArchiveBuild {return obj(x)&&(x.adaptiveMembrane===undefined||validAdaptiveRank(x.adaptiveMembrane))&&(x.serratedTissue===undefined||validSerratedRank(x.serratedTissue))&&validXpWeaponRanks(x)&&RANK_IDS.every(k=>(['handshake','neural','kinetic','fortress','tendril','bone','membrane','regeneration'].includes(k)&&x[k]===undefined)||nat(x[k])&&(x[k] as number)<=(k==='attack'||k==='speed'||k==='health'||k==='membrane'||k==='regeneration'?3:5));}
 function entry(x:unknown):x is ArchiveEntry {
  return obj(x)&&nat(x.id)&&x.id>0&&outcome(x.outcome)&&isDifficultyId(x.difficulty)&&typeof x.challenge==='string'&&Object.hasOwn(CHALLENGES,x.challenge)&&(x.stage===undefined||isStageId(x.stage))&&nat(x.seed)&&x.seed<=0xffffffff&&finite(x.elapsed)&&nat(x.kills)&&finite(x.damageTaken)&&nat(x.goldCollected)&&nat(x.goldSpent)&&nat(x.level)&&x.level>0&&validBuild(x.build)&&(x.specializations===undefined||validSpecializations(x.specializations,x.build))&&(x.speciesKills===undefined||validSpeciesKills(x.speciesKills,x.kills))&&ids(x.discoveries,DISCOVERY_IDS);
+}
+/** Legacy archives may have pruned qualifying runs; retained rows provide a lower bound. */
+function retainedBestKills(entries:readonly ArchiveEntry[]):number {
+ return entries.reduce((best,e)=>e.outcome==='abandoned'?best:Math.max(best,e.kills),0);
 }
 function valid(x:unknown):x is Archive {
  if(!obj(x)||x.version!==1||!nat(x.revision)||!nat(x.nextId)||x.nextId<1||!nat(x.totalRuns)||!nat(x.victories)||x.victories>x.totalRuns||!nat(x.totalKills)||!(x.bestVictorySeconds===null||finite(x.bestVictorySeconds))||!(x.activeId===null||(nat(x.activeId)&&x.activeId>0&&x.activeId===x.nextId-1))||!ids(x.discoveries,DISCOVERY_IDS)||!ids(x.achievements,ACHIEVEMENT_IDS)||!Array.isArray(x.entries)||x.entries.length>ARCHIVE_LIMIT||x.entries.length>x.totalRuns)return false;
@@ -46,6 +50,10 @@ function valid(x:unknown):x is Archive {
     entries.length-wins.length>x.totalRuns-x.victories||
     x.totalRuns>x.nextId-1-Number(x.activeId!==null))return false;
  if((x.victories===0)!==(x.bestVictorySeconds===null))return false;
+ const retainedKills=retainedBestKills(entries);
+ if(x.bestNonAbandonedKills!==undefined&&(!nat(x.bestNonAbandonedKills)||
+    x.bestNonAbandonedKills<retainedKills||x.bestNonAbandonedKills>x.totalKills||
+    (entries.length===x.totalRuns&&x.bestNonAbandonedKills!==retainedKills)))return false;
  const retainedBest=wins.reduce((best,e)=>Math.min(best,e.elapsed),Infinity);
  if(wins.length&&(!finite(x.bestVictorySeconds)||x.bestVictorySeconds>retainedBest))return false;
  if(entries.length===x.totalRuns&&(kills!==x.totalKills||wins.length!==x.victories||
@@ -53,7 +61,7 @@ function valid(x:unknown):x is Archive {
  return true;
 }
 const freezeEntry=(e:ArchiveEntry):ArchiveEntry=>Object.freeze({id:e.id,outcome:e.outcome,difficulty:e.difficulty,challenge:e.challenge,stage:e.stage??'laboratory',seed:e.seed,elapsed:e.elapsed,kills:e.kills,damageTaken:e.damageTaken,goldCollected:e.goldCollected,goldSpent:e.goldSpent,level:e.level,build:Object.freeze({...Object.fromEntries(RANK_IDS.map(k=>[k,e.build[k]??0])),...presentXpWeaponRanks(e.build),...(e.build.serratedTissue!==undefined?{serratedTissue:e.build.serratedTissue}:{}),...(e.build.adaptiveMembrane!==undefined?{adaptiveMembrane:e.build.adaptiveMembrane}:{})} as ArchiveBuild),...(e.specializations?{specializations:Object.freeze({...e.specializations})}:{}),...(e.speciesKills?{speciesKills:snapshotSpeciesKills(e.speciesKills)}:{}),discoveries:Object.freeze([...e.discoveries])});
-const freeze=(x:Archive):Archive=>Object.freeze({version:1,revision:x.revision,nextId:x.nextId,activeId:x.activeId,pending:x.pending?freezeEntry(x.pending):null,entries:Object.freeze(x.entries.map(freezeEntry)),speciesDiscovered:Object.freeze([...(x.speciesDiscovered??[])]),recordLedger:x.recordLedger?freezeLedger(x.recordLedger):deriveLedger(x.entries,x.totalRuns),discoveries:Object.freeze([...x.discoveries]),achievements:Object.freeze([...x.achievements]),totalRuns:x.totalRuns,victories:x.victories,totalKills:x.totalKills,bestVictorySeconds:x.bestVictorySeconds});
+const freeze=(x:Archive):Archive=>Object.freeze({version:1,revision:x.revision,nextId:x.nextId,activeId:x.activeId,pending:x.pending?freezeEntry(x.pending):null,entries:Object.freeze(x.entries.map(freezeEntry)),speciesDiscovered:Object.freeze([...(x.speciesDiscovered??[])]),recordLedger:x.recordLedger?freezeLedger(x.recordLedger):deriveLedger(x.entries,x.totalRuns),discoveries:Object.freeze([...x.discoveries]),achievements:Object.freeze([...x.achievements]),totalRuns:x.totalRuns,victories:x.victories,totalKills:x.totalKills,bestVictorySeconds:x.bestVictorySeconds,bestNonAbandonedKills:x.bestNonAbandonedKills??retainedBestKills(x.entries)});
 const fresh=()=>freeze({version:1,revision:0,nextId:1,activeId:null,entries:[],discoveries:[],achievements:[],totalRuns:0,victories:0,totalKills:0,bestVictorySeconds:null});
 export function summarizeRun(id:number,r:RunReport):ArchiveEntry|null {
  const d=new Set<DiscoveryId>();
@@ -64,7 +72,9 @@ export function summarizeRun(id:number,r:RunReport):ArchiveEntry|null {
  const s=r.result,e={id,outcome:s.outcome,difficulty:r.difficulty,challenge:r.rules?.challenge??'classic',stage:r.rules?.stage??'laboratory',seed:r.rules?.seed??0,elapsed:s.elapsed,kills:s.kills,damageTaken:r.damageTaken,goldCollected:s.goldCollected,goldSpent:s.goldSpent,level:s.level,build:{...Object.fromEntries(RANK_IDS.map(k=>[k,['handshake','neural','kinetic','fortress','tendril','bone','membrane','regeneration'].includes(k)?r.build[k]??0:r.build[k]])),...presentXpWeaponRanks(r.build),...(r.build.serratedTissue!==undefined?{serratedTissue:r.build.serratedTissue}:{}),...(r.build.adaptiveMembrane!==undefined?{adaptiveMembrane:r.build.adaptiveMembrane}:{})} as ArchiveBuild,...(r.build.specializations&&Object.keys(r.build.specializations).length?{specializations:r.build.specializations}:{}),...(r.speciesKills!==undefined?{speciesKills:r.speciesKills}:{}),discoveries:[...d]};
  return entry(e)?e:null;
 }
-export type ArchiveSession=Readonly<{snapshot:Archive;beginRun:()=>{status:ArchiveWrite;id?:number};recordRun:(id:number,report:RunReport)=>ArchiveWrite;stageRun:(id:number,report:RunReport)=>ArchiveWrite;commitStaged:()=>ArchiveWrite;discardInterruptedRun:()=>ArchiveWrite}>;
+export type ArchiveUnlockEvidence=Readonly<{durable:true;practice:false;victories:number;bestKills:number;discoveries:readonly DiscoveryId[]}>;
+export type ArchiveUnlockRead=Readonly<{status:'ok';evidence:ArchiveUnlockEvidence}|{status:Exclude<ArchiveWrite,'ok'>|'practice';evidence:null}>;
+export type ArchiveSession=Readonly<{snapshot:Archive;readUnlockEvidence:(practice:boolean)=>ArchiveUnlockRead;beginRun:()=>{status:ArchiveWrite;id?:number};recordRun:(id:number,report:RunReport)=>ArchiveWrite;stageRun:(id:number,report:RunReport)=>ArchiveWrite;commitStaged:()=>ArchiveWrite;discardInterruptedRun:()=>ArchiveWrite}>;
 export type ArchiveOpen={ok:true;session:ArchiveSession}|{ok:false;reason:'corrupt'|'unsupported-version'|'unavailable';raw:string|null};
 /** Single writer required across both archive and wallet keys. Never touches GoldWallet. */
 export function openRunArchive(storage:ProfileStorage,key=ARCHIVE_KEY):ArchiveOpen {
@@ -102,11 +112,18 @@ export function openRunArchive(storage:ProfileStorage,key=ARCHIVE_KEY):ArchiveOp
   if(win){achievements.add('first-victory');if(e.difficulty==='chaos')achievements.add('chaos-victory');if(e.damageTaken===0)achievements.add('untouched-victory');}
   if(discoveries.includes('shock-bubbles')||discoveries.includes('slobber-slapper')||discoveries.includes('acid-pop')||discoveries.includes('shocking-handshake')||discoveries.includes('neural-venom')||discoveries.includes('kinetic-slam')||discoveries.includes('living-fortress'))achievements.add('fusion-discovery');
   if(totalKills>=100)achievements.add('hundred-kills');if(totalKills>=1000)achievements.add('thousand-kills');
-  return commit({...current,activeId:null,pending:null,entries:[...current.entries,e].slice(-ARCHIVE_LIMIT),speciesDiscovered:[...new Set([...(current.speciesDiscovered??[]),...speciesDiscoveries(e.speciesKills)])],recordLedger:addRecord(current.recordLedger??deriveLedger(current.entries,current.totalRuns),e),discoveries,achievements:[...achievements],totalRuns:current.totalRuns+1,victories:current.victories+(win?1:0),totalKills,bestVictorySeconds:win?Math.min(current.bestVictorySeconds??Infinity,e.elapsed):current.bestVictorySeconds});
+  return commit({...current,activeId:null,pending:null,entries:[...current.entries,e].slice(-ARCHIVE_LIMIT),speciesDiscovered:[...new Set([...(current.speciesDiscovered??[]),...speciesDiscoveries(e.speciesKills)])],recordLedger:addRecord(current.recordLedger??deriveLedger(current.entries,current.totalRuns),e),discoveries,achievements:[...achievements],totalRuns:current.totalRuns+1,victories:current.victories+(win?1:0),totalKills,bestNonAbandonedKills:Math.max(current.bestNonAbandonedKills??0,e.outcome==='abandoned'?0:e.kills),bestVictorySeconds:win?Math.min(current.bestVictorySeconds??Infinity,e.elapsed):current.bestVictorySeconds});
  }
  function summary(id:number,report:RunReport):ArchiveEntry|null{try{const e=summarizeRun(id,report);return e?freezeEntry(e):null;}catch{return null;}}
  function matches(a:ArchiveEntry,b:ArchiveEntry):boolean{return JSON.stringify(a)===JSON.stringify(b);}
  const session:ArchiveSession=Object.freeze({get snapshot(){return current;},
+ /** Trusted host must use only its ordinary archive under the exclusive profile lock.
+  * Pending/failed rows are excluded; verify raw bytes before exposing evidence. */
+ readUnlockEvidence(practice){
+  if(practice!==false)return Object.freeze({status:'practice',evidence:null});
+  const status=verifyCurrent();if(status!=='ok')return Object.freeze({status,evidence:null});
+  return Object.freeze({status:'ok',evidence:Object.freeze({durable:true,practice:false,victories:current.victories,bestKills:current.bestNonAbandonedKills??0,discoveries:current.discoveries})});
+ },
  beginRun(){const denied=blocked();if(denied)return {status:denied};if(current.activeId!==null)return {status:'duplicate-or-stale' as const};if(!Number.isSafeInteger(current.nextId+1)||!Number.isSafeInteger(current.revision+3))return {status:'exhausted' as const};const id=current.nextId,status=commit({...current,activeId:id,nextId:id+1});return status==='ok'?{status,id}:{status};},
  discardInterruptedRun(){const denied=blocked();return denied??(current.activeId===null||current.pending?'duplicate-or-stale':commit({...current,activeId:null}));},
  stageRun(id,report){const denied=blocked();if(denied)return denied;if(current.activeId!==id)return 'duplicate-or-stale';const e=summary(id,report);if(!e)return 'invalid';if(current.pending)return matches(current.pending,e)?verifyCurrent():'invalid';if(!completionCapacity(e,2))return 'exhausted';return commit({...current,pending:e});},
