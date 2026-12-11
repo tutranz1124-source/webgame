@@ -8,7 +8,8 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const host='http://127.0.0.1:4173',key='mutation-mayhem:profile';
 // D14/D15 descend from D13; preserve its inherited acceptance contract.
-const stabilizationReview=process.env.GITHUB_REF==='refs/heads/dev/g08-g14d40-animation-stabilization-review';
+const meleeReview=process.env.GITHUB_REF==='refs/heads/dev/g08-g14d41-melee-weapon-posture-review';
+const stabilizationReview=meleeReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d40-animation-stabilization-review';
 const layerReview=stabilizationReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d39-layered-recoil-review';
 const velocityReview=layerReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d38-velocity-posture-review';
 const limbReview=velocityReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d37-articulated-enemy-review';
@@ -92,6 +93,14 @@ try{
    assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:run-archive')),null);
    assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),savedProfile);
    await save();pass('G14D19 actual Piston starter core receipt, animated right hand and reversible gauntlet');
+   if(meleeReview){
+    await page.goto(url+'&meleePosture=1');await gameReady(page);assert.equal(await page.locator('#stage').getAttribute('data-melee-posture-review'),'true');await page.locator('#auto').uncheck();
+    try{
+     const h=await page.waitForFunction(()=>{const v=JSON.parse(document.querySelector('#stage').dataset.pistonEvidence??'null');return v?.receipt?.target?.hpDamage>0&&v.meleePosture?.clips?.some(c=>c.weapon==='pistonFist'&&c.attackId===v.receipt.attackId&&c.weight>0)&&v.mode==='articulated'&&v.art?.mode==='piston'?v:false;},{},{timeout:30000});
+     const v=await h.jsonValue();await h.dispose();assert.deepEqual(v.appliedBody,v.meleePosture.body);assert.ok(v.meleePosture.bodyY<0&&v.meleePosture.bodyY>=-1&&Math.abs(v.meleePosture.pitch)<=.11&&Math.abs(v.meleePosture.roll)<=.10);assert.ok(v.accepted.some(a=>a.id===v.receipt.attackId&&a.weapon==='pistonFist'));rows.push({label:'accepted melee torso and rendered Piston',value:v});await save();await page.screenshot({path:output+'/g14-melee-piston.png'});
+     await page.locator('#reduced').check();const q=await page.waitForFunction(()=>{const v=JSON.parse(document.querySelector('#stage').dataset.pistonEvidence??'null');return v?.reduced&&v.meleePosture?.clips?.length===0?v:false;});const muted=await q.jsonValue();await q.dispose();assert.equal(muted.meleePosture.bodyY,0);assert.equal(muted.meleePosture.pitch,0);assert.equal(muted.meleePosture.roll,0);await page.locator('#reduced').uncheck();assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),savedProfile);pass('G14D41 accepted Piston melee torso, actual rig and reduced-motion suppression');
+    }catch(e){rows.push({label:'melee acceptance failure',error:String(e),value:await page.locator('#stage').getAttribute('data-piston-evidence')});await save();throw e;}
+   }
    if(layerReview){
     const layerURL=url+'&heroDanger=1&combatStage=duel&visualLighting=1&visualContact=1&groundedCombat=1&combatTrace=1&contactTrace=1&contactChoreography=1&combatLayering=1';
     const startLayer=async()=>{await page.goto(layerURL);await gameReady(page);assert.equal(await page.locator('#stage').getAttribute('data-combat-layer-review'),'true');await page.locator('#auto').uncheck();assert.equal(await page.locator('#auto').isChecked(),false);};
