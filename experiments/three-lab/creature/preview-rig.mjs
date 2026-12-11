@@ -129,7 +129,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  function bone(o,x1,y1,z1,x2,y2,z2,width){a.set(x1,y1,z1);b.set(x2,y2,z2);delta.subVectors(b,a);const len=Math.max(.01,delta.length());o.position.copy(a).addScaledVector(delta,.5);o.quaternion.setFromUnitVectors(axis,delta.normalize());o.scale.set(width,len,width);}
  const curve=(arm)=>Array.from({length:4},(_,j)=>{const u=j/3;return arm.start.map((v,i)=>(1-u)**2*v+2*(1-u)*u*arm.middle[i]+u*u*arm.end[i]);});
  let lod='high',previousTime=-Infinity;
- return {root,update(sample,{reduced=false,accents=true,projectedPixels=Infinity,critical=false,allowLow=false,solvedHumanoidFrame=null,humanoidBodyOffset=[0,0]}={}){
+ return {root,update(sample,{reduced=false,accents=true,projectedPixels=Infinity,critical=false,allowLow=false,solvedHumanoidFrame=null,humanoidBodyOffset=[0,0],carapaceLayoutStudy='baseline'}={}){
   if(disposed)throw Error('Preview rig disposed');
   if(sample.kind!==kind)throw Error('Preview fixture kind mismatch');
   if(solvedHumanoidFrame&&!upright)throw RangeError('Solved humanoid frame requires upright study');
@@ -197,7 +197,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
    mortarStudy.visible=mortarWarning.visible=accents;mortarStudy.position.set(...q.position);mortarStudy.rotation.y=q.yaw;mortarStudy.scale.setScalar(q.scale);
    mortarWarning.position.set(...q.warning.center);mortarWarning.scale.setScalar(q.warning.radius);
   }
-  if(carapaceStudy){carapaceStudy.visible=accents&&!!mutation;if(carapaceStudy.visible)updateCarapaceArtGeometry(THREE,carapaceStudy.geometry,carapaceArt.rank,d=>mutation.surfacePoint(d,core.scale.toArray(),core.position.toArray()),{reduced});}
+  if(carapaceStudy){carapaceStudy.visible=accents&&!!mutation;if(carapaceStudy.visible)updateCarapaceArtGeometry(THREE,carapaceStudy.geometry,carapaceArt.rank,d=>mutation.surfacePoint(d,core.scale.toArray(),core.position.toArray()),{reduced,layout:carapaceLayoutStudy});}
   if(concept){if(!accents)concept.clear();else{const input={rank:appendage.rank,sculpt:hero?heroFormSampler(form):sculptPoint,scale:posedScale,center:[0,24,0]};concept.update(appendage.form==='tendril'?{anchors:tendrilArtAnchors(input),rank:appendage.rank,reduced}:{spines:spineArtLayout(input),rank:appendage.rank,reduced});}}
   details.update(sample.growth.details,accents&&!mutation);
   // Optional cosmetic energy tissue; never a real damage beam.
