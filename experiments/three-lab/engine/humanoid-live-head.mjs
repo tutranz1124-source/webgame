@@ -37,6 +37,7 @@ export function createHumanoidLiveHeadHost({THREE,actor,unit,palette=HUMANOID_PA
   }
   for(const o of meshes)o.visible=true;
  },poseShoulder(i,anchor){shoulders[i].position.set(...anchor);},
+ clearanceMeshes(){return [{id:'skull',mesh:head},{id:'neck',mesh:neck},{id:'pelvis',mesh:pelvis},...shoulders.map((mesh,i)=>({id:'shoulder-'+i,mesh}))];},
  protectedBounds(){return [{id:'humanoid-head',center:head.position.toArray(),radius:11},...shoulders.map((o,i)=>({id:'humanoid-shoulder'+i,center:o.position.toArray(),radius:6}))];},
  record(time,clearance){
   latest={time,visibleParts:meshes.filter(o=>o.visible).length,head:head.position.toArray(),neck:neck.position.toArray(),pelvis:pelvis.position.toArray(),shoulders:shoulders.map(o=>o.position.toArray()),eyeCenters:actor.eyeRigs.map(o=>o.position.toArray()),eyeScales:actor.eyeRigs.map(o=>o.scale.toArray()),jaw:actor.jaw.position.toArray(),maskVertices:head.geometry.attributes.position.count,maskColorCount:head.geometry.attributes.color.count,unresolvedOrganProxies:clearance.unresolved.length};

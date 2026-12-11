@@ -1171,13 +1171,13 @@ try{
   }
   await writeFile(output+'/g14-live-palette.json',JSON.stringify({commit:process.env.GITHUB_SHA,rows,scope:'actual live color variants, not purchased skins or matched geometry captures'},null,2));pass('G14 four actual live humanoid palettes preserve the existing skin catalog');
  }
- if(process.env.GITHUB_REF==='refs/heads/dev/g08-g14d13-joint-deformation-review'){
+ if(['refs/heads/dev/g08-g14d13-joint-deformation-review','refs/heads/dev/g08-g14d14-posed-clearance-review'].includes(process.env.GITHUB_REF)){
   const c=await browser.newContext({viewport:{width:1280,height:800},reducedMotion:'no-preference'}),page=await c.newPage();observe(page);
   try{
-   await page.goto(host+'/?practice=1&g08=1&profile=1&director=1&heroTorso=1&heroForm=athletic&humanoidLiveTorso=1&humanoidJointReview=1&humanoidBiped=1&humanoidCombatReview=1&humanoidLiveArms=1&humanoidLiveHead=1&humanoidTalons=1&humanoidJointDeformation=1');await gameReady(page);
+   await page.goto(host+'/?practice=1&g08=1&profile=1&director=1&heroTorso=1&heroForm=athletic&humanoidLiveTorso=1&humanoidJointReview=1&humanoidBiped=1&humanoidCombatReview=1&humanoidLiveArms=1&humanoidLiveHead=1&humanoidTalons=1&humanoidJointDeformation=1&humanoidPosedClearance=1');await gameReady(page);
    const read=async()=>JSON.parse(await page.locator('#stage').getAttribute('data-humanoid-joint-deformation-evidence'));
    await page.waitForFunction(()=>{const v=JSON.parse(document.querySelector('#stage').dataset.humanoidJointDeformationEvidence??'null');return v?.valid&&v.mode==='articulated';});
-   const idle=await read();assert.ok(idle.arms.every(x=>Number.isFinite(x.jointError)&&x.jointError<1e-4));assert.ok(idle.legs.every(x=>Number.isFinite(x.jointError)&&x.jointError<1e-4));assert.ok(idle.feet.every(x=>x.vertices>0));assert.ok(idle.hands.every(x=>x.vertices>0));
+   const idle=await read();assert.equal(idle.posedClearance.status,'sampled');const packet=idle.posedClearance.packet;assert.equal(packet.arms.length,2);assert.equal(packet.radii.length,2);assert.ok(packet.radii.every(r=>Object.values(r).every(v=>Number.isFinite(v)&&v>0)));assert.ok(packet.organs.some(o=>o.id==='torso'));assert.equal(idle.posedClearance.mutationCoverage,'partial');assert.ok(idle.arms.every(x=>Number.isFinite(x.jointError)&&x.jointError<1e-4));assert.ok(idle.legs.every(x=>Number.isFinite(x.jointError)&&x.jointError<1e-4));assert.ok(idle.feet.every(x=>x.vertices>0));assert.ok(idle.hands.every(x=>x.vertices>0));
    await page.evaluate(()=>document.activeElement?.blur());await page.keyboard.down('d');try{await page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.humanoidJointEvidence??'{}').movingFrames>5);}finally{await page.keyboard.up('d');}
    await page.locator('#pause').click();await page.waitForFunction(()=>JSON.parse(document.querySelector('#stage').dataset.humanoidJointDeformationEvidence??'null')?.paused===true);
    const moving=await read();assert.equal(moving.valid,true);assert.ok(Number.isFinite(moving.minimumY));

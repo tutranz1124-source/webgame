@@ -1,3 +1,4 @@
+import {inspectPosedArmPacket} from './engine/humanoid-posed-clearance.mjs';
 import {humanoidJointDeformationEnabled,inspectLiveHumanoidMesh} from './engine/humanoid-joint-deformation.mjs';
 import {selectLiveHumanoidPalette,pigmentSignature} from './engine/humanoid-live-palette.mjs';
 import {humanoidTalonsEnabled,createHumanoidTalonsHost} from './engine/humanoid-talons-host.mjs';
@@ -336,7 +337,9 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
   const organMotion=organMotionInput(visual,{director:useDirector,reduced,terminal:quiet});
   const clearance=playerMutation.pose({elapsed:t,weapon:quiet?{}:w,organMotion,localGrowth:heroOrgans?visual.localGrowth:undefined,quiet:!!quiet,hit:hit?.flash||0,reduced:reduced||quiet,protectedBounds:bounds,legAnchors,shockProgress:visual.fusion.progress,attachment:visual.attachment,fusion:visual.fusion,acidMorph:visual.acidMorph,fusionResponse:visual.fusionResponse,evolutionResponse:visual.evolutionResponse,actorHeading:heading,sampleTendrilPose:tendrilModule?.sampleTendrilAnchors,sampleSpinePose:creatureArt.sampleSpine});
   humanoidTalons?.applyHands({allowed:talonsAllowed,time:t});
-  if(humanoidJointDeformation)jointDeformationEvidence=inspectLiveHumanoidMesh(THREE,o,jointSample,liveArms,humanoidBiped.footMeshes());
+  if(humanoidJointDeformation){jointDeformationEvidence=inspectLiveHumanoidMesh(THREE,o,jointSample,liveArms,humanoidBiped.footMeshes());
+   if(params.get('humanoidPosedClearance')==='1')jointDeformationEvidence.posedClearance=inspectPosedArmPacket(THREE,o,jointSample,liveArms,[{id:'torso',mesh:o.core},{id:'jaw',mesh:o.jaw},{id:'gland',mesh:o.gland},{id:'gut',mesh:o.gut},...o.eyeSockets.map((mesh,i)=>({id:'eye-socket-'+i,mesh})),...(humanoidLiveHead?.clearanceMeshes()??[])]);
+  }
   humanoidLiveHead?.record(t,clearance);
   if(liveArms){const hands=o.arms.map(a=>a[3].position.toArray());liveArmEvidence={time:t,paused:sim.paused,reduced,mode:liveArms.mode,reason:liveArms.reason,requested:liveArms.requested??false,accepted:liveArms.accepted??[],hands,expected:liveArms.arms?.map(a=>a.end)??null,handBottoms:liveArms.handBottoms??null,unresolvedOrganProxies:clearance.unresolved.length};}
   if(profiling)organEvidence=organMotionEvidence(organMotion,clearance);
