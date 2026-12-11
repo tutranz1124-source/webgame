@@ -13,7 +13,9 @@ const kinds=['enemy','biter','intern','reject','professor','swarm','armored','to
 const weapons=['spit','slappy','bubble','wiring','shock','slobber','acid'];
 // Matched art-only rows consume the existing B transition sampler, not receipts.
 export function focusedEnemyLimbGalleryFixtures(){
- return ['idle','windup','recovery'].flatMap(mode=>['legacy','focused'].map(variant=>({id:'g14-enemy-limbs-'+mode+'-'+variant,kind:'enemy',mode,progression:{},focusedEnemyLimbStudy:variant==='focused'})));
+ // Ordinary enemies have no authored anticipatory phase. Keep an ordinary
+ // neutral control; use the existing charger personality for actual phase contrast.
+ return [['enemy','idle'],...['idle','windup','charge','recovery'].map(mode=>['biter',mode])].flatMap(([kind,mode])=>['legacy','focused'].map(variant=>({id:'g14-enemy-limbs-'+kind+'-'+mode+'-'+variant,kind,mode,progression:{},focusedEnemyLimbStudy:variant==='focused'})));
 }
 export function previewFixtures(){
  const out=[{id:'player-base',kind:'player',progression:{},mode:'idle'}];
