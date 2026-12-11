@@ -1,4 +1,4 @@
-import {evolutionGalleryFixtures,appendageGalleryFixtures,secretionGalleryFixtures,seedGalleryFixtures,chitinGalleryFixtures,toxicGalleryFixtures,hornGalleryFixtures,directMixedGalleryFixtures,directStudyProgression,serratedGalleryFixtures,adaptiveGalleryFixtures,heroFormGalleryFixtures,heroFaceGalleryFixtures,heroLimbGalleryFixtures,humanoidGalleryFixtures,humanoidRefinedGalleryFixtures,galleryArtCues} from './gallery-catalog.mjs';
+import {evolutionGalleryFixtures,appendageGalleryFixtures,secretionGalleryFixtures,seedGalleryFixtures,chitinGalleryFixtures,toxicGalleryFixtures,hornGalleryFixtures,directMixedGalleryFixtures,directStudyProgression,serratedGalleryFixtures,adaptiveGalleryFixtures,heroFormGalleryFixtures,heroFaceGalleryFixtures,heroLimbGalleryFixtures,humanoidGalleryFixtures,humanoidRefinedGalleryFixtures,humanoidTorsoGalleryFixtures,galleryArtCues} from './gallery-catalog.mjs';
 import {chitinReviewRows} from './chitin-blade-art.mjs';
 import {samplePlayerPresentation} from './creature-presentation.mjs';
 import {sampleEnemyTransition} from './combat-transition.mjs';
@@ -28,7 +28,7 @@ export function previewFixtures(){
  {id:'acid-morph',kind:'player',mode:'acid-fusion',progression:{acid:3,wiring:3}});
  for(const tier of [1,2,3])out.push({id:'g08-professor-form-'+tier,kind:'professor',mode:'idle',tier,progression:{},bossArt:true});
  out.push({id:'g08-professor-metamorph',kind:'professor',mode:'idle',progression:{},bossArt:true,metamorph:true});
- return [...out,...evolutionGalleryFixtures(),...appendageGalleryFixtures(),...secretionGalleryFixtures(),...seedGalleryFixtures(),...chitinGalleryFixtures(),...toxicGalleryFixtures(),...hornGalleryFixtures(),...directMixedGalleryFixtures(),...serratedGalleryFixtures(),...adaptiveGalleryFixtures(),...heroFormGalleryFixtures(),...heroFaceGalleryFixtures(),...heroLimbGalleryFixtures(),...humanoidGalleryFixtures(),...humanoidRefinedGalleryFixtures()];
+ return [...out,...evolutionGalleryFixtures(),...appendageGalleryFixtures(),...secretionGalleryFixtures(),...seedGalleryFixtures(),...chitinGalleryFixtures(),...toxicGalleryFixtures(),...hornGalleryFixtures(),...directMixedGalleryFixtures(),...serratedGalleryFixtures(),...adaptiveGalleryFixtures(),...heroFormGalleryFixtures(),...heroFaceGalleryFixtures(),...heroLimbGalleryFixtures(),...humanoidGalleryFixtures(),...humanoidRefinedGalleryFixtures(),...humanoidTorsoGalleryFixtures()];
 }
 export function sampleFixture(previous,fixture,time,reduced=false){
  const t=Number.isFinite(time)?Math.max(0,time):0;

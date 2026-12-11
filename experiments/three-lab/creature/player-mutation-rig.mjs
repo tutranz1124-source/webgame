@@ -13,8 +13,8 @@ import {readArtSpecializations,forkTipAnchors,acceptedTendrilPose,acceptedSpineP
 import {createOrganicLimb} from './organic-limb.mjs';
 import {createNeckUVGeometry} from './neck-uv.mjs';
 
-export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank,heroDetail=false,heroForm='classic',heroMaterials=false,torsoUnitGeometry=unitGeometry,torsoMaterial=null,bodyDuration=0,playerSkinPattern,limbMaterial=null,appendageLimbFactory=null,neckMaterial=null}){
- const controller=createCreatureController({bodyDuration,heroDetail,heroForm}),nodes=new Map(),appendages=new Map(),anchors=new Map(),baseAnchors=new Map();
+export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,bank,heroDetail=false,heroForm='classic',heroTorsoStudy='baseline',torsoPigment=null,heroMaterials=false,torsoUnitGeometry=unitGeometry,torsoMaterial=null,bodyDuration=0,playerSkinPattern,limbMaterial=null,appendageLimbFactory=null,neckMaterial=null}){
+ const controller=createCreatureController({bodyDuration,heroDetail,heroForm,heroTorsoStudy}),nodes=new Map(),appendages=new Map(),anchors=new Map(),baseAnchors=new Map();
  const pattern=createPlayerSkinPattern(playerSkinPattern);
  const geometryBank=createOrganGeometryBank(unitGeometry),passives=createPassiveRig({THREE,actor,geometryBank,bank});
  // A distinct Horn template never increases the other organs' topology.
@@ -44,7 +44,7 @@ export function createPlayerMutationRig({THREE,actor,unitGeometry,baseGeometry,b
   if(surface!==result.surface){
    const g=bodyDuration>0&&ownedCore?ownedCore:torsoUnitGeometry.clone(),p=g.attributes.position,original=torsoUnitGeometry.attributes.position;
    for(let i=0;i<p.count;i++)p.setXYZ(i,...result.surface.sculpt(original.getX(i),original.getY(i),original.getZ(i),'player'));
-   if(torsoMaterial)applyLivingSkin(THREE,g,torsoUnitGeometry,'player',5*Math.max(...Object.values(result.surface.weights)),pattern);
+   if(torsoMaterial){applyLivingSkin(THREE,g,torsoUnitGeometry,'player',5*Math.max(...Object.values(result.surface.weights)),pattern);if(torsoPigment)torsoPigment(THREE,g,torsoUnitGeometry);}
    p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();
    actor.core.geometry=g;if(ownedCore!==g)ownedCore?.dispose();ownedCore=g;
    surface=result.surface;anchors.clear();
