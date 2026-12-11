@@ -8,7 +8,8 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const host='http://127.0.0.1:4173',key='mutation-mayhem:profile';
 // D14/D15 descend from D13; preserve its inherited acceptance contract.
-const limbReview=process.env.GITHUB_REF==='refs/heads/dev/g08-g14d37-articulated-enemy-review';
+const velocityReview=process.env.GITHUB_REF==='refs/heads/dev/g08-g14d38-velocity-posture-review';
+const limbReview=velocityReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d37-articulated-enemy-review';
 const wristReview=limbReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d36-piston-wrist-review';
 const choreographyReview=wristReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d35-contact-choreography-review';
 const livingContactReview=choreographyReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d34-living-contact-review';
@@ -89,6 +90,19 @@ try{
    assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:run-archive')),null);
    assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),savedProfile);
    await save();pass('G14D19 actual Piston starter core receipt, animated right hand and reversible gauntlet');
+   if(velocityReview){
+    const vurl=url.replace('&pistonFixture=1','')+'&combatStage=duel&battlefield=bridge&bridgeOpening=paced&bridgeSize=compact&groundedCombat=1&velocityPosture=1';
+    await page.goto(vurl);await gameReady(page);assert.equal(await page.locator('#stage').getAttribute('data-velocity-review'),'true');assert.equal(await page.locator('#auto').isChecked(),false);
+    const captures=[];
+    const capture=async mode=>{const h=await page.waitForFunction(mode=>{const v=JSON.parse(document.querySelector('#stage').dataset.velocityEvidence??'null'),p=v?.player;if(!p||!v.feet||v.feet.floorBottoms.some(y=>y< -1e-5))return false;const magnitude=Math.hypot(p.pitch,p.roll);if(mode==='move')return p.moving&&p.speed>0&&magnitude>.002?v:false;if(mode==='settle')return !p.moving&&p.speed<1e-5&&p.settling?v:false;if(mode==='neutral')return !p.moving&&!p.settling&&magnitude===0?v:false;if(mode==='reduced')return v.reduced&&p.pitch===0&&p.roll===0&&p.bodyY===0?v:false;return false;},mode,{timeout:10000});const v=await h.jsonValue();await h.dispose();captures.push({mode,v});rows.push({label:'actual velocity '+mode,value:v});await save();return v;};
+    try{
+     await capture('neutral');await page.evaluate(()=>document.activeElement?.blur());await page.keyboard.down('d');try{await capture('move');}finally{await page.keyboard.up('d');}
+     await capture('settle');await capture('neutral');
+     await page.keyboard.down('s');try{await capture('move');}finally{await page.keyboard.up('s');}
+     await page.locator('#reduced').check();await capture('reduced');await page.screenshot({path:output+'/g14-velocity-reduced.png'});await page.locator('#reduced').uncheck();
+     assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),savedProfile);assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:run-archive')),null);pass('G14D38 actual compact fixed-step movement, braking, direction change and reduced pose');
+    }catch(e){rows.push({label:'velocity acceptance failure',error:String(e),value:await page.locator('#stage').getAttribute('data-velocity-evidence')});await save();throw e;}
+   }
    if(wristReview){
     await page.goto(url+'&pistonWrist=1');await gameReady(page);assert.equal(await page.locator('#stage').getAttribute('data-piston-wrist-review'),'true');
     let h;try{h=await page.waitForFunction(()=>{const v=JSON.parse(document.querySelector('#stage').dataset.pistonEvidence??'null');return v?.art?.mode==='piston'&&v.wristAlignment?.mode==='aligned'&&v.receipt?.target?.hpDamage>0&&v.motion?.piston?.id===v.receipt.attackId?v:false;},{},{timeout:30000});}catch(e){rows.push({label:'wrist acceptance failure',error:String(e),value:JSON.parse(await page.locator('#stage').getAttribute('data-piston-evidence')??'null')});await save();throw e;}

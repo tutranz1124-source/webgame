@@ -20,7 +20,7 @@ function transform(v,b,vector=false){
  * Existing B director body transform is reused; optional small upright
  * balance counter-lean is bounded and only affects the visual body.
  * Host applies returned body transform ONCE to torso and sockets. */
-export function sampleHumanoidPosture({joints,anchors,body,hipDeltas=zero(),shoulderDeltas=zero(),stance=null,moving=false,neutral=false,terminal=false,balance=false,groundedCombat=false,starterInput=null}={}){
+export function sampleHumanoidPosture({joints,anchors,body,hipDeltas=zero(),shoulderDeltas=zero(),stance=null,moving=false,neutral=false,terminal=false,balance=false,groundedCombat=false,starterInput=null,velocityPostureEnabled=false,velocityPosture=null}={}){
  if(!joints||!finite(joints.bodyLift)||joints.bodyLift<0||joints.bodyLift>32||!finite(joints.legUpper)||!finite(joints.legLower)||
  !Array.isArray(anchors)||anchors.length!==2||anchors.some(a=>!vec(a?.hip)||!vec(a?.foot)||!vec(a?.arm?.start)||!vec(a?.arm?.middle)||!vec(a?.arm?.end))||
  !body||![body.y,body.pitch,body.roll].every(finite)||!vec(body.scale)||body.scale.some(v=>v<=0)||!pair(hipDeltas)||!pair(shoulderDeltas))throw new RangeError('Invalid upright joint contract');
@@ -34,9 +34,11 @@ export function sampleHumanoidPosture({joints,anchors,body,hipDeltas=zero(),shou
  const power=clip?(.8+.1*(rank-1))*clip.weight:0;
  const drive=clip?power*(1-.55*clip.arc):0;
  const sink=clip?.arc??0;
- const b=freeze({y:body.y+joints.bodyLift-.65*power*(.4+.6*sink),
-  pitch:body.pitch+.085*drive*(clip?.dz??0),
-  roll:body.roll+counter-.075*drive*(clip?.dx??0)+.018*drive,
+ // Optional authoritative velocity accent, before sockets/IK; no foot or root changes.
+ const v=velocityPostureEnabled===true&&!neutral&&!terminal&&velocityPosture&&[velocityPosture.pitch,velocityPosture.roll,velocityPosture.bodyY].every(finite)?velocityPosture:null;
+ const b=freeze({y:body.y+joints.bodyLift-.65*power*(.4+.6*sink)+bound(v?.bodyY,-.35,0),
+  pitch:body.pitch+.085*drive*(clip?.dz??0)+bound(v?.pitch,-.085,.085),
+  roll:body.roll+counter-.075*drive*(clip?.dx??0)+.018*drive+bound(v?.roll,-.075,.075),
   scale:freeze(body.scale.slice())});
  const hips=anchors.map((a,i)=>transform(add(a.hip,hipDeltas[i],.35),b));
  const shoulders=anchors.map((a,i)=>transform(add(a.arm.start,shoulderDeltas[i],.45),b));

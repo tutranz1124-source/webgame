@@ -20,7 +20,7 @@ export function createHumanoidJointReview(enabled,combatEnabled=false,attachment
   const {body,bodyOffset=[0,0],hipDeltas,shoulderDeltas,legacyHands,stance,moving,terminal,reduced}=input;
   const grounded=input.groundedCombat===true&&combatEnabled===true&&!!input.visual?.animation&&!(input.visual?.attack?.gland?.visible===true&&input.visual.attack.gland.attachment==='dominant-hand');
   const starterInput=grounded&&input.starterInput?{...input.starterInput,heading:input.visual.animation.heading??input.starterInput.heading}:null;
-  const p=sampleHumanoidPosture({joints:HUMANOID_JOINTS,anchors,body,hipDeltas,shoulderDeltas,stance,moving,terminal,neutral:reduced,groundedCombat:grounded,starterInput});
+  const p=sampleHumanoidPosture({joints:HUMANOID_JOINTS,anchors,body,hipDeltas,shoulderDeltas,stance,moving,terminal,neutral:reduced,groundedCombat:grounded,starterInput,velocityPostureEnabled:input.velocityPostureEnabled===true,velocityPosture:input.velocityPosture});
   const groundedEvidence=grounded?{enabled:true,delta:[p.body.y-(body.y+HUMANOID_JOINTS.bodyLift),p.body.pitch-body.pitch,p.body.roll-body.roll],body:[p.body.y,p.body.pitch,p.body.roll]}:null;
   const [ox,oz]=bodyOffset;
   const combat=combatEnabled?sampleCombatWristReview(p,{...input,bodyOffset}):null;
