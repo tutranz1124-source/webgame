@@ -1,6 +1,6 @@
 import {ADAPTIVE_RULES,validAdaptiveRank} from './adaptive-membrane.ts';
 import {SERRATED_RULES,serratedDamage,validSerratedRank} from './serrated-tissue.ts';
-import {XP_WEAPON_IDS,XP_WEAPON_CATALOG,isXpWeaponId,xpWeaponEnabled,enabledXpWeaponIds,type XpWeaponId} from './xp-weapon-registry.ts';
+import {XP_WEAPON_IDS,XP_WEAPON_CATALOG,isXpWeaponId,xpWeaponEnabled,enabledXpWeaponIds,availableStarterWeapons,type StarterWeaponId,type XpWeaponId} from './xp-weapon-registry.ts';
 import {specializationOptions,validSpecialization,validSpecializations,specializedMembrane,specializedRegeneration,type SpecializationId,type SpecializableId,type SpecializationSnapshot} from './specialization.ts';
 import {EVOLUTION_CATALOG,EVOLUTION_IDS,evolutionDamage,evolutionFootprint,CAPSTONE_RULES,type EvolutionId} from './evolution.ts';
 import { activeWeaponSlots, MAX_ACTIVE_WEAPONS, sourceConsumed, validFusionRanks, resolveFusion, sameFusion, type FusionPreview, FUSION_CATALOG } from './fusion.ts';
@@ -53,6 +53,9 @@ export class Progression {
   readonly chitinBladesEnabled:boolean;
   toxicGlands=0;
   readonly toxicGlandsEnabled:boolean;
+  pistonFist=0;
+  readonly pistonFistEnabled:boolean;
+  readonly starterWeapon:StarterWeaponId;
   bioelectricHorn=0;
   readonly bioelectricHornEnabled:boolean;
   readonly evolutionEnabled:boolean;
@@ -76,7 +79,7 @@ export class Progression {
   }
   private history:FusionPreview[] = [];
   // Until the attack and confirmation UI ship, the normal game never opts in.
-  constructor(fusionEnabled=false,experimentalFusion=false,g08Fusion=false,evolutionEnabled=false,specializationEnabled=false,capstonesEnabled=false,fusionCapstonesEnabled=false,acidTrailEnabled=false,parasiteSeedsEnabled=false,chitinBladesEnabled=false,toxicGlandsEnabled=false,bioelectricHornEnabled=false,serratedTissueEnabled=false,adaptiveMembraneEnabled=false,cosmeticOnlyGold=false){this.cosmeticOnlyGold=cosmeticOnlyGold===true;this.adaptiveMembraneEnabled=evolutionEnabled&&adaptiveMembraneEnabled===true;this.serratedTissueEnabled=evolutionEnabled&&serratedTissueEnabled===true;this.bioelectricHornEnabled=evolutionEnabled&&bioelectricHornEnabled===true;this.toxicGlandsEnabled=evolutionEnabled&&toxicGlandsEnabled===true;this.chitinBladesEnabled=evolutionEnabled&&chitinBladesEnabled===true;this.parasiteSeedsEnabled=evolutionEnabled&&parasiteSeedsEnabled===true;this.acidTrailEnabled=evolutionEnabled&&acidTrailEnabled===true;this.fusionCapstonesEnabled=fusionEnabled&&experimentalFusion&&g08Fusion&&fusionCapstonesEnabled===true;this.evolutionEnabled=evolutionEnabled;this.capstonesEnabled=evolutionEnabled&&capstonesEnabled===true;this.specializationEnabled=evolutionEnabled&&specializationEnabled;this.g08Fusion=g08Fusion;this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;}
+  constructor(fusionEnabled=false,experimentalFusion=false,g08Fusion=false,evolutionEnabled=false,specializationEnabled=false,capstonesEnabled=false,fusionCapstonesEnabled=false,acidTrailEnabled=false,parasiteSeedsEnabled=false,chitinBladesEnabled=false,toxicGlandsEnabled=false,bioelectricHornEnabled=false,serratedTissueEnabled=false,adaptiveMembraneEnabled=false,cosmeticOnlyGold=false,pistonFistEnabled=false,starterWeapon:StarterWeaponId='spit'){this.pistonFistEnabled=pistonFistEnabled===true;this.starterWeapon=starterWeapon;if(!availableStarterWeapons(this).includes(starterWeapon))throw new RangeError('Unavailable starter weapon');this.spit=0;this[starterWeapon]=1;this.cosmeticOnlyGold=cosmeticOnlyGold===true;this.adaptiveMembraneEnabled=evolutionEnabled&&adaptiveMembraneEnabled===true;this.serratedTissueEnabled=evolutionEnabled&&serratedTissueEnabled===true;this.bioelectricHornEnabled=evolutionEnabled&&bioelectricHornEnabled===true;this.toxicGlandsEnabled=evolutionEnabled&&toxicGlandsEnabled===true;this.chitinBladesEnabled=evolutionEnabled&&chitinBladesEnabled===true;this.parasiteSeedsEnabled=evolutionEnabled&&parasiteSeedsEnabled===true;this.acidTrailEnabled=evolutionEnabled&&acidTrailEnabled===true;this.fusionCapstonesEnabled=fusionEnabled&&experimentalFusion&&g08Fusion&&fusionCapstonesEnabled===true;this.evolutionEnabled=evolutionEnabled;this.capstonesEnabled=evolutionEnabled&&capstonesEnabled===true;this.specializationEnabled=evolutionEnabled&&specializationEnabled;this.g08Fusion=g08Fusion;this.fusionEnabled=fusionEnabled;this.experimentalFusion=experimentalFusion;}
   get fusionHistory():ReadonlyArray<FusionPreview>{return Object.freeze([...this.history]);}
   attack = 0;
   speed = 0;

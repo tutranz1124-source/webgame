@@ -1,15 +1,17 @@
+import {PISTON_RULES,pistonStats} from './piston-fist.ts';
 import {HORN_RULES,hornStats} from './bioelectric-horn.ts';
 import {TOXIC_GLAND_RULES,toxicStats} from './toxic-glands.ts';
 import {CHITIN_RULES,chitinStats} from './chitin-blades.ts';
 import {PARASITE_RULES,parasiteDamage} from './parasite-seeds.ts';
 import {ACID_TRAIL_RULES,acidTrailStats} from './acid-trail.ts';
 
-// Canonical metadata for the XP-only direct-weapon expansion. Combat timing remains in each weapon module.
-export const XP_WEAPON_IDS=Object.freeze(['acidTrail','parasiteSeeds','chitinBlades','toxicGlands','bioelectricHorn'] as const);
+// Canonical metadata for direct XP weapons, including opt-in G14 starter families. Combat timing remains in each weapon module.
+export const XP_WEAPON_IDS=Object.freeze(['acidTrail','parasiteSeeds','chitinBlades','toxicGlands','bioelectricHorn','pistonFist'] as const);
 export type XpWeaponId=typeof XP_WEAPON_IDS[number];
 export type XpWeaponRanks=Readonly<Partial<Record<XpWeaponId,number>>>;
 export type XpWeaponGates=Readonly<Partial<Record<`${XpWeaponId}Enabled`,boolean>>>;
 export const XP_WEAPON_CATALOG=Object.freeze({
+ pistonFist:Object.freeze({name:PISTON_RULES.name,maxRank:PISTON_RULES.maxRank,rangeKind:'melee',baseScore:38,pressureScore:1,description:(rank:number)=>{const s=pistonStats(rank+1);return `Rank ${rank} → ${rank+1}: ${s.damage} damage · range ${s.range} · one target · ${PISTON_RULES.interval}s base interval · XP only.`;}}),
  acidTrail:Object.freeze({name:ACID_TRAIL_RULES.name,maxRank:ACID_TRAIL_RULES.maxRank,rangeKind:'melee',baseScore:34,pressureScore:3,description:(rank:number)=>{const next=rank+1,s=acidTrailStats(next);return `Rank ${rank} → ${next}: persistent pools · ${s.damage} damage every ${ACID_TRAIL_RULES.tickInterval}s · radius ${s.radius} · lasts ${ACID_TRAIL_RULES.lifetime}s · overlapping pools do not stack · XP only.`;}}),
  parasiteSeeds:Object.freeze({name:PARASITE_RULES.name,maxRank:PARASITE_RULES.maxRank,rangeKind:'ranged',baseScore:40,pressureScore:2,description:(rank:number)=>{const next=rank+1;return `Rank ${rank} → ${next}: attach to a nearby enemy · ${parasiteDamage(next)} damage after ${PARASITE_RULES.delay}s · may infect one nearby enemy for 60% damage · no further spread · XP only.`;}}),
  chitinBlades:Object.freeze({name:CHITIN_RULES.name,maxRank:CHITIN_RULES.maxRank,rangeKind:'melee',baseScore:38,pressureScore:3,description:(rank:number)=>{const next=rank+1,s=chitinStats(next);return `Rank ${rank} → ${next}: ${s.count} orbiting blades · ${s.damage} contact damage · orbit radius ${s.radius} · shared ${CHITIN_RULES.contactCooldown}s per-enemy hit cooldown · XP only.`;}}),
@@ -38,3 +40,9 @@ export function xpWeaponScore(id:XpWeaponId,rank:number,pressure:number):number{
 export function hasXpWeaponKind(state:XpWeaponRanks,kind:'melee'|'ranged'):boolean{
  return XP_WEAPON_IDS.some(id=>XP_WEAPON_CATALOG[id].rangeKind===kind&&(state[id]??0)>0);
 }
+
+// Host exposes only starters whose presentation has been integrated and approved.
+export const STARTER_WEAPON_IDS=Object.freeze(['spit','slappy','bubble','wiring','pistonFist'] as const);
+export type StarterWeaponId=typeof STARTER_WEAPON_IDS[number];
+export function isStarterWeaponId(id:unknown):id is StarterWeaponId{return typeof id==='string'&&(STARTER_WEAPON_IDS as readonly string[]).includes(id);}
+export function availableStarterWeapons(gates:XpWeaponGates):readonly StarterWeaponId[]{return Object.freeze(STARTER_WEAPON_IDS.filter(id=>id!=='pistonFist'||xpWeaponEnabled(gates,id)));}
