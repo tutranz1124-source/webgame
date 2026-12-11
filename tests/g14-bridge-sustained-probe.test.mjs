@@ -1,0 +1,99 @@
+// Diagnostic matched fresh starts. No injected ranks, HP, enemies, wallet or movement overrides.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {VisualCombat} from '../src/core/visual-combat.ts';
+import {GoldWallet} from '../src/core/gold-economy.ts';
+import {DEFAULT_AUTO_UPGRADE} from '../src/core/auto-upgrade.ts';
+import {autoPilot} from '../src/core/auto-pilot.ts';
+import {STEP,RADIUS,withinBattlefield,bridgeSpawnAnchor,bridgeSpawnDistance,bridgeMachineSites} from '../src/core/feasibility.ts';
+import {MACHINE_RULES} from '../src/core/unstable.ts';
+const LIMIT=300,seed=17,zero={x:0,y:0};
+const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:false,style:'balanced',buildAware:true};
+const round=n=>Math.round(n*1000)/1000;
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function run(starter,control,size){
+ const wallet=new GoldWallet(0),s=new VisualCombat(false,wallet,false,false,{
+  battlefield:'bridge',bridgeSize:size,seed,starterWeapon:starter,pistonFist:true,returningSpine:true,
+  bridgeOpeningPacing:true,selectableStartersOnly:true,cosmeticOnlyGold:true,pauseOnLevelUp:false,
+  advancedBoss:true,encounterWaves:true
+ },false,true,false);
+ s.setPause('start',false);assert.equal(s.progression.level,1);assert.equal(s.progression[starter],1);assert.equal(s.progression.activeSlots,1);
+ const anchors=Array.from({length:8},(_,i)=>bridgeSpawnAnchor(i,size)),sites=bridgeMachineSites(size);
+ const congestion={samples:0,noLegalAnchor:0,playerBlocksAll:0,enemyBlocksAllRemaining:0,oneLegalAnchor:0,peakActors:0,peakActive:0,closePairSamples:0};
+ const machine={eligibleSamples:0,unavailableSamples:0,playerBlocksAll:0,enemyBlocksAllRemaining:0,clearSiteWithoutMachine:0,availableAt:null,firstOpenOpportunity:null,openOpportunitySamples:0,nearestDistance:null};
+ const pressure={ordinaryContacts:0,specialContacts:0,hpImpacts:0,damage:0,byKind:{},outgoingHpImpacts:0};
+ const seen=new Set(),roles={},checkpoints=[];let cursor=0,specialCursor=0,offer=null,offerAt=0,movement=0,still=0,steps=0,minHpRatio=1,firstDamage=null;
+ for(let i=0;i<LIMIT*60&&!s.runResult;i++){
+  if(s.progression.offer!==offer){offer=s.progression.offer;offerAt=s.elapsed;}
+  if(offer&&s.elapsed-offerAt+1e-9>=.5)assert.equal(s.autoUpgrade(policy).kind,'xp');
+  const p={...s.position},at=s.elapsed;
+  s.advance(STEP,control==='stationary'?zero:autoPilot(s,{mode:'anchored'}));
+  assert.ok(s.elapsed>at);steps++;
+  const moved=dist(p,s.position);movement+=moved;still+=Number(moved<=1e-8);
+  const packet=s.drainArsenalPresentation();s.drainEvolutionCues();s.drainFusionCues();
+  const impacts=s.drainImpacts(),byId=new Map(impacts.map(q=>[q.id,q]));
+  for(const q of impacts)if(q.target===-1){pressure.hpImpacts++;pressure.damage+=q.amount;pressure.byKind[q.kind]=(pressure.byKind[q.kind]??0)+1;firstDamage??=s.elapsed;}else pressure.outgoingHpImpacts++;
+  for(const [w,special] of [[s.enemyContactReceiptWindow(cursor),false],[s.enemyAttackDamageReceiptWindow(specialCursor),true]]){
+   assert.equal(w.gap,false);
+   for(const q of w.receipts){
+    if(special)pressure.specialContacts++;else pressure.ordinaryContacts++;
+    if(q.hpDamage>0){const hit=byId.get(q.impactId);assert.ok(hit&&hit.target===-1);assert.equal(hit.amount,q.hpDamage);}
+    else assert.equal(q.impactId,null);
+   }
+   if(special)specialCursor=w.latestId;else cursor=w.latestId;
+  }
+  for(const e of s.enemies)if(!seen.has(e.id)){seen.add(e.id);const role=e.boss?'boss':e.elite?'elite':e.charger?'charger':e.shooter?'shooter':'other';roles[role]=(roles[role]??0)+1;}
+  congestion.peakActors=Math.max(congestion.peakActors,s.enemies.length);
+  const live=s.enemies.filter(e=>e.hp>0),active=live.filter(e=>(e.emergesAt??0)<=s.elapsed);
+  congestion.peakActive=Math.max(congestion.peakActive,active.length);
+  minHpRatio=Math.min(minHpRatio,s.hp/s.progression.maxHp);
+  assert.ok(withinBattlefield(s.position,s.battleBounds,RADIUS));assert.ok(s.enemies.every(e=>withinBattlefield(e,s.battleBounds,RADIUS)));
+  assert.ok(s.enemies.length<=36&&s.progression.activeSlots<=4);
+  if(packet.spine)assert.ok(withinBattlefield(packet.spine,s.battleBounds));
+  if(s.machinePosition){
+   machine.availableAt??=s.elapsed;assert.ok(withinBattlefield(s.machinePosition,s.battleBounds,RADIUS));
+   assert.ok(sites.some(q=>dist(q,s.machinePosition)<1e-8));
+   machine.nearestDistance=machine.nearestDistance===null?s.machineDistance:Math.min(machine.nearestDistance,s.machineDistance);
+   if(s.canOpenMachine)machine.firstOpenOpportunity??=s.elapsed;
+  }
+  // Sample geometry at 1Hz, not exact internal spawn attempts or actual collision obstruction.
+  if(steps%60===0||s.runResult){
+   congestion.samples++;
+   const eligible=anchors.filter(q=>dist(q,s.position)>=bridgeSpawnDistance(size));
+   const legal=eligible.filter(q=>live.every(e=>dist(e,q)>=30));
+   if(!legal.length){congestion.noLegalAnchor++;if(!eligible.length)congestion.playerBlocksAll++;else congestion.enemyBlocksAllRemaining++;}
+   if(legal.length===1)congestion.oneLegalAnchor++;
+   if(active.some((a,i)=>active.slice(i+1).some(b=>dist(a,b)<24)))congestion.closePairSamples++;
+   if(s.elapsed+1e-8>=MACHINE_RULES.appearAt){
+    machine.eligibleSamples++;
+    if(!s.machinePosition){
+     machine.unavailableSamples++;
+     const allowed=sites.filter(q=>dist(q,s.position)>=MACHINE_RULES.playerClearance);
+     const clear=allowed.filter(q=>live.every(e=>dist(e,q)>=MACHINE_RULES.enemyClearance));
+     if(!allowed.length)machine.playerBlocksAll++;else if(!clear.length)machine.enemyBlocksAllRemaining++;else machine.clearSiteWithoutMachine++;
+    }
+    if(s.canOpenMachine)machine.openOpportunitySamples++;
+   }
+   const xp=s.xpEconomy,r=s.runStats;assert.equal(xp.earned,xp.collected+xp.pending);assert.equal(wallet.balance,r.goldCollected);assert.equal(r.goldSpent,0);assert.equal(r.autoGoldSpent,0);
+   if(steps%3600===0||s.runResult)checkpoints.push({at:round(s.elapsed),hp:s.hp,level:r.level,kills:r.kills,actors:s.enemies.length,xp:r.xpCollected});
+  }
+ }
+ const r=s.runStats,xp=s.xpEconomy;assert.equal(xp.earned,xp.collected+xp.pending);assert.equal(wallet.balance,r.goldCollected);assert.equal(r.goldSpent,0);
+ assert.ok(steps>0);if(control==='stationary')assert.equal(movement,0);
+ return {starter,control,size,seed,elapsed:round(s.elapsed),outcome:s.runResult?.outcome??'sample-limit',level:r.level,kills:r.kills,xpPerMinute:round(xp.collected*60/s.elapsed),movement:round(movement),stillFraction:round(still/steps),minHpRatio:round(minHpRatio),firstDamage:firstDamage===null?null:round(firstDamage),spawned:seen.size,roles,
+  congestion,machine:{...machine,availableAt:machine.availableAt===null?null:round(machine.availableAt),firstOpenOpportunity:machine.firstOpenOpportunity===null?null:round(machine.firstOpenOpportunity),nearestDistance:machine.nearestDistance===null?null:round(machine.nearestDistance)},
+  pressure:{...pressure,damage:round(pressure.damage)},checkpoints};
+}
+test('matched 300-second bridge diagnostic: sustained pressure, anchor clearance and machine opportunity',()=>{
+ const rows=[];
+ for(const starter of ['pistonFist','returningSpine'])for(const control of ['stationary','anchored']){
+  const wide=run(starter,control,'wide'),compact=run(starter,control,'compact');
+  rows.push({starter,control,wide,compact});console.log('G14_SUSTAINED_PAIR '+JSON.stringify(rows.at(-1)));
+ }
+ assert.equal(rows.length,4);
+ for(const size of ['wide','compact']){
+  const r=rows.map(q=>q[size]);
+  console.log('G14_SUSTAINED_SUMMARY '+JSON.stringify({size,pairs:r.length,survived:r.filter(q=>q.outcome==='sample-limit').length,reachedMachineTime:r.filter(q=>q.machine.eligibleSamples>0).length,machineAvailable:r.filter(q=>q.machine.availableAt!==null).length,machineOpenOpportunity:r.filter(q=>q.machine.firstOpenOpportunity!==null).length,anchorBlockedSamples:r.reduce((a,q)=>a+q.congestion.noLegalAnchor,0),samples:r.reduce((a,q)=>a+q.congestion.samples,0),damage:r.reduce((a,q)=>a+q.pressure.damage,0)}));
+ }
+ // Diagnostic outcomes are evidence, never force survival or a successful machine interaction.
+});
