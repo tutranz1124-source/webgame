@@ -8,7 +8,7 @@ export function pistonArtRank(progression,enabled){
 }
 export function createPistonHandArt({THREE,hand,pistonStyle='baseline'}){
  if(!THREE||!hand?.geometry||!hand?.material)throw RangeError('Expected existing right hand mesh');
- if(!['baseline','forged'].includes(pistonStyle))throw RangeError('Invalid Piston art style');
+ if(!['baseline','forged','siege'].includes(pistonStyle))throw RangeError('Invalid Piston art style');
  const bank=new Map();let material=null,saved=null,disposed=false;
  function restore(){
   if(!saved)return;
