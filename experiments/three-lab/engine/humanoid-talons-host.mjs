@@ -8,12 +8,12 @@ export function extremityFloorBottom(box,center,scale,matrix){
  const e=matrix.elements,base=e[1]*center[0]+e[5]*center[1]+e[9]*center[2]+e[13];
  return base+[e[1],e[5],e[9]].reduce((sum,k,i)=>{const axis=['x','y','z'][i],a=k*scale[i];return sum+a*(a>=0?box.min[axis]:box.max[axis]);},0);
 }
-export function createHumanoidTalonsHost({THREE,mergeGeometries,actor,unit}){
+export function createHumanoidTalonsHost({THREE,mergeGeometries,actor,unit,palette}){
  const owned=[],hands=actor.arms.map(a=>a[3]);let disposed=false,latest=null,handGeos,footGeo,material;
  const own=g=>(owned.push(g),g);
  try{
-  handGeos=[-1,1].map(side=>own(createHumanoidExtremityGeometry(THREE,mergeGeometries,'hand',side)));
-  footGeo=own(createHumanoidExtremityGeometry(THREE,mergeGeometries,'foot'));
+  handGeos=[-1,1].map(side=>own(createHumanoidExtremityGeometry(THREE,mergeGeometries,'hand',side,palette)));
+  footGeo=own(createHumanoidExtremityGeometry(THREE,mergeGeometries,'foot',1,palette));
   for(const g of [...handGeos,footGeo])g.computeBoundingBox();
   material=own(new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.55}));
  }catch(e){for(const g of owned)g.dispose();throw e;}
@@ -35,6 +35,6 @@ export function createHumanoidTalonsHost({THREE,mergeGeometries,actor,unit}){
     h.geometry=handGeos[i];h.material=material;return {mode:'talon',bottom,vertices:h.geometry.attributes.position.count};
    });
    latest={time,hands:rows};return latest;
-  },snapshot(){return latest;},reset(){restore();latest=null;},
+  },paletteEvidence(){const sig=g=>{const c=g.attributes.color,i=c.count-1;return [c.getX(i),c.getY(i),c.getZ(i)];};return {hands:handGeos.map(sig),foot:sig(footGeo)};},snapshot(){return latest;},reset(){restore();latest=null;},
   dispose(){if(disposed)return;disposed=true;restore();for(const g of owned)g.dispose();latest=null;}};
 }

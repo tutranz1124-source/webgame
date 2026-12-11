@@ -13,8 +13,8 @@ export function liveMaskPose(jawScale,eyeOpen){
   eyes:k.eyes.map((e,i)=>({socket:add(j.head,e),position:add(j.head,[e[0],e[1],e[2]+(i?3.5:4.5)*s*k.eyeDepth]),scale:[k.eyeScale[0],k.eyeScale[1]*eyeOpen,k.eyeScale[2]]})),
   socketScale:k.socketScale.map(v=>v*s)};
 }
-export function createHumanoidLiveHeadHost({THREE,actor,unit}){
- const j=HUMANOID_JOINTS,p=HUMANOID_PALETTE,owned=[],meshes=[];
+export function createHumanoidLiveHeadHost({THREE,actor,unit,palette=HUMANOID_PALETTE}){
+ const j=HUMANOID_JOINTS,p=palette,owned=[],meshes=[];
  const socketScales=actor.eyeSockets.map(o=>o.scale.toArray());
  let disposed=false,latest=null,head,neck,pelvis,shoulders;
  const own=v=>(owned.push(v),v);
@@ -22,7 +22,7 @@ export function createHumanoidLiveHeadHost({THREE,actor,unit}){
  const orb=(g,m,pos,size)=>{const o=new THREE.Mesh(g,m);o.position.set(...pos);o.scale.set(...size);o.visible=false;actor.body.add(o);meshes.push(o);return o;};
  try{
   const skin=mat(p.skin,.55),shadow=mat(p.shadow,.63),armor=mat(p.armor,.6),skullMat=mat(0xffffff,.55,true);
-  const skullGeo=own(createHumanoidMaskGeometry(THREE,unit)),shoulderGeo=own(createHumanoidPartGeometry(unit,'shoulder'));
+  const skullGeo=own(createHumanoidMaskGeometry(THREE,unit,palette)),shoulderGeo=own(createHumanoidPartGeometry(unit,'shoulder'));
   head=orb(skullGeo,skullMat,j.head,[7.8,9.1,7.1]);neck=orb(unit,skin,j.neck,[4.6,6.2,4.4]);pelvis=orb(unit,shadow,j.pelvis,[7.5,5.8,6.1]);
   shoulders=[-1,1].map(side=>orb(shoulderGeo,armor,[side*j.shoulderX,j.shoulderY,0],[4.7,5.1,4.8]));
  }catch(e){for(const o of meshes)actor.body.remove(o);for(const x of owned)x.dispose();throw e;}
@@ -40,6 +40,6 @@ export function createHumanoidLiveHeadHost({THREE,actor,unit}){
  protectedBounds(){return [{id:'humanoid-head',center:head.position.toArray(),radius:11},...shoulders.map((o,i)=>({id:'humanoid-shoulder'+i,center:o.position.toArray(),radius:6}))];},
  record(time,clearance){
   latest={time,visibleParts:meshes.filter(o=>o.visible).length,head:head.position.toArray(),neck:neck.position.toArray(),pelvis:pelvis.position.toArray(),shoulders:shoulders.map(o=>o.position.toArray()),eyeCenters:actor.eyeRigs.map(o=>o.position.toArray()),eyeScales:actor.eyeRigs.map(o=>o.scale.toArray()),jaw:actor.jaw.position.toArray(),maskVertices:head.geometry.attributes.position.count,maskColorCount:head.geometry.attributes.color.count,unresolvedOrganProxies:clearance.unresolved.length};
- },snapshot(){return latest;},reset(){latest=null;for(const o of meshes)o.visible=false;},
+ },paletteEvidence(){const c=head.geometry.attributes.color;return {neck:neck.material.color.getHex(),pelvis:pelvis.material.color.getHex(),shoulders:shoulders.map(o=>o.material.color.getHex()),skull:[c.getX(0),c.getY(0),c.getZ(0)]};},snapshot(){return latest;},reset(){latest=null;for(const o of meshes)o.visible=false;},
  dispose(){if(disposed)return;disposed=true;for(const o of meshes)actor.body.remove(o);for(const x of owned)x.dispose();for(let i=0;i<2;i++)actor.eyeSockets[i].scale.set(...socketScales[i]);latest=null;}};
 }

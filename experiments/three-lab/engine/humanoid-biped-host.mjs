@@ -6,13 +6,13 @@ export function humanoidBipedEnabled(params,liveTorso,jointReview){
  return liveTorso===true&&jointReview===true&&params.get('humanoidBiped')==='1';
 }
 const valid=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
-export function createHumanoidBipedHost({THREE,actor,unit}){
+export function createHumanoidBipedHost({THREE,actor,unit,palette=HUMANOID_PALETTE}){
  const legs=actor.limbRig.legs;
  if(legs.length!==4)throw new RangeError('Expected four legacy player legs');
  const geometry=createHumanoidPartGeometry(unit,'boot');
  let material=null,disposed=false,latest=null;const boots=[];
  try{
-  material=new THREE.MeshStandardMaterial({color:HUMANOID_PALETTE.shadow,roughness:.63});
+  material=new THREE.MeshStandardMaterial({color:palette.shadow,roughness:.63});
   for(let i=0;i<2;i++){const boot=new THREE.Mesh(geometry,material);boot.scale.set(3.9,HUMANOID_JOINTS.footY,6.2);boot.visible=false;actor.root.add(boot);boots.push(boot);}
  }catch(e){for(const boot of boots)actor.root.remove(boot);geometry.dispose();material?.dispose();throw e;}
  return {pose(sample,options,talons=null){

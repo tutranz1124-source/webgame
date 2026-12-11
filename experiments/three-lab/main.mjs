@@ -1,3 +1,4 @@
+import {selectLiveHumanoidPalette,pigmentSignature} from './engine/humanoid-live-palette.mjs';
 import {humanoidTalonsEnabled,createHumanoidTalonsHost} from './engine/humanoid-talons-host.mjs';
 import {humanoidLiveHeadEnabled,createHumanoidLiveHeadHost} from './engine/humanoid-live-head.mjs';
 import {humanoidLiveArmsEnabled,selectHumanoidLiveArms,articulatedArmAnchors} from './engine/humanoid-live-arms.mjs';
@@ -353,12 +354,13 @@ const heroRankReview=profiling&&heroOrgans&&params.get('heroRankReview')==='1';s
 const heroTorso=createHeroTorsoHost({params,g08:g08.enabled,THREE,unitGeometry:ball});
 const humanoidLiveTorso=humanoidLiveTorsoEnabled(params,g08.enabled,heroTorso);stage.dataset.humanoidLiveTorso=String(humanoidLiveTorso);
 const humanoidJointReview=humanoidJointReviewEnabled(params,g08.enabled,useDirector,heroTorso.heroForm),humanoidReview=createHumanoidJointReview(humanoidJointReview,humanoidJointReview&&params.get('humanoidCombatReview')==='1',humanoidJointReview&&params.get('humanoidCombatReview')==='1'&&params.get('humanoidAttachmentReview')==='1');stage.dataset.humanoidJointReview=String(humanoidJointReview);
-const humanoidBiped=humanoidBipedEnabled(params,humanoidLiveTorso,humanoidJointReview)?createHumanoidBipedHost({THREE,actor:player,unit:ball}):null;stage.dataset.humanoidBiped=String(!!humanoidBiped);
+const livePalette=selectLiveHumanoidPalette(params,humanoidLiveTorso,humanoidJointReview);stage.dataset.humanoidPalette=livePalette?.id??'off';
+const humanoidBiped=humanoidBipedEnabled(params,humanoidLiveTorso,humanoidJointReview)?createHumanoidBipedHost({THREE,actor:player,unit:ball,palette:livePalette?.colors}):null;stage.dataset.humanoidBiped=String(!!humanoidBiped);
 const humanoidLiveArms=humanoidLiveArmsEnabled(params,humanoidBiped,params.get('humanoidCombatReview')==='1');stage.dataset.humanoidLiveArms=String(humanoidLiveArms);let liveArmEvidence=null;
-const humanoidLiveHead=humanoidLiveHeadEnabled(params,humanoidBiped,humanoidLiveArms)?createHumanoidLiveHeadHost({THREE,actor:player,unit:ball}):null;stage.dataset.humanoidLiveHead=String(!!humanoidLiveHead);
-const humanoidTalons=humanoidTalonsEnabled(params,humanoidLiveHead)?createHumanoidTalonsHost({THREE,mergeGeometries,actor:player,unit:ball}):null;stage.dataset.humanoidTalons=String(!!humanoidTalons);
+const humanoidLiveHead=humanoidLiveHeadEnabled(params,humanoidBiped,humanoidLiveArms)?createHumanoidLiveHeadHost({THREE,actor:player,unit:ball,palette:livePalette?.colors}):null;stage.dataset.humanoidLiveHead=String(!!humanoidLiveHead);
+const humanoidTalons=humanoidTalonsEnabled(params,humanoidLiveHead)?createHumanoidTalonsHost({THREE,mergeGeometries,actor:player,unit:ball,palette:livePalette?.colors}):null;stage.dataset.humanoidTalons=String(!!humanoidTalons);
 stage.dataset.heroTorso=JSON.stringify(heroTorso.snapshot(player.core.geometry));stage.dataset.heroForm=heroTorso.heroForm;
-const playerMutation=createPlayerMutationRig({THREE,actor:player,unitGeometry:ball,heroDetail:heroTorso.heroDetail,heroForm:heroTorso.heroForm,...(humanoidLiveTorso?{heroTorsoStudy:'integrated',torsoPigment:applyHumanoidTorsoPigment}:{}),heroMaterials,torsoUnitGeometry:heroTorso.unitGeometry,baseGeometry:cores.player,bank:playerSkin,bodyDuration:.45,torsoMaterial:base=>base===playerFlashSkin?flashMats.player:coreMats.player});
+const playerMutation=createPlayerMutationRig({THREE,actor:player,unitGeometry:ball,heroDetail:heroTorso.heroDetail,heroForm:heroTorso.heroForm,...(humanoidLiveTorso?{heroTorsoStudy:'integrated',torsoPigment:livePalette?(T,g,u)=>applyHumanoidTorsoPigment(T,g,u,livePalette.colors):applyHumanoidTorsoPigment}:{}),heroMaterials,torsoUnitGeometry:heroTorso.unitGeometry,baseGeometry:cores.player,bank:playerSkin,bodyDuration:.45,torsoMaterial:base=>base===playerFlashSkin?flashMats.player:coreMats.player});
 // Only detached enemy rigs are pooled; corpses keep their lease until removal.
 const creaturePool=createCreaturePool({scene,create:makeCreature,
  onReuse:actor=>runCreatureCleanup([()=>actor.limbRig.reset(),()=>actor.detailRig?.reset(),()=>actor.bossArt?.reset(),()=>{actor.detail='high';actor.genetics=null;actor.enemyTransition=null;}],'Creature reuse failed'),onDiscard:actor=>runCreatureCleanup([()=>actor.limbRig.dispose(),()=>actor.detailRig?.dispose(),()=>actor.bossArt?.dispose()],'Creature discard failed')});
@@ -457,7 +459,7 @@ const skinColors={base:0x687d5d,conductive:0x5d8c9c,survivor:0xb38b54,predator:0
 const skin=$('skin'),flashColor=new THREE.Color(0xffe1b9);
 function applySkin(){
  const value=skin.value;if(!journal?.cosmetics().includes(value))return;
- const hex=skinColors[value];mats.player.color.setHex(hex);coreMats.player.color.setHex(humanoidLiveTorso?0xffffff:hex);flashMats.player.color.copy(coreMats.player.color).lerp(flashColor,.55);playerFlashSkin.color.copy(mats.player.color).lerp(flashColor,.55);
+ const hex=skinColors[value];mats.player.color.setHex(livePalette?.colors.skin??hex);coreMats.player.color.setHex(humanoidLiveTorso?0xffffff:hex);flashMats.player.color.copy(coreMats.player.color).lerp(flashColor,.55);playerFlashSkin.color.copy(mats.player.color).lerp(flashColor,.55);
 }
 function refreshCosmetics(){
  const available=journal.cosmetics(),previous=skin.value;
@@ -656,6 +658,7 @@ function frame(_now,dt,frameMs){
  if(humanoidLiveArms)stage.dataset.humanoidLiveArmEvidence=JSON.stringify(liveArmEvidence);
  if(humanoidLiveHead)stage.dataset.humanoidLiveHeadEvidence=JSON.stringify(humanoidLiveHead.snapshot());
  if(humanoidTalons)stage.dataset.humanoidTalonsEvidence=JSON.stringify(humanoidTalons.snapshot());
+ if(livePalette)stage.dataset.humanoidPaletteEvidence=JSON.stringify({id:livePalette.id,skin:mats.player.color.getHex(),torso:pigmentSignature(player.core.geometry),head:humanoidLiveHead?.paletteEvidence(),extremities:humanoidTalons?.paletteEvidence(),skinOptions:[...$('skin').options].map(o=>o.value)});
  if(profiling&&pilotLinks)stage.dataset.pilotLinkEvidence=JSON.stringify({links:framePilotLinks,elapsed:sim.elapsed,paused:sim.paused,chitin:chitinHost.snapshot(),horn:hornHost.snapshot()});
  if(heroRankReview&&sim.paused&&!measuring)stage.dataset.heroRankReviewEvidence=JSON.stringify({elapsed:sim.elapsed,camera:cameraState,viewport:{width:viewportWidth,height:viewportHeight},hero:projectedHeroBounds(THREE,player,camera,viewportWidth,viewportHeight),blades:chitinHost.bladeReview(root=>projectedHeroBounds(THREE,{root},camera,viewportWidth,viewportHeight)),skin:skinTextureHost.snapshot(player.core.material,player.core.geometry,renderer),regions:regionalSurface.snapshot(player.body),form:heroTorso.heroForm,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,textures:renderer.info.memory.textures});
  if(profiling&&heroFraming&&!measuring&&frames%10===0)stage.dataset.heroFootprint=JSON.stringify({bounds:projectedHeroBounds(THREE,player,camera,viewportWidth,viewportHeight),threat:framingThreat,camera:cameraState});
