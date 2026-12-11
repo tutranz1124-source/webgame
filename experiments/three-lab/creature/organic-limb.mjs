@@ -1,3 +1,4 @@
+import {createHumanoidLimbPigment} from './humanoid-limb-pigment.mjs';
 import {heroLimbRadiusFactor} from './hero-limb-study.mjs';
 // G03.B2 — continuous cosmetic skin from authoritative presentation anchors.
 // Geometry is allocated once per limb; callers own lifecycle and shared material.
@@ -111,7 +112,7 @@ function sharedTopology(pointCount,sides){
  if(!topologyTemplates.has(key))topologyTemplates.set(key,limbTopology(pointCount,sides));
  return topologyTemplates.get(key);
 }
-export function createOrganicLimb(THREE,parent,material,pointCount,sides=8,{uv=false}={}){
+export function createOrganicLimb(THREE,parent,material,pointCount,sides=8,{uv=false,humanoidPigment=null}={}){
  const topology=sharedTopology(pointCount,sides),geometry=new THREE.BufferGeometry();
  const positions=new Float32Array(topology.rings*sides*3),normals=new Float32Array(positions.length);
  const mapped=uv?limbUVTopology(topology):null;
@@ -120,6 +121,7 @@ export function createOrganicLimb(THREE,parent,material,pointCount,sides=8,{uv=f
  const normal=new THREE.BufferAttribute(gpuNormals,3).setUsage(THREE.DynamicDrawUsage);
  geometry.setAttribute('position',position);geometry.setAttribute('normal',normal);
  if(mapped)geometry.setAttribute('uv',new THREE.BufferAttribute(mapped.uv,2));
+ if(humanoidPigment!==null){try{geometry.setAttribute('color',createHumanoidLimbPigment(THREE,topology,{...humanoidPigment,uv}));}catch(error){geometry.dispose();throw error;}}
  geometry.setIndex(new THREE.BufferAttribute(mapped?mapped.indices:topology.indices.slice(),1));
  const mesh=new THREE.Mesh(geometry,material);mesh.visible=false;parent.add(mesh);
  let disposed=false,valid=false;
