@@ -16,13 +16,13 @@ const empty=()=>freeze({runId:null,time:0,high:0,cue:null,blocked:false,terminal
  * the channel until a new run token; do not infer restart from time alone.
  * While muted, valid receipts are consumed without arming a future pose.
  * Pause retains an existing pose only at unchanged simulation time. */
-export function sampleCarapaceLifecycle(previous,{runId,time,enabled=false,progression={},attacks=[],receipts=[],paused=false,reduced=false,quiet=false,terminal=false}={}){
+export function sampleCarapaceLifecycle(previous,{runId,time,enabled=false,progression={},attacks=[],receipts=[],paused=false,reduced=false,quiet=false,neutral=false,terminal=false}={}){
  if(!token(runId)||!Number.isFinite(time)||time<0)return {state:previous??empty(),cue:null};
  const old=previous?.runId===runId?previous:null;
  const blocked=!!old&&(old.blocked||time<old.time);
  const ended=!!terminal||!!old?.terminal;
  let high=old?.high??0,cue=old?.cue??null;
- const allowed=enabled===true&&rank(progression?.reactiveCarapace)&&!reduced&&!quiet&&!ended&&!blocked;
+ const allowed=enabled===true&&rank(progression?.reactiveCarapace)&&!reduced&&!quiet&&!neutral&&!ended&&!blocked;
  const frozen=paused===true&&!!old&&time===old.time;
  if(!allowed||(paused&&!frozen))cue=null;
  const candidates=Array.isArray(attacks)&&attacks.length<=21?attacks:[];

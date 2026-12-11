@@ -19,7 +19,7 @@ test('run receipt retains a copied immutable cue through render-only frames; dup
  const replay=step(end.state,frame(1.3,.5,{receipts:[cue]}));assert.equal(replay.motion.carapace,undefined);
 });
 test('muted, paused, unmatched and stale deliveries cannot arm a later pose',()=>{
- for(const patch of [{reduced:true},{quiet:true},{enabled:false},{paused:true},{progression:{}},{attacks:[]}]){
+ for(const patch of [{reduced:true},{quiet:true},{neutral:true},{enabled:false},{paused:true},{progression:{}},{attacks:[]}]){
   const x=step(null,{...base,...patch});assert.equal(x.motion.carapace,undefined);assert.equal(x.state.high,2);
   const y=step(x.state,{...base,receipts:[cue]});assert.equal(y.motion.carapace,undefined);
  }
