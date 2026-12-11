@@ -18,7 +18,10 @@ export function createHumanoidJointReview(enabled,combatEnabled=false,attachment
  return {sample(input){
   if(!enabled)return null;
   const {body,bodyOffset=[0,0],hipDeltas,shoulderDeltas,legacyHands,stance,moving,terminal,reduced}=input;
-  const p=sampleHumanoidPosture({joints:HUMANOID_JOINTS,anchors,body,hipDeltas,shoulderDeltas,stance,moving,terminal,neutral:reduced});
+  const grounded=input.groundedCombat===true&&combatEnabled===true&&!!input.visual?.animation&&!(input.visual?.attack?.gland?.visible===true&&input.visual.attack.gland.attachment==='dominant-hand');
+  const starterInput=grounded&&input.starterInput?{...input.starterInput,heading:input.visual.animation.heading??input.starterInput.heading}:null;
+  const p=sampleHumanoidPosture({joints:HUMANOID_JOINTS,anchors,body,hipDeltas,shoulderDeltas,stance,moving,terminal,neutral:reduced,groundedCombat:grounded,starterInput});
+  const groundedEvidence=grounded?{enabled:true,delta:[p.body.y-(body.y+HUMANOID_JOINTS.bodyLift),p.body.pitch-body.pitch,p.body.roll-body.roll],body:[p.body.y,p.body.pitch,p.body.roll]}:null;
   const [ox,oz]=bodyOffset;
   const combat=combatEnabled?sampleCombatWristReview(p,{...input,bodyOffset}):null;
   const kinInput={...input,hips:p.hips.map(v=>offset(v,ox,oz)),shoulders:p.shoulders.map(v=>offset(v,ox,oz)),restHands:p.restHands.map(v=>offset(v,ox,oz)),elbowPoles:p.elbowPoles,profile:p.profile,handTargets:combat?.targets??[null,null]};
@@ -35,7 +38,7 @@ export function createHumanoidJointReview(enabled,combatEnabled=false,attachment
   const contract=reviewHumanoidJointContract(p,{hipDeltas,shoulderDeltas,bodyOffset});
   const combatEvidence=combat?finishCombatWristReview(combat,q.pose.arms,p.body,bodyOffset):null;
   if(combatEvidence){if(combatEvidence.requested&&combatEvidence.accepted.length&&!input.paused&&!terminal)acceptedMappedFrames++;if(combatEvidence.attachmentBlocked)attachmentBlockedFrames++;if(combatEvidence.targetMiss)targetMissFrames++;}
-  latest={...(attachment?{attachmentReview:attachment}:{}),...(combatEvidence?{combat:combatEvidence}:{}),contract,time:input.time,paused:!!input.paused,reduced:!!reduced,terminal:!!terminal,body:p.body,profile:p.profile,legs:q.pose.legs,arms:q.pose.arms,feet:state.feet.feet.map(f=>({x:f.x,y:f.y,z:f.z})),unreachable:q.pose.unreachable,legacyReach:reach};
+  latest={grounded:groundedEvidence,...(attachment?{attachmentReview:attachment}:{}),...(combatEvidence?{combat:combatEvidence}:{}),contract,time:input.time,paused:!!input.paused,reduced:!!reduced,terminal:!!terminal,body:p.body,profile:p.profile,legs:q.pose.legs,arms:q.pose.arms,feet:state.feet.feet.map(f=>({x:f.x,y:f.y,z:f.z})),unreachable:q.pose.unreachable,legacyReach:reach};
   return latest;
  },snapshot(){return {frames,movingFrames,unreachableFrames,legacyOutsideFrames,latest,...(attachmentReview?{attachmentReview:attachmentReview.snapshot()}:{}),...(combatEnabled?{combat:{acceptedMappedFrames,attachmentBlockedFrames,targetMissFrames}}:{})};},reset(){attachmentReview?.reset();acceptedMappedFrames=attachmentBlockedFrames=targetMissFrames=0;state=latest=null;frames=movingFrames=unreachableFrames=legacyOutsideFrames=0;}};
 }
