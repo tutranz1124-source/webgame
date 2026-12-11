@@ -3,6 +3,7 @@
 // No windup inference, clock, state mutation, root travel or damage.
 // Recoil angles REPLACE existing impact angles, never add a second reaction.
 import {sampleImpactAngles,IMPACT_LIFE} from '../../impact.mjs';
+import {sampleDirectionalReaction} from './directional-reaction.mjs';
 export const CONTACT_FOLLOW_THROUGH=.24;
 const finite=Number.isFinite;
 const id=v=>Number.isSafeInteger(v)&&v>=0;
@@ -19,7 +20,7 @@ function unique(rows){
 const latest=(a,b)=>b.born-a.born||b.id-a.id;
 export function sampleContactChoreography({enabled=false,actorId,time,heading,
  ordinaryContacts=[],impacts=[],reduced=false,quiet=false,terminal=false,
- emerging=false,specialAction=false}={}){
+ emerging=false,specialAction=false,directionalReaction=false,actorKind='enemy'}={}){
  if(enabled!==true||reduced||quiet||terminal||emerging||
  !Number.isSafeInteger(actorId)||actorId< -1||!finite(time)||time<0||!finite(heading)||
  !Array.isArray(ordinaryContacts)||ordinaryContacts.length>128||
@@ -29,7 +30,7 @@ export function sampleContactChoreography({enabled=false,actorId,time,heading,
  // Fatal reactions remain under the existing defeat director.
  const hit=accepted.filter(e=>e.target===actorId).sort(latest)[0];
  const reaction=hit&&!hit.dead&&time-hit.born<.22?
-  freeze({impactId:hit.id,...sampleImpactAngles(hit,time,heading)}):null;
+  freeze({impactId:hit.id,...(directionalReaction===true?sampleDirectionalReaction(hit,time,heading,{actorKind,specialAction}):sampleImpactAngles(hit,time,heading))}):null;
  // Ordinary melee has no accepted advance windup. Special attack phases
  // retain priority in the existing enemy personality director.
  let strike=null;
