@@ -9,16 +9,23 @@ export function canSettleVictory(s:SettlementGate):boolean {
 /** Immutable terminal receipt; recording it never credits a wallet. */
 export class RunLifecycle {
   #result:RunResult|null=null;
-  #settlement=false;
+  #settlement:'victory'|'defeat'|null=null;
   get result():RunResult|null{return this.#result;}
-  get settlementReady():boolean{return this.#settlement&&!this.#result;}
+  get settlementOutcome():'victory'|'defeat'|null{return this.#result?null:this.#settlement;}
+  get settlementReady():boolean{return this.settlementOutcome!==null;}
   phase(bossCleared:boolean):RunPhase{return this.#result?.outcome??(this.#settlement?'settlement':bossCleared?'aftermath':'running');}
   prepare(s:SettlementGate):boolean {
-    if(this.#result||!canSettleVictory(s))return false;
-    this.#settlement=true;return true;
+    if(this.#result||this.#settlement==='defeat'||!canSettleVictory(s))return false;
+    this.#settlement='victory';return true;
+  }
+  /** Opt-in defeat settlement cannot be replaced by abandonment or victory. */
+  prepareDefeat(defeated:boolean):boolean {
+    if(!defeated||this.#result||this.#settlement!==null)return false;
+    this.#settlement='defeat';return true;
   }
   finish(outcome:RunOutcome,stats:RunStats):boolean {
-    if(this.#result||(outcome==='victory'&&(!this.#settlement||!stats.bossCleared||stats.goldPending!==0)))return false;
+    if(this.#result||(outcome==='victory'&&(this.#settlement!=='victory'||!stats.bossCleared||stats.goldPending!==0))||
+      (this.#settlement==='defeat'&&(outcome!=='defeat'||stats.goldPending!==0)))return false;
     this.#result=Object.freeze({...stats,outcome});return true;
   }
 }

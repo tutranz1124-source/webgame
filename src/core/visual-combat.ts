@@ -48,7 +48,7 @@ export type ImpactKind = 'contact'|'spit'|'slap'|'bubble'|'electric'|'charge'|'b
 export type ChitinContactCue=Readonly<Vec & {id:number;bladeId:number;targetId:number;born:number;hpDamage:number;rank:number;bladeX:number;bladeY:number;bladeAngle:number;impactId:number|null}>;
 export type HornDischargeCue=Readonly<Vec & {id:number;attackId:number;rank:number;born:number;angle:number;length:number;halfWidth:number;targets:readonly Readonly<Vec&{id:number;hpDamage:number;impactId:number|null}>[]}>;
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
-export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean;acidTrail?:boolean;parasiteSeeds?:boolean;chitinBlades?:boolean;toxicGlands?:boolean;bioelectricHorn?:boolean;serratedTissue?:boolean;adaptiveMembrane?:boolean;pauseOnLevelUp?:boolean;cosmeticOnlyGold?:boolean}>;
+export type EcosystemOptions=Readonly<{exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean;acidTrail?:boolean;parasiteSeeds?:boolean;chitinBlades?:boolean;toxicGlands?:boolean;bioelectricHorn?:boolean;serratedTissue?:boolean;adaptiveMembrane?:boolean;pauseOnLevelUp?:boolean;cosmeticOnlyGold?:boolean;settleDefeatGold?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
 export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';capstone?:'execution-relay'|'momentum-shockwave'|'bastion-pulse';innerRadius?:number;phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
 export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;capstone?:EvolutionCapstone;innerRadius?:number;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number;synergy?:'fracture-burst'}>[]}>;
@@ -445,6 +445,10 @@ export class VisualCombat extends Foundation {
   get xpCollectionRadius():number{return xpMagnetRadius(this.extendedXpAttraction);}
   get xpEconomy(){const radius=this.xpCollectionRadius;let pending=0,outsideRange=0;for(const p of this.pickups){pending+=p.value;if(Math.hypot(p.x-this.position.x,p.y-this.position.y)>radius)outsideRange+=p.value;}return Object.freeze({earned:this.runXpEarned,collected:this.runXpCollected,pending,outsideRange,mergedValue:this.xpMergedValue,mergeCount:this.xpMergeCount,dropCount:this.pickups.length});}
   get runPhase():RunPhase{return this.lifecycle.phase(this.bossCleared);}
+  get settlementOutcome(){return this.lifecycle.settlementOutcome;}
+  /** Requires a host that supports settleRun() and retry before enabling. */
+  get settlesDefeatGold():boolean{return this.cosmeticOnlyGold&&this.ecosystem.settleDefeatGold===true;}
+  private settlementBusy=false;
   get runResult():RunResult|null{return this.lifecycle.result;}
   get runReport():RunReport|null{return this.terminalReport;}
   get runStats():RunStats{return this.runResult??this.captureRunStats();}
@@ -468,21 +472,40 @@ export class VisualCombat extends Foundation {
     if(this.machinePhase==='open')this.machinePhase='consumed';
     this.setPause('run-ended',true);return true;
   }
-  /** Host may retry after storage failure. No payout on defeat or abandon. */
+  private finishDefeat():void {
+    if(this.runResult||this.lifecycle.settlementReady)return;
+    if(this.settlesDefeatGold&&this.goldLoot.pendingValue>0){
+      if(this.lifecycle.prepareDefeat(this.defeated))this.setPause('settlement',true);
+      return;
+    }
+    this.finishRun('defeat');
+  }
+  /** Explicit terminal settlement; retry retains all pending loot on failure.
+   * The outcome is latched before the wallet callback; no restart or reentry. */
+  settleRun():boolean {
+    const outcome=this.lifecycle.settlementOutcome;
+    if(this.settlementBusy||!outcome||
+       (outcome==='victory'&&!canSettleVictory(this.settlementGate()))||
+       (outcome==='defeat'&&(!this.settlesDefeatGold||!this.defeated)))return false;
+    this.settlementBusy=true;
+    try{
+      const gained=this.goldLoot.claimAll(this.wallet);
+      if(gained===null)return false;
+      this.runGoldCollected+=gained;return this.finishRun(outcome);
+    }finally{this.settlementBusy=false;}
+  }
+  /** Legacy victory-only host contract remains unchanged. */
   settleVictory():boolean {
-    if(!this.lifecycle.settlementReady||!canSettleVictory(this.settlementGate()))return false;
-    const gained=this.goldLoot.claimAll(this.wallet);
-    if(gained===null)return false;
-    this.runGoldCollected+=gained;return this.finishRun('victory');
+    return this.lifecycle.settlementOutcome==='victory'&&this.settleRun();
   }
   abandonRun():boolean {
-    if(this.runResult)return false;
-    if(this.defeated){this.finishRun('defeat');return false;}
+    if(this.runResult||this.settlementBusy||this.lifecycle.settlementOutcome==='defeat')return false;
+    if(this.defeated){this.finishDefeat();return false;}
     return this.finishRun('abandoned');
   }
   override advance(delta:number,input:Vec):void {
     if(this.runResult||this.lifecycle.settlementReady)return;
-    if(this.defeated){this.finishRun('defeat');return;}
+    if(this.defeated){this.finishDefeat();return;}
     super.advance(delta,input);
   }
   private shopSession:readonly ShopQuote[]|null=null;
@@ -793,7 +816,7 @@ export class VisualCombat extends Foundation {
     if(hpDamage>0)this.reportDamage[kind]=(this.reportDamage[kind]??0)+hpDamage;
     this.incomingDamage.record(damageSource,this.elapsed,incoming,membraneAbsorbed,result?.absorbed??0,hpDamage,this.defeated,adaptivePrevented);
     this.recordImpact(-1,this.position,source,before-this.hp,this.hp<=0,kind,'player');
-    if(this.defeated){this.setPause('defeat',true);this.finishRun('defeat');return;}
+    if(this.defeated){this.setPause('defeat',true);this.finishDefeat();return;}
     if(result?.burst){this.fortressTimer=fortressPulse(this.progression.fortress).interval;this.playerRelease('fortress',this.fortressTimer,.28);const {radius,damage}=result.burst;this.cue({...this.position,weapon:'fortress',phase:'break',radius});for(const e of this.enemies)if(this.activeEnemy(e)&&Math.hypot(e.x-this.position.x,e.y-this.position.y)<=radius)this.hit(e,damage,this.position,'bubble','fortress');}
   }
   private crowdEnemy(e:Enemy):CrowdEnemy {
