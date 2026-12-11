@@ -40,3 +40,11 @@ export function sampleHumanoidPosture({joints,anchors,body,hipDeltas=zero(),shou
  const profile=freeze({halfWidth:f[0],forward:f[2],footHeight:f[1],thigh:joints.legUpper,shin:joints.legLower,upperArm:upper,forearm:lower,armHang:Math.abs(anchors[0].arm.start[1]-anchors[0].arm.end[1]),armSwing:3.5});
  return {body:b,hips,shoulders,restHands,elbowPoles,profile};
 }
+
+// Explicit coordinate conversion for D/C body-parented arm meshes.
+export function humanoidBodyVector(v,body){return transform(v,body,true);}
+export function humanoidRootToBody(v,b){
+ const x=v[0],y=v[1]-b.y,z=v[2],p=Math.cos(b.pitch),q=Math.sin(b.pitch),c=Math.cos(b.roll),s=Math.sin(b.roll);
+ const Y=p*y+q*z;
+ return [(c*x+s*Y)/b.scale[0],(-s*x+c*Y)/b.scale[1],(-q*y+p*z)/b.scale[2]];
+}
