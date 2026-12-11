@@ -1,3 +1,4 @@
+import {CARAPACE_RULES,carapaceDamage} from './reactive-carapace.ts';
 import {MORTAR_RULES,mortarStats} from './spore-mortar.ts';
 import {SPINE_RULES,spineStats} from './returning-spine.ts';
 import {PISTON_RULES,pistonStats} from './piston-fist.ts';
@@ -8,11 +9,12 @@ import {PARASITE_RULES,parasiteDamage} from './parasite-seeds.ts';
 import {ACID_TRAIL_RULES,acidTrailStats} from './acid-trail.ts';
 
 // Canonical metadata for direct XP weapons, including opt-in G14 starter families. Combat timing remains in each weapon module.
-export const XP_WEAPON_IDS=Object.freeze(['acidTrail','parasiteSeeds','chitinBlades','toxicGlands','bioelectricHorn','pistonFist','returningSpine','sporeMortar'] as const);
+export const XP_WEAPON_IDS=Object.freeze(['acidTrail','parasiteSeeds','chitinBlades','toxicGlands','bioelectricHorn','pistonFist','returningSpine','sporeMortar','reactiveCarapace'] as const);
 export type XpWeaponId=typeof XP_WEAPON_IDS[number];
 export type XpWeaponRanks=Readonly<Partial<Record<XpWeaponId,number>>>;
 export type XpWeaponGates=Readonly<Partial<Record<`${XpWeaponId}Enabled`,boolean>>>;
 export const XP_WEAPON_CATALOG=Object.freeze({
+ reactiveCarapace:Object.freeze({name:CARAPACE_RULES.name,maxRank:CARAPACE_RULES.maxRank,rangeKind:'melee',baseScore:33,pressureScore:2,description:(rank:number)=>`Rank ${rank} → ${rank+1}: ${carapaceDamage(rank+1)} retaliation damage · accepted melee HP damage only · ${CARAPACE_RULES.interval}s base cooldown · no damage reduction · XP only.`}),
  sporeMortar:Object.freeze({name:MORTAR_RULES.name,maxRank:MORTAR_RULES.maxRank,rangeKind:'ranged',baseScore:39,pressureScore:3,description:(rank:number)=>{const s=mortarStats(rank+1);return `Rank ${rank} → ${rank+1}: ${s.damage} damage · range ${s.range} · radius ${s.radius} · fixed ground blast after .65s · up to four targets · XP only.`;}}),
  returningSpine:Object.freeze({name:SPINE_RULES.name,maxRank:SPINE_RULES.maxRank,rangeKind:'ranged',baseScore:40,pressureScore:2,description:(rank:number)=>{const s=spineStats(rank+1);return `Rank ${rank} → ${rank+1}: ${s.damage} damage · outbound range ${s.range} · returns to player · up to three distinct targets across both legs · XP only.`;}}),
  pistonFist:Object.freeze({name:PISTON_RULES.name,maxRank:PISTON_RULES.maxRank,rangeKind:'melee',baseScore:38,pressureScore:1,description:(rank:number)=>{const s=pistonStats(rank+1);return `Rank ${rank} → ${rank+1}: ${s.damage} damage · range ${s.range} · one target · ${PISTON_RULES.interval}s base interval · XP only.`;}}),
@@ -46,7 +48,7 @@ export function hasXpWeaponKind(state:XpWeaponRanks,kind:'melee'|'ranged'):boole
 }
 
 // Host exposes only starters whose presentation has been integrated and approved.
-export const STARTER_WEAPON_IDS=Object.freeze(['spit','slappy','bubble','wiring','pistonFist','returningSpine','sporeMortar'] as const);
+export const STARTER_WEAPON_IDS=Object.freeze(['spit','slappy','bubble','wiring','pistonFist','returningSpine','sporeMortar','reactiveCarapace'] as const);
 export type StarterWeaponId=typeof STARTER_WEAPON_IDS[number];
 export function isStarterWeaponId(id:unknown):id is StarterWeaponId{return typeof id==='string'&&(STARTER_WEAPON_IDS as readonly string[]).includes(id);}
 export function availableStarterWeapons(gates:XpWeaponGates):readonly StarterWeaponId[]{return Object.freeze(STARTER_WEAPON_IDS.filter(id=>!isXpWeaponId(id)||xpWeaponEnabled(gates,id)));}
