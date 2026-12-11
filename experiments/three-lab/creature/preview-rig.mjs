@@ -1,3 +1,4 @@
+import {createFocusedEnemyLimbVisual} from './focused-enemy-limbs.mjs';
 import {carapaceArtDescriptor,createCarapaceArtGeometry,updateCarapaceArtGeometry} from './carapace-weapon-art.mjs';
 import {mortarArtDescriptor,mortarArtFrame,createMortarArtGeometry} from './mortar-weapon-art.mjs';
 import {prepareHumanoidRenderFrame,pistonWristAlignment} from './hero-render-frame.mjs';
@@ -28,7 +29,7 @@ import {createBossMetamorphRig,createBossPartGeometryBank} from './boss-metamorp
 import {surfaceFrame,createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
 import {ornamentLayout,sculptOrnamentGeometry} from './species-ornaments.mjs';
 // Preview-only rig, independent of main.mjs, gameplay state and renderer host.
-export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroForm='classic',heroFaceStudy='baseline',heroLimbStudy='baseline',heroHumanoidStudy='baseline',heroHumanoidRefinement='baseline',heroHumanoidTorso='baseline',heroHumanoidExtremities='baseline',heroHumanoidMask='baseline',heroHumanoidPalette='bioelectric',starterWeaponArt=null,heroCoherentArmor=false,heroSiegePiston=false,heroMaterials=false,enemyMinimal=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
+export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroForm='classic',heroFaceStudy='baseline',heroLimbStudy='baseline',heroHumanoidStudy='baseline',heroHumanoidRefinement='baseline',heroHumanoidTorso='baseline',heroHumanoidExtremities='baseline',heroHumanoidMask='baseline',heroHumanoidPalette='bioelectric',starterWeaponArt=null,heroCoherentArmor=false,heroSiegePiston=false,focusedEnemyLimbStudy=false,heroMaterials=false,enemyMinimal=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
  const cleanup=[],root=new THREE.Group(),body=new THREE.Group();
  root.add(body);scene.add(root);
  cleanup.push(()=>scene.remove(root));
@@ -75,6 +76,9 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  const makeLimb=(p,count)=>{const l=coherent?createOrganicLimb(THREE,p,coherentLimbMaterial,count,8,{uv:!!limbMaps,humanoidPigment:{role:count===4?'arm':'leg',palette:heroPalette}}):createAdaptiveOrganicLimb(THREE,p,limbMaterial(skin),count,adaptive&&!player&&kind!=='professor',{uv:!!limbMaps});own(l);return l;};
  const legs=Array.from({length:upright?2:gameKind==='reject'||kind==='swarm'||kind==='armored'?6:4},()=>makeLimb(root,3));
  const arms=Array.from({length:2},()=>({limb:makeLimb(body,4),hand:orb(body,skin)}));
+ const focusedLimbs=kind==='enemy'&&focusedEnemyLimbStudy===true?own(createFocusedEnemyLimbVisual({THREE,material:mat(skinColor,{flatShading:true})})):null;
+ if(focusedLimbs)root.add(focusedLimbs.mesh);
+ const focusedPoint=focusedLimbs?new THREE.Vector3():null;
  const gland=orb(body,glandMat),gut=orb(body,gutMat),acidResidual=player?orb(body,glandMat):null;
  // All new parts borrow the existing unit sphere; four bounded zone materials.
  const humanoid=upright?(()=>{
@@ -165,6 +169,8 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
   }
   if(bossArt)bossArt.update(sample.bossMorph,{sampleSurface:direction=>surfaceFrame((x,y,z)=>sculptPoint(x,y,z,kind),direction,posedScale,[0,24,0]),bossPose:sample.bossDetail,reduced,visible:accents});
   const role=ornamentLayout(kind,posedScale,[0,24,0],sample.bossDetail??{},{enemyMinimal});for(let i=0;i<ornaments.length;i++){ornaments[i].position.set(...role[i].center);ornaments[i].scale.set(...role[i].scale);ornaments[i].visible=accents;}
+  const focusedArms=focusedLimbs?[]:null;
+  focusedLimbs?.reset();
   const legAnchors=[];for(let i=0;i<legs.length;i++){
    const side=i%2?-1:1,z=5-Math.floor(i/2)*8;
    const d=shift('hip'+(Math.floor(i/2)===0?'Front':'Rear')+(side<0?'Left':'Right')),proposal=upright?humanoidLimbAnchors(side):null;
@@ -178,10 +184,15 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
    const arm=player?p.arms[i]:{start:[side*9,25,1],middle:[side*23+off.x*.5,18+off.y*.5,3+off.z*.5],end:[side*16+off.x,15+off.y,4+off.z],handRadius:(gameKind==='biter'?7:4)*off.handScale,tension:off.tension};
    const d=shift(i?'armRight':'armLeft'),proposal=upright?humanoidLimbAnchors(side).arm:null;
    const solved=dynamic?.arms[i],pose=solved?{...arm,...solved}:proposal?{...arm,...proposal,start:proposal.start.map((v,k)=>v+d[k]*.45)}:{...arm,start:arm.start.map((v,j)=>v+d[j])};
-   arms[i].limb.update(solved?solved.points:curve(pose),{...(solved?{preserveJointCenters:true,stretch:solved.stretch}:{}),type:'arm',kind:gameKind,tension:arm.tension,reduced,detail:lod,...(sculptedLimbs?{heroLimbRole:'combat-arm'}:{})});
+   const armPoints=solved?solved.points:curve(pose);
+   if(focusedArms)focusedArms.push([armPoints[0],armPoints[1],armPoints.at(-1)].map(v=>focusedPoint.set(...v).applyMatrix4(body.matrix).toArray()));
+   arms[i].limb.update(armPoints,{...(solved?{preserveJointCenters:true,stretch:solved.stretch}:{}),type:'arm',kind:gameKind,tension:arm.tension,reduced,detail:lod,...(sculptedLimbs?{heroLimbRole:'combat-arm'}:{})});
    arms[i].hand.position.set(...pose.end);arms[i].hand.scale.setScalar(arm.handRadius);
    if(humanoid)humanoid.shoulders[i].position.set(...pose.start);
   }
+  // Gallery-only comparison across synthetic poses, including windup/recovery.
+  // This does not authorize critical-state replacement by the live host.
+  if(focusedLimbs){const row=focusedLimbs.update({legs:legAnchors,arms:focusedArms},{enabled:true});if(row.mode==='articulated'){for(const l of legs)l.mesh.visible=false;for(const arm of arms)arm.limb.mesh.visible=false;}}
   gland.visible=player&&p.attack.gland.visible;gut.visible=player&&p.attack.gut.visible;
   if(player){gland.position.set(...p.glandPosition);gland.scale.set(...p.attack.gland.scale);gut.scale.set(...p.attack.gut.scale);gut.material=p.attack.gut.acid?acidMat:gutMat;}
   for(let i=0;i<2;i++){
