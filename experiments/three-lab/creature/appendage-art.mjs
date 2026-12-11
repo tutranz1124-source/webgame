@@ -1,3 +1,4 @@
+import {tagMutationArtPart} from './mutation-art-identity.mjs';
 // Original model primitives, not installed weapon IDs or gameplay hit geometry.
 // Body-local coordinates, +Y up, +Z face. Caller owns clock and accepted pose.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -42,12 +43,12 @@ export function createAppendageArtRig({THREE,parent,skinMaterial,boneMaterial,cr
  let disposed=false,limb=null,fork=null,geo=null,mesh=null,transform=null,up=null,axis=null;
  const previous=form==='spines'?new Float64Array(9*8):null;let previousCount=-1;
  try{
-  if(form==='tendril')limb=createLimb(parent,skinMaterial,5);
-  else{geo=new THREE.ConeGeometry(1,1,8);mesh=new THREE.InstancedMesh(geo,boneMaterial,9);mesh.count=0;mesh.visible=false;parent.add(mesh);transform=new THREE.Object3D();up=new THREE.Vector3(0,1,0);axis=new THREE.Vector3();}
+  if(form==='tendril'){limb=createLimb(parent,skinMaterial,5);tagMutationArtPart(limb.mesh,'appendage','tendril','main');}
+  else{geo=new THREE.ConeGeometry(1,1,8);mesh=new THREE.InstancedMesh(geo,boneMaterial,9);mesh.count=0;mesh.visible=false;tagMutationArtPart(mesh,'appendage','bone','instances');parent.add(mesh);transform=new THREE.Object3D();up=new THREE.Vector3(0,1,0);axis=new THREE.Vector3();}
  }catch(e){limb?.dispose();if(mesh){parent.remove(mesh);mesh.dispose();}geo?.dispose();throw e;}
  return {update({anchors,forkAnchors,spines,rank=1,reduced=false}={}){
   if(disposed)throw new Error('Appendage art disposed');
-  if(limb){if(!Array.isArray(anchors)||anchors.length!==5||!anchors.every(vec))throw new RangeError('Expected five body-local anchors');if(forkAnchors!=null&&(!Array.isArray(forkAnchors)||forkAnchors.length!==5||!forkAnchors.every(vec)))throw new RangeError('Invalid decorative fork');limb.update(anchors,{type:'arm',kind:'player',profile:'tendril',radiusScale:.75+.13*rankOf(rank),reduced});if(forkAnchors){if(!fork)fork=createLimb(parent,skinMaterial,5);fork.update(forkAnchors,{type:'arm',kind:'player',profile:'tendril',radiusScale:.36+.07*rankOf(rank),reduced});}else if(fork)fork.mesh.visible=false;return;}
+  if(limb){if(!Array.isArray(anchors)||anchors.length!==5||!anchors.every(vec))throw new RangeError('Expected five body-local anchors');if(forkAnchors!=null&&(!Array.isArray(forkAnchors)||forkAnchors.length!==5||!forkAnchors.every(vec)))throw new RangeError('Invalid decorative fork');limb.update(anchors,{type:'arm',kind:'player',profile:'tendril',radiusScale:.75+.13*rankOf(rank),reduced});if(forkAnchors){if(!fork){fork=createLimb(parent,skinMaterial,5);tagMutationArtPart(fork.mesh,'appendage','tendril','fork');}fork.update(forkAnchors,{type:'arm',kind:'player',profile:'tendril',radiusScale:.36+.07*rankOf(rank),reduced});}else if(fork)fork.mesh.visible=false;return;}
   if(!Array.isArray(spines)||spines.length>9||spines.some(p=>!p||!vec(p.root)||!vec(p.axis)||Math.abs(Math.hypot(...p.axis)-1)>1e-5||!Number.isFinite(p.length)||p.length<=0||!Number.isFinite(p.radius)||p.radius<=0))throw new RangeError('Invalid spine art');
   let same=previousCount===spines.length;
   for(let i=0;same&&i<spines.length;i++){const p=spines[i],k=i*8;for(let j=0;j<3;j++)if(!Object.is(previous[k+j],p.root[j])||!Object.is(previous[k+3+j],p.axis[j])){same=false;break;}if(!Object.is(previous[k+6],p.length)||!Object.is(previous[k+7],p.radius))same=false;}

@@ -1,3 +1,4 @@
+import {tagMutationArtPart} from './mutation-art-identity.mjs';
 import {surfaceFrame} from './appendage-art.mjs';
 import {anatomyProfile} from '../anatomy.mjs';
 const nominalCore=anatomyProfile('player').core.slice();
@@ -58,7 +59,7 @@ export function createPassiveRig({THREE,actor,geometryBank,bank}){
   for(const id of nodes.keys())if(!wanted.has(id))remove(id);
   for(const d of layout){
    let n=nodes.get(d.id);
-   if(!n){const parent=parentFor(d),mesh=new THREE.Mesh(geometryBank.get(d.shape),bank.get('player',d.material,cues));parent.add(mesh);n={parent,mesh};nodes.set(d.id,n);}
+   if(!n){const parent=parentFor(d),mesh=new THREE.Mesh(geometryBank.get(d.shape),bank.get('player',d.material,cues));tagMutationArtPart(mesh,'passive',d.id,'surface');parent.add(mesh);n={parent,mesh};nodes.set(d.id,n);}
    const m=n.mesh;m.position.set(...d.position);m.scale.set(...d.scale);
    m.quaternion.setFromUnitVectors(axis,normal.set(...d.axis));
    m.material=bank.get('player',d.material,cues);
