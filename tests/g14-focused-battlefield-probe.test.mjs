@@ -44,7 +44,7 @@ function run({field,starter,seed,control}){
   }
   assert.equal(s.paused,false);
   const before={...s.position},at=s.elapsed;
-  s.advance(STEP,control==='auto'?autoPilot(s):zero);
+  s.advance(STEP,control==='stationary'?zero:autoPilot(s,control==='anchored'?{mode:'anchored'}:undefined));
   assert.ok(s.elapsed>at);
   steps++;
   const moved=Math.hypot(s.position.x-before.x,s.position.y-before.y);
@@ -90,7 +90,7 @@ function run({field,starter,seed,control}){
  return {field,starter,seed,control,outcome:s.runResult?.outcome??'sample-limit',elapsed:round(time),
   level:r.level,kills:r.kills,xpEarned:xp.earned,xpCollected:xp.collected,xpPending:xp.pending,
   xpPerMinute:round(xp.collected*60/time),damage:round(damage),minimumHp:round(minimumHp),
-  movement:round(distance),stillFraction:round(stillSteps/steps),releaseFramesStill:attackSteps?round(attackStillSteps/attackSteps):null,
+  goldCollected:r.goldCollected,goldPending:r.goldPending,movement:round(distance),stillFraction:round(stillSteps/steps),releaseFramesStill:attackSteps?round(attackStillSteps/attackSteps):null,
   releases:attacks.size,releasesPerMinute:round(attacks.size*60/time),byWeapon:releases,
   spawned:actors.size,enemyRoles,peakEnemies,upgrades,
   firstKill:firstKill===null?null:round(firstKill),firstLevel:firstLevel===null?null:round(firstLevel),
@@ -149,4 +149,49 @@ test('bridge and arena locked boss warnings have sampled escape endpoints from r
   console.log('G14_FIELD_ESCAPE '+JSON.stringify({field,found:subset.filter(r=>r.sampledEscape).length,total:subset.length,rows:subset}));
   assert.ok(subset.some(r=>r.kind==='reactor'&&r.sampledEscape));
  }
+});
+
+test('anchored bridge steering is opt-in, stops in safe ordinary encounters, and delegates hazards',()=>{
+ const p={x:600,y:600},b=battlefieldBounds('bridge');
+ const state={battlefield:'bridge',battleBounds:b,position:p,elapsed:10,enemies:[],pickups:[],goldDrops:[],hostileShots:[],paused:false,defeated:false,xpCollectionRadius:320,
+ progression:{spit:0,slappy:0,bubble:0,wiring:0,shock:0,pistonFist:1}};
+ const opt={mode:'anchored'};
+ const normal={id:1,x:800,y:600,hp:20};
+ const far={...state,enemies:[normal]};
+ assert.deepEqual(autoPilot(far,opt),zero);assert.notDeepEqual(autoPilot(far),zero);
+ const close={...state,enemies:[{...normal,x:630}]};
+ assert.deepEqual(autoPilot(close,opt),autoPilot(close));assert.notDeepEqual(autoPilot(close),zero);
+ const special={...far,enemies:[{...normal,shooter:{phase:'position',remaining:0,dx:0,dy:0}}]};
+ assert.deepEqual(autoPilot(special,opt),autoPilot(special));
+ const warning={...far,hostileShots:[{x:630,y:600,vx:-190,vy:0,life:1}]};
+ assert.deepEqual(autoPilot(warning,opt),autoPilot(warning));
+ const magnet={...far,pickups:[{id:2,x:480,y:600}],goldDrops:[{id:3,x:440,y:600}]};
+ assert.deepEqual(autoPilot(magnet,opt),zero);
+ const outside={...magnet,xpCollectionRadius:100};
+ assert.deepEqual(autoPilot(outside,opt),autoPilot(outside));assert.notDeepEqual(autoPilot(outside),zero);
+ const quietGold={...state,goldDrops:[{id:3,x:440,y:600}]};
+ assert.deepEqual(autoPilot(quietGold,opt),autoPilot(quietGold));assert.notDeepEqual(autoPilot(quietGold),zero);
+ const arena={...far,battlefield:'arena',battleBounds:battlefieldBounds('arena')};
+ assert.deepEqual(autoPilot(arena,opt),autoPilot(arena));
+ assert.deepEqual(autoPilot({...far,paused:true},opt),zero);
+ assert.deepEqual(autoPilot({...far,defeated:true},opt),zero);
+ assert.deepEqual(autoPilot(far),autoPilot(far,{mode:'standard'}));
+});
+test('matched bridge standard versus anchored steering reports actual tradeoffs',()=>{
+ const pairs=[];
+ for(const starter of starters)for(const seed of seeds){
+  const standard=run({field:'bridge',starter,seed,control:'auto'});
+  const anchored=run({field:'bridge',starter,seed,control:'anchored'});
+  pairs.push({starter,seed,standard,anchored});
+ }
+ assert.equal(pairs.length,6);
+ for(const row of pairs)console.log('G14_ANCHOR_PAIR '+JSON.stringify(row));
+ const summarize=key=>({survived:pairs.filter(p=>p[key].outcome==='sample-limit').length,
+   elapsed:mean(pairs.map(p=>p[key].elapsed)),xpPerMinute:mean(pairs.map(p=>p[key].xpPerMinute)),
+   movement:mean(pairs.map(p=>p[key].movement)),stillFraction:mean(pairs.map(p=>p[key].stillFraction)),
+   damage:mean(pairs.map(p=>p[key].damage)),releaseFramesStill:mean(pairs.map(p=>p[key].releaseFramesStill??0)),
+   goldCollected:mean(pairs.map(p=>p[key].goldCollected)),goldPending:mean(pairs.map(p=>p[key].goldPending))});
+ console.log('G14_ANCHOR_SUMMARY '+JSON.stringify({pairs:pairs.length,standard:summarize('standard'),anchored:summarize('anchored')}));
+ // Diagnostics only: a worse candidate must be reported, not hidden by retries,
+ // synthetic resources or changing the standard control arm.
 });
