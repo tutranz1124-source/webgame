@@ -19,9 +19,11 @@ test('standard is exact legacy; hard is strictly intermediate and malformed opti
  assert.throws(()=>start({seed:-1}),RangeError);
 });
 test('seeded spawn, HP and cadence are authoritative, repeatable and preserve warnings',()=>{
- const out=(difficulty,seed)=>{const s=start({difficulty,seed});s.elapsed=310;s.spawnTimer=0;s.advance(1/60,{x:0,y:0});const e=s.enemies[0];return {x:e.x,y:e.y,hp:e.hp,emergesAt:e.emergesAt,interval:s.spawnTimer};};
+ const out=(difficulty,seed,at=310)=>{const s=start({difficulty,seed});s.elapsed=at;s.spawnTimer=0;s.advance(1/60,{x:0,y:0});const e=s.enemies[0];return {x:e.x,y:e.y,hp:e.hp,emergesAt:e.emergesAt,interval:s.spawnTimer};};
  const a=out('standard',0),h=out('hard',0),c=out('chaos',0);
- assert.equal(a.hp,20);assert.equal(h.hp,25);assert.equal(c.hp,30);
+ // The mature band can spawn a special enemy first; compare the matched role.
+ assert.equal(h.hp,a.hp*1.25);assert.equal(c.hp,a.hp*1.5);
+ const opening=out('standard',0,0);assert.equal(opening.hp,20);assert.deepEqual(out('hard',0,0),opening);assert.equal(out('chaos',0,0).hp,30);
  assert.ok(a.interval>h.interval&&h.interval>c.interval);
  assert.equal(a.emergesAt,h.emergesAt);assert.equal(h.emergesAt,c.emergesAt);
  assert.deepEqual(out('hard',17),out('hard',17));
