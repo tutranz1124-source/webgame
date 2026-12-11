@@ -8,7 +8,8 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const host='http://127.0.0.1:4173',key='mutation-mayhem:profile';
 // D14/D15 descend from D13; preserve its inherited acceptance contract.
-const velocityReview=process.env.GITHUB_REF==='refs/heads/dev/g08-g14d38-velocity-posture-review';
+const layerReview=process.env.GITHUB_REF==='refs/heads/dev/g08-g14d39-layered-recoil-review';
+const velocityReview=layerReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d38-velocity-posture-review';
 const limbReview=velocityReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d37-articulated-enemy-review';
 const wristReview=limbReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d36-piston-wrist-review';
 const choreographyReview=wristReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d35-contact-choreography-review';
@@ -90,6 +91,11 @@ try{
    assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:run-archive')),null);
    assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),savedProfile);
    await save();pass('G14D19 actual Piston starter core receipt, animated right hand and reversible gauntlet');
+   if(layerReview){
+    await page.goto(url+'&combatTrace=1&contactTrace=1&contactChoreography=1&combatLayering=1');await gameReady(page);assert.equal(await page.locator('#stage').getAttribute('data-combat-layer-review'),'true');
+    const capture=async incoming=>{const h=await page.waitForFunction(incoming=>{const rows=JSON.parse(document.querySelector('#stage').dataset.combatTrace??'[]');for(const r of rows){const e=r.enemies.find(e=>e.target===99601),layer=e?.combatLayer;if(!layer)continue;if(incoming){const c=r.contacts.find(c=>c.linked&&c.actorId===e.target&&c.id===layer.contactId);if(c&&Math.hypot(layer.accent.armSide,layer.accent.armForward,layer.accent.armLift)>0)return {r,e,c};}else{const hit=r.events.find(x=>x.target===e.target&&!x.dead&&x.id===layer.impactId);if(hit&&layer.angularMode==='replace'&&Math.hypot(layer.accent.pitch,layer.accent.roll)>0)return {r,e,hit};}}return false;},incoming,{timeout:30000});const v=await h.jsonValue();await h.dispose();rows.push({label:incoming?'layered actual enemy source strike':'layered actual enemy HP angular replacement',value:v});await save();return v;};
+    try{const hit=await capture(false);assert.equal(hit.e.combatLayer.legacyRollApplied,0);assert.ok(Math.abs(hit.e.combatLayer.accent.pitch)<=.22&&Math.abs(hit.e.combatLayer.accent.roll)<=.24);assert.ok(hit.e.combatLayer.applied.every(Number.isFinite));await capture(true);await page.screenshot({path:output+'/g14-layered-enemy.png'});assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),savedProfile);pass('G14D39 actual fixture enemy angular replacement and accepted source contact');}catch(e){rows.push({label:'layered enemy acceptance failure',error:String(e),value:await page.evaluate(()=>JSON.parse(document.querySelector('#stage').dataset.combatTrace??'[]')).catch(()=>[])});await save();throw e;}
+   }
    if(velocityReview){
     const vurl=url.replace('&pistonFixture=1','')+'&combatStage=duel&battlefield=bridge&bridgeOpening=paced&bridgeSize=compact&groundedCombat=1&velocityPosture=1';
     await page.goto(vurl);await gameReady(page);assert.equal(await page.locator('#stage').getAttribute('data-velocity-review'),'true');assert.equal(await page.locator('#auto').isChecked(),false);

@@ -10,7 +10,7 @@ export function traceActor(actor,target,hp,events,act=null){
   body:v(actor.body),rotation:actor.body.rotation.toArray().slice(0,3),coreScale:actor.core.scale.toArray(),
   hands:actor.arms.map(a=>v(a[3])),gait:{moving:!!actor.gait?.moving,phase:actor.gait?.phase??0,lift:actor.gait?.lift??0},
   phase:act?.phase??null,attackId:act?.attackSnapshot?.id??null,warning:!!actor.warning?.root.visible,
-  impactIds:events.map(e=>e.id),choreography:actor.contactChoreography??null,focusedLimbs:actor.focusedLimbEvidence??null,velocity:actor.velocityEvidence??null};
+  impactIds:events.map(e=>e.id),choreography:actor.contactChoreography??null,focusedLimbs:actor.focusedLimbEvidence??null,velocity:actor.velocityEvidence??null,combatLayer:actor.layerEvidence??null};
 }
 export function createCombatTrace(){
  let rows=[],last=-Infinity;
