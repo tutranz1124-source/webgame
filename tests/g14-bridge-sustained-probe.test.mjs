@@ -11,12 +11,12 @@ const LIMIT=300,zero={x:0,y:0};
 const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:false,style:'balanced',buildAware:true};
 const round=n=>Math.round(n*1000)/1000;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-function run(starter,control,size,stationaryAware=false,seed=17,focusStarter=false){
+function run(starter,control,size,stationaryAware=false,seed=17,focusStarter=false,spineOpeningDamage=false){
  const xpPolicy={...policy,...(stationaryAware?{stationaryAware:true}:{}),...(focusStarter?{mutationFocus:starter}:{})};
  assert.ok(!stationaryAware||control==='stationary');
  const wallet=new GoldWallet(0),s=new VisualCombat(false,wallet,false,false,{
   battlefield:'bridge',bridgeSize:size,seed,starterWeapon:starter,pistonFist:true,returningSpine:true,
-  bridgeOpeningPacing:true,selectableStartersOnly:true,cosmeticOnlyGold:true,pauseOnLevelUp:false,
+  bridgeOpeningPacing:true,bridgeSpineOpeningDamage:spineOpeningDamage,selectableStartersOnly:true,cosmeticOnlyGold:true,pauseOnLevelUp:false,
   advancedBoss:true,encounterWaves:true
  },false,true,false);
  s.setPause('start',false);assert.equal(s.progression.level,1);assert.equal(s.progression[starter],1);assert.equal(s.progression.activeSlots,1);
@@ -93,7 +93,7 @@ function run(starter,control,size,stationaryAware=false,seed=17,focusStarter=fal
  assert.equal(starterIdentity.rank,1+starterIdentity.selected);assert.ok(starterIdentity.selected<=starterIdentity.offered);
  const r=s.runStats,xp=s.xpEconomy;assert.equal(xp.earned,xp.collected+xp.pending);assert.equal(wallet.balance,r.goldCollected);assert.equal(r.goldSpent,0);
  assert.ok(steps>0);if(control==='stationary')assert.equal(movement,0);
- return {starter,control,size,stationaryAware,focusStarter,seed,starterIdentity,observedReleasesByWeapon:releasesByWeapon,contributions:contribution,upgradeTimeline,finalBuild:Object.fromEntries(['spit','slappy','bubble','wiring','pistonFist','returningSpine','tendril','bone','membrane','regeneration','attack','speed','health'].map(id=>[id,s.progression[id]])),elapsed:round(s.elapsed),outcome:s.runResult?.outcome??'sample-limit',level:r.level,kills:r.kills,xpPerMinute:round(xp.collected*60/s.elapsed),movement:round(movement),stillFraction:round(still/steps),minHpRatio:round(minHpRatio),firstDamage:firstDamage===null?null:round(firstDamage),spawned:seen.size,roles,
+ return {starter,control,size,stationaryAware,focusStarter,spineOpeningDamage,seed,starterIdentity,observedReleasesByWeapon:releasesByWeapon,contributions:contribution,upgradeTimeline,finalBuild:Object.fromEntries(['spit','slappy','bubble','wiring','pistonFist','returningSpine','tendril','bone','membrane','regeneration','attack','speed','health'].map(id=>[id,s.progression[id]])),elapsed:round(s.elapsed),outcome:s.runResult?.outcome??'sample-limit',level:r.level,kills:r.kills,xpPerMinute:round(xp.collected*60/s.elapsed),movement:round(movement),stillFraction:round(still/steps),minHpRatio:round(minHpRatio),firstDamage:firstDamage===null?null:round(firstDamage),spawned:seen.size,roles,
   spawnDiagnostics:s.spawnDiagnostics,congestion,machine:{...machine,availableAt:machine.availableAt===null?null:round(machine.availableAt),firstOpenOpportunity:machine.firstOpenOpportunity===null?null:round(machine.firstOpenOpportunity),nearestDistance:machine.nearestDistance===null?null:round(machine.nearestDistance)},
   pressure:{...pressure,damage:round(pressure.damage)},checkpoints};
 }
@@ -159,3 +159,33 @@ function logFocusComparison(balanced,stationary){
   releaseRate:round(q.starterIdentity.observedReleases*60/q.elapsed),build:q.finalBuild,upgrades:q.upgradeTimeline});
  console.log('G14_PISTON_FOCUS_FACTORIAL '+JSON.stringify({seed:balanced.seed,balanced:summary(balanced),stationary:summary(stationary),focused:summary(focused),combined:summary(combined)}));
 }
+
+test('compact Returning Spine rank-one candidate: sustained stationary and anchored matched panel',()=>{
+ const rows=[];
+ for(const seed of [0,17,2027])for(const control of ['stationary','anchored']){
+  const stationaryAware=control==='stationary';
+  const baseline=run('returningSpine',control,'compact',stationaryAware,seed,false,false);
+  const candidate=run('returningSpine',control,'compact',stationaryAware,seed,false,true);
+  assert.equal(baseline.seed,candidate.seed);
+  assert.equal(baseline.spineOpeningDamage,false);assert.equal(candidate.spineOpeningDamage,true);
+  assert.equal(baseline.stationaryAware,candidate.stationaryAware);
+  if(stationaryAware){assert.equal(baseline.movement,0);assert.equal(candidate.movement,0);}
+  const summarize=q=>({elapsed:q.elapsed,outcome:q.outcome,damage:q.pressure.damage,contacts:q.pressure.ordinaryContacts,
+   kills:q.kills,level:q.level,xpPerMinute:q.xpPerMinute,starter:q.starterIdentity,
+   releaseRate:round(q.starterIdentity.observedReleases*60/q.elapsed),firstDamage:q.firstDamage,
+   checkpoints:q.checkpoints,upgradeTimeline:q.upgradeTimeline,machine:q.machine,spawnDiagnostics:q.spawnDiagnostics});
+  const pair={seed,control,baseline:summarize(baseline),candidate:summarize(candidate)};
+  rows.push(pair);console.log('G14_SPINE_SUSTAINED_PAIR '+JSON.stringify(pair));
+ }
+ assert.equal(rows.length,6);
+ for(const control of ['stationary','anchored']){
+  const panel=rows.filter(q=>q.control===control);
+  const summary=key=>({survived:panel.filter(q=>q[key].outcome==='sample-limit').length,
+   elapsed:round(panel.reduce((a,q)=>a+q[key].elapsed,0)/panel.length),
+   damage:round(panel.reduce((a,q)=>a+q[key].damage,0)),
+   starterDamageShare:round(panel.reduce((a,q)=>a+(q[key].starter.hpDamageShare??0),0)/panel.length),
+   starterReleases:panel.reduce((a,q)=>a+q[key].starter.observedReleases,0)});
+  console.log('G14_SPINE_SUSTAINED_SUMMARY '+JSON.stringify({control,pairs:panel.length,baseline:summary('baseline'),candidate:summary('candidate')}));
+ }
+ // Report outcomes, including regressions; this is not default activation or Hard balance evidence.
+});
