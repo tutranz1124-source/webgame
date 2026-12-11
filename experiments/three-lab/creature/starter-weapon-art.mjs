@@ -35,6 +35,30 @@ export function forgedPistonTint(THREE,x,y,z,rank){
  const panel=gunmetal.lerp(steel,.55+.40*plate).lerp(copper,Math.max(.82*stripe,.58*cuff));
  return base.lerp(panel,blend);
 }
+// G14C28 opt-in siege silhouette: wider distal striking plates and raised
+// rank-dependent rails, with the original wrist, axial extent and radius cap.
+// Geometry remains cosmetic; no new hit volume, transform or timing.
+export function siegePistonArtPoint(x,y,z,rank){
+ const p=forgedPistonArtPoint(x,y,z,rank),r=Math.hypot(x,z);
+ if(y>=.55||r<1e-9)return p;
+ const t=(rank-1)/4,blend=smooth((.55-y)/.62),c=x/r,s=z/r;
+ const rail=Math.pow(Math.abs(c),8)*smooth(1-Math.abs(y+.30)/.58);
+ const flare=blend*(.10+.20*t),rib=blend*rail*(.045+.095*t);
+ const qx=p[0]*(1+flare+rib),qz=p[2]*(1+flare*.50);
+ const cap=Math.sqrt(Math.max(0,1.58**2-p[1]**2)),h=Math.hypot(qx,qz),scale=h>cap?cap/h:1;
+ return [qx*scale,p[1],qz*scale];
+}
+export function siegePistonTint(THREE,x,y,z,rank){
+ const base=forgedPistonTint(THREE,x,y,z,rank),t=(rank-1)/4;
+ const r=Math.hypot(x,z);
+ if(y>=.55||r<1e-9)return base;
+ const blend=smooth((.55-y)/.55),side=Math.abs(x)/r;
+ const rail=smooth((side-.68)/.27)*smooth(1-Math.abs(y+.25)/.60);
+ const strike=smooth((-y-.15)/.60);
+ const dark=new THREE.Color(0x23303d),gold=new THREE.Color(0xffb854),steel=new THREE.Color(0xe0efff);
+ const panel=dark.lerp(steel,.48+.40*strike).lerp(gold,rail*(.40+.55*t));
+ return base.lerp(panel,blend*(.65+.25*t));
+}
 // +X forward. The crescent is bounded within the A4 radius16 envelope when
 // scaled by 16; visual height/phase accent are separate from planar collision.
 export function spineArtPoint(x,y,z,rank){
@@ -54,12 +78,12 @@ export function starterArtTint(THREE,weapon,x,y,z,rank){
 }
 export function createStarterArtGeometry(THREE,weapon,rank,{pistonStyle='baseline'}={}){
  if(!rankOK(rank)||!['pistonFist','returningSpine'].includes(weapon))throw RangeError('Invalid starter art');
- if(!['baseline','forged'].includes(pistonStyle))throw RangeError('Invalid Piston art style');
- const forged=weapon==='pistonFist'&&pistonStyle==='forged';
+ if(!['baseline','forged','siege'].includes(pistonStyle))throw RangeError('Invalid Piston art style');
+ const forged=weapon==='pistonFist'&&pistonStyle==='forged',siege=weapon==='pistonFist'&&pistonStyle==='siege';
  const g=new THREE.SphereGeometry(1,24,16);
  try{
-  const p=g.attributes.position,colors=new Float32Array(p.count*3),sculpt=weapon==='pistonFist'?(forged?forgedPistonArtPoint:pistonArtPoint):spineArtPoint;
-  for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),q=sculpt(x,y,z,rank),c=forged?forgedPistonTint(THREE,x,y,z,rank):starterArtTint(THREE,weapon,x,y,z,rank);p.setXYZ(i,...q);colors.set([c.r,c.g,c.b],i*3);}
+  const p=g.attributes.position,colors=new Float32Array(p.count*3),sculpt=weapon==='pistonFist'?(siege?siegePistonArtPoint:forged?forgedPistonArtPoint:pistonArtPoint):spineArtPoint;
+  for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),q=sculpt(x,y,z,rank),c=siege?siegePistonTint(THREE,x,y,z,rank):forged?forgedPistonTint(THREE,x,y,z,rank):starterArtTint(THREE,weapon,x,y,z,rank);p.setXYZ(i,...q);colors.set([c.r,c.g,c.b],i*3);}
   p.needsUpdate=true;g.setAttribute('color',new THREE.BufferAttribute(colors,3));g.computeVertexNormals();g.computeBoundingSphere();return g;
  }catch(e){g.dispose();throw e;}
 }
