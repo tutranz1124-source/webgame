@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {VisualCombat} from '../src/core/visual-combat.ts';
 import {GoldWallet} from '../src/core/gold-economy.ts';
-import {difficultyRules,isDifficultyId} from '../src/core/difficulty.ts';
+import {difficultyRules,difficultyPressureAt,HARD_RAMP,isDifficultyId} from '../src/core/difficulty.ts';
 import {BOSS_RULES} from '../src/core/boss-director.ts';
 import {openRunArchive,prepareLegacyArchiveRollback,ARCHIVE_KEY,ARCHIVE_LIMIT} from '../src/core/run-archive.ts';
 import {recordKey,RECORD_KEYS} from '../src/core/record-ledger.ts';
@@ -19,7 +19,7 @@ test('standard is exact legacy; hard is strictly intermediate and malformed opti
  assert.throws(()=>start({seed:-1}),RangeError);
 });
 test('seeded spawn, HP and cadence are authoritative, repeatable and preserve warnings',()=>{
- const out=(difficulty,seed)=>{const s=start({difficulty,seed});s.spawnTimer=0;s.advance(1/60,{x:0,y:0});const e=s.enemies[0];return {x:e.x,y:e.y,hp:e.hp,emergesAt:e.emergesAt,interval:s.spawnTimer};};
+ const out=(difficulty,seed)=>{const s=start({difficulty,seed});s.elapsed=310;s.spawnTimer=0;s.advance(1/60,{x:0,y:0});const e=s.enemies[0];return {x:e.x,y:e.y,hp:e.hp,emergesAt:e.emergesAt,interval:s.spawnTimer};};
  const a=out('standard',0),h=out('hard',0),c=out('chaos',0);
  assert.equal(a.hp,20);assert.equal(h.hp,25);assert.equal(c.hp,30);
  assert.ok(a.interval>h.interval&&h.interval>c.interval);
@@ -52,9 +52,10 @@ test('difficulty never creates spawn backlog or breaches the existing actor cap'
 });
 test('pressure snapshot describes effective cadence and threat; relief window remains unchanged',()=>{
  const a=start({encounterWaves:true}),b=start({encounterWaves:true,difficulty:'hard'});
+ a.elapsed=310;b.elapsed=310;
  assert.equal(b.encounterWave.interval,a.encounterWave.interval*.82);
  assert.equal(b.encounterWave.threat,Math.floor(a.encounterWave.threat*1.15));
- a.elapsed=50;b.elapsed=50;assert.deepEqual(a.encounterWave,b.encounterWave);
+ a.elapsed=350;b.elapsed=350;assert.deepEqual(a.encounterWave,b.encounterWave);
 });
 test('Hard records survive archive pruning and rollback refuses incompatible history without touching bytes',()=>{
  const data=new Map();let writes=0;const storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>{writes++;data.set(k,v);}};
@@ -74,4 +75,32 @@ test('Hard records survive archive pruning and rollback refuses incompatible his
  assert.deepEqual(prepareLegacyArchiveRollback(storage),{ok:false,reason:'unsupported-difficulty'});
  assert.equal(storage.getItem(ARCHIVE_KEY),latest);assert.equal(writes,count);
  assert.equal(RECORD_KEYS.length,24);assert.equal(new Set(RECORD_KEYS).size,24);
+});
+
+test('Hard opening preserves Standard pressure; pacing ramps separately from spawn HP',()=>{
+ const h=t=>difficultyPressureAt('hard',t),s=difficultyRules('standard'),c=difficultyRules('chaos');
+ assert.deepEqual(h(0),{enemyHp:1,spawnInterval:1,threat:1});
+ assert.deepEqual(h(HARD_RAMP.pressureStart),h(0));
+ assert.equal(h(120).enemyHp,1);assert.ok(Math.abs(h(120).spawnInterval-.91)<1e-9);assert.ok(Math.abs(h(120).threat-1.075)<1e-9);
+ assert.equal(h(180).enemyHp,1);assert.equal(h(180).spawnInterval,.82);
+ assert.equal(h(240).enemyHp,1.125);assert.equal(h(300).enemyHp,1.25);assert.equal(h(1000).enemyHp,1.25);
+ assert.equal(difficultyPressureAt('standard',300),s);assert.equal(difficultyPressureAt('chaos',0),c);
+});
+test('Hard and Standard run identically for the first minute with matched seed and live XP',()=>{
+ for(const starterWeapon of ['spit','pistonFist','returningSpine']){
+  const options={seed:17,starterWeapon,pistonFist:true,returningSpine:true,encounterWaves:true,pauseOnLevelUp:false,cosmeticOnlyGold:true};
+  const a=start({...options,difficulty:'standard'}),b=start({...options,difficulty:'hard'});
+  for(let i=0;i<3600;i++){
+   a.advance(1/60,{x:0,y:0});b.advance(1/60,{x:0,y:0});
+   assert.equal(a.elapsed,b.elapsed);assert.equal(a.hp,b.hp);
+   assert.equal(a.runStats.kills,b.runStats.kills);
+  }
+  assert.deepEqual(a.enemies,b.enemies);assert.deepEqual(a.pickups,b.pickups);assert.deepEqual(a.combatContributions,b.combatContributions);
+  assert.deepEqual(a.progression.offer,b.progression.offer);
+ }
+});
+test('Hard spawn HP is sampled per new actor; no rescale of previously spawned enemies',()=>{
+ const s=start({difficulty:'hard'});s.elapsed=60;s.spawn();
+ const original=s.enemies[0];assert.equal(original.hp,20);
+ s.elapsed=240;s.spawn();assert.equal(s.enemies.length,2);assert.equal(s.enemies[1].hp,22.5);assert.equal(original.hp,20);
 });

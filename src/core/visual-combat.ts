@@ -21,7 +21,7 @@ import { makeRunReport, type RunReport } from './run-report.ts';
 import { CombatContributions,type ContributionId } from './combat-contributions.ts';
 import { MutationReceiptJournal,snapshotMutationRanks,type MutationReceiptWindow } from './mutation-receipts.ts';
 import { resolveRunRules, spawnAnchor, type RunRules } from './challenges.ts';
-import {difficultyRules,type DifficultyId} from './difficulty.ts';
+import {difficultyRules,difficultyPressureAt,type DifficultyId} from './difficulty.ts';
 import { speciesOf, validSpeciesKills, type SpeciesId } from './species.ts';
 import {VARIANT_RULES,selectVariant,toxicStep,supportTarget,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
 import {EXPLODER,newExploder,SPLITTER,reservedActorCount,splitPositions,SYNERGY_RULES,wiringHitDamage,FRACTURE_RULES,fractureReady,fractureActive,type ExploderState,type SplitterKind} from './ecosystem.ts';
@@ -471,6 +471,8 @@ export class VisualCombat extends Foundation {
   readonly difficulty:DifficultyId;
   readonly seed:number;
   private readonly difficultyProfile:ReturnType<typeof difficultyRules>;
+  /** Spawn-time multipliers only. Existing actors never have their HP rewritten. */
+  get encounterPressure(){return difficultyPressureAt(this.difficulty,this.elapsed);}
   private get bossMaxHp():number{return BOSS_RULES.hp*this.difficultyProfile.bossHp;}
   private bossBaselineHp(hp:number):number{return hp/this.difficultyProfile.bossHp;}
   private readonly lifecycle=new RunLifecycle();
@@ -723,7 +725,8 @@ export class VisualCombat extends Foundation {
     const wave=waveSnapshot(this.elapsed,this.bossSpawned,this.bossCleared);
     // Keep Standard and authored relief windows byte-compatible.
     if(this.difficulty==='standard'||wave.phase==='breather'||wave.phase==='cleanup')return wave;
-    return Object.freeze({...wave,interval:wave.interval*this.difficultyProfile.spawnInterval,threat:Math.floor(wave.threat*this.difficultyProfile.threat)});
+    const pressure=this.encounterPressure;
+    return Object.freeze({...wave,interval:wave.interval*pressure.spawnInterval,threat:Math.floor(wave.threat*pressure.threat)});
   }
   private eliteSpawned = false;
   private bossSpawned=false;
@@ -783,7 +786,7 @@ export class VisualCombat extends Foundation {
     if (this.spawnTimer <= 0) {
       // Retain the first spawn and authored breather cadence. No accumulated spawn debt.
       const wave=this.encounterWave;
-      this.spawnTimer = this.bossSpawned?BOSS_RULES.addInterval*this.difficultyProfile.spawnInterval:(wave?.interval??encounterBand(this.elapsed).interval*this.difficultyProfile.spawnInterval);
+      this.spawnTimer = this.bossSpawned?BOSS_RULES.addInterval*this.encounterPressure.spawnInterval:(wave?.interval??encounterBand(this.elapsed).interval*this.encounterPressure.spawnInterval);
       if (!this.bossCleared&&bossSpawnAllowed(reservedActorCount(this.enemies))) this.spawn();
     }
     // Snapshot positions before steering so earlier actors do not move later actors' obstacles.
@@ -868,7 +871,7 @@ export class VisualCombat extends Foundation {
     if(this.progression.serratedTissueEnabled)this.updateBleeds();
     this.enemies = this.enemies.filter(e => e.hp > 0);
     this.attackPresentation.retainEnemies(new Set(this.enemies.map(e=>e.id)));
-    for(const p of this.pendingSplits){if(this.enemies.length>=36)break;this.enemies.push({id:this.nextId++,...p,hp:SPLITTER.childHp*this.difficultyProfile.enemyHp,splitter:'child',emergesAt:this.elapsed+SPAWN_WARNING});}
+    for(const p of this.pendingSplits){if(this.enemies.length>=36)break;this.enemies.push({id:this.nextId++,...p,hp:SPLITTER.childHp*this.encounterPressure.enemyHp,splitter:'child',emergesAt:this.elapsed+SPAWN_WARNING});}
     this.pendingSplits=[];
     this.shots = this.shots.filter(s => s.life > 0 && s.x>=0 && s.y>=0 && s.x<=WORLD && s.y<=WORLD);
     this.runGoldCollected+=this.goldLoot.collect(this.position,dt,this.wallet);
@@ -1138,12 +1141,12 @@ export class VisualCombat extends Foundation {
   private spawn(): void {
     if(this.bossCleared)return;
     const originalBand=encounterBand(this.elapsed),wave=this.encounterWave;
-    const band={...originalBand,threat:wave?.threat??Math.floor(originalBand.threat*this.difficultyProfile.threat)},threat=this.threat;
+    const band={...originalBand,threat:wave?.threat??Math.floor(originalBand.threat*this.encounterPressure.threat)},threat=this.threat;
     const bossDue=!this.bossSpawned&&this.elapsed>=BOSS_RULES.appearAt;
     const eliteDue=!bossDue&&!this.bossSpawned&&!this.eliteSpawned&&this.elapsed>=ELITE.appearAt;
     // Boss uses a separate threat allocation, but never exceeds the global actor cap.
     if(!bossDue){
-      if(this.bossSpawned){if(!canSpawnBossAdd((threat-ELITE.threat+1)/this.difficultyProfile.threat-1))return;}
+      if(this.bossSpawned){if(!canSpawnBossAdd((threat-ELITE.threat+1)/this.encounterPressure.threat-1))return;}
       else if(threat+(eliteDue?ELITE.threat:1)>band.threat)return;
     }
     const chargers=this.enemies.filter(e=>e.hp>0&&e.charger).length;
@@ -1164,7 +1167,7 @@ export class VisualCombat extends Foundation {
       const y = Math.max(RADIUS,Math.min(WORLD-RADIUS,this.position.y+Math.sin(a)*320));
       if (Math.hypot(x-this.position.x,y-this.position.y)<230) continue;
       if(this.enemies.some(e=>e.hp>0&&Math.hypot(e.x-x,e.y-y)<30))continue;
-      this.enemies.push({id:this.nextId++,x,y,hp:bossDue?this.bossMaxHp:(eliteDue?ELITE.hp:tactical?tacticalHp(tactical):exploder?EXPLODER.hp:splitter?SPLITTER.hp:shooter?SHOOTER.hp:charger?CHARGER.hp:variant?VARIANT_RULES[variant].hp:20)*this.difficultyProfile.enemyHp,emergesAt:this.elapsed+SPAWN_WARNING,...(bossDue?{elite:newElite(),boss:newBoss()}:eliteDue?{elite:newElite()}:tactical?{tactical:newTactical(tactical)}:exploder?{exploder:newExploder()}:splitter?{splitter:'parent' as const}:shooter?{shooter:newShooter()}:charger?{charger:newCharger()}:variant?{variant}:{})});
+      this.enemies.push({id:this.nextId++,x,y,hp:bossDue?this.bossMaxHp:(eliteDue?ELITE.hp:tactical?tacticalHp(tactical):exploder?EXPLODER.hp:splitter?SPLITTER.hp:shooter?SHOOTER.hp:charger?CHARGER.hp:variant?VARIANT_RULES[variant].hp:20)*this.encounterPressure.enemyHp,emergesAt:this.elapsed+SPAWN_WARNING,...(bossDue?{elite:newElite(),boss:newBoss()}:eliteDue?{elite:newElite()}:tactical?{tactical:newTactical(tactical)}:exploder?{exploder:newExploder()}:splitter?{splitter:'parent' as const}:shooter?{shooter:newShooter()}:charger?{charger:newCharger()}:variant?{variant}:{})});
       if(bossDue)this.bossSpawned=true;
       if(eliteDue)this.eliteSpawned=true;
       this.spawned++;if(wave&&ordinary&&wave.phase==='pressure')this.waveCursor++;

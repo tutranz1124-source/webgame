@@ -7,6 +7,7 @@ import { DEFAULT_AUTO_UPGRADE,xpUpgradeScore } from '../src/core/auto-upgrade.ts
 import {validFusionRanks} from '../src/core/fusion.ts';
 import { STEP } from '../src/core/feasibility.ts';
 import { availableStarterWeapons } from '../src/core/xp-weapon-registry.ts';
+import { DIFFICULTY_TUNING_ID } from '../src/core/difficulty.ts';
 
 const cases=[
   {id:'ranged-xp-only',gold:0,style:'balanced',autoGold:false},
@@ -162,7 +163,7 @@ function run(c){
     if(firstKillAt===null&&sim.runStats.kills>0)firstKillAt=sim.elapsed;if(firstLevelAt===null&&sim.progression.level>1)firstLevelAt=sim.elapsed;
     maxEnemies=Math.max(maxEnemies,sim.enemies.length);maxThreat=Math.max(maxThreat,sim.threat);minHpRatio=Math.min(minHpRatio,sim.hp/sim.progression.maxHp);
     if(c.starterWeapon&&earlyIndex<earlyMarks.length&&sim.elapsed+1e-8>=earlyMarks[earlyIndex]){
-      earlyCheckpoints.push({at:earlyMarks[earlyIndex++],...snapshot(),damageTaken,contributions:sim.combatContributions,liveEnemies:sim.enemies.length,threat:sim.threat});
+      earlyCheckpoints.push({at:earlyMarks[earlyIndex++],...snapshot(),damageTaken,contributions:sim.combatContributions,liveEnemies:sim.enemies.length,threat:sim.threat,encounterPressure:sim.encounterPressure});
     }
     const minute=Math.floor((sim.elapsed+1e-8)/60);
     if(minute>lastCheckpoint){check();if(minute>0)checkpoints.push(snapshot());lastCheckpoint=minute;}
@@ -180,4 +181,4 @@ function run(c){
   }
   return {id:c.id,fixture:c,reason,hostSteps:steps,...(c.starterWeapon?{earlyCheckpoints,contributions,pistonStats:sim.pistonFistStats,spineStats:sim.returningSpineStats}:{}),...(c.liveEconomy?{liveOffers}:{}),damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),checkpoints,...(c.g08?{defense,firstKillAt,firstLevelAt,damage,upgrades,...((c.buildAware||c.fresh)?{upgradeTimeline}:{}),...(c.capstones?{capstoneReleases}:{}),...(c.fusionCapstones?{relayImpacts}:{}),...(c.momentumProbe?{momentumReleases}:{}),...(c.bastionProbe?{bastionPulses,bastionInterceptions:sim.bastionInterceptions}:{}),...(c.mutationSynergies?{fractureBursts}:{}),...(c.defensiveSynergies?{homeostasisRestored:sim.homeostasisRecovery.total}:{}),...(c.acidTrail?{acidTrailStats:sim.acidTrailStats}:{}),...(c.parasiteSeeds?{parasiteStats:sim.parasiteSeedsStats}:{}),...(c.chitinBlades?{chitinStats:sim.chitinBladeStats}:{}),...(c.toxicGlands?{toxicStats:sim.toxicGlandStats}:{}),...(c.bioelectricHorn?{hornStats:sim.bioelectricHornStats}:{}),...(c.serratedTissue?{serratedStats:sim.serratedTissueStats,serratedDiagnostics:sim.serratedTissueDiagnostics}:{}),...(c.adaptiveMembrane?{adaptiveStats:sim.adaptiveMembraneStats}:{}),...(c.fresh?{initial:checkpoints[0],fusionHistory:sim.progression.fusionHistory}:{}),interceptions:sim.projectileInterceptions,...(c.encounterWaves?{wavePhases,waveExposure}:{}),...(c.advancedBoss?{bossPatterns,terminalActors:sim.enemies.map(e=>({id:e.id,hp:e.hp,distance:Math.hypot(e.x-sim.position.x,e.y-sim.position.y),kind:e.boss?'boss':e.shooter?'shooter':e.charger?'charger':e.elite?'elite':e.tactical?.kind??e.variant??'normal',phase:e.elite?.phase??e.shooter?.phase??e.charger?.phase??null})),terminalPhase:sim.runPhase,terminalBoss:sim.bossEncounter}:{})}:{})};
 }
-console.log(JSON.stringify({schema:1,simulationSecondsLimit:seconds,scenarios:selected.map(run)},null,2));
+console.log(JSON.stringify({schema:1,difficultyTuning:DIFFICULTY_TUNING_ID,simulationSecondsLimit:seconds,scenarios:selected.map(run)},null,2));
