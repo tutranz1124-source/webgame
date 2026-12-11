@@ -2,6 +2,7 @@
 // No new clock or attack identity. Art targets are NOT gameplay reach.
 // Input: samplePlayerPresentation output and sampleHumanoidPosture output.
 // Output pair order RIGHT(+X), LEFT(-X); legacy arm order is LEFT, RIGHT.
+import {sampleStarterMotion} from './starter-motion.mjs';
 import {humanoidBodyVector,humanoidRootToBody} from './humanoid-posture.mjs';
 const vec=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:0));
@@ -10,7 +11,7 @@ const norm=v=>Math.hypot(...v);
 const nonzero=v=>v.some(x=>x!==0);
 const zero=()=>[0,0,0];
 const neutral=requiresAttachmentRemap=>({handTargets:[null,null],desired:[null,null],limited:[false,false],requiresAttachmentRemap});
-export function mapHumanoidCombatHands({posture,visual,reduced=false,quiet=false,defeated=false}={}){
+export function mapHumanoidCombatHands({posture,visual,starterInput=null,gaitBlend=null,clearanceStudy=false,reduced=false,quiet=false,defeated=false}={}){
  const attachment=visual?.attack?.gland?.visible===true&&visual.attack.gland.attachment==='dominant-hand';
  // Slobber migration still references the old body-local hand/tether.
  // Do not silently claim an integrated pose while that adapter is missing.
@@ -18,6 +19,7 @@ export function mapHumanoidCombatHands({posture,visual,reduced=false,quiet=false
  if(!posture||!Array.isArray(posture.shoulders)||!Array.isArray(posture.restHands)||!posture.shoulders.every(vec)||!posture.restHands.every(vec))throw new RangeError('Invalid humanoid posture');
  const style=visual.combatStyle?.arms,base=visual.attack?.arms;
  if(!Array.isArray(base)||base.length!==2||!base.every(a=>vec(a.end)))return neutral(attachment);
+ const starter=starterInput?sampleStarterMotion({...starterInput,heading:visual.animation.heading??starterInput.heading}):null;
  const desired=[null,null],handTargets=[null,null],limited=[false,false];
  // Keep a small elbow bend even during the largest legacy reach.
  const max=.97*(posture.profile.upperArm+posture.profile.forearm);
@@ -34,14 +36,34 @@ export function mapHumanoidCombatHands({posture,visual,reduced=false,quiet=false
   const local=[.65*d[0]+.55*accent[0]+counter[0],
    .75*d[1]+10*t+accent[1]+counter[1],
    .65*d[2]+.55*accent[2]+counter[2]];
-  if(!nonzero(local))continue;
-  const q=add(posture.restHands[i],humanoidBodyVector(local,posture.body));
+  const s=starter?.arms[i];
+  // G14B14: opt-in cross-body visual reach study. Route excess inward
+  // displacement forward BEFORE the envelope, gait blend and reach clamp.
+  // No solver correction or collision guarantee; original aim stays intact.
+  // Provisional study units, not live anatomy dimensions.
+  let offset=s?.offset;
+  if(clearanceStudy===true&&s?.weight>0){
+   const inward=Math.max(0,-side*offset[0]),excess=Math.max(0,inward-6);
+   offset=[offset[0]+side*excess,offset[1],offset[2]+4*Math.min(1,excess/8)];
+  }
+  const mapped=s?.weight>0?local.map((v,j)=>v+(offset[j]-v)*s.weight):local;
+  if(!nonzero(mapped))continue;
+  const q=add(posture.restHands[i],humanoidBodyVector(mapped,posture.body));
+  // Opt-in: join the exact same root-local relaxed swing as kinematics.
+  // The legacy/direct attack offset already contains its release envelope.
+  // Attenuate gait by its magnitude and starter weight, not a new clock.
+  // At zero offset the null target and explicit target converge.
+  if(gaitBlend?.enabled===true&&gaitBlend.gait?.moving){
+   const swing=clamp(gaitBlend.gait.swing,-1,1)*posture.profile.armSwing*(1-.65*clamp(gaitBlend.combatLoad,0,1));
+   const load=Math.max(s?.weight??0,clamp(norm(mapped)/8,0,1));
+   q[2]+=side*swing*(1-load);
+  }
   desired[i]=q;
   const rel=sub(q,posture.shoulders[i]),len=norm(rel);
   limited[i]=len>max;
   handTargets[i]=limited[i]?add(posture.shoulders[i],rel.map(v=>v*max/len)):q;
  }
- return {handTargets,desired,limited,requiresAttachmentRemap:attachment};
+ return {handTargets,desired,limited,requiresAttachmentRemap:attachment,...(starter?{starterMotion:starter}:{})};
 }
 /** Convert root-local solved articulated arm to existing body-local rig space.
  * Host must use same posture body matrix once; legacy array order LEFT/RIGHT.

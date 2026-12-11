@@ -21,6 +21,14 @@ export function bossSpawnAllowed(liveCount:number):boolean{return liveCount<36;}
 /** Boss has separate allocation; existing enemies are never removed to meet the add cap. */
 export function canSpawnBossAdd(addThreat:number):boolean{return addThreat+1<=BOSS_RULES.addThreat;}
 
+// Provisional phase-dependent HP damage factor, never immunity.
+export const BOSS_ARMOR_EXPERIMENT='g14-boss-phase-armor-v1' as const;
+export const BOSS_PHASE_DAMAGE_FACTORS=Object.freeze({approach:.4,windup:.75,recovery:1});
+export function bossPhaseDamageFactor(phase:unknown):number{
+ return typeof phase==='string'&&Object.hasOwn(BOSS_PHASE_DAMAGE_FACTORS,phase)?BOSS_PHASE_DAMAGE_FACTORS[phase as keyof typeof BOSS_PHASE_DAMAGE_FACTORS]:1;
+}
+export const BOSS_CADENCE_EXPERIMENT='g14-boss-cadence-v1' as const;
+export const BOSS_RECOVERY_FACTORS=Object.freeze({1:1,2:.8,3:.65});
 export type BossPatternKind='slam'|'reactor'|'inspection';
 export const BOSS_PATTERNS=Object.freeze({
  slam:Object.freeze({range:ELITE.range,radius:ELITE.radius,windup:ELITE.windup,damage:ELITE.damage,recovery:1.8}),
@@ -33,7 +41,7 @@ export function nextBossPattern(state:Readonly<BossState>,hp:number):BossPattern
  return tier===1?'slam':tier===2?(['reactor','slam'] as const)[state.attacks%2]: (['inspection','reactor','slam'] as const)[state.attacks%3];
 }
 /** Lock all collision data at the actual start of a windup. No later retargeting. */
-export function beginAdvancedBossAttack(state:Readonly<BossState>,hp:number,origin:Readonly<Vec>,target:Readonly<Vec>):BossState {
+export function beginAdvancedBossAttack(state:Readonly<BossState>,hp:number,origin:Readonly<Vec>,target:Readonly<Vec>,cadenceStudy=false):BossState {
  const kind=nextBossPattern(state,hp),r=BOSS_PATTERNS[kind],next=beginBossAttack(state,hp);
  let geometry:Vec&{endX?:number;endY?:number}=kind==='reactor'?{x:target.x,y:target.y}:{x:origin.x,y:origin.y};
  if(kind==='inspection'){
@@ -41,8 +49,10 @@ export function beginAdvancedBossAttack(state:Readonly<BossState>,hp:number,orig
   const length=rayDistance(origin.x,origin.y,ux,uy,WORLD,BOSS_PATTERNS.inspection.length);
   geometry={x:origin.x,y:origin.y,endX:origin.x+ux*length,endY:origin.y+uy*length};
  }
- const pattern=Object.freeze({...geometry,kind,radius:r.radius,windup:r.windup,damage:r.damage,recovery:r.recovery});
- return {...next,recoveryDuration:r.recovery,pattern,...(kind==='reactor'?{reactorTarget:Object.freeze({x:pattern.x,y:pattern.y})}:{}),...(kind==='inspection'?{laneEnd:Object.freeze({x:pattern.endX!,y:pattern.endY!})}:{})};
+ // Only recovery changes, locked together with the accepted attack.
+ const recovery=cadenceStudy===true?r.recovery*BOSS_RECOVERY_FACTORS[next.tier]:r.recovery;
+ const pattern=Object.freeze({...geometry,kind,radius:r.radius,windup:r.windup,damage:r.damage,recovery});
+ return {...next,recoveryDuration:recovery,pattern,...(kind==='reactor'?{reactorTarget:Object.freeze({x:pattern.x,y:pattern.y})}:{}),...(kind==='inspection'?{laneEnd:Object.freeze({x:pattern.endX!,y:pattern.endY!})}:{})};
 }
 /** Shared collision/steering geometry: circle or finite capsule, including end caps. */
 export function bossPatternDistance(p:Readonly<LockedBossPattern>,point:Readonly<Vec>):number {

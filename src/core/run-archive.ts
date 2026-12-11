@@ -64,6 +64,10 @@ const freezeEntry=(e:ArchiveEntry):ArchiveEntry=>Object.freeze({id:e.id,outcome:
 const freeze=(x:Archive):Archive=>Object.freeze({version:1,revision:x.revision,nextId:x.nextId,activeId:x.activeId,pending:x.pending?freezeEntry(x.pending):null,entries:Object.freeze(x.entries.map(freezeEntry)),speciesDiscovered:Object.freeze([...(x.speciesDiscovered??[])]),recordLedger:x.recordLedger?freezeLedger(x.recordLedger):deriveLedger(x.entries,x.totalRuns),discoveries:Object.freeze([...x.discoveries]),achievements:Object.freeze([...x.achievements]),totalRuns:x.totalRuns,victories:x.victories,totalKills:x.totalKills,bestVictorySeconds:x.bestVictorySeconds,bestNonAbandonedKills:x.bestNonAbandonedKills??retainedBestKills(x.entries)});
 const fresh=()=>freeze({version:1,revision:0,nextId:1,activeId:null,entries:[],discoveries:[],achievements:[],totalRuns:0,victories:0,totalKills:0,bestVictorySeconds:null});
 export function summarizeRun(id:number,r:RunReport):ArchiveEntry|null {
+ // Experimental balance runs must not contribute to durable records, unlocks
+ // or achievements. The host must route them through non-persistent practice.
+ // Reject unknown experiment markers too; never silently strip the identity.
+ if(r.experiment!==undefined||r.difficultyExperiment!==undefined||r.bossExperiment!==undefined||r.bossArmorExperiment!==undefined)return null;
  const d=new Set<DiscoveryId>();
  for(const key of ['spit','slappy','bubble','wiring','shock','slobber','acid','handshake','neural','kinetic','fortress','tendril','bone','membrane','regeneration',...XP_WEAPON_IDS,'serratedTissue','adaptiveMembrane'] as const)if((r.build[key]??0)>0)d.add(key);
  for(const f of r.build.fusionHistory){d.add(f.recipe);for(const input of f.inputs)d.add(input.id);}
@@ -138,7 +142,7 @@ export const LEGACY_DISCOVERY_IDS=Object.freeze(['spit','slappy','bubble','wirin
 const legacyDiscovery=(id:DiscoveryId):boolean=>(LEGACY_DISCOVERY_IDS as readonly string[]).includes(id);
 export type LegacyArchiveRollback=Readonly<
  {ok:true;originalRaw:string;legacyRaw:string;omittedDiscoveries:readonly DiscoveryId[];affectedEntries:number}
- |{ok:false;reason:'unavailable'|'missing'|'corrupt'|'unsupported-version'|'active-run'}
+ |{ok:false;reason:'unavailable'|'missing'|'corrupt'|'unsupported-version'|'active-run'|'unsupported-difficulty'}
 >;
 /** Read-only export. The caller must preserve originalRaw, hold exclusive profile ownership
  * and compare the live raw value before any explicit restore. Never writes storage or wallet.
@@ -155,6 +159,9 @@ export function prepareLegacyArchiveRollback(storage:ProfileStorage,key=ARCHIVE_
  if(obj(parsed)&&nat(parsed.version)&&parsed.version!==1)return Object.freeze({ok:false,reason:'unsupported-version'});
  if(!valid(parsed))return Object.freeze({ok:false,reason:'corrupt'});
  if(parsed.activeId!==null||parsed.pending)return Object.freeze({ok:false,reason:'active-run'});
+ // Older readers cannot represent Hard in retained rows or lifetime record buckets.
+ // Never relabel a run or silently discard pruned history to make a downgrade fit.
+ if(parsed.entries.some(e=>e.difficulty==='hard')||Object.keys(parsed.recordLedger?.buckets??{}).some(key=>key.split(':')[1]==='hard'))return Object.freeze({ok:false,reason:'unsupported-difficulty'});
  const archive=freeze(parsed),omitted=new Set<DiscoveryId>();
  for(const id of archive.discoveries)if(!legacyDiscovery(id))omitted.add(id);
  let affectedEntries=0;
