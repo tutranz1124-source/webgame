@@ -118,7 +118,7 @@ export function sampleAnimationDirector(previous,input={}){
  const inertia=sampleLocomotionInertia(old?.inertia,{time,gait,heading:input.heading,neutral,paused:input.paused,reset});
  // The opt-in hero layer replaces base bob only. Accepted attack poses, aim,
  // turn inertia, hit reactions and planted-foot targets remain authoritative.
- const combatLoad=attacks.reduce((max,a)=>Math.max(max,...envelopes(a)),0);
+ const combatLoad=input.heroLocomotion===true?attacks.reduce((max,a)=>Math.max(max,...envelopes(a)),0):0;
  const heroLocomotion=input.heroLocomotion===true?sampleHeroLocomotion(old?.heroLocomotion,{
   time,gait,bounce:input.bounce,combatLoad:Math.max(combatLoad,hitWeight),neutral,paused:input.paused,reset
  }):null;

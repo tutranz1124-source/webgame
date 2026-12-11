@@ -65,6 +65,19 @@ test('director hero bob opt-in preserves accepted attack, turning, aim and hit l
   assert.equal(pilot.pose.heading,legacy.pose.heading);assert.ok(Number.isFinite(pilot.pose.heroLocomotion.y));
  }
 });
+test('director preserves actual hit reactions and held poses across pilot toggle and reduced motion',()=>{
+ const input={time:1,gait:{x:0,y:0,t:1,phase:0,moving:false},heading:.4,
+  hit:{id:7,target:-1,born:1,amount:10,dx:1,dy:0,kind:'contact'},attacks:[],progression:{}};
+ const a=sampleAnimationDirector(null,input),b=sampleAnimationDirector(null,{...input,heroLocomotion:true});
+ assert.equal(a.pose.hitId,b.pose.hitId);assert.equal(a.pose.hitWeight,b.pose.hitWeight);
+ assert.equal(a.pose.body.pitch,b.pose.body.pitch);assert.equal(a.pose.body.roll,b.pose.body.roll);
+ const held=sampleAnimationDirector(b.state,{...input,heroLocomotion:true,paused:true});
+ assert.deepEqual(held.pose,b.pose);
+ const off=sampleAnimationDirector(held.state,{...input,paused:true});
+ assert.equal(off.pose.heroLocomotion,undefined);
+ const reduced=sampleAnimationDirector(held.state,{...input,heroLocomotion:true,paused:true,reduced:true});
+ assert.equal(reduced.pose.body.y,0);assert.equal(reduced.pose.heroLocomotion.y,0);
+});
 test('presentation hero locomotion is opt-in; reduced motion remains neutral',()=>{
  const input={time:.5,dt:1/60,heading:0,gait:{x:0,y:0,t:.5,phase:0,moving:false},progression:{},animation:{attacks:[]}};
  const legacy=samplePlayerPresentation(null,input),pilot=samplePlayerPresentation(null,{...input,animation:{...input.animation,heroLocomotion:true}});
