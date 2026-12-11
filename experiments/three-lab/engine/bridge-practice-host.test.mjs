@@ -1,0 +1,19 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {bridgePracticeEnabled,bridgeCoreOptions,createBridgeHost,bridgeObservation} from './bridge-practice-host.mjs';
+test('bridge is opt-in unsaved duel mode without injected fixtures',()=>{
+ const p=new URLSearchParams('battlefield=bridge'),g={duel:true,practice:true,deck:true};
+ assert.equal(bridgePracticeEnabled(p,g),true);for(const k of Object.keys(g))assert.equal(bridgePracticeEnabled(p,{...g,[k]:false}),false);
+ for(const k of ['benchmark','pistonFixture','spineFixture']){p.set(k,'1');assert.equal(bridgePracticeEnabled(p,g),false);p.delete(k);}
+ assert.deepEqual(bridgeCoreOptions(true,'piston-fist'),{battlefield:'bridge',cosmeticOnlyGold:true});assert.deepEqual(bridgeCoreOptions(true,'returning-spine'),bridgeCoreOptions(true,'piston-fist'));assert.deepEqual(bridgeCoreOptions(true,'base'),{});assert.deepEqual(bridgeCoreOptions(false,'piston-fist'),{});
+});
+test('deck matches actual bounds, retains original visibility and disposes once',()=>{
+ const b=Object.freeze({minX:300,maxX:900,minZ:510,maxZ:690}),legacy=[{visible:true},{visible:false},{visible:true}];let made=0,disposed=0;
+ const host=createBridgeHost({legacy,factory:bounds=>{made++;return {group:{},layout:{bounds:{...bounds},instanceCount:21},drawBudget:3,dispose(){disposed++;}};}});
+ const sim={battlefield:'bridge',battleBounds:b};assert.deepEqual(host.sync(sim).bounds,b);assert.deepEqual(legacy.map(n=>n.visible),[false,false,false]);host.sync(sim);assert.equal(made,1);assert.equal(host.sync({battlefield:'arena'}).mode,'arena');assert.deepEqual(legacy.map(n=>n.visible),[true,false,true]);assert.equal(disposed,1);host.dispose();assert.equal(disposed,1);
+ const bad=createBridgeHost({legacy,factory:()=>({group:{},layout:{bounds:{...b,maxX:901}},dispose(){disposed++;}})});assert.throws(()=>bad.sync(sim),/mismatch/);assert.deepEqual(legacy.map(n=>n.visible),[true,false,true]);
+});
+test('observation reports out-of-bounds entities without hiding or moving them',()=>{
+ const s={battleBounds:{minX:300,maxX:900,minZ:510,maxZ:690},elapsed:1,position:{x:600,y:600},enemies:[{x:901,y:600,hp:1},{x:100,y:100,hp:0}],pickups:[{x:700,y:600}],goldDrops:[],shots:[],hostileShots:[],kills:0,runStats:{xpCollected:0}};
+ const v=bridgeObservation(s);assert.equal(v.playerInside,true);assert.equal(v.counts.enemies,1);assert.equal(v.outside.enemies,1);assert.equal(v.outside.pickups,0);assert.equal(s.enemies[0].x,901);
+});

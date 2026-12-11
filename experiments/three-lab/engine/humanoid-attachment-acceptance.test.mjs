@@ -11,6 +11,6 @@ test('observed D12 one-ULP rounding is accepted, genuine socket/tether/floor err
  assert.equal(attachmentAcceptance({status:'blocked'}).valid,false);
 });
 test('D14-D16 explicitly inherit D13 acceptance; other refs remain unchanged',()=>{
- for(const ref of ['dev/g08-g14d14-posed-clearance-review','dev/g08-g14d15-clearance-evidence-review','dev/g08-g14d16-attachment-acceptance-review','dev/g08-g14d17-crowded-hero-review','dev/g08-g14d18-crowded-init-review','dev/g08-g14d19-piston-live-review','dev/g08-g14d20-duel-camera-review','dev/g08-g14d21-spine-live-review'])assert.equal(inheritedBrowserRef('refs/heads/'+ref),'refs/heads/dev/g08-g14d13-joint-deformation-review');
+ for(const ref of ['dev/g08-g14d14-posed-clearance-review','dev/g08-g14d15-clearance-evidence-review','dev/g08-g14d16-attachment-acceptance-review','dev/g08-g14d17-crowded-hero-review','dev/g08-g14d18-crowded-init-review','dev/g08-g14d19-piston-live-review','dev/g08-g14d20-duel-camera-review','dev/g08-g14d21-spine-live-review','dev/g08-g14d23-bridge-live-review'])assert.equal(inheritedBrowserRef('refs/heads/'+ref),'refs/heads/dev/g08-g14d13-joint-deformation-review');
  for(const ref of ['refs/heads/main','refs/heads/dev/g08-g14d17-unknown','refs/heads/dev/g08-g14d12-palette-review',undefined])assert.equal(inheritedBrowserRef(ref),ref);
 });

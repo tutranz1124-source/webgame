@@ -17,7 +17,7 @@ import {IncomingDamageLedger,type DamageSource} from './incoming-damage.ts';
 import {XP_RULES,xpMagnetRadius,xpAttractionSpeed} from './xp-loot.ts';
 import {specializedRegeneration,type SpecializationId} from './specialization.ts';
 import {EVOLUTION_CATALOG,evolutionDamage,evolutionFootprint,evolutionTargetDamage,selectEvolutionAttack,membraneCapacity,membraneStep,membraneHit,regenerationStep,homeostasisStep,type EvolutionWeapon,type EvolutionCapstone} from './evolution.ts';
-import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
+import { Foundation, WORLD, RADIUS, SPEED, battlefieldRay, clampBattlefield, withinBattlefield, bridgeSpawnAnchor, type BattlefieldId, type Vec } from './feasibility.ts';
 import { GoldWallet, GoldLoot, type GoldDrop, type GoldEnemy } from './gold-economy.ts';
 import { makeRunReport, type RunReport } from './run-report.ts';
 import { CombatContributions,type ContributionId } from './combat-contributions.ts';
@@ -40,7 +40,7 @@ import { Progression, BUBBLE_RULES, WIRING_RULES, SHOCK_RULES, SLOBBER_RULES, AC
 
 import { MACHINE_RULES, isUnstableId, preserveHealthFraction, type UnstableId } from './unstable.ts';
 
-import { CHARGER, SHOOTER, ELITE, newElite, type EliteState, SPAWN_WARNING, encounterBand, newCharger, newShooter, chargeDistance, rayDistance, segmentDistance, type ChargerState, type ShooterState } from './encounters.ts';
+import { CHARGER, SHOOTER, ELITE, newElite, type EliteState, SPAWN_WARNING, encounterBand, newCharger, newShooter, segmentDistance, type ChargerState, type ShooterState } from './encounters.ts';
 
 export type Pickup = Vec & {id:number;value:number};
 export type Enemy = Vec & { id: number; hp: number; charger?:ChargerState; shooter?:ShooterState; elite?:EliteState; boss?:BossState; emergesAt?:number; variant?:EncounterVariant; variantState?:VariantState; exploder?:ExploderState; splitter?:SplitterKind; tactical?:TacticalState; shield?:AllyShield; conductiveUntil?:number;fractureUntil?:number };
@@ -58,7 +58,7 @@ export type SpineCue=Readonly<Vec & {id:number;projectileId:number;attackId:numb
 export type PistonStrikeCue=Readonly<Vec & {id:number;attackId:number;rank:number;born:number;angle:number;range:number;target:Readonly<Vec&{id:number;hpDamage:number;impactId:number|null}>}>;
 export type HornDischargeCue=Readonly<Vec & {id:number;attackId:number;rank:number;born:number;angle:number;length:number;halfWidth:number;targets:readonly Readonly<Vec&{id:number;hpDamage:number;impactId:number|null}>[]}>;
 export type ImpactEvent = Readonly<Vec & {id:number;born:number;target:number;amount:number;dx:number;dy:number;dead:boolean;kind:ImpactKind;creature:'player'|'enemy'|'biter'|'intern'|'reject'}>;
-export type EcosystemOptions=Readonly<{difficulty?:DifficultyId;seed?:number;pistonFist?:boolean;returningSpine?:boolean;bubbleBalance?:boolean;sporeMortar?:boolean;reactiveCarapace?:boolean;selectableStartersOnly?:boolean;starterWeapon?:StarterWeaponId;exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean;acidTrail?:boolean;parasiteSeeds?:boolean;chitinBlades?:boolean;toxicGlands?:boolean;bioelectricHorn?:boolean;serratedTissue?:boolean;adaptiveMembrane?:boolean;pauseOnLevelUp?:boolean;cosmeticOnlyGold?:boolean;settleDefeatGold?:boolean}>;
+export type EcosystemOptions=Readonly<{difficulty?:DifficultyId;battlefield?:BattlefieldId;seed?:number;pistonFist?:boolean;returningSpine?:boolean;bubbleBalance?:boolean;sporeMortar?:boolean;reactiveCarapace?:boolean;selectableStartersOnly?:boolean;starterWeapon?:StarterWeaponId;exploders?:boolean;splitters?:boolean;tactics?:boolean;synergies?:boolean;advancedBoss?:boolean;encounterWaves?:boolean;evolutionCapstones?:boolean;fusionCapstones?:boolean;mutationSynergies?:boolean;defensiveSynergies?:boolean;acidTrail?:boolean;parasiteSeeds?:boolean;chitinBlades?:boolean;toxicGlands?:boolean;bioelectricHorn?:boolean;serratedTissue?:boolean;adaptiveMembrane?:boolean;pauseOnLevelUp?:boolean;cosmeticOnlyGold?:boolean;settleDefeatGold?:boolean}>;
 // G08 cue IDs are run-local, monotonic, and never affect damage or entity IDs.
 export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural'|'kinetic'|'fortress';capstone?:'execution-relay'|'momentum-shockwave'|'bastion-pulse';innerRadius?:number;phase:'release'|'impact'|'absorb'|'break'|'pulse';projectileId?:number;angle?:number;radius?:number;charge?:number;absorbed?:number;intercepted?:InterceptReceipt;points?:readonly Readonly<Vec>[] }>;
 export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;capstone?:EvolutionCapstone;innerRadius?:number;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number;synergy?:'fracture-burst'}>[]}>;
@@ -340,7 +340,7 @@ export class VisualCombat extends Foundation {
     const f=this.spineFlight,at=this.elapsed;
     if(f){
       if(at-f.born+1e-9>=SPINE_RULES.maxLife){this.spineCue(f,'expire');this.spineFlight=null;return;}
-      const from={x:f.x,y:f.y},to=spineSegment(f,this.position,dt);
+      const from={x:f.x,y:f.y},to=spineSegment(f,this.position,dt,this.battleBounds);
       if(f.phase==='returning'&&to.length>0)f.angle=Math.atan2(to.y-f.y,to.x-f.x);
       for(const e of spineContacts(from,to,this.enemies,at,f.hitIds)){
         f.hitIds.add(e.id); // Shield-only contact also consumes this target, never retry on return.
@@ -361,7 +361,7 @@ export class VisualCombat extends Foundation {
     const angle=Math.atan2(target.y-this.position.y,target.x-this.position.x),interval=SPINE_RULES.interval/this.progression.attackFactor;
     this.spineNextLaunch=at+interval;
     const attackId=this.playerRelease('returningSpine',interval,SPINE_RULES.visualWindow,angle);
-    this.spineFlight=launchSpine(++this.spineLaunches,attackId,rank,at,this.position,angle);
+    this.spineFlight=launchSpine(++this.spineLaunches,attackId,rank,at,this.position,angle,this.battleBounds);
     this.spineCue(this.spineFlight,'launch');
   }
   private pistonNextStrike=0;
@@ -549,7 +549,7 @@ export class VisualCombat extends Foundation {
   private zones:ControlZone[]=[];
   get controlZones():readonly ControlZone[]{return Object.freeze([...this.zones]);}
   private activeEnemy(e:Enemy):boolean{return e.hp>0&&(e.emergesAt??0)<=this.elapsed;}
-  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super();this.difficulty=ecosystem.difficulty===undefined?'standard':ecosystem.difficulty;this.difficultyProfile=difficultyRules(this.difficulty);this.seed=resolveRunRules({seed:ecosystem.seed===undefined?0:ecosystem.seed}).seed;this.extendedXpAttraction=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.projectileCounterplayEnabled=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.ecosystem=Object.freeze({...ecosystem});this.pauseForMutation=ecosystem.pauseOnLevelUp!==false;this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled,ecosystem.evolutionCapstones===true,ecosystem.fusionCapstones===true,ecosystem.acidTrail===true,ecosystem.parasiteSeeds===true,ecosystem.chitinBlades===true,ecosystem.toxicGlands===true,ecosystem.bioelectricHorn===true,ecosystem.serratedTissue===true,ecosystem.adaptiveMembrane===true,ecosystem.cosmeticOnlyGold===true,ecosystem.pistonFist===true,ecosystem.starterWeapon===undefined?'spit':ecosystem.starterWeapon,ecosystem.returningSpine===true,ecosystem.bubbleBalance===true,ecosystem.sporeMortar===true,ecosystem.reactiveCarapace===true,ecosystem.selectableStartersOnly===true);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
+  constructor(fusionEnabled=true,wallet=new GoldWallet(),experimentalFusion=false,experimentalEncounters=false,ecosystem: EcosystemOptions={},g08Fusion=false,evolutionEnabled=false,specializationEnabled=false){super(ecosystem.battlefield);this.difficulty=ecosystem.difficulty===undefined?'standard':ecosystem.difficulty;this.difficultyProfile=difficultyRules(this.difficulty);this.seed=resolveRunRules({seed:ecosystem.seed===undefined?0:ecosystem.seed}).seed;this.extendedXpAttraction=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.projectileCounterplayEnabled=(fusionEnabled&&experimentalFusion&&g08Fusion)||evolutionEnabled;this.ecosystem=Object.freeze({...ecosystem});this.pauseForMutation=ecosystem.pauseOnLevelUp!==false;this.progression=new Progression(fusionEnabled,experimentalFusion,g08Fusion,evolutionEnabled,specializationEnabled,ecosystem.evolutionCapstones===true,ecosystem.fusionCapstones===true,ecosystem.acidTrail===true,ecosystem.parasiteSeeds===true,ecosystem.chitinBlades===true,ecosystem.toxicGlands===true,ecosystem.bioelectricHorn===true,ecosystem.serratedTissue===true,ecosystem.adaptiveMembrane===true,ecosystem.cosmeticOnlyGold===true,ecosystem.pistonFist===true,ecosystem.starterWeapon===undefined?'spit':ecosystem.starterWeapon,ecosystem.returningSpine===true,ecosystem.bubbleBalance===true,ecosystem.sporeMortar===true,ecosystem.reactiveCarapace===true,ecosystem.selectableStartersOnly===true);this.wallet=wallet;this.experimentalEncounters=experimentalEncounters;}
   get gold():number{return this.wallet.balance;}
   get goldDrops():readonly GoldDrop[]{return this.goldLoot.drops;}
   /** Immutable run-local difficulty; omitted options retain the legacy standard. */
@@ -746,7 +746,7 @@ export class VisualCombat extends Foundation {
   private updateMachine():void {
     if(this.machinePhase!=='waiting'||this.elapsed+1e-8<MACHINE_RULES.appearAt)return;
     // Choose an unoccupied, reachable floor landmark; retry later if none is clear.
-    for(const p of [{x:1000,y:760},{x:200,y:440},{x:1000,y:440},{x:200,y:760}]){
+    for(const p of this.battlefield==='bridge'?[{x:820,y:600},{x:380,y:600},{x:720,y:550},{x:480,y:650}]:[{x:1000,y:760},{x:200,y:440},{x:1000,y:440},{x:200,y:760}]){
       if(Math.hypot(p.x-this.position.x,p.y-this.position.y)<MACHINE_RULES.playerClearance)continue;
       if(this.enemies.some(e=>e.hp>0&&Math.hypot(p.x-e.x,p.y-e.y)<MACHINE_RULES.enemyClearance))continue;
       this.machineSite=Object.freeze(p);this.machinePhase='available';return;
@@ -932,15 +932,19 @@ export class VisualCombat extends Foundation {
       }
     }
     for (const s of this.shots) {
+      const from={x:s.x,y:s.y};
       s.x += s.vx*dt; s.y += s.vy*dt; s.life -= dt;
       if (s.life <= 0) continue;
+      const exits=this.battlefield==='bridge'&&!withinBattlefield(s,this.battleBounds);
+      if(exits){const speed=Math.hypot(s.vx,s.vy),dx=speed?s.vx/speed:0,dy=speed?s.vy/speed:0,step=battlefieldRay(from,dx,dy,this.battleBounds,speed*dt);const end=clampBattlefield({x:from.x+dx*step,y:from.y+dy*step},this.battleBounds);s.x=end.x;s.y=end.y;}
       for (const e of this.enemies) {
         if (e.hp > 0 && (!s.neural||this.activeEnemy(e)) && Math.hypot(e.x-s.x,e.y-s.y) <= 15) {
-          this.hit(e,s.damage,{x:s.x-s.vx*dt,y:s.y-s.vy*dt},'spit',this.shotSources.get(s)??'unattributed'); s.life = 0;
+          this.hit(e,s.damage,exits?from:{x:s.x-s.vx*dt,y:s.y-s.vy*dt},'spit',this.shotSources.get(s)??'unattributed'); s.life = 0;
           if(s.neural){const execution=s.neural.relay===true&&e.hp<=0,plan=neuralRelayPlan(s.neural.targets,execution),points=this.chainFrom(e,plan.targets,s.neural.damage,plan.firstHop,new Set([e.id]),false,'neural');if(points.length>1)this.arc={points,born:this.elapsed};this.cue({x:e.x,y:e.y,weapon:'neural',phase:'impact',projectileId:s.id,...(execution&&points.length>1?{capstone:'execution-relay' as const}:{}),points:Object.freeze(points.map(p=>Object.freeze({...p})))});}
           break;
         }
       }
+      if(exits)s.life=0;
     }
     this.updateBubbles(dt);
     this.updateWiring();
@@ -959,7 +963,7 @@ export class VisualCombat extends Foundation {
     this.attackPresentation.retainEnemies(new Set(this.enemies.map(e=>e.id)));
     for(const p of this.pendingSplits){if(this.enemies.length>=36)break;this.enemies.push({id:this.nextId++,...p,hp:SPLITTER.childHp*this.encounterPressure.enemyHp,splitter:'child',emergesAt:this.elapsed+SPAWN_WARNING});}
     this.pendingSplits=[];
-    this.shots = this.shots.filter(s => s.life > 0 && s.x>=0 && s.y>=0 && s.x<=WORLD && s.y<=WORLD);
+    this.shots = this.shots.filter(s => s.life > 0 && withinBattlefield(s,this.battleBounds));
     this.runGoldCollected+=this.goldLoot.collect(this.position,dt,this.wallet);
     this.collectXp(dt);
     this.prepareSettlement();
@@ -970,8 +974,7 @@ export class VisualCombat extends Foundation {
     for(const offset of [0,-r.fanAngle,r.fanAngle]){
       if(this.shots.length>=24)break;
       const a=angle+offset;
-      const x=Math.max(0,Math.min(WORLD,this.position.x+Math.cos(angle)*r.tip));
-      const y=Math.max(0,Math.min(WORLD,this.position.y+Math.sin(angle)*r.tip));
+      const {x,y}=clampBattlefield({x:this.position.x+Math.cos(angle)*r.tip,y:this.position.y+Math.sin(angle)*r.tip},this.battleBounds);
       this.shots.push({id:this.nextId++,x,y,vx:Math.cos(a)*r.speed,vy:Math.sin(a)*r.speed,life:r.life,damage:this.progression.slobberGooDamage});
       this.shotSources.set(this.shots.at(-1)!,'slobber');
     }
@@ -1000,7 +1003,7 @@ export class VisualCombat extends Foundation {
     return {id:e.id,x:e.x,y:e.y,radius:e.elite?CROWD_RULES.eliteRadius:e.charger||e.shooter||e.exploder||e.tactical?CROWD_RULES.specialRadius:CROWD_RULES.normalRadius};
   }
   private moveEnemy(e:Enemy,crowd:readonly CrowdEnemy[],speed:number,dt:number,minRange:number,maxRange:number,orbitAtRest=false):void {
-    const p=steerEnemy(this.crowdEnemy(e),this.position,crowd,{speed,dt,minRange,maxRange,orbitAtRest});
+    const p=steerEnemy(this.crowdEnemy(e),this.position,crowd,{speed,dt,minRange,maxRange,orbitAtRest,bounds:this.battleBounds});
     e.x=p.x;e.y=p.y;
   }
   private updateVariant(e:Enemy,dt:number,crowd:readonly CrowdEnemy[]):void {
@@ -1076,14 +1079,14 @@ export class VisualCombat extends Foundation {
     if(c.phase==='charge'){
       const step=Math.min(c.distance,CHARGER.speed*dt),nx=e.x+c.dx*step,ny=e.y+c.dy*step;
       if(!c.hit&&segmentDistance(this.position.x,this.position.y,e.x,e.y,nx,ny)<=CHARGER.hitRadius){c.hit=true;this.hurtPlayer(CHARGER.damage,e,'charge','charger',e);}
-      e.x=Math.max(RADIUS,Math.min(WORLD-RADIUS,nx));e.y=Math.max(RADIUS,Math.min(WORLD-RADIUS,ny));c.distance-=step;
+      const bounded=clampBattlefield({x:nx,y:ny},this.battleBounds,RADIUS);e.x=bounded.x;e.y=bounded.y;c.distance-=step;
       if(c.distance<=1e-8){c.phase='recovery';c.remaining=CHARGER.recovery;}return;
     }
     const dx=this.position.x-e.x,dy=this.position.y-e.y,d=Math.hypot(dx,dy);
     if(d>CHARGER.range){this.moveEnemy(e,crowd,CHARGER.approach,dt,CHARGER.range,CHARGER.range);return;}
     const busy=this.activeSpecialTells();
     if(busy>=CHARGER.concurrent||this.elitePriority()||this.exploderActive()||this.controllerActive())return;
-    c.dx=d?dx/d:1;c.dy=d?dy/d:0;c.distance=chargeDistance(e.x,e.y,c.dx,c.dy,WORLD,RADIUS);c.hit=false;
+    c.dx=d?dx/d:1;c.dy=d?dy/d:0;c.distance=battlefieldRay(e,c.dx,c.dy,this.battleBounds,CHARGER.distance,RADIUS);c.hit=false;
     if(c.distance<1){c.phase='recovery';c.remaining=CHARGER.recovery;return;}
     c.phase='windup';c.remaining=CHARGER.windup;
     this.attackPresentation.begin(e.id,'charger',this.elapsed,CHARGER.windup,{x:e.x,y:e.y,heading:worldHeading(c.dx,c.dy),radius:CHARGER.hitRadius,length:c.distance});
@@ -1111,7 +1114,7 @@ export class VisualCombat extends Foundation {
     if(d>range){this.moveEnemy(e,crowd,ELITE.speed,dt,range,range);return;}
     if(this.enemies.some(a=>a.hp>0&&(a.charger?.phase==='windup'||a.charger?.phase==='charge'||a.shooter?.phase==='windup'||a.elite?.phase==='windup'||(a.variant==='toxic'&&a.variantState?.phase==='windup'))))return;
     if(this.hostileShots.length||this.exploderActive()||this.controllerActive())return;
-    if(e.boss){e.boss=this.advancedBossEnabled?beginAdvancedBossAttack(e.boss,this.bossBaselineHp(e.hp),e,this.position):beginBossAttack(e.boss,this.bossBaselineHp(e.hp));this.reportBossStarts++;}
+    if(e.boss){e.boss=this.advancedBossEnabled?beginAdvancedBossAttack(e.boss,this.bossBaselineHp(e.hp),e,this.position,this.battleBounds):beginBossAttack(e.boss,this.bossBaselineHp(e.hp));this.reportBossStarts++;}
     const pattern=e.boss?.pattern;
     s.phase='windup';s.remaining=pattern?.windup??ELITE.windup;
     this.attackPresentation.begin(e.id,e.boss?'boss':'elite',this.elapsed,s.remaining,{x:pattern?.x??e.x,y:pattern?.y??e.y,radius:pattern?.radius??ELITE.radius,...(e.boss?{attackTier:e.boss.tier}:{}),...(pattern?{pattern:pattern.kind}:{}),...(pattern?.kind==='inspection'?{endX:pattern.endX!,endY:pattern.endY!,heading:worldHeading(pattern.endX!-pattern.x,pattern.endY!-pattern.y),length:Math.hypot(pattern.endX!-pattern.x,pattern.endY!-pattern.y)}:{})});
@@ -1134,14 +1137,14 @@ export class VisualCombat extends Foundation {
     const aiming=this.enemies.filter(a=>a.hp>0&&a.shooter?.phase==='windup').length;
     if(this.elitePriority()||this.exploderActive()||this.controllerActive()||busy>=CHARGER.concurrent||aiming>=SHOOTER.concurrent||this.hostileShots.length>=SHOOTER.cap)return;
     s.dx=dx/d;s.dy=dy/d;s.phase='windup';s.remaining=SHOOTER.windup;
-    this.attackPresentation.begin(e.id,'shooter',this.elapsed,SHOOTER.windup,{x:e.x,y:e.y,heading:worldHeading(s.dx,s.dy),radius:SHOOTER.hitRadius,length:rayDistance(e.x,e.y,s.dx,s.dy,WORLD,SHOOTER.shotSpeed*SHOOTER.shotLife)});
+    this.attackPresentation.begin(e.id,'shooter',this.elapsed,SHOOTER.windup,{x:e.x,y:e.y,heading:worldHeading(s.dx,s.dy),radius:SHOOTER.hitRadius,length:battlefieldRay(e,s.dx,s.dy,this.battleBounds,SHOOTER.shotSpeed*SHOOTER.shotLife)});
   }
   private updateHostileShots(dt:number):void {
     this.hostileShots=this.hostileShots.filter(s=>{
       if(this.defeated)return true;
       const speed=Math.hypot(s.vx,s.vy),time=Math.min(s.life,dt);
       if(time<=0||speed===0)return false;
-      const dx=s.vx/speed,dy=s.vy/speed,step=rayDistance(s.x,s.y,dx,dy,WORLD,speed*time);
+      const dx=s.vx/speed,dy=s.vy/speed,step=battlefieldRay(s,dx,dy,this.battleBounds,speed*time);
       const nx=s.x+dx*step,ny=s.y+dy*step;
       if(segmentDistance(this.position.x,this.position.y,s.x,s.y,nx,ny)<=SHOOTER.hitRadius){this.hurtPlayer(s.damage,s,'hostile','shooter');return false;}
       s.x=nx;s.y=ny;s.life-=time;return s.life>1e-8&&step>=speed*time-1e-8;
@@ -1162,7 +1165,7 @@ export class VisualCombat extends Foundation {
     }
     this.bubbles=this.bubbles.filter(b=>{
       const x=b.x+b.vx*dt,y=b.y+b.vy*dt;
-      b.x=Math.max(0,Math.min(WORLD,x));b.y=Math.max(0,Math.min(WORLD,y));b.life-=dt;
+      const bounded=clampBattlefield({x,y},this.battleBounds);b.x=bounded.x;b.y=bounded.y;b.life-=dt;
       const contact=this.enemies.some(e=>e.hp>0&&(e.emergesAt??0)<=this.elapsed&&Math.hypot(e.x-b.x,e.y-b.y)<=rules.contact);
       if(b.life>0&&!contact&&x===b.x&&y===b.y)return true;
       const splash=new Set<number>();
@@ -1201,7 +1204,7 @@ export class VisualCombat extends Foundation {
       if(absorbed.shield)e.shield=absorbed.shield;else delete e.shield;
       if(damage<=0)return;
     }
-    const before=e.hp;e.hp-=damage;this.contributions.record(attribution,before-Math.max(0,e.hp),e.hp<=0);const impactId=this.recordImpact(e.id,e,source,before-Math.max(0,e.hp),e.hp<=0,kind,e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');if(e.hp<=0){this.kills++;this.recordReportKill(e);if(e.tactical?.kind==='controller')this.zones=this.zones.filter(z=>z.sourceId!==e.id);if(e.splitter!=='child'){this.dropXp(e,e.boss?BOSS_RULES.xp:e.elite?ELITE.xp:1);this.goldLoot.drop(e,e.boss?'boss':e.elite?'elite':e.charger||e.shooter||e.exploder||e.tactical||e.splitter==='parent'?'special':'normal');}if(e.splitter==='parent')this.pendingSplits.push(...splitPositions(e.x,e.y,e.id,WORLD,RADIUS));if(e.boss)this.bossCleared=true;}
+    const before=e.hp;e.hp-=damage;this.contributions.record(attribution,before-Math.max(0,e.hp),e.hp<=0);const impactId=this.recordImpact(e.id,e,source,before-Math.max(0,e.hp),e.hp<=0,kind,e.elite?'reject':e.charger?'biter':e.shooter?'intern':'enemy');if(e.hp<=0){this.kills++;this.recordReportKill(e);if(e.tactical?.kind==='controller')this.zones=this.zones.filter(z=>z.sourceId!==e.id);if(e.splitter!=='child'){this.dropXp(e,e.boss?BOSS_RULES.xp:e.elite?ELITE.xp:1);this.goldLoot.drop(e,e.boss?'boss':e.elite?'elite':e.charger||e.shooter||e.exploder||e.tactical||e.splitter==='parent'?'special':'normal');}if(e.splitter==='parent')this.pendingSplits.push(...splitPositions(e.x,e.y,e.id,WORLD,RADIUS).map(p=>clampBattlefield(p,this.battleBounds,RADIUS)));if(e.boss)this.bossCleared=true;}
     else if(kind==='slap'&&this.progression.serratedTissueEnabled)this.applyBleed(e);
     return impactId;
   }
@@ -1249,10 +1252,9 @@ export class VisualCombat extends Foundation {
     const variant=this.experimentalEncounters&&ordinary&&specialAllowed&&!tactical&&!exploder&&!splitter&&!shooter&&!charger?selectVariant(this.elapsed,this.spawned,band.threat-threat,this.enemies):null;
     // Deterministic bounded anchor search; no queued backlog.
     for (let i=0;i<16;i++) {
-      const a = spawnAnchor(this.spawnIndex++,this.seed) * Math.PI/8;
-      const x = Math.max(RADIUS,Math.min(WORLD-RADIUS,this.position.x+Math.cos(a)*320));
-      const y = Math.max(RADIUS,Math.min(WORLD-RADIUS,this.position.y+Math.sin(a)*320));
-      if (Math.hypot(x-this.position.x,y-this.position.y)<230) continue;
+      const anchor=spawnAnchor(this.spawnIndex++,this.seed),a=anchor*Math.PI/8;
+      const {x,y}=this.battlefield==='bridge'?bridgeSpawnAnchor(anchor):clampBattlefield({x:this.position.x+Math.cos(a)*320,y:this.position.y+Math.sin(a)*320},this.battleBounds,RADIUS);
+      if (Math.hypot(x-this.position.x,y-this.position.y)<(this.battlefield==='bridge'?160:230)) continue;
       if(this.enemies.some(e=>e.hp>0&&Math.hypot(e.x-x,e.y-y)<30))continue;
       this.enemies.push({id:this.nextId++,x,y,hp:bossDue?this.bossMaxHp:(eliteDue?ELITE.hp:tactical?tacticalHp(tactical):exploder?EXPLODER.hp:splitter?SPLITTER.hp:shooter?SHOOTER.hp:charger?CHARGER.hp:variant?VARIANT_RULES[variant].hp:20)*this.encounterPressure.enemyHp,emergesAt:this.elapsed+SPAWN_WARNING,...(bossDue?{elite:newElite(),boss:newBoss()}:eliteDue?{elite:newElite()}:tactical?{tactical:newTactical(tactical)}:exploder?{exploder:newExploder()}:splitter?{splitter:'parent' as const}:shooter?{shooter:newShooter()}:charger?{charger:newCharger()}:variant?{variant}:{})});
       if(bossDue)this.bossSpawned=true;

@@ -1,15 +1,14 @@
-import { WORLD, RADIUS, type Vec } from './feasibility.ts';
+import { RADIUS, battlefieldBounds, clampBattlefield, type BattlefieldBounds, type Vec } from './feasibility.ts';
 
 export type CrowdEnemy = Readonly<Vec & {id:number;radius:number}>;
 export const CROWD_RULES=Object.freeze({normalRadius:14,specialRadius:18,eliteRadius:28,padding:6,separationWeight:2.5});
-export type SteeringOptions=Readonly<{speed:number;dt:number;minRange:number;maxRange:number;orbitAtRest?:boolean}>;
-const clamp=(n:number)=>Math.max(RADIUS,Math.min(WORLD-RADIUS,n));
-const bounded=(x:number,y:number):Vec=>({x:clamp(x),y:clamp(y)});
+export type SteeringOptions=Readonly<{speed:number;dt:number;minRange:number;maxRange:number;orbitAtRest?:boolean;bounds?:BattlefieldBounds}>;
 const distance=(a:Readonly<Vec>,b:Readonly<Vec>)=>Math.hypot(a.x-b.x,a.y-b.y);
 
 /** Fixed-step positional steering, not collision resolution or attack logic. */
 export function steerEnemy(self:CrowdEnemy,player:Readonly<Vec>,crowd:readonly CrowdEnemy[],o:SteeringOptions):Vec {
-  const {speed,dt,minRange,maxRange,orbitAtRest=false}=o;
+  const {speed,dt,minRange,maxRange,orbitAtRest=false,bounds=battlefieldBounds()}=o;
+  const bounded=(x:number,y:number):Vec=>clampBattlefield({x,y},bounds,RADIUS);
   const stay={x:self.x,y:self.y},travel=speed*dt;
   if(!Number.isFinite(travel)||travel<=0)return stay;
   const dx=player.x-self.x,dy=player.y-self.y,d=Math.hypot(dx,dy);

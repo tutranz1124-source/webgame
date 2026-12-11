@@ -1,5 +1,5 @@
-import {ELITE,rayDistance,segmentDistance} from './encounters.ts';
-import {WORLD,type Vec} from './feasibility.ts';
+import {ELITE,segmentDistance} from './encounters.ts';
+import {battlefieldBounds,battlefieldRay,type BattlefieldBounds,type Vec} from './feasibility.ts';
 /** Legacy first boss cadence remains available; advanced patterns are explicit opt-in. */
 export const BOSS_RULES=Object.freeze({appearAt:480,hp:420,xp:12,gold:48,addThreat:20,addInterval:1.4});
 export type BossTier=1|2|3;
@@ -33,12 +33,12 @@ export function nextBossPattern(state:Readonly<BossState>,hp:number):BossPattern
  return tier===1?'slam':tier===2?(['reactor','slam'] as const)[state.attacks%2]: (['inspection','reactor','slam'] as const)[state.attacks%3];
 }
 /** Lock all collision data at the actual start of a windup. No later retargeting. */
-export function beginAdvancedBossAttack(state:Readonly<BossState>,hp:number,origin:Readonly<Vec>,target:Readonly<Vec>):BossState {
+export function beginAdvancedBossAttack(state:Readonly<BossState>,hp:number,origin:Readonly<Vec>,target:Readonly<Vec>,bounds:BattlefieldBounds=battlefieldBounds()):BossState {
  const kind=nextBossPattern(state,hp),r=BOSS_PATTERNS[kind],next=beginBossAttack(state,hp);
  let geometry:Vec&{endX?:number;endY?:number}=kind==='reactor'?{x:target.x,y:target.y}:{x:origin.x,y:origin.y};
  if(kind==='inspection'){
   const dx=target.x-origin.x,dy=target.y-origin.y,d=Math.hypot(dx,dy),ux=d>1e-8?dx/d:0,uy=d>1e-8?dy/d:1;
-  const length=rayDistance(origin.x,origin.y,ux,uy,WORLD,BOSS_PATTERNS.inspection.length);
+  const length=battlefieldRay(origin,ux,uy,bounds,BOSS_PATTERNS.inspection.length);
   geometry={x:origin.x,y:origin.y,endX:origin.x+ux*length,endY:origin.y+uy*length};
  }
  const pattern=Object.freeze({...geometry,kind,radius:r.radius,windup:r.windup,damage:r.damage,recovery:r.recovery});

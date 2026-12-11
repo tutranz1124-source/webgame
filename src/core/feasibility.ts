@@ -3,6 +3,31 @@ export const WORLD = 1800;
 export const RADIUS = 12;
 export const SPEED = 150;
 export const STEP = 1 / 60;
+export type BattlefieldId='arena'|'bridge';
+export type BattlefieldBounds=Readonly<{minX:number;maxX:number;minZ:number;maxZ:number}>;
+const ARENA_BOUNDS:BattlefieldBounds=Object.freeze({minX:0,maxX:WORLD,minZ:0,maxZ:WORLD});
+// Gameplay y is renderer z. Provisional dimensions, not a production stage.
+const BRIDGE_BOUNDS:BattlefieldBounds=Object.freeze({minX:300,maxX:900,minZ:510,maxZ:690});
+export function battlefieldBounds(id:BattlefieldId='arena'):BattlefieldBounds{
+  if(id==='arena')return ARENA_BOUNDS;
+  if(id==='bridge')return BRIDGE_BOUNDS;
+  throw new RangeError('Unknown battlefield');
+}
+export function clampBattlefield(p:Readonly<Vec>,bounds:BattlefieldBounds,inset=0):Vec{
+  return {x:Math.max(bounds.minX+inset,Math.min(bounds.maxX-inset,p.x)),y:Math.max(bounds.minZ+inset,Math.min(bounds.maxZ-inset,p.y))};
+}
+export function withinBattlefield(p:Readonly<Vec>,bounds:BattlefieldBounds,inset=0):boolean{
+  return p.x>=bounds.minX+inset&&p.x<=bounds.maxX-inset&&p.y>=bounds.minZ+inset&&p.y<=bounds.maxZ-inset;
+}
+/** Ray exit distance for a point already inside rectangular bounds. */
+export function battlefieldRay(p:Readonly<Vec>,dx:number,dy:number,bounds:BattlefieldBounds,limit:number,inset=0):number{
+  return Math.max(0,Math.min(limit,dx>0?(bounds.maxX-inset-p.x)/dx:dx<0?(bounds.minX+inset-p.x)/dx:Infinity,dy>0?(bounds.maxZ-inset-p.y)/dy:dy<0?(bounds.minZ+inset-p.y)/dy:Infinity));
+}
+/** Eight deterministic end-gate positions. Any seeded permutation of 16 visits all eight. */
+export function bridgeSpawnAnchor(anchor:number):Vec{
+  const b=BRIDGE_BOUNDS,i=anchor%8;
+  return {x:i%2===0?b.minX+28:b.maxX-28,y:(b.minZ+b.maxZ)/2+[-54,-18,18,54][Math.floor(i/2)]};
+}
 export function normalize(v: Vec): Vec {
   const length = Math.hypot(v.x, v.y);
   if (!Number.isFinite(length)) return { x: 0, y: 0 };
@@ -10,6 +35,11 @@ export function normalize(v: Vec): Vec {
 }
 export class Foundation {
   position: Vec = { x: 600, y: 600 };
+  private readonly fieldId:BattlefieldId;
+  private readonly fieldBounds:BattlefieldBounds;
+  constructor(battlefield:BattlefieldId='arena'){this.fieldId=battlefield;this.fieldBounds=battlefieldBounds(battlefield);}
+  get battlefield():BattlefieldId{return this.fieldId;}
+  get battleBounds():BattlefieldBounds{return this.fieldBounds;}
   elapsed = 0;
   protected readonly previousStepPosition:Vec={...this.position};
   protected previousStepMaxDistance=0;
@@ -32,8 +62,8 @@ export class Foundation {
       this.elapsed += STEP;
       this.previousStepPosition.x=this.position.x;this.previousStepPosition.y=this.position.y;
       const speed=this.movementSpeed;this.previousStepMaxDistance=speed*STEP;
-      this.position.x = Math.max(RADIUS, Math.min(WORLD - RADIUS, this.position.x + v.x * speed * STEP));
-      this.position.y = Math.max(RADIUS, Math.min(WORLD - RADIUS, this.position.y + v.y * speed * STEP));
+      const next=clampBattlefield({x:this.position.x+v.x*speed*STEP,y:this.position.y+v.y*speed*STEP},this.battleBounds,RADIUS);
+      this.position.x=next.x;this.position.y=next.y;
       this.onStep(STEP);
       if (this.paused) break;
     }
