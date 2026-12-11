@@ -7,8 +7,9 @@ export function sampleEnemyLayer(actor,input,base,legacyRoll=0){
  if(input.enabled!==true||input.actorId<0||actor.kind==='player'||actor.visualKind!=='enemy'||input.ordinary!==true){resetEnemyLayer(actor);return null;}
  const layer=sampleCombatLayering(actor.layerState??null,input);actor.layerState=layer.state;
  // Existing translation/compression/flash are outside this body.
- const clean=layer.angularMode==='replace'?base:{...base,roll:base.roll+(Number.isFinite(legacyRoll)?legacyRoll:0)};
- const body=applyCombatLayering(clean,layer,{enabled:true,baseExcludesImpact:true});
- actor.layerEvidence={impactId:layer.impactId,contactId:layer.contactId,angularMode:layer.angularMode,accent:layer.accent,moving:layer.moving,settling:layer.settling,base:[base.y,base.pitch,base.roll],legacyRollApplied:clean.roll-base.roll,applied:[body.y,body.pitch,body.roll]};
+ const fallback=layer.angularMode==='replace'?0:(Number.isFinite(legacyRoll)?legacyRoll:0);
+ const clean=applyCombatLayering(base,layer,{enabled:true,baseExcludesImpact:true});
+ const body={...clean,roll:clean.roll+fallback};
+ actor.layerEvidence={impactId:layer.impactId,contactId:layer.contactId,angularMode:layer.angularMode,accent:layer.accent,moving:layer.moving,settling:layer.settling,base:[base.y,base.pitch,base.roll],legacyRollApplied:fallback,applied:[body.y,body.pitch,body.roll]};
  return {body,accent:layer.accent};
 }

@@ -9,7 +9,7 @@ test('replace accepted angular reaction once, preserve legacy fallback and scale
  const r=sampleEnemyLayer(actor,{...input,impacts:[event]},base,.12);
  assert.equal(actor.layerEvidence.impactId,3);assert.equal(actor.layerEvidence.angularMode,'replace');assert.equal(actor.layerEvidence.legacyRollApplied,0);
  assert.equal(r.body.roll,base.roll+r.accent.roll);assert.equal(r.body.scale,base.scale);assert.ok(r.accent.roll>0);
- const fallback=sampleEnemyLayer(actor,{...input,impacts:[]},base,.12);assert.equal(actor.layerEvidence.angularMode,'legacy');assert.ok(Math.abs(fallback.body.roll-.13)<1e-12);
+ const fallback=sampleEnemyLayer(actor,{...input,impacts:[]},base,.12);assert.equal(actor.layerEvidence.angularMode,'legacy');assert.ok(Math.abs(fallback.body.roll-.13)<1e-12);assert.equal(actor.layerEvidence.legacyRollApplied,.12);assert.deepEqual(actor.layerEvidence.base,[2,.03,.01]);
  assert.deepEqual(base,{y:2,pitch:.03,roll:.01,scale:[1,1,1]});
  resetEnemyLayer(actor);assert.equal(actor.layerState,null);assert.equal(actor.layerEvidence,null);
 });
