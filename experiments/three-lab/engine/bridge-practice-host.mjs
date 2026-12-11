@@ -32,3 +32,9 @@ export function bridgeObservation(sim){
 export function bridgeAutoMode(params,bridgeEnabled,sim){
  return bridgeEnabled===true&&sim?.battlefield==='bridge'&&params.get('bridgeAuto')==='anchored'?'anchored':'standard';
 }
+
+// A28: explicit opening cadence, only on a real selected bridge starter.
+// Preserve the caller's existing Gold policy and every non-bridge/default path.
+export function bridgeOpeningOptions(params,bridgeEnabled,preset,cosmeticOnlyGold){
+ return cosmeticOnlyGold===true&&bridgeCoreOptions(bridgeEnabled,preset).battlefield==='bridge'&&params.get('bridgeOpening')==='paced'?{encounterWaves:true,bridgeOpeningPacing:true}:{};
+}

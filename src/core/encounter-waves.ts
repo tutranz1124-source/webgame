@@ -30,3 +30,13 @@ export function waveRole(w:ReturnType<typeof waveSnapshot>,cursor:number,threat:
  if(role==='shooter'&&shooters<w.shooters)return role;
  return 'normal';
 }
+
+// G14 experiment: widen the early attack opportunity window, then restore
+// authored cadence. No kill/XP/HP dependence, spawn debt or additional rewards.
+export const BRIDGE_OPENING_PACING=Object.freeze({holdUntil:20,endAt:45,interval:1.8});
+export function bridgeOpeningWave(w:ReturnType<typeof waveSnapshot>,elapsed:number):ReturnType<typeof waveSnapshot>{
+ if(w.phase!=='pressure'||!Number.isFinite(elapsed)||elapsed<0||elapsed>=BRIDGE_OPENING_PACING.endAt)return w;
+ const mix=Math.max(0,(elapsed-BRIDGE_OPENING_PACING.holdUntil)/(BRIDGE_OPENING_PACING.endAt-BRIDGE_OPENING_PACING.holdUntil));
+ const interval=Math.max(w.interval,BRIDGE_OPENING_PACING.interval+(w.interval-BRIDGE_OPENING_PACING.interval)*mix);
+ return interval===w.interval?w:Object.freeze({...w,interval});
+}
