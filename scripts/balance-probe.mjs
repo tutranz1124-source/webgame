@@ -92,10 +92,22 @@ const expandedStarterCases=bubbleBalanceCases.filter(c=>c.starterWeapon==='spit'
 })));
 assert.equal(expandedStarterCases.length,96);
 assert.equal(new Set(expandedStarterCases.map(c=>c.id)).size,96);
+// Isolate the existing opt-in stationary XP policy, not weapon or enemy tuning.
+const arsenalIdleControl=expandedStarterCases.filter(c=>c.idle);
+const arsenalIdlePolicy=arsenalIdleControl.map(c=>({...c,id:c.id.replace('g14-arsenal-','g14-stationary-'),stationaryAware:true,baselineId:c.id}));
+assert.equal(arsenalIdleControl.length,48);
+assert.equal(arsenalIdlePolicy.length,48);
+for(let i=0;i<arsenalIdleControl.length;i++){
+ const {id,baselineId,stationaryAware,...rest}=arsenalIdlePolicy[i];
+ const {id:controlId,...control}=arsenalIdleControl[i];
+ assert.equal(baselineId,controlId);
+ assert.equal(stationaryAware,true);
+ assert.deepEqual(rest,control);
+}
 const args=process.argv.slice(2);
 const seconds=args[0]===undefined?720:Number(args[0]);
 if(!Number.isInteger(seconds)||seconds<1||seconds>1800||args.length>2)throw new Error('Usage: node --experimental-strip-types scripts/balance-probe.mjs [seconds 1..1800] [scenario-id]');
-const selected=args[1]==='g14-arsenal'?expandedStarterCases:args[1]==='g14-bubble-balance'?bubbleBalanceCases:args[1]==='g14-starters'?starterCases:args[1]==='g14-difficulty'?difficultyCases:args[1]==='g08-live-economy'?liveCases:args[1]==='g08-stationary-policy'?stationaryCases:args[1]==='g08-adaptive'?adaptiveCases:args[1]==='g08-serrated'?serratedCases:args[1]==='g08-mixed-fresh'?mixedFreshCases:args[1]==='g08-mixed-prebuilt'?mixedPrebuiltCases:args[1]==='g08-horn'?hornCases:args[1]==='g08-toxic-glands'?toxicCases:args[1]==='g08-chitin'?chitinCases:args[1]==='g08-parasite'?parasiteCases:args[1]==='g08-acid-trail'?acidTrailCases:args[1]==='g08-homeostasis'?homeostasisCases:args[1]==='g08-fracture'?fractureCases:args[1]==='g08-defense-first'?defenseFirstCases:args[1]==='g08-bastion'?bastionCases:args[1]==='g08-momentum'?momentumCases:args[1]==='g08-branches'?branchCases:args[1]==='g08-relay'?relayCases:args[1]==='g08-capstone'?capstoneCases:args[1]==='g08-focus'?focusCases:args[1]==='g08-fresh'?freshCases:args[1]==='g08-build-aware'?buildAwareCases:args[1]==='g08-wave'?waveCases:args[1]==='g08-boss'?bossCases:args[1]==='g08-survival'?survivalCases:args[1]==='g08-matched'?matchedCases:args[1]==='g08'?g08Cases:args[1]?[...cases,...g08Cases,...matchedCases,...survivalCases,...bossCases,...waveCases,...buildAwareCases,...freshCases,...focusCases,...capstoneCases,...branchCases,...relayCases,...momentumCases,...bastionCases,...defenseFirstCases,...fractureCases,...homeostasisCases,...acidTrailCases,...parasiteCases,...chitinCases,...toxicCases,...hornCases,...mixedFreshCases,...mixedPrebuiltCases,...serratedCases,...adaptiveCases,...stationaryCases,...liveCases,...difficultyCases,...starterCases,...expandedStarterCases].filter(c=>c.id===args[1]):cases;
+const selected=args[1]==='g14-arsenal-idle-control'?arsenalIdleControl:args[1]==='g14-arsenal-stationary'?arsenalIdlePolicy:args[1]==='g14-arsenal'?expandedStarterCases:args[1]==='g14-bubble-balance'?bubbleBalanceCases:args[1]==='g14-starters'?starterCases:args[1]==='g14-difficulty'?difficultyCases:args[1]==='g08-live-economy'?liveCases:args[1]==='g08-stationary-policy'?stationaryCases:args[1]==='g08-adaptive'?adaptiveCases:args[1]==='g08-serrated'?serratedCases:args[1]==='g08-mixed-fresh'?mixedFreshCases:args[1]==='g08-mixed-prebuilt'?mixedPrebuiltCases:args[1]==='g08-horn'?hornCases:args[1]==='g08-toxic-glands'?toxicCases:args[1]==='g08-chitin'?chitinCases:args[1]==='g08-parasite'?parasiteCases:args[1]==='g08-acid-trail'?acidTrailCases:args[1]==='g08-homeostasis'?homeostasisCases:args[1]==='g08-fracture'?fractureCases:args[1]==='g08-defense-first'?defenseFirstCases:args[1]==='g08-bastion'?bastionCases:args[1]==='g08-momentum'?momentumCases:args[1]==='g08-branches'?branchCases:args[1]==='g08-relay'?relayCases:args[1]==='g08-capstone'?capstoneCases:args[1]==='g08-focus'?focusCases:args[1]==='g08-fresh'?freshCases:args[1]==='g08-build-aware'?buildAwareCases:args[1]==='g08-wave'?waveCases:args[1]==='g08-boss'?bossCases:args[1]==='g08-survival'?survivalCases:args[1]==='g08-matched'?matchedCases:args[1]==='g08'?g08Cases:args[1]?[...cases,...g08Cases,...matchedCases,...survivalCases,...bossCases,...waveCases,...buildAwareCases,...freshCases,...focusCases,...capstoneCases,...branchCases,...relayCases,...momentumCases,...bastionCases,...defenseFirstCases,...fractureCases,...homeostasisCases,...acidTrailCases,...parasiteCases,...chitinCases,...toxicCases,...hornCases,...mixedFreshCases,...mixedPrebuiltCases,...serratedCases,...adaptiveCases,...stationaryCases,...liveCases,...difficultyCases,...starterCases,...expandedStarterCases,...arsenalIdlePolicy].filter(c=>c.id===args[1]):cases;
 if(!selected.length)throw new Error('Unknown scenario: '+args[1]);
 
 function run(c){
@@ -114,6 +126,9 @@ function run(c){
   // Probe-only counters of observed actors; no simulation state, reward or RNG mutation.
   const waveExposure={normal:0,charger:0,shooter:0,other:0,shooterActorSteps:0,peakShooters:0,chargerActorSteps:0,peakChargers:0};let lastSeenEnemy=0;
   const bossPatterns={slam:0,reactor:0,inspection:0};let lastBossAttack=-1;
+  const earlyOfferDecisions=[];
+  // Record legal offered scores only in this matched experiment. Do not mutate
+  // offers, alter ranking or invoke an additional simulation step.
   const upgrades={},upgradeTimeline=[];const recordUpgrade=(id,choices,manual)=>{if(id){upgrades[id]=(upgrades[id]??0)+1;if((c.buildAware||c.fresh)&&upgradeTimeline.length<128)upgradeTimeline.push({id,at:Math.round(sim.elapsed*1000)/1000,choices:choices??null,...(manual?{manual}: {})});}};
   const capstoneReleases={'wide-lash':0,'spike-ring':0};let relayImpacts=0,momentumReleases=0,bastionPulses=0,fractureBursts=0;
   const arsenalReceipts={mortarLaunches:0,mortarDetonations:0,mortarTargets:0,mortarEmptyBlasts:0,carapaceStrikes:0,carapaceHpDamage:0,carapaceIncomingHp:0};
@@ -146,6 +161,15 @@ function run(c){
     const offer=sim.progression.offer;
     if(c.liveEconomy&&offer!==observedOffer){observedOffer=offer;offerSeenAt=sim.elapsed;if(offer)liveOffers.seen++;}
     const holdOffer=c.liveEconomy&&offer&&sim.elapsed+1e-8<offerSeenAt+.5;
+    const trackDecision=!!(c.starterWeapon&&c.idle&&offer&&!holdOffer&&earlyOfferDecisions.length<6);
+    const decisionEvidence=trackDecision?{
+      at:Math.round(sim.elapsed*1000)/1000,hp:sim.hp,maxHp:sim.progression.maxHp,level:sim.progression.level,
+      choices:offer.choices.map(q=>{
+        const context={progression:sim.progression,hp:sim.hp,nearbyEnemies:sim.enemies.filter(e=>e.hp>0&&(e.emergesAt??0)<=sim.elapsed&&Math.hypot(e.x-sim.position.x,e.y-sim.position.y)<=120).length};
+        const score=xpUpgradeScore(q.id,context,policy);
+        return {id:q.id,score:Number.isFinite(score)?score:null,specialization:!!q.specializationOptions};
+      })
+    }:null;
     if(holdOffer){assert.equal(sim.paused,false);liveOffers.waitSteps++;}
     else if(c.fresh&&offer&&(offer.choices.some(q=>q.id==='fusion'||q.specializationOptions))){
       // Explicit deterministic human-choice proxy for the probe only; production automation stays unchanged.
@@ -162,6 +186,10 @@ function run(c){
     }else{const decision=sim.autoUpgrade(policy);if(decision.kind==='xp'||decision.kind==='gold')recordUpgrade(decision.id,offer?.choices.map(q=>q.id));}
     if(sim.paused&&!sim.progression.offer){if(sim.runPhase==='settlement')continue;throw new Error('Unexpected pause: '+c.id);}
     if(c.liveEconomy&&offer&&!holdOffer&&sim.progression.offer!==offer)liveOffers.accepted++;
+    if(decisionEvidence&&sim.progression.offer!==offer){
+      const chosen=upgradeTimeline.at(-1);
+      earlyOfferDecisions.push({...decisionEvidence,selected:chosen?.id??null});
+    }
     const beforeAdvance=sim.elapsed;
     sim.advance(STEP,c.idle?{x:0,y:0}:autoPilot(sim));
     if(holdOffer){assert.ok(sim.elapsed>beforeAdvance,'held live XP offer must advance simulation');liveOffers.waitSeconds+=sim.elapsed-beforeAdvance;if(!sim.runResult)assert.equal(sim.progression.offer,offer,'pending live offer retains identity');}
@@ -219,6 +247,6 @@ function run(c){
     assert.ok(m.detonations<=m.launches&&m.launches-m.detonations<=1);
   }
   if(c.reactiveCarapace)assert.equal(arsenalReceipts.carapaceStrikes,sim.reactiveCarapaceStats.strikes);
-  return {id:c.id,fixture:c,reason,hostSteps:steps,...(c.sporeMortar&&c.reactiveCarapace?{arsenalReceipts,mortarStats:sim.sporeMortarStats,carapaceStats:sim.reactiveCarapaceStats}:{}),...(c.starterWeapon?{earlyCheckpoints,contributions,pistonStats:sim.pistonFistStats,spineStats:sim.returningSpineStats}:{}),...(c.liveEconomy?{liveOffers}:{}),damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),checkpoints,...(c.g08?{defense,firstKillAt,firstLevelAt,damage,upgrades,...((c.buildAware||c.fresh)?{upgradeTimeline}:{}),...(c.capstones?{capstoneReleases}:{}),...(c.fusionCapstones?{relayImpacts}:{}),...(c.momentumProbe?{momentumReleases}:{}),...(c.bastionProbe?{bastionPulses,bastionInterceptions:sim.bastionInterceptions}:{}),...(c.mutationSynergies?{fractureBursts}:{}),...(c.defensiveSynergies?{homeostasisRestored:sim.homeostasisRecovery.total}:{}),...(c.acidTrail?{acidTrailStats:sim.acidTrailStats}:{}),...(c.parasiteSeeds?{parasiteStats:sim.parasiteSeedsStats}:{}),...(c.chitinBlades?{chitinStats:sim.chitinBladeStats}:{}),...(c.toxicGlands?{toxicStats:sim.toxicGlandStats}:{}),...(c.bioelectricHorn?{hornStats:sim.bioelectricHornStats}:{}),...(c.serratedTissue?{serratedStats:sim.serratedTissueStats,serratedDiagnostics:sim.serratedTissueDiagnostics}:{}),...(c.adaptiveMembrane?{adaptiveStats:sim.adaptiveMembraneStats}:{}),...(c.fresh?{initial:checkpoints[0],fusionHistory:sim.progression.fusionHistory}:{}),interceptions:sim.projectileInterceptions,...(c.encounterWaves?{wavePhases,waveExposure}:{}),...(c.advancedBoss?{bossPatterns,terminalActors:sim.enemies.map(e=>({id:e.id,hp:e.hp,distance:Math.hypot(e.x-sim.position.x,e.y-sim.position.y),kind:e.boss?'boss':e.shooter?'shooter':e.charger?'charger':e.elite?'elite':e.tactical?.kind??e.variant??'normal',phase:e.elite?.phase??e.shooter?.phase??e.charger?.phase??null})),terminalPhase:sim.runPhase,terminalBoss:sim.bossEncounter}:{})}:{})};
+  return {id:c.id,fixture:c,reason,hostSteps:steps,...(c.starterWeapon&&c.idle?{earlyOfferDecisions}:{}),...(c.sporeMortar&&c.reactiveCarapace?{arsenalReceipts,mortarStats:sim.sporeMortarStats,carapaceStats:sim.reactiveCarapaceStats}:{}),...(c.starterWeapon?{earlyCheckpoints,contributions,pistonStats:sim.pistonFistStats,spineStats:sim.returningSpineStats}:{}),...(c.liveEconomy?{liveOffers}:{}),damageTaken,maxEnemies,maxThreat,minHpRatio,final:snapshot(),checkpoints,...(c.g08?{defense,firstKillAt,firstLevelAt,damage,upgrades,...((c.buildAware||c.fresh)?{upgradeTimeline}:{}),...(c.capstones?{capstoneReleases}:{}),...(c.fusionCapstones?{relayImpacts}:{}),...(c.momentumProbe?{momentumReleases}:{}),...(c.bastionProbe?{bastionPulses,bastionInterceptions:sim.bastionInterceptions}:{}),...(c.mutationSynergies?{fractureBursts}:{}),...(c.defensiveSynergies?{homeostasisRestored:sim.homeostasisRecovery.total}:{}),...(c.acidTrail?{acidTrailStats:sim.acidTrailStats}:{}),...(c.parasiteSeeds?{parasiteStats:sim.parasiteSeedsStats}:{}),...(c.chitinBlades?{chitinStats:sim.chitinBladeStats}:{}),...(c.toxicGlands?{toxicStats:sim.toxicGlandStats}:{}),...(c.bioelectricHorn?{hornStats:sim.bioelectricHornStats}:{}),...(c.serratedTissue?{serratedStats:sim.serratedTissueStats,serratedDiagnostics:sim.serratedTissueDiagnostics}:{}),...(c.adaptiveMembrane?{adaptiveStats:sim.adaptiveMembraneStats}:{}),...(c.fresh?{initial:checkpoints[0],fusionHistory:sim.progression.fusionHistory}:{}),interceptions:sim.projectileInterceptions,...(c.encounterWaves?{wavePhases,waveExposure}:{}),...(c.advancedBoss?{bossPatterns,terminalActors:sim.enemies.map(e=>({id:e.id,hp:e.hp,distance:Math.hypot(e.x-sim.position.x,e.y-sim.position.y),kind:e.boss?'boss':e.shooter?'shooter':e.charger?'charger':e.elite?'elite':e.tactical?.kind??e.variant??'normal',phase:e.elite?.phase??e.shooter?.phase??e.charger?.phase??null})),terminalPhase:sim.runPhase,terminalBoss:sim.bossEncounter}:{})}:{})};
 }
 console.log(JSON.stringify({schema:1,difficultyTuning:DIFFICULTY_TUNING_ID,simulationSecondsLimit:seconds,scenarios:selected.map(run)},null,2));
