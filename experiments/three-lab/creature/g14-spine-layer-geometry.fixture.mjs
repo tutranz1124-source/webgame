@@ -1,8 +1,9 @@
-// C38 diagnostic: actual Spine flight and accepted B27 angular composition.
+// C39 diagnostic: actual Spine flight, B27 layering, bilateral wrists and authored grounded feet.
 // No live host changes, catch extrapolation, or new damage/animation clock.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {VisualCombat} from '../../../src/core/visual-combat.ts';
 import {GoldWallet} from '../../../src/core/gold-economy.ts';
 import {STEP} from '../../../src/core/feasibility.ts';
@@ -10,7 +11,8 @@ import {sampleCombatLayering,applyCombatLayering} from './animation/combat-layer
 import {sampleStarterMotion} from './animation/starter-motion.mjs';
 import {sampleHumanoidPosture} from './animation/humanoid-posture.mjs';
 import {sampleHumanoidKinematics} from './animation/humanoid-kinematics.mjs';
-import {HUMANOID_JOINTS,humanoidLimbAnchors} from './hero-humanoid-study.mjs';
+import {HUMANOID_JOINTS,humanoidLimbAnchors,createHumanoidPartGeometry} from './hero-humanoid-study.mjs';
+import {createHumanoidExtremityGeometry} from './hero-extremity-study.mjs';
 import {prepareHumanoidRenderFrame} from './hero-render-frame.mjs';
 import {createStarterArtGeometry,returningSpineArtTransform} from './starter-weapon-art.mjs';
 const zero={x:0,y:0},scale=4,id=910;
@@ -24,9 +26,11 @@ function start(){
 const observed=s=>JSON.stringify([s.elapsed,s.hp,s.position,s.enemies,s.enemyContactReceiptWindow(),s.impactReceiptWindow(),s.xpEconomy,s.gold]);
 test('actual Spine launch, flight, turn and catch preserve exact projectile geometry and layered humanoid hand targets',()=>{
  const sim=start(),control=start(),art=createStarterArtGeometry(THREE,'returningSpine',1),mat=new THREE.MeshStandardMaterial({vertexColors:true}),mesh=new THREE.Mesh(art,mat);
- const root=new THREE.Group(),torso=new THREE.Group(),hand=new THREE.Object3D();root.add(torso);torso.add(hand);root.scale.setScalar(scale);
+ const unit=new THREE.SphereGeometry(1,24,16),boot=createHumanoidPartGeometry(unit,'boot'),talon=createHumanoidExtremityGeometry(THREE,mergeGeometries,'foot');
+ const root=new THREE.Group(),torso=new THREE.Group(),hands=[new THREE.Object3D(),new THREE.Object3D()];root.add(torso);torso.add(...hands);root.scale.setScalar(scale);
+ const feet=[boot,talon].map(g=>{const m=new THREE.Mesh(g,mat);m.scale.set(3.9,2.4,6.2);root.add(m);return m;});
  mesh.visible=false;const flights=new Map(),counts={frames:0,launch:0,hit:0,turn:0,catch:0,expire:0,outbound:0,returning:0,movingAttack:0,movingHit:0,armActive:0,paused:0};
- let layer=null,a=null,b=null,minFloor=Infinity,maxTargetError=0;
+ let layer=null,a=null,b=null,minFloor=Infinity,maxTargetError=0,minBootFloor=Infinity,planted=0,maxBootError=0,prior=null;
  const positions=art.attributes.position.array;
  try{for(let n=0;n<180;n++){
   const input=n<120||n>=144?zero:n<132?{x:1,y:0}:{x:0,y:1};
@@ -62,9 +66,23 @@ test('actual Spine launch, flight, turn and catch preserve exact projectile geom
   assert.equal(a.pose.unreachable,0);assert.equal(b.pose.unreachable,0);assert.deepEqual(a.state.feet,b.state.feet);
   for(let j=0;j<2;j++){near(a.pose.arms[j].end,targets[j]);near(a.pose.legs[j].end,b.pose.legs[j].end);}
   const frame=prepareHumanoidRenderFrame({body:hit.body,...a.pose});
-  root.position.set(m.x,0,m.y);torso.position.set(...frame.body.position);torso.rotation.set(...frame.body.rotation);torso.scale.set(...frame.body.scale);hand.position.set(...frame.arms[0].end);root.updateMatrixWorld(true);
-  const w=hand.getWorldPosition(new THREE.Vector3()),expected=new THREE.Vector3(...a.pose.arms[1].end).multiplyScalar(scale).add(root.position);
-  near(w.toArray(),expected.toArray());maxTargetError=Math.max(maxTargetError,w.distanceTo(expected));
+  root.position.set(m.x,0,m.y);torso.position.set(...frame.body.position);torso.rotation.set(...frame.body.rotation);torso.scale.set(...frame.body.scale);
+  for(let j=0;j<2;j++){hands[j].position.set(...frame.arms[j].end);feet[j].position.set(...frame.legs[j].bootCenter);}
+  root.updateMatrixWorld(true);
+  const footPositions=[];
+  for(let j=0;j<2;j++){
+   // Renderer arms are LEFT/RIGHT, IK arms RIGHT/LEFT. Feet stay RIGHT/LEFT.
+   const w=hands[j].getWorldPosition(new THREE.Vector3()),expected=new THREE.Vector3(...a.pose.arms[1-j].end).multiplyScalar(scale).add(root.position);
+   near(w.toArray(),expected.toArray());maxTargetError=Math.max(maxTargetError,w.distanceTo(expected));
+   const f=a.state.feet.feet[j],p=feet[j].getWorldPosition(new THREE.Vector3());
+   const expectedFoot=[f.x,f.y+2.4*scale,f.z+1.4*scale];near(p.toArray(),expectedFoot);
+   const floor=new THREE.Box3().setFromObject(feet[j],true).min.y;
+   assert.ok(floor>=-1e-5);assert.ok(Math.abs(floor-f.y)<1e-5);
+   minBootFloor=Math.min(minBootFloor,floor);maxBootError=Math.max(maxBootError,Math.abs(floor-f.y));
+   if(prior&&!prior.steps[j]&&!f.step){near(p.toArray(),prior.positions[j]);planted++;}
+   footPositions.push(p.toArray());
+  }
+  prior={steps:a.state.feet.feet.map(f=>!!f.step),positions:footPositions};
   const transform=returningSpineArtTransform(packet.spine);
   mesh.visible=!!transform;
   if(transform){
@@ -89,6 +107,6 @@ test('actual Spine launch, flight, turn and catch preserve exact projectile geom
   }
  }
  for(const k of ['launch','hit','turn','catch','outbound','returning','movingAttack','movingHit','armActive','paused'])assert.ok(counts[k]>0,k+' '+JSON.stringify(counts));
- assert.equal(counts.frames,180);console.log('G14_C38_SPINE_LAYER '+JSON.stringify({...counts,minFloor,maxTargetError}));
- }finally{art.dispose();mat.dispose();}
+ assert.equal(counts.frames,180);assert.ok(planted>0);console.log('G14_C39_SPINE_GROUNDED '+JSON.stringify({...counts,minFloor,maxTargetError,minBootFloor,maxBootError,planted}));
+ }finally{for(const g of [art,unit,boot,talon])g.dispose();mat.dispose();}
 });
