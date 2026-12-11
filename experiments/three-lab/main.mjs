@@ -1,5 +1,5 @@
 import {arenaContrastEnabled,createArenaContrast} from './engine/arena-contrast-host.mjs';
-import {heroFramingEnabled,heroThreatContext,heroFramingTarget,sampleHeroFraming,projectedHeroBounds} from './engine/hero-framing-host.mjs';
+import {heroFramingEnabled,heroDangerEnabled,heroDangerContext,heroThreatContext,heroFramingTarget,sampleHeroFraming,projectedHeroBounds} from './engine/hero-framing-host.mjs';
 import {cameraFraming,sampleCamera,heroReviewConfig} from './engine/camera-framing.mjs';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -47,7 +47,7 @@ import {EXPLODER,SPLITTER,newExploder} from '../../src/core/ecosystem.ts';
 import {CONTROLLER_RULES,newTactical,tacticalHp} from '../../src/core/tactical-enemies.ts';
 import {tacticalVisual,controlWarning,shieldVisible} from './creature/ecosystem-presentation.mjs';
 import { gaitSample,enemyAct } from './motion.mjs';
-import { CHARGER,SHOOTER,ELITE,SPAWN_WARNING,newElite } from '../../src/core/encounters.ts';
+import { CHARGER,SHOOTER,ELITE,SPAWN_WARNING,newElite,newShooter } from '../../src/core/encounters.ts';
 import { weaponPose } from './weapon-pose.mjs';
 import * as impactModule from './impact.mjs';
 import {heavyImpactEnabled,routeHeavyImpact} from './engine/heavy-impact-host.mjs';
@@ -194,6 +194,8 @@ if(g08.enabled){const theme=arenaDetails.theme;floor.material.color.setHex(theme
 const arenaContrast=arenaContrastEnabled(params,g08.enabled),arenaContrastHost=createArenaContrast({THREE,enabled:arenaContrast,floor,grid,background:scene.background,fog:scene.fog});stage.dataset.arenaContrast=JSON.stringify(arenaContrastHost.snapshot());
 const heroReview=heroReviewConfig(params,g08.enabled);
 const heroFraming=heroFramingEnabled(params,g08.enabled,heroReview.hero);stage.dataset.heroFraming=String(heroFraming);
+const heroDanger=heroDangerEnabled(params,heroFraming);stage.dataset.heroDanger=String(heroDanger);
+const dangerFixture=heroDanger&&['shooter','incoming','outgoing'].includes(params.get('dangerFixture'))?params.get('dangerFixture'):null;
 const visualConfig=visualPilotConfig(params,g08.enabled),visualPilot=createVisualPilot({THREE,config:visualConfig,ambient,sun,rim,fog:scene.fog,shadowMaterial:shadowMat});
 stage.dataset.visualPilot=JSON.stringify(visualPilot.snapshot());
 stage.dataset.heroReview=JSON.stringify(heroReview);
@@ -402,7 +404,7 @@ let gameBenchmark=null;
 function publishBenchmark(){if(gameBenchmark&&gameBenchmark.status!=='recording'){stage.dataset.benchmark=JSON.stringify(gameBenchmark.report());stage.dataset.benchmarkStatus=gameBenchmark.status;}}
 function cancelBenchmark(reason){gameBenchmark?.cancel(reason);publishBenchmark();}
 const activeCrowd=()=>crowdCount(params,g08.enabled,tacticalPractice,$('preset').value);
-function benchmarkConfig(){return {heroForm:heroTorso.heroForm,arenaContrast,visualLighting:visualConfig.lighting,visualContact:visualConfig.contact,heavyImpact,adaptiveMembrane,serratedTissue,bioelectricHorn,hornArcs:hornArcsEnabled,toxicGlands,toxicCloud:toxicCloudEnabled,chitinBlades,chitinArt:chitinHost.artSnapshot().mode,parasiteSeeds,acidTrail,acidPoolArt:acidTrailHost.artSnapshot().mapped,skinTexture:skinTextureHost.size,organSurface:regionalSurface.enabled,floorSurface:floorSurfaceHost.mode,biomeDepth:environmentEvidence.depth,bossPartArt:!!artDetails.partGeometry,ornamentArt:artDetails.roleEnabled,faceArt:creatureArt.faceEnabled,heroFace:creatureArt.heroFaceSnapshot().mode,heroTorso:heroTorso.snapshot().mode,heroAnimation,heroMaterials,enemyMinimal,heroFraming,spineArt:creatureArt.spineEnabled,director:useDirector,rigidBatch:!!rigidBatch,crowd:activeCrowd(),preset:$('preset').value,width:viewportWidth,height:viewportHeight,windowWidth:window.innerWidth,windowHeight:window.innerHeight,dpr:adaptive.ratio,quality:resolution.mode,spatial:spatialEnabled,lod:detailLOD,effects:$('combat-effects').value,reduced:$('reduced').checked,camera:$('camera-mode').value,freezeCapture:heroReview.freeze,recoil:$('impact-camera').checked,damage:$('damage-feedback').checked,threat:$('threat-feedback').checked,sound:$('sound').checked,auto:$('auto').checked,policy:ui.policy(),three:THREE.REVISION,ecosystem,tacticalPractice,experimentalFusion,g08:g08.enabled,biome:g08.theme,damageMarks,directionalMarks};}
+function benchmarkConfig(){return {heroDanger,heroForm:heroTorso.heroForm,arenaContrast,visualLighting:visualConfig.lighting,visualContact:visualConfig.contact,heavyImpact,adaptiveMembrane,serratedTissue,bioelectricHorn,hornArcs:hornArcsEnabled,toxicGlands,toxicCloud:toxicCloudEnabled,chitinBlades,chitinArt:chitinHost.artSnapshot().mode,parasiteSeeds,acidTrail,acidPoolArt:acidTrailHost.artSnapshot().mapped,skinTexture:skinTextureHost.size,organSurface:regionalSurface.enabled,floorSurface:floorSurfaceHost.mode,biomeDepth:environmentEvidence.depth,bossPartArt:!!artDetails.partGeometry,ornamentArt:artDetails.roleEnabled,faceArt:creatureArt.faceEnabled,heroFace:creatureArt.heroFaceSnapshot().mode,heroTorso:heroTorso.snapshot().mode,heroAnimation,heroMaterials,enemyMinimal,heroFraming,spineArt:creatureArt.spineEnabled,director:useDirector,rigidBatch:!!rigidBatch,crowd:activeCrowd(),preset:$('preset').value,width:viewportWidth,height:viewportHeight,windowWidth:window.innerWidth,windowHeight:window.innerHeight,dpr:adaptive.ratio,quality:resolution.mode,spatial:spatialEnabled,lod:detailLOD,effects:$('combat-effects').value,reduced:$('reduced').checked,camera:$('camera-mode').value,freezeCapture:heroReview.freeze,recoil:$('impact-camera').checked,damage:$('damage-feedback').checked,threat:$('threat-feedback').checked,sound:$('sound').checked,auto:$('auto').checked,policy:ui.policy(),three:THREE.REVISION,ecosystem,tacticalPractice,experimentalFusion,g08:g08.enabled,biome:g08.theme,damageMarks,directionalMarks};}
 const audio=createCombatAudio({enabled:()=>$('sound').checked,AudioContext:window.AudioContext||window.webkitAudioContext});
 const cosmeticOnlyGold=cosmeticOnlyGoldPolicy(params,practice,g08.enabled);
 stage.dataset.cosmeticOnlyGold=String(cosmeticOnlyGold);
@@ -456,6 +458,7 @@ function newSimulation(wallet){
   const add=(id,dx,dy,hp,extra)=>s.enemies.push({id,x:s.position.x+dx,y:s.position.y+dy,hp,...extra});
   add(10001,120,0,tacticalHp('tank'),{tactical:newTactical('tank')});add(10002,165,55,tacticalHp('support'),{tactical:newTactical('support')});add(10003,-130,0,tacticalHp('controller'),{tactical:newTactical('controller')});add(10004,0,135,EXPLODER.hp,{exploder:newExploder()});add(10005,0,-150,SPLITTER.hp,{splitter:'parent'});
  }
+ if(dangerFixture&&!benchmarkMode&&$('preset').value==='base'){s.progression.spit=0;s.spawnTimer=1000;if(dangerFixture==='shooter')s.enemies.push({id:99101,x:s.position.x+175,y:s.position.y,hp:SHOOTER.hp,shooter:newShooter()});else s.hostileShots.push({id:99102,x:s.position.x+260,y:s.position.y,vx:dangerFixture==='incoming'?-SHOOTER.shotSpeed:SHOOTER.shotSpeed,vy:0,life:SHOOTER.shotLife,damage:SHOOTER.damage});}
  if(useDirector&&params.get('interceptionTest')==='1'&&!benchmarkMode&&$('preset').value==='g08-specialist'){s.spawnTimer=1000;s.hostileShots.push({id:90001,x:s.position.x+60,y:s.position.y,vx:-190,vy:0,life:1,damage:12});}
  if(artDetails.roleEnabled&&params.get('roleArtTest')==='1'&&$('preset').value==='base'){s.progression.spit=0;s.spawnTimer=1000;for(const [i,variant] of ['swarm','armored','toxic','support'].entries()){const a=i*Math.PI/2;s.enemies.push({id:92001+i,x:s.position.x+Math.cos(a)*110,y:s.position.y+Math.sin(a)*110,hp:VARIANT_RULES[variant].hp,variant});}}
  if(practice&&mutationTray&&['1','fusion'].includes(params.get('mutationTrayTest'))&&$('preset').value==='base'){const fusionFixture=params.get('mutationTrayTest')==='fusion';if(fusionFixture)Object.assign(s.progression,{bubble:3,wiring:3});s.spawnTimer=1000;s.pickups.push({id:91001,x:s.position.x,y:s.position.y,value:fusionFixture?s.progression.threshold+6:s.progression.threshold});}
@@ -487,7 +490,7 @@ function restart(){
 }
 async function boot(){
  $('preset').hidden=!practice;
- if(practice&&(bossPractice.fixture&&$('preset').value==='boss'||chitinBlades&&$('preset').value==='chitin-blades'&&params.get('chitinTest')==='1'&&!benchmarkMode))$('auto').checked=false;
+ if(practice&&((dangerFixture&&!benchmarkMode&&$('preset').value==='base')||bossPractice.fixture&&$('preset').value==='boss'||chitinBlades&&$('preset').value==='chitin-blades'&&params.get('chitinTest')==='1'&&!benchmarkMode))$('auto').checked=false;
  if(practice){profile={ok:true,active:true,session:{wallet:new GoldWallet(!cosmeticOnlyGold&&g08.enabled&&$('preset').value==='g08-specialist'?300:0),status:'ready'},close:async()=>{profile.active=false;}};$('notice').textContent='Practice mode · no saved Gold or progression · WASD / arrows or touch drag'+(ecosystem?' · experimental ecosystem: diamond Swarm, square Armored, green Toxic, purple ring Support':'')+(tacticalPractice?' · tactical arena: shield, guard, slow zone, detonation, splitters':'')+(g08.enabled?' · G08 experimental · '+g08.theme+' art theme (not a new gameplay stage)'+(!cosmeticOnlyGold&&$('preset').value==='g08-specialist'?' · 300 test Gold at startup':''):g08.requested?' · G08 modules unavailable':'');}
  else profile=await openProfileHost({locks:navigator.locks,getStorage:()=>window.localStorage,openProfile,openArchive:openRunArchive,archiveKey:ARCHIVE_KEY});
  if(closed){if(profile.ok)await profile.close();return;}
@@ -564,7 +567,10 @@ function frame(_now,dt,frameMs){
  const requestedCamera=$('camera-mode').value;
  const baseFraming=cameraFraming(viewportWidth,viewportHeight,requestedCamera==='hero'&&!heroReview.hero?'adaptive':requestedCamera);
  const framingThreat=heroFraming&&baseFraming.mode==='hero'?heroThreatContext(sim):null;
+ const danger=framingThreat&&heroDanger?heroDangerContext(sim):null;
+ if(danger)framingThreat.danger=danger.active;
  cameraState=framingThreat?sampleHeroFraming(cameraState,heroFramingTarget(baseFraming,viewportWidth,viewportHeight,framingThreat),dt,reduced):sampleCamera(cameraState,baseFraming,dt,reduced);
+ if(profiling&&heroDanger)stage.dataset.heroDangerEvidence=JSON.stringify({danger,camera:cameraState,elapsed:sim.elapsed,nearby:framingThreat?.nearby??null,shots:sim.hostileShots.length});
  if(Math.abs(camera.fov-cameraState.fov)>1e-4){camera.fov=cameraState.fov;camera.updateProjectionMatrix();}
  const kick=combatFeedback.cameraOffset(sim.elapsed,{enabled:$('impact-camera').checked&&budget.streaks>0,reduced,paused:sim.paused,terminal:!!sim.runResult});
  camera.position.set(sim.position.x+kick.x,410*cameraState.distance,sim.position.y+385*cameraState.distance+kick.z);camera.lookAt(sim.position.x+kick.x,cameraState.targetY,sim.position.y+kick.z);spatial.updateCamera(camera);
