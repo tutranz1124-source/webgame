@@ -24,13 +24,13 @@ export function acceptedChitinBlades(rows,rank,contract){
 export function createChitinReader(contract){
  let blades=[],contacts=[],seen=new Set(),lastTime=null;
  function clear(){blades=[];contacts=[];seen.clear();lastTime=null;}
- return {clear,sample(sim){
+ return {clear,sample(sim,batch){
   const time=sim.elapsed;
   if(!Number.isFinite(time)||sim.defeated||sim.runResult||sim.runPhase==='settlement'){clear();return;}
   if(lastTime!==null&&time<lastTime)clear();lastTime=time;
   blades=acceptedChitinBlades(sim.chitinBladeSnapshots,sim.progression?.chitinBlades,contract);
   contacts=contacts.filter(r=>time-r.born<FX_TIME);
-  const cues=sim.drainChitinCues();if(!Array.isArray(cues))return;
+  const cues=batch===undefined?sim.drainChitinCues():batch;if(!Array.isArray(cues))return;
   for(const r of cues.slice(-128)){
    if(!r||!id(r.id)||seen.has(r.id)||!id(r.bladeId)||r.bladeId>CAP||!id(r.targetId)||![r.x,r.y,r.born,r.hpDamage].every(Number.isFinite)||r.hpDamage<0||r.born>time||time-r.born>=FX_TIME)continue;
    seen.add(r.id);if(seen.size>256)seen.delete(seen.values().next().value);
@@ -52,9 +52,9 @@ export function createChitinHost({THREE,scene,enabled,contract,artFactory=null,a
  function pool(n,g,m){return Array.from({length:n},()=>{const o=new THREE.Mesh(g,m);o.visible=false;scene.add(o);nodes.push(o);return o;});}
  const bladeNodes=enabled?pool(CAP,bladeGeo,bladeMat):[],contactNodes=enabled?pool(FX_CAP,contactGeo,contactMat):[];
  const hide=()=>{for(const n of nodes)n.visible=false;};
- return {sync(sim,reduced=false){
+ return {sync(sim,reduced=false,batch){
   if(!enabled||disposed)return;
-  reader.sample(sim);hide();const s=reader.snapshot();heroRank=s.blades.length?sim.progression.chitinBlades:0;if(!heroRank){heroTier=heroStep=heroTriangles=0;}
+  reader.sample(sim,batch);hide();const s=reader.snapshot();heroRank=s.blades.length?sim.progression.chitinBlades:0;if(!heroRank){heroTier=heroStep=heroTriangles=0;}
   // Tangent is derived from the accepted angle, never advanced by render time.
   for(const r of s.blades){const n=bladeNodes[r.id-1];if(art){const t=artTransform(r);n.position.set(...t.position);n.rotation.set(0,t.yaw,0);n.scale.set(t.scale,t.scale,t.scale);}else{n.position.set(r.x,15,r.y);n.rotation.set(Math.PI/2,-r.angle,0,'YXZ');}n.visible=true;}
   for(const [i,r] of s.contacts.entries()){const n=contactNodes[i],age=(sim.elapsed-r.born)/FX_TIME,radius=reduced?12:10+age*8;n.position.set(r.x,.56,r.y);n.rotation.set(-Math.PI/2,0,0);n.scale.set(radius,radius,1);n.visible=!reduced||age<.5;}

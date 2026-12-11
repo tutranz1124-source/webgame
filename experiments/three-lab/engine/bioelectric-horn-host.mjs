@@ -26,12 +26,12 @@ export function hornBeamTransform(r){
 export function createHornReader(contract){
  let casts=[],seen=new Set(),last=null;
  function clear(){casts=[];seen.clear();last=null;}
- return {clear,sample(sim){
+ return {clear,sample(sim,batch){
   const time=sim.elapsed;
   if(!Number.isFinite(time)||sim.defeated||sim.runResult||sim.runPhase==='settlement'){clear();return;}
   if(last!==null&&time<last)clear();last=time;
   casts=casts.filter(r=>time-r.born<CAST_TIME);
-  const cues=sim.drainHornCues();if(!Array.isArray(cues))return;
+  const cues=batch===undefined?sim.drainHornCues():batch;if(!Array.isArray(cues))return;
   for(const r of cues.slice(-128)){
    const a=acceptedHornCue(r,time,contract);if(!a||seen.has(a.id))continue;
    seen.add(a.id);if(seen.size>256)seen.delete(seen.values().next().value);casts.push(a);
@@ -49,8 +49,8 @@ export function createHornHost({THREE,scene,enabled,contract}){
  function pool(n,g,m){return Array.from({length:n},()=>{const o=new THREE.Mesh(g,m);o.visible=false;scene.add(o);nodes.push(o);return o;});}
  const footprints=enabled?pool(CAST_CAP,box,footprintMat):[],beams=enabled?pool(CAST_CAP,box,beamMat):[],targets=enabled?pool(CAST_CAP*TARGET_CAP,ring,targetMat):[];
  const hide=()=>{for(const n of nodes)n.visible=false;};
- return {sync(sim,reduced=false){
-  if(!enabled||disposed)return;reader.sample(sim);hide();
+ return {sync(sim,reduced=false,batch){
+  if(!enabled||disposed)return;reader.sample(sim,batch);hide();
   for(const [i,r] of reader.snapshot().entries()){
    const t=hornBeamTransform(r),age=(sim.elapsed-r.born)/CAST_TIME,visible=!reduced||age<.5;
    const f=footprints[i],b=beams[i];
