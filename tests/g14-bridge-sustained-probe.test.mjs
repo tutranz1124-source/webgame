@@ -11,8 +11,8 @@ const LIMIT=300,zero={x:0,y:0};
 const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:false,style:'balanced',buildAware:true};
 const round=n=>Math.round(n*1000)/1000;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-function run(starter,control,size,stationaryAware=false,seed=17){
- const xpPolicy=stationaryAware?{...policy,stationaryAware:true}:policy;
+function run(starter,control,size,stationaryAware=false,seed=17,focusStarter=false){
+ const xpPolicy={...policy,...(stationaryAware?{stationaryAware:true}:{}),...(focusStarter?{mutationFocus:starter}:{})};
  assert.ok(!stationaryAware||control==='stationary');
  const wallet=new GoldWallet(0),s=new VisualCombat(false,wallet,false,false,{
   battlefield:'bridge',bridgeSize:size,seed,starterWeapon:starter,pistonFist:true,returningSpine:true,
@@ -93,7 +93,7 @@ function run(starter,control,size,stationaryAware=false,seed=17){
  assert.equal(starterIdentity.rank,1+starterIdentity.selected);assert.ok(starterIdentity.selected<=starterIdentity.offered);
  const r=s.runStats,xp=s.xpEconomy;assert.equal(xp.earned,xp.collected+xp.pending);assert.equal(wallet.balance,r.goldCollected);assert.equal(r.goldSpent,0);
  assert.ok(steps>0);if(control==='stationary')assert.equal(movement,0);
- return {starter,control,size,stationaryAware,seed,starterIdentity,observedReleasesByWeapon:releasesByWeapon,contributions:contribution,upgradeTimeline,finalBuild:Object.fromEntries(['spit','slappy','bubble','wiring','pistonFist','returningSpine','tendril','bone','membrane','regeneration','attack','speed','health'].map(id=>[id,s.progression[id]])),elapsed:round(s.elapsed),outcome:s.runResult?.outcome??'sample-limit',level:r.level,kills:r.kills,xpPerMinute:round(xp.collected*60/s.elapsed),movement:round(movement),stillFraction:round(still/steps),minHpRatio:round(minHpRatio),firstDamage:firstDamage===null?null:round(firstDamage),spawned:seen.size,roles,
+ return {starter,control,size,stationaryAware,focusStarter,seed,starterIdentity,observedReleasesByWeapon:releasesByWeapon,contributions:contribution,upgradeTimeline,finalBuild:Object.fromEntries(['spit','slappy','bubble','wiring','pistonFist','returningSpine','tendril','bone','membrane','regeneration','attack','speed','health'].map(id=>[id,s.progression[id]])),elapsed:round(s.elapsed),outcome:s.runResult?.outcome??'sample-limit',level:r.level,kills:r.kills,xpPerMinute:round(xp.collected*60/s.elapsed),movement:round(movement),stillFraction:round(still/steps),minHpRatio:round(minHpRatio),firstDamage:firstDamage===null?null:round(firstDamage),spawned:seen.size,roles,
   spawnDiagnostics:s.spawnDiagnostics,congestion,machine:{...machine,availableAt:machine.availableAt===null?null:round(machine.availableAt),firstOpenOpportunity:machine.firstOpenOpportunity===null?null:round(machine.firstOpenOpportunity),nearestDistance:machine.nearestDistance===null?null:round(machine.nearestDistance)},
   pressure:{...pressure,damage:round(pressure.damage)},checkpoints};
 }
@@ -108,6 +108,10 @@ test('matched 300-second bridge diagnostic: sustained pressure, anchor clearance
    const pair={starter,control:'stationary',size:'compact',baseline:compact,candidate};policyPairs.push(pair);
    console.log('G14_STATIONARY_SURVIVAL_PAIR '+JSON.stringify(pair));
    console.log('G14_STARTER_IDENTITY '+JSON.stringify({seed:compact.seed,starter,baseline:compact.starterIdentity,candidate:candidate.starterIdentity}));
+   if(starter==='pistonFist')logFocusComparison(compact,candidate);
+  }else if(starter==='pistonFist'){
+   const focused=run(starter,control,'compact',false,17,true);
+   console.log('G14_PISTON_ANCHORED_FOCUS '+JSON.stringify({baseline:compact,focused}));
   }
  }
  assert.equal(rows.length,4);assert.equal(policyPairs.length,2);
@@ -130,6 +134,7 @@ test('compact stationary policy replication on two predeclared independent seeds
   const pair={seed,starter,baseline,candidate};rows.push(pair);
   console.log('G14_STATIONARY_REPLICATION_PAIR '+JSON.stringify(pair));
   console.log('G14_STARTER_IDENTITY '+JSON.stringify({seed,starter,baseline:baseline.starterIdentity,candidate:candidate.starterIdentity}));
+  if(starter==='pistonFist')logFocusComparison(baseline,candidate);
  }
  assert.equal(rows.length,4);
  const summarize=key=>({
@@ -144,3 +149,13 @@ test('compact stationary policy replication on two predeclared independent seeds
  console.log('G14_STATIONARY_REPLICATION_SUMMARY '+JSON.stringify({pairs:rows.length,baseline:summarize('baseline'),candidate:summarize('candidate'),delta}));
  // No forced win threshold: report worse or unchanged outcomes as well as improvements.
 });
+
+function logFocusComparison(balanced,stationary){
+ assert.equal(balanced.seed,stationary.seed);
+ const focused=run('pistonFist','stationary','compact',false,balanced.seed,true);
+ const combined=run('pistonFist','stationary','compact',true,balanced.seed,true);
+ for(const row of [focused,combined]){assert.equal(row.movement,0);assert.equal(row.focusStarter,true);}
+ const summary=q=>({outcome:q.outcome,elapsed:q.elapsed,damage:q.pressure.damage,xpPerMinute:q.xpPerMinute,starter:q.starterIdentity,
+  releaseRate:round(q.starterIdentity.observedReleases*60/q.elapsed),build:q.finalBuild,upgrades:q.upgradeTimeline});
+ console.log('G14_PISTON_FOCUS_FACTORIAL '+JSON.stringify({seed:balanced.seed,balanced:summary(balanced),stationary:summary(stationary),focused:summary(focused),combined:summary(combined)}));
+}
