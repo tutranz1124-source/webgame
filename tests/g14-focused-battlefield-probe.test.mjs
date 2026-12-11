@@ -6,7 +6,7 @@ import {GoldWallet} from '../src/core/gold-economy.ts';
 import {DEFAULT_AUTO_UPGRADE} from '../src/core/auto-upgrade.ts';
 import {autoPilot} from '../src/core/auto-pilot.ts';
 import {waveSnapshot,bridgeOpeningWave,BRIDGE_OPENING_PACING} from '../src/core/encounter-waves.ts';
-import {STEP,SPEED,RADIUS,battlefieldBounds,withinBattlefield,clampBattlefield} from '../src/core/feasibility.ts';
+import {STEP,SPEED,RADIUS,Foundation,battlefieldBounds,withinBattlefield,clampBattlefield,bridgeSpawnAnchor,bridgeSpawnDistance,bridgeMachineSites} from '../src/core/feasibility.ts';
 import {beginAdvancedBossAttack,bossPatternDistance,newBoss,BOSS_RULES,BOSS_PATTERNS} from '../src/core/boss-director.ts';
 
 const sampleSeconds=120;
@@ -17,12 +17,12 @@ const starters=['spit','pistonFist','returningSpine'];
 const seeds=[0,17];
 const controls=['stationary','auto'];
 const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:false,style:'balanced',buildAware:true};
-function run({field,starter,seed,control,pacing=false}){
+function run({field,starter,seed,control,pacing=false,size='wide'}){
  const wallet=new GoldWallet(0);
  // Deliberately disable fusion and specialization for a fully automatic,
  // comparable early progression sample; both arms share all other flags.
  const s=new VisualCombat(false,wallet,false,false,{
-  battlefield:field,seed,starterWeapon:starter,pistonFist:true,returningSpine:true,bridgeOpeningPacing:pacing,
+  battlefield:field,bridgeSize:size,seed,starterWeapon:starter,pistonFist:true,returningSpine:true,bridgeOpeningPacing:pacing,
   selectableStartersOnly:true,cosmeticOnlyGold:true,pauseOnLevelUp:false,
   advancedBoss:true,encounterWaves:true
  },false,true,false);
@@ -89,7 +89,7 @@ function run({field,starter,seed,control,pacing=false}){
  assert.ok(steps>0&&Number.isFinite(distance));
  if(control==='stationary')assert.equal(distance,0);
  const time=s.elapsed;
- return {field,starter,seed,control,pacing,outcome:s.runResult?.outcome??'sample-limit',elapsed:round(time),
+ return {field,starter,seed,control,pacing,size,outcome:s.runResult?.outcome??'sample-limit',elapsed:round(time),
   level:r.level,kills:r.kills,xpEarned:xp.earned,xpCollected:xp.collected,xpPending:xp.pending,
   xpPerMinute:round(xp.collected*60/time),damage:round(damage),minimumHp:round(minimumHp),
   goldCollected:r.goldCollected,goldPending:r.goldPending,movement:round(distance),stillFraction:round(stillSteps/steps),releaseFramesStill:attackSteps?round(attackStillSteps/attackSteps):null,
@@ -243,4 +243,65 @@ test('matched stationary bridge opening cadence reports survival versus XP throu
  for(const row of pairs)console.log('G14_PACING_PAIR '+JSON.stringify(row));
  const summarize=key=>({survived:pairs.filter(p=>p[key].outcome==='sample-limit').length,elapsed:mean(pairs.map(p=>p[key].elapsed)),xpPerMinute:mean(pairs.map(p=>p[key].xpPerMinute)),damage:mean(pairs.map(p=>p[key].damage)),level:mean(pairs.map(p=>p[key].level)),spawned:mean(pairs.map(p=>p[key].spawned))});
  console.log('G14_PACING_SUMMARY '+JSON.stringify({pairs:pairs.length,control:summarize('control'),candidate:summarize('candidate')}));
+});
+
+test('compact bridge is opt-in with authoritative bounds, anchors and reachable machine sites',()=>{
+ const wide=battlefieldBounds('bridge'),compact=battlefieldBounds('bridge','compact');
+ assert.deepEqual(wide,{minX:300,maxX:900,minZ:510,maxZ:690});
+ assert.deepEqual(compact,{minX:420,maxX:780,minZ:530,maxZ:670});
+ assert.ok(Object.isFrozen(compact));assert.throws(()=>new Foundation('bridge','bad'),RangeError);
+ assert.deepEqual(new Foundation('arena','compact').battleBounds,battlefieldBounds('arena'));
+ const sim=new Foundation('bridge','compact');sim.setPause('start',false);
+ for(let i=0;i<300;i++)sim.advance(STEP,{x:1,y:1});
+ assert.deepEqual(sim.position,{x:768,y:658});
+ for(let i=0;i<300;i++)sim.advance(STEP,{x:-1,y:-1});
+ assert.deepEqual(sim.position,{x:432,y:542});
+ for(const size of ['wide','compact']){
+  const b=battlefieldBounds('bridge',size),anchors=Array.from({length:8},(_,i)=>bridgeSpawnAnchor(i,size)),distance=bridgeSpawnDistance(size);
+  assert.equal(new Set(anchors.map(p=>p.x+','+p.y)).size,8);
+  assert.ok(anchors.every(q=>withinBattlefield(q,b,RADIUS)));
+  for(let i=0;i<anchors.length;i++)for(let j=i+1;j<anchors.length;j++)assert.ok(Math.hypot(anchors[i].x-anchors[j].x,anchors[i].y-anchors[j].y)>=30);
+  let singleBlockFailures=0,samples=0;
+  for(let x=b.minX+RADIUS;x<=b.maxX-RADIUS;x+=7)for(let y=b.minZ+RADIUS;y<=b.maxZ-RADIUS;y+=7){
+   const legal=anchors.filter(q=>Math.hypot(q.x-x,q.y-y)>=distance);
+   assert.ok(legal.length);samples++;if(legal.length<2)singleBlockFailures++;
+  }
+  console.log('G14_COMPACT_ANCHORS '+JSON.stringify({size,samples,singleBlockFailures}));
+  assert.equal(singleBlockFailures,0);
+  for(const p of bridgeMachineSites(size))assert.ok(withinBattlefield(p,b,RADIUS));
+ }
+});
+test('paired compact bridge combat with identical opening pacing and three movement policies',()=>{
+ const pairs=[];
+ for(const starter of starters)for(const seed of seeds)for(const control of ['stationary','auto','anchored']){
+  const wide=run({field:'bridge',starter,seed,control,pacing:true});
+  const compact=run({field:'bridge',starter,seed,control,pacing:true,size:'compact'});
+  pairs.push({starter,seed,control,wide,compact});
+ }
+ for(const row of pairs)console.log('G14_COMPACT_PAIR '+JSON.stringify(row));
+ for(const control of ['stationary','auto','anchored']){
+  const rows=pairs.filter(p=>p.control===control);
+  const summary=key=>({survived:rows.filter(p=>p[key].outcome==='sample-limit').length,elapsed:mean(rows.map(p=>p[key].elapsed)),xpPerMinute:mean(rows.map(p=>p[key].xpPerMinute)),damage:mean(rows.map(p=>p[key].damage)),movement:mean(rows.map(p=>p[key].movement)),stillFraction:mean(rows.map(p=>p[key].stillFraction)),spawned:mean(rows.map(p=>p[key].spawned))});
+  console.log('G14_COMPACT_SUMMARY '+JSON.stringify({control,pairs:rows.length,wide:summary('wide'),compact:summary('compact')}));
+ }
+});
+test('compact boss warnings retain sampled escape endpoints without live dodging assumptions',()=>{
+ const b=battlefieldBounds('bridge','compact'),rows=[];
+ for(const target of [{x:600,y:600},{x:432,y:542},{x:768,y:658},{x:600,y:542}])for(const kind of ['slam','reactor','inspection']){
+  const origin=clampBattlefield({x:target.x<600?target.x+50:target.x-50,y:target.y},b,RADIUS);
+  const state={...newBoss(),attacks:kind==='inspection'?0:kind==='reactor'?1:2};
+  const p=beginAdvancedBossAttack(state,BOSS_RULES.hp*.3,origin,target,b).pattern;
+  assert.equal(p.kind,kind);assert.ok(withinBattlefield(p,b));
+  if(kind==='inspection')assert.ok(withinBattlefield({x:p.endX,y:p.endY},b));
+  let best=bossPatternDistance(p,target)-p.radius;
+  for(let i=0;i<32;i++)for(let j=1;j<=8;j++){
+   const d=SPEED*p.windup*j/8,a=i*Math.PI/16;
+   const q=clampBattlefield({x:target.x+Math.cos(a)*d,y:target.y+Math.sin(a)*d},b,RADIUS);
+   assert.ok(withinBattlefield(q,b,RADIUS));
+   best=Math.max(best,bossPatternDistance(p,q)-p.radius);
+  }
+  rows.push({kind,target,bestClearance:round(best),sampledEscape:best>0});
+ }
+ console.log('G14_COMPACT_ESCAPE '+JSON.stringify({found:rows.filter(r=>r.sampledEscape).length,total:rows.length,rows}));
+ assert.ok(rows.some(r=>r.kind==='reactor'&&r.sampledEscape));
 });

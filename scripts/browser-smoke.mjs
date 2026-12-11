@@ -8,7 +8,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const host='http://127.0.0.1:4173',key='mutation-mayhem:profile';
 // D14/D15 descend from D13; preserve its inherited acceptance contract.
-const actualRef=['refs/heads/dev/g08-g14d27-anchored-bridge-review','refs/heads/dev/g08-g14d28-bridge-opening-review'].includes(process.env.GITHUB_REF)?'refs/heads/dev/g08-g14d24-spine-yaw-review':process.env.GITHUB_REF;
+const actualRef=['refs/heads/dev/g08-g14d27-anchored-bridge-review','refs/heads/dev/g08-g14d28-bridge-opening-review','refs/heads/dev/g08-g14d30-compact-bridge-live-review'].includes(process.env.GITHUB_REF)?'refs/heads/dev/g08-g14d24-spine-yaw-review':process.env.GITHUB_REF;
 const reviewRef=inheritedBrowserRef(actualRef);
 const output='preview/g03-smoke';
 // D4 descends from D3: retain every inherited browser gate, including archive recovery.
@@ -108,7 +108,7 @@ try{
    const dialogs=[];page.on('dialog',d=>{dialogs.push(d.message());return d.accept();});await page.locator('#preset').selectOption('base');assert.equal(await page.locator('#preset').inputValue(),'base');assert.equal(await page.locator('#stage').getAttribute('data-bridge-mode'),'arena');assert.ok(dialogs.some(s=>s.includes('Abandon this run')));assert.equal(await page.locator('#stage').getAttribute('data-bridge-evidence'),null);
    assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:profile')),null);assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:run-archive')),null);rows.push({label:'restored arena'});await save();
    pass('G14D23 actual bridge core bounds, matching deck, stationary accepted Piston hit and arena restore');
-   if(['refs/heads/dev/g08-g14d27-anchored-bridge-review','refs/heads/dev/g08-g14d28-bridge-opening-review'].includes(process.env.GITHUB_REF)){
+   if(['refs/heads/dev/g08-g14d27-anchored-bridge-review','refs/heads/dev/g08-g14d28-bridge-opening-review','refs/heads/dev/g08-g14d30-compact-bridge-live-review'].includes(process.env.GITHUB_REF)){
     await page.goto(url+'&bridgeAuto=anchored');await gameReady(page);
     assert.equal(await page.locator('#stage').getAttribute('data-bridge-auto-mode'),'anchored');assert.equal(await page.locator('#auto').isChecked(),false);
     await page.locator('#auto').check();
@@ -121,7 +121,7 @@ try{
     assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:profile')),null);assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:run-archive')),null);
     rows.push({label:'anchored manual override and arena reset'});await save();pass('G14D27 explicit anchored auto bridge accepted combat, manual override and arena reset');
    }
-   if(process.env.GITHUB_REF==='refs/heads/dev/g08-g14d28-bridge-opening-review'){
+   if(['refs/heads/dev/g08-g14d28-bridge-opening-review','refs/heads/dev/g08-g14d30-compact-bridge-live-review'].includes(process.env.GITHUB_REF)){
     await page.goto(url+'&bridgeOpening=paced');await gameReady(page);
     assert.equal(await page.locator('#stage').getAttribute('data-bridge-opening-mode'),'paced');assert.equal(await page.locator('#auto').isChecked(),false);
     const h=await page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,b=JSON.parse(d.bridgeEvidence??'null'),p=JSON.parse(d.pistonEvidence??'null');return b?.openingMode==='paced'&&b.elapsed<20&&b.wave?.phase==='pressure'&&b.wave.interval===1.8&&b.counts.enemies>0&&p?.receipt?.target?.hpDamage>0&&p.art?.mode==='piston'?{b,p}:false;},{},{timeout:90000});
@@ -131,6 +131,21 @@ try{
     await page.locator('#preset').selectOption('base');assert.equal(await page.locator('#stage').getAttribute('data-bridge-mode'),'arena');assert.equal(await page.locator('#stage').getAttribute('data-bridge-opening-mode'),'standard');
     assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:profile')),null);assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:run-archive')),null);
     rows.push({label:'paced arena reset'});await save();pass('G14D28 actual paced stationary bridge accepted hit and arena reset');
+   }
+   if(process.env.GITHUB_REF==='refs/heads/dev/g08-g14d30-compact-bridge-live-review'){
+    const compactURL=url+'&bridgeOpening=paced&bridgeSize=compact';
+    for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
+     await page.setViewportSize(viewport);await page.goto(compactURL);await gameReady(page);
+     assert.equal(await page.locator('#stage').getAttribute('data-bridge-size'),'compact');assert.equal(await page.locator('#stage').getAttribute('data-bridge-opening-mode'),'paced');assert.equal(await page.locator('#auto').isChecked(),false);
+     const h=await page.waitForFunction(()=>{const d=document.querySelector('#stage').dataset,b=JSON.parse(d.bridgeEvidence??'null'),p=JSON.parse(d.pistonEvidence??'null');return b?.bridgeSize==='compact'&&b.counts.enemies>0&&p?.receipt?.target?.hpDamage>0&&p.art?.mode==='piston'?{b,p}:false;},{},{timeout:90000});
+     const active=await h.jsonValue();await h.dispose();rows.push({label:'compact accepted hit',viewport,value:active});await save();
+     assert.deepEqual(active.b.bounds,{minX:420,maxX:780,minZ:530,maxZ:670});assert.deepEqual(active.b.visual.bounds,active.b.bounds);assert.deepEqual(active.b.visual.legacyVisible,[false,false,false]);assert.equal(active.b.visual.drawBudget,3);assert.deepEqual(active.b.position,{x:600,y:600});assert.equal(active.b.playerInside,true);assert.equal(active.b.outside.enemies,0);assert.equal(active.b.auto,false);
+     await page.screenshot({path:output+'/g14-compact-'+viewport.width+'.png'});
+     await page.locator('#preset').selectOption('base');assert.equal(await page.locator('#stage').getAttribute('data-bridge-mode'),'arena');assert.equal(await page.locator('#stage').getAttribute('data-bridge-size'),'arena');assert.equal(await page.locator('#stage').getAttribute('data-bridge-evidence'),null);
+     assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:profile')),null);assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:run-archive')),null);
+    }
+    await page.setViewportSize({width:1280,height:800});await page.goto(url+'&bridgeSize=compact');await gameReady(page);assert.equal(await page.locator('#stage').getAttribute('data-bridge-size'),'wide');
+    rows.push({label:'compact without paced opening retains wide'});await save();pass('G14D30 actual compact bridge matched deck, stationary hits desktop and portrait, arena reset and wide fallback');
    }
   }finally{await save();await c.close();}
  }
