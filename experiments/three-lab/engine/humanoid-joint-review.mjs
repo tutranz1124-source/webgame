@@ -6,6 +6,7 @@ import {sampleHumanoidKinematics} from '../creature/animation/humanoid-kinematic
 export function humanoidJointReviewEnabled(params,g08,director,heroForm){
  return g08===true&&director===true&&heroForm==='athletic'&&params.get('practice')==='1'&&params.get('profile')==='1'&&params.get('benchmark')!=='1'&&params.get('humanoidJointReview')==='1';
 }
+import {reviewHumanoidJointContract} from './humanoid-joint-contract.mjs';
 const anchors=[humanoidLimbAnchors(1),humanoidLimbAnchors(-1)];
 const offset=(p,x,z)=>[p[0]+x,p[1],p[2]+z];
 export function createHumanoidJointReview(enabled){
@@ -24,7 +25,8 @@ export function createHumanoidJointReview(enabled){
    return {distance,limit:(p.profile.upperArm+p.profile.forearm)*1.12,outside:distance>(p.profile.upperArm+p.profile.forearm)*1.12};
   });
   frames++;if(moving&&!input.paused&&!terminal)movingFrames++;if(q.pose.unreachable)unreachableFrames++;if(reach.some(v=>v.outside))legacyOutsideFrames++;
-  latest={time:input.time,paused:!!input.paused,reduced:!!reduced,terminal:!!terminal,body:p.body,profile:p.profile,legs:q.pose.legs,arms:q.pose.arms,feet:state.feet.feet.map(f=>({x:f.x,y:f.y,z:f.z})),unreachable:q.pose.unreachable,legacyReach:reach};
+  const contract=reviewHumanoidJointContract(p,{hipDeltas,shoulderDeltas,bodyOffset});
+  latest={contract,time:input.time,paused:!!input.paused,reduced:!!reduced,terminal:!!terminal,body:p.body,profile:p.profile,legs:q.pose.legs,arms:q.pose.arms,feet:state.feet.feet.map(f=>({x:f.x,y:f.y,z:f.z})),unreachable:q.pose.unreachable,legacyReach:reach};
   return latest;
  },snapshot(){return {frames,movingFrames,unreachableFrames,legacyOutsideFrames,latest};},reset(){state=latest=null;frames=movingFrames=unreachableFrames=legacyOutsideFrames=0;}};
 }
