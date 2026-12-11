@@ -27,3 +27,8 @@ export function bridgeObservation(sim){
  const groups={enemies:sim.enemies.filter(e=>e.hp>0),pickups:sim.pickups,gold:sim.goldDrops,shots:sim.shots,hostile:sim.hostileShots};
  return {elapsed:sim.elapsed,position:{...sim.position},playerInside:inside(sim.position),counts:Object.fromEntries(Object.entries(groups).map(([k,v])=>[k,v.length])),outside:Object.fromEntries(Object.entries(groups).map(([k,v])=>[k,v.filter(p=>!inside(p)).length])),kills:sim.kills,xpCollected:sim.runStats.xpCollected};
 }
+
+// Optional A26 policy; selected only for the actual authoritative bridge run.
+export function bridgeAutoMode(params,bridgeEnabled,sim){
+ return bridgeEnabled===true&&sim?.battlefield==='bridge'&&params.get('bridgeAuto')==='anchored'?'anchored':'standard';
+}

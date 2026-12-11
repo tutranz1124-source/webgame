@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bridgePracticeEnabled,bridgeCoreOptions,createBridgeHost,bridgeObservation} from './bridge-practice-host.mjs';
+import {bridgePracticeEnabled,bridgeCoreOptions,createBridgeHost,bridgeObservation,bridgeAutoMode} from './bridge-practice-host.mjs';
 test('bridge is opt-in unsaved duel mode without injected fixtures',()=>{
  const p=new URLSearchParams('battlefield=bridge'),g={duel:true,practice:true,deck:true};
  assert.equal(bridgePracticeEnabled(p,g),true);for(const k of Object.keys(g))assert.equal(bridgePracticeEnabled(p,{...g,[k]:false}),false);
@@ -16,4 +16,11 @@ test('deck matches actual bounds, retains original visibility and disposes once'
 test('observation reports out-of-bounds entities without hiding or moving them',()=>{
  const s={battleBounds:{minX:300,maxX:900,minZ:510,maxZ:690},elapsed:1,position:{x:600,y:600},enemies:[{x:901,y:600,hp:1},{x:100,y:100,hp:0}],pickups:[{x:700,y:600}],goldDrops:[],shots:[],hostileShots:[],kills:0,runStats:{xpCollected:0}};
  const v=bridgeObservation(s);assert.equal(v.playerInside,true);assert.equal(v.counts.enemies,1);assert.equal(v.outside.enemies,1);assert.equal(v.outside.pickups,0);assert.equal(s.enemies[0].x,901);
+});
+
+test('anchored steering is explicit and falls back on every non-bridge run',()=>{
+ const p=new URLSearchParams('bridgeAuto=anchored');assert.equal(bridgeAutoMode(p,true,{battlefield:'bridge'}),'anchored');
+ for(const sim of [null,{}, {battlefield:'arena'}])assert.equal(bridgeAutoMode(p,true,sim),'standard');
+ assert.equal(bridgeAutoMode(p,false,{battlefield:'bridge'}),'standard');
+ for(const value of ['standard','1','', 'unknown']){p.set('bridgeAuto',value);assert.equal(bridgeAutoMode(p,true,{battlefield:'bridge'}),'standard');}
 });
