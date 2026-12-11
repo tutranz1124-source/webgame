@@ -57,6 +57,10 @@ test('reserve revision capacity for finalization and do not strand a staged rece
   assert.equal(b.beginRun().status,'exhausted');
   raw=JSON.parse(s.raw);raw.revision=Number.MAX_SAFE_INTEGER-1;s.raw=JSON.stringify(raw);
   assert.equal(open(s).beginRun().status,'exhausted');
+  raw.revision=Number.MAX_SAFE_INTEGER-2;s.raw=JSON.stringify(raw);
+  assert.equal(open(s).beginRun().status,'exhausted');
+  raw.revision=Number.MAX_SAFE_INTEGER-3;s.raw=JSON.stringify(raw);
+  const c=open(s),next=c.beginRun();assert.equal(next.status,'ok');assert.equal(c.stageRun(next.id,report()),'ok');assert.equal(c.commitStaged(),'ok');assert.equal(c.snapshot.revision,Number.MAX_SAFE_INTEGER);
 });
 test('contradictory durable lifetime counters fail closed with original bytes',()=>{
   const s=storage(),a=open(s);assert.equal(a.recordRun(a.beginRun().id,report()),'ok');
