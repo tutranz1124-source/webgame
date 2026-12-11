@@ -1,3 +1,4 @@
+import {humanoidLiveHeadEnabled,createHumanoidLiveHeadHost} from './engine/humanoid-live-head.mjs';
 import {humanoidLiveArmsEnabled,selectHumanoidLiveArms,articulatedArmAnchors} from './engine/humanoid-live-arms.mjs';
 import {humanoidBipedEnabled,createHumanoidBipedHost} from './engine/humanoid-biped-host.mjs';
 import {humanoidLiveTorsoEnabled} from './engine/humanoid-live-torso.mjs';
@@ -284,6 +285,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
  const shift=name=>isPlayer?playerMutation.anchorDelta(name,o.core.scale.toArray(),o.core.position.toArray()):[0,0,0];
  if(isPlayer){const j=shift('jaw');o.jaw.position.set(j[0],20+j[1],12+j[2]);o.lip.position.set(j[0],20+j[1],11+j[2]);o.jaw.scale.set(...profile.jaw.map((v,i)=>v*jawFactor[i]));o.lip.scale.set(...o.jaw.scale.toArray().map((v,i)=>v*[1.16,1.22,1.18][i]));for(let i=0;i<2;i++){const d=shift(i?'eyeRight':'eyeLeft'),base=i?[5,28,9,3.5]:[-5,32,8,4.5];o.eyeSockets[i].position.set(base[0]+d[0],base[1]+d[1],base[2]+d[2]);o.eyeRigs[i].position.set(base[0]+d[0],base[1]+d[1],base[2]+base[3]*.30+d[2]);o.eyeRigs[i].scale.set(1,visual.death.active?visual.death.eyeOpen:flesh.blink,1);}}
  else {applyFacePose(o,facePose(o.visualKind,o.core.scale.toArray(),profile.jaw.map((v,i)=>v*jawFactor[i]*genes.jaw),flesh.blink*(bossDetail?.eyeOpen??1)));applyGeneticEyes(o,genes);}
+ if(isPlayer&&humanoidLiveHead)humanoidLiveHead.poseFace(o.jaw.scale.toArray(),visual.death.active?visual.death.eyeOpen:flesh.blink);
  const gaze=health?.gaze?localDirection(health.gaze[0],health.gaze[1],heading):null;
  for(const eye of o.eyePupils)eye.mesh.position.set(...eyeLook(gaze,eye.radius,reduced,quiet));
  const posedScale=o.core.scale.toArray();
@@ -313,6 +315,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
   if(liveArms?.arms)anchors=articulatedArmAnchors(arm);
   else{const d=shift(i?'armRight':'armLeft');armCurve.v0.set(...arm.start.map((v,k)=>v+d[k]));armCurve.v1.set(...arm.middle);armCurve.v2.set(...arm.end);anchors=Array.from({length:4},(_,j)=>armCurve.getPoint(j/3,curveStart).toArray());}
   o.limbRig.arms[i].update(anchors,{type:'arm',kind:o.kind,tension:arm.tension,reduced,detail:o.detail,radiusScale:genes.arm*muscleRadiusScale(arm.tension,isPlayer&&i===1?(p.handshake||p.slobber||p.slappy||0):0,reduced||quiet)});
+  if(isPlayer&&humanoidLiveHead)humanoidLiveHead.poseShoulder(i,anchors[0]);
   const hand=o.arms[i][3];hand.position.set(...arm.end);hand.scale.setScalar(arm.handRadius);
  }
  o.gland.visible=!!visual?.attack.gland.visible;o.gut.visible=!!visual?.attack.gut.visible;
@@ -325,8 +328,10 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
   const bounds=o.eyeRigs.map((eye,i)=>({id:'eye'+i,center:eye.position.toArray(),radius:i?4.5:5.5}));bounds.push({id:'jaw',center:o.jaw.position.toArray(),radius:Math.max(...o.jaw.scale.toArray())});
   for(let i=0;i<2;i++){const hand=o.arms[i][3];bounds.push({id:'hand'+i,center:hand.position.toArray(),radius:Math.max(...hand.scale.toArray())});}
 
+  if(humanoidLiveHead)bounds.push(...humanoidLiveHead.protectedBounds());
   const organMotion=organMotionInput(visual,{director:useDirector,reduced,terminal:quiet});
   const clearance=playerMutation.pose({elapsed:t,weapon:quiet?{}:w,organMotion,localGrowth:heroOrgans?visual.localGrowth:undefined,quiet:!!quiet,hit:hit?.flash||0,reduced:reduced||quiet,protectedBounds:bounds,legAnchors,shockProgress:visual.fusion.progress,attachment:visual.attachment,fusion:visual.fusion,acidMorph:visual.acidMorph,fusionResponse:visual.fusionResponse,evolutionResponse:visual.evolutionResponse,actorHeading:heading,sampleTendrilPose:tendrilModule?.sampleTendrilAnchors,sampleSpinePose:creatureArt.sampleSpine});
+  humanoidLiveHead?.record(t,clearance);
   if(liveArms){const hands=o.arms.map(a=>a[3].position.toArray());liveArmEvidence={time:t,paused:sim.paused,reduced,mode:liveArms.mode,reason:liveArms.reason,requested:liveArms.requested??false,accepted:liveArms.accepted??[],hands,expected:liveArms.arms?.map(a=>a.end)??null,handBottoms:liveArms.handBottoms??null,unresolvedOrganProxies:clearance.unresolved.length};}
   if(profiling)organEvidence=organMotionEvidence(organMotion,clearance);
   if(profiling&&heroOrgans){const layout=clearance.layouts.find(r=>r.id==='bioelectricHorn');stage.dataset.heroHorn=JSON.stringify(layout?{rank:p.bioelectricHorn,coreScale:layout.coreScale,factor:layout.factor}:null);}
@@ -347,6 +352,7 @@ const humanoidLiveTorso=humanoidLiveTorsoEnabled(params,g08.enabled,heroTorso);s
 const humanoidJointReview=humanoidJointReviewEnabled(params,g08.enabled,useDirector,heroTorso.heroForm),humanoidReview=createHumanoidJointReview(humanoidJointReview,humanoidJointReview&&params.get('humanoidCombatReview')==='1',humanoidJointReview&&params.get('humanoidCombatReview')==='1'&&params.get('humanoidAttachmentReview')==='1');stage.dataset.humanoidJointReview=String(humanoidJointReview);
 const humanoidBiped=humanoidBipedEnabled(params,humanoidLiveTorso,humanoidJointReview)?createHumanoidBipedHost({THREE,actor:player,unit:ball}):null;stage.dataset.humanoidBiped=String(!!humanoidBiped);
 const humanoidLiveArms=humanoidLiveArmsEnabled(params,humanoidBiped,params.get('humanoidCombatReview')==='1');stage.dataset.humanoidLiveArms=String(humanoidLiveArms);let liveArmEvidence=null;
+const humanoidLiveHead=humanoidLiveHeadEnabled(params,humanoidBiped,humanoidLiveArms)?createHumanoidLiveHeadHost({THREE,actor:player,unit:ball}):null;stage.dataset.humanoidLiveHead=String(!!humanoidLiveHead);
 stage.dataset.heroTorso=JSON.stringify(heroTorso.snapshot(player.core.geometry));stage.dataset.heroForm=heroTorso.heroForm;
 const playerMutation=createPlayerMutationRig({THREE,actor:player,unitGeometry:ball,heroDetail:heroTorso.heroDetail,heroForm:heroTorso.heroForm,...(humanoidLiveTorso?{heroTorsoStudy:'integrated',torsoPigment:applyHumanoidTorsoPigment}:{}),heroMaterials,torsoUnitGeometry:heroTorso.unitGeometry,baseGeometry:cores.player,bank:playerSkin,bodyDuration:.45,torsoMaterial:base=>base===playerFlashSkin?flashMats.player:coreMats.player});
 // Only detached enemy rigs are pooled; corpses keep their lease until removal.
@@ -499,7 +505,7 @@ function newSimulation(wallet){
  s.setPause('start',false);return s;
 }
 function resetScene(){
- humanoidReview.reset();humanoidBiped?.reset();liveArmEvidence=null;delete stage.dataset.humanoidLiveArmEvidence;delete stage.dataset.humanoidJointEvidence;delete stage.dataset.humanoidBipedEvidence;
+ humanoidReview.reset();humanoidBiped?.reset();humanoidLiveHead?.reset();delete stage.dataset.humanoidLiveHeadEvidence;liveArmEvidence=null;delete stage.dataset.humanoidLiveArmEvidence;delete stage.dataset.humanoidJointEvidence;delete stage.dataset.humanoidBipedEvidence;
  delete stage.dataset.heroFootprint;delete stage.dataset.heroRankReviewEvidence;delete stage.dataset.pilotLinkEvidence;pilotBatches=undefined;framePilotLinks=null;
  heroAnimationEvidence.reset();heroMaterialEvidence.reset();delete stage.dataset.heroAnimation;delete stage.dataset.heroMaterialEvidence;
  delete stage.dataset.heroChitin;delete stage.dataset.heroHorn;growthReader.reset();growthWindow=growthPilot?growthReader.read(sim):undefined;growthPeak={};growthOrgans={};delete stage.dataset.localGrowth;
@@ -571,7 +577,7 @@ function teardown(){
  recoveryUI?.dispose();
  const safely=fn=>{try{fn();}catch(error){console.error(error);}};
  safely(()=>audio.dispose());safely(()=>clearMap(actors));safely(()=>{for(const id of corpses.keys())removeCorpse(id);});
- safely(()=>creaturePool.drainIdle());safely(()=>playerMutation.dispose());safely(()=>heroTorso.dispose());safely(()=>humanoidBiped?.dispose());safely(()=>player.limbRig.dispose());
+ safely(()=>creaturePool.drainIdle());safely(()=>playerMutation.dispose());safely(()=>heroTorso.dispose());safely(()=>humanoidBiped?.dispose());safely(()=>humanoidLiveHead?.dispose());safely(()=>player.limbRig.dispose());
  safely(()=>acidTrailHost.dispose());safely(()=>parasiteHost.dispose());safely(()=>chitinHost.dispose());safely(()=>toxicHost.dispose());safely(()=>toxicCloud.dispose());safely(()=>hornHost.dispose());safely(()=>hornArcs.dispose());safely(()=>bleedHost.dispose());safely(()=>adaptiveHost.dispose());safely(()=>bossTelegraph?.dispose());safely(()=>rigidBatch?.dispose());safely(()=>arenaDetails.dispose());safely(()=>burstEffects.dispose());safely(()=>combatStreaks.dispose());safely(()=>evolutionEffects.dispose());safely(()=>interceptionEffects.dispose());
  const geometries=new Set([ball,flat,rod,xpGeo,goldGeo,...Object.values(roleVisuals).map(v=>v.geometry),deathRingGeo,warnPlane,...Object.values(cores),...Object.values(teethByKind)]),materials=new Set([shotMat,hostileMat,coinMat,goldMat,...Object.values(roleVisuals).map(v=>v.material),ivory,pupil,mouthMat,organMat,bubbleMat,electricMat,shadowMat,warnMat,spawnMat,controlMat,deathRingMat,...Object.values(mats),...Object.values(coreMats),...Object.values(flashMats),playerFlashSkin]);
  scene.traverse(node=>{if(node.geometry)geometries.add(node.geometry);if(node.material)for(const m of Array.isArray(node.material)?node.material:[node.material])materials.add(m);});
@@ -644,6 +650,7 @@ function frame(_now,dt,frameMs){
  if(humanoidJointReview)stage.dataset.humanoidJointEvidence=JSON.stringify(humanoidReview.snapshot());
  if(humanoidBiped)stage.dataset.humanoidBipedEvidence=JSON.stringify(humanoidBiped.snapshot());
  if(humanoidLiveArms)stage.dataset.humanoidLiveArmEvidence=JSON.stringify(liveArmEvidence);
+ if(humanoidLiveHead)stage.dataset.humanoidLiveHeadEvidence=JSON.stringify(humanoidLiveHead.snapshot());
  if(profiling&&pilotLinks)stage.dataset.pilotLinkEvidence=JSON.stringify({links:framePilotLinks,elapsed:sim.elapsed,paused:sim.paused,chitin:chitinHost.snapshot(),horn:hornHost.snapshot()});
  if(heroRankReview&&sim.paused&&!measuring)stage.dataset.heroRankReviewEvidence=JSON.stringify({elapsed:sim.elapsed,camera:cameraState,viewport:{width:viewportWidth,height:viewportHeight},hero:projectedHeroBounds(THREE,player,camera,viewportWidth,viewportHeight),blades:chitinHost.bladeReview(root=>projectedHeroBounds(THREE,{root},camera,viewportWidth,viewportHeight)),skin:skinTextureHost.snapshot(player.core.material,player.core.geometry,renderer),regions:regionalSurface.snapshot(player.body),form:heroTorso.heroForm,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,textures:renderer.info.memory.textures});
  if(profiling&&heroFraming&&!measuring&&frames%10===0)stage.dataset.heroFootprint=JSON.stringify({bounds:projectedHeroBounds(THREE,player,camera,viewportWidth,viewportHeight),threat:framingThreat,camera:cameraState});
