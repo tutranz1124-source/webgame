@@ -12,6 +12,45 @@ const v1 = (gold, revision) => Object.freeze({version:1, revision, gold});
 const v2 = (gold, revision, ownedCosmetics, equippedCosmetic) =>
   Object.freeze({version:2, revision, gold, ownedCosmetics:Object.freeze([...ownedCosmetics]), equippedCosmetic});
 
+function decodeProfile(expected) {
+  let profile=v1(0,0), migrationPending=false;
+  const fail = reason => ({ok:false,reason,raw:expected});
+  if (expected!==null) {
+    let data;
+    try { data=JSON.parse(expected); } catch { return fail('corrupt'); }
+    if (!data || typeof data!=='object' || Array.isArray(data) || !natural(data.version)) return fail('corrupt');
+    if (![0,1,2].includes(data.version)) return fail('unsupported-version');
+    if (!natural(data.gold) || (data.version!==0 && !natural(data.revision))) return fail('corrupt');
+    if (data.version===0) { profile=v1(data.gold,0); migrationPending=true; }
+    else if (data.version===1) profile=v1(data.gold,data.revision);
+    else {
+      const ids=data.ownedCosmetics;
+      if (!Array.isArray(ids) || !ids.every(paidId) || new Set(ids).size!==ids.length ||
+          (!reserved.has(data.equippedCosmetic) && !ids.includes(data.equippedCosmetic))) return fail('corrupt');
+      profile=v2(data.gold,data.revision,ids,data.equippedCosmetic);
+    }
+  }
+  return {ok:true,profile,migrationPending};
+}
+
+/** Read-only downgrade preflight. No storage access, wallet changes or restore.
+ * Paid ownership cannot be represented in v1: require a v2-compatible reader.
+ * Caller owns the lock, original-byte backup and any explicit restore decision. */
+export function prepareLegacyProfileRollback(raw) {
+  if(raw===null)return Object.freeze({ok:false,reason:'missing',originalRaw:null});
+  if(typeof raw!=='string')return Object.freeze({ok:false,reason:'corrupt',originalRaw:null});
+  const decoded=decodeProfile(raw);
+  if(!decoded.ok)return Object.freeze({ok:false,reason:decoded.reason,originalRaw:raw});
+  const profile=decoded.profile;
+  if(profile.version===2&&profile.ownedCosmetics.length)
+    return Object.freeze({ok:false,reason:'paid-ownership',originalRaw:raw,
+      ownedCosmetics:profile.ownedCosmetics,selectedCosmetic:profile.equippedCosmetic});
+  const selection=profile.version===2?profile.equippedCosmetic:'base';
+  return Object.freeze({ok:true,originalRaw:raw,
+    legacyRaw:profile.version===2?JSON.stringify(v1(profile.gold,profile.revision)):raw,
+    omittedSelection:selection==='base'?null:selection});
+}
+
 const modes=new Set(['lobby','combat','paused','terminal','practice']);
 const authorities=new WeakMap();
 
@@ -62,23 +101,9 @@ export function openCosmeticProfile(storage, catalog, authority, key=PROFILE_KEY
   let expected;
   try { expected=storage.getItem(key); } catch { return {ok:false,reason:'unavailable',raw:null}; }
   if (access.revoked || access.mode==='practice') return {ok:false,reason:'unauthorized',raw:null};
-  let profile=v1(0,0), migrationPending=false;
-  const fail = reason => ({ok:false,reason,raw:expected});
-  if (expected!==null) {
-    let data;
-    try { data=JSON.parse(expected); } catch { return fail('corrupt'); }
-    if (!data || typeof data!=='object' || Array.isArray(data) || !natural(data.version)) return fail('corrupt');
-    if (![0,1,2].includes(data.version)) return fail('unsupported-version');
-    if (!natural(data.gold) || (data.version!==0 && !natural(data.revision))) return fail('corrupt');
-    if (data.version===0) { profile=v1(data.gold,0); migrationPending=true; }
-    else if (data.version===1) profile=v1(data.gold,data.revision);
-    else {
-      const ids=data.ownedCosmetics;
-      if (!Array.isArray(ids) || !ids.every(paidId) || new Set(ids).size!==ids.length ||
-          (!reserved.has(data.equippedCosmetic) && !ids.includes(data.equippedCosmetic))) return fail('corrupt');
-      profile=v2(data.gold,data.revision,ids,data.equippedCosmetic);
-    }
-  }
+  const decoded=decodeProfile(expected);
+  if(!decoded.ok)return decoded;
+  let {profile,migrationPending}=decoded;
   let status='ready', busy=false, pending=null;
   const issued=new WeakMap();
   const owned=()=>profile.version===2 ? profile.ownedCosmetics : [];

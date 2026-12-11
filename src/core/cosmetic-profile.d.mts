@@ -38,3 +38,10 @@ export type OpenCosmeticProfile=Readonly<
 >;
 export function createCosmeticAuthority(initialMode:CosmeticMode):CosmeticAuthority;
 export function openCosmeticProfile(storage:ProfileStorage,catalog:readonly CosmeticCatalogItem[],authority:CosmeticAuthority,key?:string,options?:Readonly<{renderableIds:readonly string[]}>):OpenCosmeticProfile;
+
+/** Read-only preflight; an eligible projection still requires explicit locked restore. */
+export type LegacyProfileRollback=Readonly<
+ {ok:true;originalRaw:string;legacyRaw:string;omittedSelection:LegacySkinId|null}
+ |{ok:false;reason:'missing'|'corrupt'|'unsupported-version';originalRaw:string|null}
+ |{ok:false;reason:'paid-ownership';originalRaw:string;ownedCosmetics:readonly string[];selectedCosmetic:string}>;
+export function prepareLegacyProfileRollback(raw:string|null):LegacyProfileRollback;
