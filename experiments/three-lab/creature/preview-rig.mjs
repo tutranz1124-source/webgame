@@ -1,6 +1,6 @@
 import {carapaceArtDescriptor,createCarapaceArtGeometry,updateCarapaceArtGeometry} from './carapace-weapon-art.mjs';
 import {mortarArtDescriptor,mortarArtFrame,createMortarArtGeometry} from './mortar-weapon-art.mjs';
-import {prepareHumanoidRenderFrame} from './hero-render-frame.mjs';
+import {prepareHumanoidRenderFrame,pistonWristAlignment} from './hero-render-frame.mjs';
 import {humanoidPaletteFor} from './hero-palette-study.mjs';
 import {humanoidMaskEnabled,HUMANOID_MASK,createHumanoidMaskGeometry} from './hero-mask-study.mjs';
 import {starterArtDescriptor,createStarterArtGeometry,returningSpineArtTransform} from './starter-weapon-art.mjs';
@@ -132,12 +132,15 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  function bone(o,x1,y1,z1,x2,y2,z2,width){a.set(x1,y1,z1);b.set(x2,y2,z2);delta.subVectors(b,a);const len=Math.max(.01,delta.length());o.position.copy(a).addScaledVector(delta,.5);o.quaternion.setFromUnitVectors(axis,delta.normalize());o.scale.set(width,len,width);}
  const curve=(arm)=>Array.from({length:4},(_,j)=>{const u=j/3;return arm.start.map((v,i)=>(1-u)**2*v+2*(1-u)*u*arm.middle[i]+u*u*arm.end[i]);});
  let lod='high',previousTime=-Infinity;
- return {root,update(sample,{reduced=false,accents=true,projectedPixels=Infinity,critical=false,allowLow=false,solvedHumanoidFrame=null,humanoidBodyOffset=[0,0],carapaceLayoutStudy='baseline'}={}){
+ let wristAlignmentRestore=null;
+ return {root,update(sample,{reduced=false,accents=true,projectedPixels=Infinity,critical=false,allowLow=false,solvedHumanoidFrame=null,humanoidBodyOffset=[0,0],carapaceLayoutStudy='baseline',alignPistonWrist=false}={}){
   if(disposed)throw Error('Preview rig disposed');
   if(sample.kind!==kind)throw Error('Preview fixture kind mismatch');
   if(solvedHumanoidFrame&&!upright)throw RangeError('Solved humanoid frame requires upright study');
   const dynamic=solvedHumanoidFrame?prepareHumanoidRenderFrame(solvedHumanoidFrame,{bodyOffset:humanoidBodyOffset,dominantHandAttached:sample.progression?.slobber>0||sample.visual?.attack?.gland?.attachment==='dominant-hand'&&sample.visual.attack.gland.visible===true}):null;
   if(dynamic&&dynamic.status!=='ready')throw Error('Humanoid render blocked: '+dynamic.reason);
+  // Restore only the preview-owned swing before ordinary mutation selection.
+  if(wristAlignmentRestore){const {hand,quaternion}=wristAlignmentRestore;hand.quaternion.copy(quaternion);wristAlignmentRestore=null;}
   const p=sample.visual,profile=anatomyProfile(kind),bulk=kind==='swarm'?.68:kind==='armored'?1.32:kind==='toxic'?1.12:gameKind==='reject'?1.65:gameKind==='biter'?1.15:gameKind==='intern'?.9:1;
   root.scale.setScalar(bulk);
   for(const blade of bladeMeshes)blade.visible=false;
@@ -200,6 +203,12 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
     const piston=starterArt?.weapon==='pistonFist'&&i===1;
     hand.geometry=piston?starterGeometry:art??humanoid?.palmGeo??clawGeo;if(humanoid)hand.material=piston?starterMaterial:art?humanoid.extremityMat:humanoid.claw;
    }
+  }
+  // Explicit solved-frame diagnostic. Never rotate an overriding mutation hand.
+  if(alignPistonWrist===true&&coherent&&starterArt?.weapon==='pistonFist'&&dynamic){
+   const hand=arms[1].hand,solved=dynamic.arms[1];
+   const q=hand.geometry===starterGeometry?pistonWristAlignment(solved.middle,solved.end):null;
+   if(q){wristAlignmentRestore={hand,quaternion:hand.quaternion.clone()};hand.quaternion.set(...q);}
   }
   if(spineStudy){const q=returningSpineArtTransform({id:1,attackId:1,rank:starterArt.rank,born:0,x:38,y:9,angle:.35,phase:'outbound',hitCount:0});spineStudy.visible=accents;spineStudy.position.set(...q.position);spineStudy.rotation.y=q.yaw;spineStudy.scale.setScalar(q.scale);}
   // Static concept at synthetic snapshot progress; never an accepted attack.
