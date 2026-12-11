@@ -9,11 +9,12 @@ const PROFILES=Object.freeze({
 const EMPTY=Object.freeze({});
 const rank=v=>validDirectRank(v)?v:0;
 const smooth=u=>{const v=Math.max(0,Math.min(1,u));return v*v*(3-2*v);};
-const weight=(row,time,profile)=>{
+const amplitude=r=>r>=5?1:r>=3?.85:.65;
+const weight=(row,time,profile,peak=1,key='start')=>{
  if(!row||row.born===null)return 0;
  const age=time-row.born;
  if(age<0||age>=profile.life)return 0;
- return age<profile.rise?row.start+(1-row.start)*smooth(age/profile.rise):1-smooth((age-profile.rise)/(profile.life-profile.rise));
+ return age<profile.rise?row[key]+(peak-row[key])*smooth(age/profile.rise):peak*(1-smooth((age-profile.rise)/(profile.life-profile.rise)));
 };
 export function sampleLocalGrowth(previous,{time,progression,enabled=false,reduced=false,quiet=false,reset=false}={}){
  const level=progression?.level;
@@ -22,19 +23,19 @@ export function sampleLocalGrowth(previous,{time,progression,enabled=false,reduc
  const channels={},organs={};
  for(const id of IDS){
   const current=rank(progression[id]),prior=old?.channels[id],spec=PROFILES[id];
-  let born=null,start=0;
-  if(current&&prior&&current>=prior.rank&&weight(prior,time,spec)>0){born=prior.born;start=prior.start;}
+  let born=null,start=0,startSurface=0;
+  if(current&&prior&&current===prior.rank&&prior.born!==null&&time>=prior.born&&time-prior.born<spec.life){born=prior.born;start=prior.start;startSurface=prior.startSurface;}
   // A rank-only edit must update the baseline, not later replay as a paid/earned upgrade.
   if(current&&prior&&level>old.level&&current>prior.rank&&!reduced&&!quiet){
-   start=weight(prior,time,spec);born=time;
-  }else if(current!==prior?.rank){born=null;start=0;}
-  if(reduced||quiet||!current){born=null;start=0;}
-  const row=Object.freeze({rank:current,born,start});
+   start=weight(prior,time,spec);startSurface=weight(prior,time,spec,amplitude(prior.rank),'startSurface');born=time;
+  }else if(current!==prior?.rank){born=null;start=0;startSurface=0;}
+  if(reduced||quiet||!current){born=null;start=0;startSurface=0;}
+  const row=Object.freeze({rank:current,born,start,startSurface});
   channels[id]=row;
   if(!current)continue;
   const w=weight(row,time,spec);
   // Rank tiers vary accent strength, not gameplay size or number of blades.
-  const strength=(current>=5?1:current>=3?.85:.65)*w;
+  const strength=weight(row,time,spec,amplitude(current),'startSurface');
   // Chitin is strictly surface-only. Horn scale is a volume-preserving local
   // suggestion, to be accepted by C's existing socket/clearance solver.
   const x=id==='bioelectricHorn'?1-.018*strength:1;

@@ -57,3 +57,15 @@ test('localized growth presentation is opt-in and leaves existing attack and spr
  assert.equal(legacy.localGrowth,undefined);assert.ok(pilot.localGrowth.bioelectricHorn.weight>0);
  for(const key of ['body','arms','attack','animation','mutationGrowth','organMotion'])assert.deepEqual(pilot[key],legacy[key]);
 });
+
+ test('birth frame repetition and rank-tier retarget preserve exact local shape continuity',()=>{
+ const a=run(null,0),p={...base,level:2,bioelectricHorn:1},b=run(a.state,.01,p);
+ const same=run(b.state,.01,p);assert.deepEqual(same,b);
+ const c=run(same.state,.06,p),q={...p,level:3,bioelectricHorn:3},d=run(c.state,.06,q);
+ assert.ok(c.organs.bioelectricHorn.weight>0);assert.equal(c.organs.bioelectricHorn.weight,d.organs.bioelectricHorn.weight);
+ assert.equal(c.organs.bioelectricHorn.surface,d.organs.bioelectricHorn.surface);
+ assert.deepEqual(c.organs.bioelectricHorn.scale,d.organs.bioelectricHorn.scale);
+ assert.deepEqual(run(d.state,.06,q),d);
+ const e=run(d.state,.12,q);assert.ok(e.organs.bioelectricHorn.surface>d.organs.bioelectricHorn.surface);
+ const f=run(e.state,.12,{...q,level:4,bioelectricHorn:5});assert.deepEqual(e.organs.bioelectricHorn.scale,f.organs.bioelectricHorn.scale);
+});
