@@ -32,6 +32,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {createFocusedEnemyBank} from './creature/focused-enemy-art.mjs';
 import {createFocusedEnemyVisual} from './creature/focused-enemy-visual.mjs';
 import {focusedEnemyReviewEnabled,focusedEnemyRoots,focusedEnemyCritical} from './engine/focused-enemy-host.mjs';
+import {createFocusedEnemyLimbAdapter} from './creature/focused-enemy-limb-adapter.mjs';
+import {focusedLimbEnabled,focusedLimbFrame} from './engine/focused-limb-host.mjs';
 import {enemyMinimalEnabled,selectEnemySurface} from './engine/enemy-minimal-host.mjs';
 import { anatomyProfile,sculptPoint,minimalEnemyPoint,limbProfile,fleshMotion } from './anatomy.mjs';
 import { stepFeet,footLocal,solveTwoLink } from './ik.mjs';
@@ -321,7 +323,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
  o.body.updateMatrix();let jointSample=null,arsenalMotion=null;
  if(isPlayer&&arsenalPacket){arsenalMotion=sampleArsenalFrame(arsenalState,{...arsenalPacket,runId:arsenalRunId,heading:visual.animation?.heading??heading,enabled:pistonReview||spineReview,reduced,quiet:!!quiet});arsenalState=arsenalMotion.state;}
  if(isPlayer&&humanoidJointReview){const map=v=>new THREE.Vector3(...v).applyMatrix4(o.body.matrix).toArray();jointSample=humanoidReview.sample({x:o.root.position.x,z:o.root.position.z,heading,scale:bulk,time:t,world:WORLD,body,bodyOffset:[o.body.position.x,o.body.position.z],hipDeltas:[shift('hipFrontRight'),shift('hipFrontLeft')],shoulderDeltas:[shift('armRight'),shift('armLeft')],legacyHands:[map(visual.arms[1].end),map(visual.arms[0].end)],visual,attacks:playerAttacks,starterInput:arsenalMotion?.starterInput??null,groundedCombat:groundedBridgeReview&&bridgeVisual?.mode==='bridge',stance:visual.combatStyle?.stance,gait,moving,speed:p.speed||0,reduced,terminal:!!quiet,paused:sim.paused});}
- const legAnchors=[];
+ const legAnchors=[],limbStudy=!isPlayer&&focusedLimbReview&&bridgeVisual?.mode==='bridge'&&o.visualKind==='enemy'&&health?.ordinaryContact===true?{legs:[],arms:[]}:null;o.focusedLimbAnchors=limbStudy;
  if(isPlayer&&humanoidBiped){legAnchors.push(...humanoidBiped.pose(jointSample,{type:'leg',kind:o.kind,floor:0,reduced,detail:o.detail,radiusScale:(plan?.body.legTaper??1)*1.42,...(humanoidJointDeformation?{preserveJointCenters:true}:{})},humanoidTalons));}
  else{
  o.feet=stepFeet(o.feet,{x:o.root.position.x,z:o.root.position.z,heading,scale:bulk,t,count:o.legs.length,speed:p.speed||0,reduced:reduced||defeated,world:WORLD,stance:visual?.combatStyle?.stance});
@@ -330,7 +332,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
   const d=shift('hip'+(row===0?'Front':'Rear')+(side<0?'Left':'Right'));hipScratch.set(side*6+d[0],17+d[1],z+d[2]).applyMatrix4(o.body.matrix);
   const hip=[hipScratch.x,hipScratch.y,hipScratch.z],foot=footLocal(o.feet.feet[i],o.root.position.x,o.root.position.z,heading,bulk);
   const ik=solveTwoLink(hip,foot,[side,0,.15*(1-row)],15,16);
-  if(isPlayer)legAnchors.push([hip,ik.knee,ik.foot]);
+  if(isPlayer)legAnchors.push([hip,ik.knee,ik.foot]);if(limbStudy)limbStudy.legs.push([hip,ik.knee,ik.foot]);
   o.limbRig.legs[i].update([hip,ik.knee,ik.foot],{type:'leg',kind:o.kind,stretch:ik.stretch,floor:0,reduced,detail:o.detail,radiusScale:plan?.body.legTaper??genes.leg});
  }
  }
@@ -342,6 +344,7 @@ function poseCreature(o,t,id,heading,moving,p,w,reduced,act={phase:'approach',wi
   let anchors;
   if(liveArms?.arms)anchors=articulatedArmAnchors(arm);
   else{const d=shift(i?'armRight':'armLeft');armCurve.v0.set(...arm.start.map((v,k)=>v+d[k]));armCurve.v1.set(...arm.middle);armCurve.v2.set(...arm.end);anchors=Array.from({length:4},(_,j)=>armCurve.getPoint(j/3,curveStart).toArray());}
+  if(limbStudy)limbStudy.arms.push([anchors[0],anchors[1],anchors[3]]);
   o.limbRig.arms[i].update(anchors,{type:'arm',kind:o.kind,...(isPlayer&&humanoidJointDeformation&&liveArms?.arms?{preserveJointCenters:true}:{}),tension:arm.tension,reduced,detail:o.detail,radiusScale:genes.arm*muscleRadiusScale(arm.tension,isPlayer&&i===1?(p.handshake||p.slobber||p.slappy||0):0,reduced||quiet)});
   if(isPlayer&&humanoidLiveHead)humanoidLiveHead.poseShoulder(i,anchors[0]);
   const hand=o.arms[i][3];hand.position.set(...arm.end);hand.scale.setScalar(arm.handRadius);
@@ -416,7 +419,7 @@ stage.dataset.heroTorso=JSON.stringify(heroTorso.snapshot(player.core.geometry))
 const playerMutation=createPlayerMutationRig({THREE,actor:player,unitGeometry:ball,heroDetail:heroTorso.heroDetail,heroForm:heroTorso.heroForm,...(humanoidLiveTorso?{heroTorsoStudy:'integrated',torsoPigment:livePalette?(T,g,u)=>applyHumanoidTorsoPigment(T,g,u,livePalette.colors):applyHumanoidTorsoPigment}:{}),heroMaterials,torsoUnitGeometry:heroTorso.unitGeometry,baseGeometry:cores.player,bank:playerSkin,bodyDuration:.45,torsoMaterial:base=>base===playerFlashSkin?flashMats.player:coreMats.player});
 // Only detached enemy rigs are pooled; corpses keep their lease until removal.
 const creaturePool=createCreaturePool({scene,create:makeCreature,
- onReuse:actor=>runCreatureCleanup([()=>actor.limbRig.reset(),()=>actor.detailRig?.reset(),()=>actor.bossArt?.reset(),()=>{actor.detail='high';actor.genetics=null;actor.enemyTransition=null;}],'Creature reuse failed'),onDiscard:actor=>runCreatureCleanup([()=>actor.focusedEnemyVisual?.dispose(),()=>actor.limbRig.dispose(),()=>actor.detailRig?.dispose(),()=>actor.bossArt?.dispose()],'Creature discard failed')});
+ onReuse:actor=>runCreatureCleanup([()=>actor.focusedLimbAdapter?.prepare(),()=>{actor.focusedLimbAnchors=null;actor.focusedLimbEvidence=null;},()=>actor.limbRig.reset(),()=>actor.detailRig?.reset(),()=>actor.bossArt?.reset(),()=>{actor.detail='high';actor.genetics=null;actor.enemyTransition=null;}],'Creature reuse failed'),onDiscard:actor=>runCreatureCleanup([()=>actor.focusedEnemyVisual?.dispose(),()=>actor.focusedLimbAdapter?.dispose(),()=>actor.limbRig.dispose(),()=>actor.detailRig?.dispose(),()=>actor.bossArt?.dispose()],'Creature discard failed')});
 const deathRingGeo=new THREE.RingGeometry(.82,1,32),deathRingMat=new THREE.MeshBasicMaterial({color:0xd0b58e,transparent:true,opacity:.5,depthWrite:false,side:THREE.DoubleSide});
 const combatFeedback=createCombatFeedback(),fusionHost=createFusionHost(),evolutionHost=createEvolutionHost(),impactTint=new THREE.Color();
 $('impact-camera').checked=params.get('impactCamera')==='1';
@@ -446,7 +449,7 @@ const itemBatches=[shotBatch,hostileBatch,bubbleBatch,pickupBatch,goldBatch,...O
 const burstEffects=createBurstEffects({THREE,scene}),combatStreaks=createCombatStreaks({THREE,scene}),evolutionEffects=createEvolutionEffects({THREE,scene}),interceptionEffects=createInterceptionEffects({THREE,scene});
 const machineMarker=mesh(new THREE.CylinderGeometry(22,28,32,8),mat(0x8b76a5,.45),scene);machineMarker.visible=false;
 const machineRing=mesh(new THREE.RingGeometry(86,90,40),new THREE.MeshBasicMaterial({color:0xd9a8ef,transparent:true,opacity:.45,side:THREE.DoubleSide}),scene);machineRing.rotation.x=-Math.PI/2;machineRing.visible=false;
-function removeActor(o){o.focusedEnemyVisual?.prepare();spatial.consumeStale(o);creaturePool.release(o);}
+function removeActor(o){o.focusedEnemyVisual?.prepare();o.focusedLimbAdapter?.prepare();o.focusedLimbEvidence=null;spatial.consumeStale(o);creaturePool.release(o);}
 function removeCorpse(id){const c=corpses.get(id);if(c){removeActor(c.actor);if(c.ring)scene.remove(c.ring);corpses.delete(id);}}
 function queueDeaths(events,reduced){
  for(const e of deathEvents(events)){
@@ -454,7 +457,7 @@ function queueDeaths(events,reduced){
   let o=actors.get(e.target);const hadLiveActor=!!o;actors.delete(e.target);
   if(reduced){if(o)removeActor(o);continue;}
   if(!o)o=creaturePool.acquire(e.creature);
-  o.focusedEnemyVisual?.prepare();
+  o.focusedEnemyVisual?.prepare();o.focusedLimbAdapter?.prepare();o.focusedLimbEvidence=null;
   if(spatial.consumeStale(o)||!o.gait){o.gait=null;o.feet=null;o.root.position.set(e.x,0,e.y);poseCreature(o,e.born,e.target,Math.atan2(e.dx,e.dy),false,{}, {},false);}
   if(o.warning)o.warning.root.visible=false;
   o.root.visible=true;o.shadow.visible=false;
@@ -486,6 +489,7 @@ const practice=params.get('practice')==='1',ecosystem=practice&&params.get('ecos
  const contactChoreographyReview=combatTraceReview&&params.get('contactChoreography')==='1',contactChoreographyHost=createContactChoreographyHost(contactChoreographyReview);let choreographyContacts=[];stage.dataset.contactChoreographyReview=String(contactChoreographyReview);
  const focusedEnemyReview=focusedEnemyReviewEnabled(params,{bridge:bridgeReview,rigid:!!rigidBatch,detail:detailLOD,marks:damageMarks||directionalMarks});stage.dataset.focusedEnemyReview=String(focusedEnemyReview);
  const focusedEnemyBank=focusedEnemyReview?createFocusedEnemyBank({THREE,mergeGeometries}):null;
+ const focusedLimbReview=focusedLimbEnabled(params,{bridge:bridgeReview,profile:profiling,rigid:!!rigidBatch,detail:detailLOD,marks:damageMarks||directionalMarks});stage.dataset.focusedLimbReview=String(focusedLimbReview);
  const groundedBridgeReview=bridgeReview&&!!humanoidBiped&&humanoidLiveArms&&pistonReview&&params.get('groundedCombat')==='1';stage.dataset.groundedBridgeReview=String(groundedBridgeReview);
  // G14D18: evaluate after ALL dependencies initialize (including tactics).
  const crowdedStatus=crowdedHeroReviewStatus(params,{jointDeformation:!!humanoidJointDeformation,head:!!humanoidLiveHead,talons:!!humanoidTalons,palette:!!livePalette,framing:heroFraming,danger:heroDanger,lighting:visualConfig.lighting,tactics:tacticalPractice});
@@ -586,7 +590,7 @@ function newSimulation(wallet){
 }
 function resetScene(){
  // Match the actual core rectangle before starting a new render loop.
- bridgeVisual=bridgeHost?.sync(sim)??null;delete stage.dataset.bridgeEvidence;delete stage.dataset.focusedEnemyEvidence;combatTrace?.reset();contactTraceReader.reset();contactChoreographyHost.reset();choreographyContacts=[];delete stage.dataset.combatTrace;
+ bridgeVisual=bridgeHost?.sync(sim)??null;delete stage.dataset.bridgeEvidence;delete stage.dataset.focusedEnemyEvidence;delete stage.dataset.focusedLimbEvidence;combatTrace?.reset();contactTraceReader.reset();contactChoreographyHost.reset();choreographyContacts=[];delete stage.dataset.combatTrace;
  stage.dataset.bridgeAutoMode=bridgeAutoMode(params,bridgeReview,sim);stage.dataset.bridgeSize=sim.battlefield==='bridge'?sim.bridgeSize:'arena';
  stage.dataset.bridgeOpeningMode=sim.battlefield==='bridge'&&sim.encounterWavesEnabled&&bridgeOpeningOptions(params,bridgeReview,activePreset,cosmeticOnlyGold).bridgeOpeningPacing===true?'paced':'standard';
  if(bridgeReview){stage.dataset.bridgeMode=bridgeVisual.mode;$('floor-surface-status').textContent=bridgeVisual.mode==='bridge'?bridgeDeckLabel(sim.battleBounds):floorSurfaceHost.mode==='panels'?'Laboratory panels':'Reference grid';if(bridgeVisual.mode==='bridge')$('auto').checked=false;}
@@ -716,7 +720,15 @@ function frame(_now,dt,frameMs){
  const coreBossWarning=sim.bossWarning,bossTell=bossTelegraph?.sync(coreBossWarning,{reduced})??null;
  const exploderWarnings=new Map(sim.exploderWarnings.map(w=>[w.id,w])),controlZones=new Map(sim.controlZones.map(z=>[z.sourceId,z]));
  const focusedActive=!!focusedEnemyBank&&bridgeVisual?.mode==='bridge',focusedFrame=focusedActive?{focused:0,legacy:0,critical:0,triangles:0,maxLift:0}:null;
- const live=new Set();for(const e of sim.enemies){if(e.hp<=0)continue;live.add(e.id);let o=actors.get(e.id);if(!o){o=creaturePool.acquire(tacticalVisual(e)?.rig??ecosystemVisualKind(e));actors.set(e.id,o);}o.focusedEnemyVisual?.prepare();o.root.position.set(e.x,0,e.y);const act=enemyAct(e,sim.elapsed,enemyRules,WORLD,e.boss?coreBossWarning:undefined,exploderWarnings.get(e.id),enemyAttackReader.enabled?{attackSnapshot:enemyAttacks.get(e.id)}:undefined);if(acceptedEnemyAttacks&&act.attackSnapshot)acceptedEnemyAttacks.push(act.attackSnapshot);const zone=controlZones.get(e.id);if(!act.emerging&&zone)act.warning=controlWarning(e,zone,sim.elapsed,CONTROLLER_RULES.windup);o.root.visible=!act.emerging;o.gait=gaitSample(o.gait,e.x,e.y,sim.elapsed,act.kind,reduced);updateWarning(o.warning,e,bossTell?.id===e.id?null:act.warning);if(!spatial.shouldPose(o.visualKind,e.x,e.y)){spatial.skip(o);o.enemyTransition=null;skippedCount++;continue;}spatial.consumeStale(o);posedCount++;const face=e.tactical?.kind==='tank'?Math.atan2(e.tactical.facing.x,e.tactical.facing.y):act.heading??Math.atan2(sim.position.x-e.x,sim.position.y-e.y);const enemyHit=hitFor(e.id,face,reduced);poseCreature(o,sim.elapsed,e.id,face,o.gait.moving,{}, {},reduced,act,enemyHit,dt,false,null,{hp:e.hp,maxHp:e.boss?sim.bossEncounter.maxHp:e.tactical?tacticalHp(e.tactical.kind):e.exploder?EXPLODER.hp:e.splitter==='parent'?SPLITTER.hp:e.splitter==='child'?SPLITTER.childHp:e.variant?VARIANT_RULES[e.variant]?.hp:undefined,boss:e.boss?sim.bossEncounter:undefined,ordinaryContact:!e.boss&&!e.tactical&&!e.exploder&&!e.splitter&&!e.variant,gaze:[sim.position.x-e.x,sim.position.y-e.y]});
+ const limbActive=focusedLimbReview&&bridgeVisual?.mode==='bridge',limbFrame=limbActive?{articulated:0,legacy:0,critical:0,triangles:0,moving:0,sample:null,criticalSample:null}:null;
+ const live=new Set();for(const e of sim.enemies){if(e.hp<=0)continue;live.add(e.id);let o=actors.get(e.id);if(!o){o=creaturePool.acquire(tacticalVisual(e)?.rig??ecosystemVisualKind(e));actors.set(e.id,o);}o.focusedEnemyVisual?.prepare();o.focusedLimbAdapter?.prepare();o.focusedLimbEvidence=null;o.root.position.set(e.x,0,e.y);const act=enemyAct(e,sim.elapsed,enemyRules,WORLD,e.boss?coreBossWarning:undefined,exploderWarnings.get(e.id),enemyAttackReader.enabled?{attackSnapshot:enemyAttacks.get(e.id)}:undefined);if(acceptedEnemyAttacks&&act.attackSnapshot)acceptedEnemyAttacks.push(act.attackSnapshot);const zone=controlZones.get(e.id);if(!act.emerging&&zone)act.warning=controlWarning(e,zone,sim.elapsed,CONTROLLER_RULES.windup);o.root.visible=!act.emerging;o.gait=gaitSample(o.gait,e.x,e.y,sim.elapsed,act.kind,reduced);updateWarning(o.warning,e,bossTell?.id===e.id?null:act.warning);if(!spatial.shouldPose(o.visualKind,e.x,e.y)){spatial.skip(o);o.enemyTransition=null;skippedCount++;continue;}spatial.consumeStale(o);posedCount++;const face=e.tactical?.kind==='tank'?Math.atan2(e.tactical.facing.x,e.tactical.facing.y):act.heading??Math.atan2(sim.position.x-e.x,sim.position.y-e.y);const enemyHit=hitFor(e.id,face,reduced);poseCreature(o,sim.elapsed,e.id,face,o.gait.moving,{}, {},reduced,act,enemyHit,dt,false,null,{hp:e.hp,maxHp:e.boss?sim.bossEncounter.maxHp:e.tactical?tacticalHp(e.tactical.kind):e.exploder?EXPLODER.hp:e.splitter==='parent'?SPLITTER.hp:e.splitter==='child'?SPLITTER.childHp:e.variant?VARIANT_RULES[e.variant]?.hp:undefined,boss:e.boss?sim.bossEncounter:undefined,ordinaryContact:!e.boss&&!e.tactical&&!e.exploder&&!e.splitter&&!e.variant,gaze:[sim.position.x-e.x,sim.position.y-e.y]});
+  if(limbActive&&o.visualKind==='enemy'){
+   const critical=!!o.contactChoreography?.strike||focusedEnemyCritical(e,act,enemyHit,o.warning?.root.visible);
+   if(!critical&&o.focusedLimbAnchors&&!o.focusedLimbAdapter&&!o.focusedLimbUnsupported){try{o.focusedLimbAdapter=createFocusedEnemyLimbAdapter({THREE,actor:o,material:mats.enemy});}catch{o.focusedLimbUnsupported=true;}}
+   const art=o.focusedLimbAdapter?.apply({enabled:true,batchSafe:!rigidBatch,critical,...o.focusedLimbAnchors})??{mode:'legacy',reason:o.focusedLimbUnsupported?'unsupported-rig':null};
+   const row=o.focusedLimbEvidence=focusedLimbFrame(o,art,critical);
+   if(art.mode==='articulated'){limbFrame.articulated++;limbFrame.triangles+=row.triangles;if(o.gait.moving)limbFrame.moving++;if(!limbFrame.sample||o.gait.moving)limbFrame.sample={...row,id:e.id,moving:!!o.gait.moving};}else{limbFrame.legacy++;if(critical){limbFrame.critical++;if(o.focusedLimbAdapter)limbFrame.criticalSample={...row,id:e.id};}}
+  }
   if(traceIds?.has(e.id)&&o.root.visible)traceEnemies.push({...traceActor(o,e.id,e.hp,impactGroups.get(e.id)??[],act),coreMotion:contactFrame.enemies.get(e.id)??null});
   if(focusedActive){const critical=!!o.contactChoreography?.strike||focusedEnemyCritical(e,act,enemyHit,o.warning?.root.visible);if(!critical&&!o.focusedEnemyVisual&&o.visualKind==='enemy'){const roots=focusedEnemyRoots(o);if(roots)o.focusedEnemyVisual=createFocusedEnemyVisual({THREE,actor:o,bank:focusedEnemyBank,legacyRoots:roots,protectedRoots:[o.shadow]});}
    const art=o.focusedEnemyVisual?.apply({enabled:true,critical,batchSafe:!rigidBatch})??{mode:'legacy'};
@@ -752,6 +764,7 @@ function frame(_now,dt,frameMs){
  if(pistonReview)stage.dataset.pistonEvidence=JSON.stringify(pistonEvidence);
  if(spineReview)stage.dataset.spineEvidence=JSON.stringify(spineEvidence);
  if(focusedFrame)stage.dataset.focusedEnemyEvidence=JSON.stringify({...focusedFrame,time:sim.elapsed,runId:arsenalRunId});else if(focusedEnemyReview)delete stage.dataset.focusedEnemyEvidence;
+ if(limbFrame)stage.dataset.focusedLimbEvidence=JSON.stringify({...limbFrame,time:sim.elapsed,runId:arsenalRunId});else if(focusedLimbReview)delete stage.dataset.focusedLimbEvidence;
  if(bridgeVisual?.mode==='bridge'&&(frames%10===0||sim.paused))stage.dataset.bridgeEvidence=JSON.stringify({...bridgeObservation(sim),runId:arsenalRunId,battlefield:sim.battlefield,bridgeSize:sim.bridgeSize,bounds:sim.battleBounds,visual:bridgeVisual,auto:$('auto').checked,autoMode:bridgeAutoMode(params,bridgeReview,sim),openingMode:stage.dataset.bridgeOpeningMode,wave:sim.encounterWave,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles});
  // Reuse exact projection only within this frame; ordinary duel does not request it.
  let heroBoundsComputed=false,heroBoundsValue=null;

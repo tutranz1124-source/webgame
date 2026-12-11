@@ -8,7 +8,8 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const host='http://127.0.0.1:4173',key='mutation-mayhem:profile';
 // D14/D15 descend from D13; preserve its inherited acceptance contract.
-const wristReview=process.env.GITHUB_REF==='refs/heads/dev/g08-g14d36-piston-wrist-review';
+const limbReview=process.env.GITHUB_REF==='refs/heads/dev/g08-g14d37-articulated-enemy-review';
+const wristReview=limbReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d36-piston-wrist-review';
 const choreographyReview=wristReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d35-contact-choreography-review';
 const livingContactReview=choreographyReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d34-living-contact-review';
 const linkedContactReview=livingContactReview||process.env.GITHUB_REF==='refs/heads/dev/g08-g14d33-linked-contact-review';
@@ -161,6 +162,16 @@ try{
     rows.push({label:'focused accepted hit',value:await receipt.jsonValue()});await receipt.dispose();await save();
     await page.locator('#preset').selectOption('base');assert.equal(await page.locator('#stage').getAttribute('data-bridge-mode'),'arena');assert.equal(await page.locator('#stage').getAttribute('data-focused-enemy-evidence'),null);assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:profile')),null);
     pass('G14D27 actual focused bridge enemy and accepted combat, arena fallback');
+    if(limbReview){
+     await page.goto(url+'&bridgeOpening=paced&bridgeSize=compact&focusedLimbs=1&combatTrace=1&contactTrace=1&contactChoreography=1');await gameReady(page);
+     assert.equal(await page.locator('#stage').getAttribute('data-focused-limb-review'),'true');assert.equal(await page.locator('#stage').getAttribute('data-focused-enemy-review'),'false');
+     let h;try{h=await page.waitForFunction(()=>{const v=JSON.parse(document.querySelector('#stage').dataset.focusedLimbEvidence??'null');return v?.moving>0&&v.sample?.moving&&v.sample.replacementVisible?v:false;},{},{timeout:30000});}catch(e){rows.push({label:'articulated approach failure',error:String(e),value:await page.locator('#stage').getAttribute('data-focused-limb-evidence')});await save();throw e;}
+     const v=await h.jsonValue();await h.dispose();assert.equal(v.sample.visibleLimbs,0);assert.equal(v.sample.triangles,144);assert.ok(v.sample.bodyVisible&&v.sample.coreVisible&&v.sample.handsVisible&&v.sample.shadowVisible);rows.push({label:'actual moving articulated ordinary enemy',value:v});await save();await page.screenshot({path:output+'/g14-articulated-enemy-approach.png'});
+     let contact;try{contact=await page.waitForFunction(()=>{const rows=JSON.parse(document.querySelector('#stage').dataset.combatTrace??'[]');for(const r of rows)for(const c of r.contacts){const e=r.enemies.find(e=>e.target===c.actorId);if(c.linked&&e?.focusedLimbs?.critical&&e.focusedLimbs.mode==='legacy'&&e.choreography?.strike?.receiptId===c.id)return {r,c,e};}return false;},{},{timeout:90000});}catch(e){rows.push({label:'articulated critical fallback failure',error:String(e),value:await page.evaluate(()=>JSON.parse(document.querySelector('#stage').dataset.combatTrace??'[]')).catch(()=>[])});await save();throw e;}
+     const pair=await contact.jsonValue();await contact.dispose();assert.equal(pair.e.focusedLimbs.visibleLimbs,6);assert.equal(pair.e.focusedLimbs.replacementVisible,false);assert.ok(pair.e.focusedLimbs.bodyVisible&&pair.e.focusedLimbs.handsVisible);rows.push({label:'actual source-linked attack full rig fallback',value:pair});await save();await page.screenshot({path:output+'/g14-articulated-enemy-contact.png'});
+     await page.locator('#preset').selectOption('base');assert.equal(await page.locator('#stage').getAttribute('data-focused-limb-evidence'),null);assert.equal(await page.evaluate(()=>localStorage.getItem('mutation-mayhem:profile')),null);
+     pass('G14D37 live articulated enemy approach, source-linked full rig contact and arena reset');
+    }
    }
    pass('G14D23 actual bridge core bounds, matching deck, stationary accepted Piston hit and arena restore');
    if(['refs/heads/dev/g08-g14d28-anchored-combat-review','refs/heads/dev/g08-g14d29-paced-combat-review','refs/heads/dev/g08-g14d30-combat-trace-review','refs/heads/dev/g08-g14d31-compact-combat-review','refs/heads/dev/g08-g14d32-contact-trace-host-review'].includes(actualRef)){
