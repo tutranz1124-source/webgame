@@ -47,3 +47,9 @@ test('difficulty never creates spawn backlog or breaches the existing actor cap'
   assert.equal(s.gold,0);assert.equal(s.kills,0);assert.equal(s.progression.level,1);
  }
 });
+test('pressure snapshot describes effective cadence and threat; relief window remains unchanged',()=>{
+ const a=start({encounterWaves:true}),b=start({encounterWaves:true,difficulty:'hard'});
+ assert.equal(b.encounterWave.interval,a.encounterWave.interval*.82);
+ assert.equal(b.encounterWave.threat,Math.floor(a.encounterWave.threat*1.15));
+ a.elapsed=50;b.elapsed=50;assert.deepEqual(a.encounterWave,b.encounterWave);
+});

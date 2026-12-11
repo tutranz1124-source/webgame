@@ -647,7 +647,13 @@ export class VisualCombat extends Foundation {
   private spawned = 0;
   private waveCursor=0;
   get encounterWavesEnabled():boolean{return this.ecosystem.encounterWaves===true;}
-  get encounterWave(){return this.encounterWavesEnabled?waveSnapshot(this.elapsed,this.bossSpawned,this.bossCleared):null;}
+  get encounterWave(){
+    if(!this.encounterWavesEnabled)return null;
+    const wave=waveSnapshot(this.elapsed,this.bossSpawned,this.bossCleared);
+    // Keep Standard and authored relief windows byte-compatible.
+    if(this.difficulty==='standard'||wave.phase==='breather'||wave.phase==='cleanup')return wave;
+    return Object.freeze({...wave,interval:wave.interval*this.difficultyProfile.spawnInterval,threat:Math.floor(wave.threat*this.difficultyProfile.threat)});
+  }
   private eliteSpawned = false;
   private bossSpawned=false;
   private bossCleared=false;
@@ -706,7 +712,7 @@ export class VisualCombat extends Foundation {
     if (this.spawnTimer <= 0) {
       // Retain the first spawn and authored breather cadence. No accumulated spawn debt.
       const wave=this.encounterWave;
-      this.spawnTimer = (this.bossSpawned?BOSS_RULES.addInterval:(wave?.interval??encounterBand(this.elapsed).interval))*(wave?.phase==='breather'?1:this.difficultyProfile.spawnInterval);
+      this.spawnTimer = this.bossSpawned?BOSS_RULES.addInterval*this.difficultyProfile.spawnInterval:(wave?.interval??encounterBand(this.elapsed).interval*this.difficultyProfile.spawnInterval);
       if (!this.bossCleared&&bossSpawnAllowed(reservedActorCount(this.enemies))) this.spawn();
     }
     // Snapshot positions before steering so earlier actors do not move later actors' obstacles.
@@ -1058,8 +1064,8 @@ export class VisualCombat extends Foundation {
   }
   private spawn(): void {
     if(this.bossCleared)return;
-    const originalBand=encounterBand(this.elapsed),wave=this.encounterWave,baseThreat=wave?.threat??originalBand.threat;
-    const band={...originalBand,threat:Math.floor(baseThreat*(wave?.phase==='breather'?1:this.difficultyProfile.threat))},threat=this.threat;
+    const originalBand=encounterBand(this.elapsed),wave=this.encounterWave;
+    const band={...originalBand,threat:wave?.threat??Math.floor(originalBand.threat*this.difficultyProfile.threat)},threat=this.threat;
     const bossDue=!this.bossSpawned&&this.elapsed>=BOSS_RULES.appearAt;
     const eliteDue=!bossDue&&!this.bossSpawned&&!this.eliteSpawned&&this.elapsed>=ELITE.appearAt;
     // Boss uses a separate threat allocation, but never exceeds the global actor cap.
@@ -1071,7 +1077,7 @@ export class VisualCombat extends Foundation {
     const shooters=this.enemies.filter(e=>e.hp>0&&e.shooter).length;
     const ordinary=!bossDue&&!this.bossSpawned&&!eliteDue;
     const specialAllowed=!wave||wave.phase!=='breather';
-    const selectedRole=wave?waveRole({...wave,threat:band.threat},this.waveCursor,threat,chargers,shooters):null;
+    const selectedRole=wave?waveRole(wave,this.waveCursor,threat,chargers,shooters):null;
     const tactical=ordinary&&specialAllowed&&this.ecosystem.tactics&&threat+TACTICAL_SPAWN.threat<=band.threat?chooseTactical(this.spawned,this.elapsed,this.enemies):null;
     const exploder=ordinary&&specialAllowed&&!tactical&&this.ecosystem.exploders&&this.elapsed>=EXPLODER.appearAt&&this.enemies.filter(e=>e.hp>0&&e.exploder).length<EXPLODER.cap&&threat+3<=band.threat&&this.spawned%7===0;
     const splitter=ordinary&&specialAllowed&&!tactical&&!exploder&&this.ecosystem.splitters&&this.elapsed>=SPLITTER.appearAt&&this.enemies.filter(e=>e.hp>0&&e.splitter==='parent').length<SPLITTER.cap&&reservedActorCount(this.enemies)+SPLITTER.children<=36&&threat+SPLITTER.threat<=band.threat&&this.spawned%11===0;
