@@ -5,7 +5,7 @@ export const PROFILE_LOCK_NAME = 'mutation-mayhem:profile';
  * The lock is retained until close(); old wallet references cannot write afterwards.
  * Inject browser APIs and A's openProfile to keep this module independently testable.
  */
-export async function openProfileHost({locks, getStorage, openProfile, key=PROFILE_LOCK_NAME}) {
+export async function openProfileHost({locks, getStorage, openProfile, openArchive, key=PROFILE_LOCK_NAME}) {
   if (!locks || typeof locks.request !== 'function') return {ok:false, reason:'lock-unavailable', raw:null};
   let publish, release, held=false, published=false;
   const ready=new Promise(resolve=>{publish=resolve;});
@@ -24,7 +24,17 @@ export async function openProfileHost({locks, getStorage, openProfile, key=PROFI
         };
         const opened=openProfile(guardedStorage,key);
         if(!opened.ok){report(opened);return;}
+        // Archive and wallet must share this exact guarded storage and lock lifetime.
+        // Optional until the authoritative terminal report is wired into the host.
+        let archive;
+        if(openArchive!==undefined){
+          if(typeof openArchive!=='function'){report({ok:false,reason:'archive-unavailable',raw:null});return;}
+          archive=openArchive(guardedStorage);
+          if(archive?.ok!==true){report({ok:false,reason:'archive-unavailable',raw:null,archive:archive??null});return;}
+          if(!held){report({ok:false,reason:'lock-unavailable',raw:null});return;}
+        }
         report({ok:true,session:opened.session,migrationPending:opened.migrationPending,
+          ...(archive?{archive}:{}),
           get active(){return held;},
           async close(){held=false;release();await task;}});
         await hold;

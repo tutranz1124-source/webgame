@@ -43,3 +43,36 @@ test('storage getter failure releases lock and permits later recovery',async()=>
 test('profile initialization exception does not retain ownership',async()=>{
   const f=fixture();const r=await f.open({openProfile(){throw Error('init');}});assert.equal(r.reason,'unavailable');assert.equal(f.counts().owner,false);assert.equal(f.counts().writes,0);
 });
+
+test('optional archive opens under the exact same guard, with separate key and ownership lifetime',async()=>{
+  const f=fixture();let walletGuard,archiveGuard,opened=0;
+  const openProfile=(s,key)=>{walletGuard=s;return {ok:true,session:{credit(){s.setItem(key,'wallet');}},migrationPending:false};};
+  const openArchive=s=>{opened++;archiveGuard=s;s.getItem('archive');return {ok:true,session:{write(){s.setItem('archive','archive');}}};};
+  const a=await f.open({openProfile,openArchive});
+  assert.equal(a.ok,true);assert.equal(walletGuard,archiveGuard);assert.equal(a.archive.ok,true);assert.equal(opened,1);
+  assert.equal((await f.open({openProfile,openArchive})).reason,'lock-busy');assert.equal(opened,1);
+  a.session.credit();a.archive.session.write();assert.equal(f.counts().writes,2);
+  const closing=a.close();assert.throws(()=>a.archive.session.write(),/ownership ended/);assert.throws(()=>a.session.credit(),/ownership ended/);
+  await closing;assert.equal(f.counts().writes,2);
+});
+test('archive corruption fails closed before wallet exposure, returns exact recovery data and releases lock',async()=>{
+  const f=fixture();const corrupt={ok:false,reason:'corrupt',raw:'{bad archive'};
+  const a=await f.open({openArchive:()=>corrupt});
+  assert.equal(a.ok,false);assert.equal(a.reason,'archive-unavailable');assert.equal(a.archive,corrupt);assert.equal(a.session,undefined);
+  assert.equal(f.counts().owner,false);assert.equal(f.counts().writes,0);
+  const b=await f.open();assert.equal(b.ok,true);await b.close();
+});
+test('profile failure never opens archive and old callers never receive archive field',async()=>{
+  const f=fixture('corrupt');let calls=0;
+  const a=await f.open({openArchive:()=>{calls++;return {ok:true};}});assert.equal(a.reason,'corrupt');assert.equal(calls,0);
+  const g=fixture(),b=await g.open();assert.equal(Object.hasOwn(b,'archive'),false);await b.close();
+});
+test('archive opener exception releases lock and leaves durable storage untouched',async()=>{
+  const f=fixture();const a=await f.open({openArchive(){throw Error('archive read denied');}});
+  assert.equal(a.ok,false);assert.equal(a.reason,'unavailable');assert.equal(f.counts().owner,false);assert.equal(f.counts().writes,0);
+});
+test('unavailable locks never open archive and invalid opener cannot expose wallet',async()=>{
+  const f=fixture();let calls=0;const a=await f.open({locks:undefined,openArchive(){calls++;}});
+  assert.equal(a.reason,'lock-unavailable');assert.equal(calls,0);assert.equal(f.counts().reads,0);
+  const b=await f.open({openArchive:null});assert.equal(b.reason,'archive-unavailable');assert.equal(b.session,undefined);assert.equal(f.counts().owner,false);
+});
