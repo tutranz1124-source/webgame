@@ -11,7 +11,9 @@ const LIMIT=300,seed=17,zero={x:0,y:0};
 const policy={...DEFAULT_AUTO_UPGRADE,xp:true,gold:false,style:'balanced',buildAware:true};
 const round=n=>Math.round(n*1000)/1000;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-function run(starter,control,size){
+function run(starter,control,size,stationaryAware=false){
+ const xpPolicy=stationaryAware?{...policy,stationaryAware:true}:policy;
+ assert.ok(!stationaryAware||control==='stationary');
  const wallet=new GoldWallet(0),s=new VisualCombat(false,wallet,false,false,{
   battlefield:'bridge',bridgeSize:size,seed,starterWeapon:starter,pistonFist:true,returningSpine:true,
   bridgeOpeningPacing:true,selectableStartersOnly:true,cosmeticOnlyGold:true,pauseOnLevelUp:false,
@@ -22,10 +24,10 @@ function run(starter,control,size){
  const congestion={samples:0,noLegalAnchor:0,playerBlocksAll:0,enemyBlocksAllRemaining:0,oneLegalAnchor:0,peakActors:0,peakActive:0,closePairSamples:0};
  const machine={eligibleSamples:0,unavailableSamples:0,playerBlocksAll:0,enemyBlocksAllRemaining:0,clearSiteWithoutMachine:0,availableAt:null,firstOpenOpportunity:null,openOpportunitySamples:0,nearestDistance:null};
  const pressure={ordinaryContacts:0,specialContacts:0,hpImpacts:0,damage:0,byKind:{},outgoingHpImpacts:0};
- const seen=new Set(),roles={},checkpoints=[];let cursor=0,specialCursor=0,offer=null,offerAt=0,movement=0,still=0,steps=0,minHpRatio=1,firstDamage=null;
+ const seen=new Set(),roles={},checkpoints=[],upgradeTimeline=[];let cursor=0,specialCursor=0,offer=null,offerAt=0,movement=0,still=0,steps=0,minHpRatio=1,firstDamage=null;
  for(let i=0;i<LIMIT*60&&!s.runResult;i++){
   if(s.progression.offer!==offer){offer=s.progression.offer;offerAt=s.elapsed;}
-  if(offer&&s.elapsed-offerAt+1e-9>=.5)assert.equal(s.autoUpgrade(policy).kind,'xp');
+  if(offer&&s.elapsed-offerAt+1e-9>=.5){const decision=s.autoUpgrade(xpPolicy);assert.equal(decision.kind,'xp');upgradeTimeline.push({at:round(s.elapsed),id:decision.id,choices:offer.choices.map(q=>q.id)});}
   const p={...s.position},at=s.elapsed;
   s.advance(STEP,control==='stationary'?zero:autoPilot(s,{mode:'anchored'}));
   assert.ok(s.elapsed>at);steps++;
@@ -81,17 +83,25 @@ function run(starter,control,size){
  const d=s.spawnDiagnostics;assert.equal(d.attempts,d.spawned+d.cleared+d.threatLimited+d.anchorLimited);
  const r=s.runStats,xp=s.xpEconomy;assert.equal(xp.earned,xp.collected+xp.pending);assert.equal(wallet.balance,r.goldCollected);assert.equal(r.goldSpent,0);
  assert.ok(steps>0);if(control==='stationary')assert.equal(movement,0);
- return {starter,control,size,seed,elapsed:round(s.elapsed),outcome:s.runResult?.outcome??'sample-limit',level:r.level,kills:r.kills,xpPerMinute:round(xp.collected*60/s.elapsed),movement:round(movement),stillFraction:round(still/steps),minHpRatio:round(minHpRatio),firstDamage:firstDamage===null?null:round(firstDamage),spawned:seen.size,roles,
+ return {starter,control,size,stationaryAware,seed,upgradeTimeline,finalBuild:Object.fromEntries(['spit','slappy','bubble','wiring','pistonFist','returningSpine','tendril','bone','membrane','regeneration','attack','speed','health'].map(id=>[id,s.progression[id]])),elapsed:round(s.elapsed),outcome:s.runResult?.outcome??'sample-limit',level:r.level,kills:r.kills,xpPerMinute:round(xp.collected*60/s.elapsed),movement:round(movement),stillFraction:round(still/steps),minHpRatio:round(minHpRatio),firstDamage:firstDamage===null?null:round(firstDamage),spawned:seen.size,roles,
   spawnDiagnostics:s.spawnDiagnostics,congestion,machine:{...machine,availableAt:machine.availableAt===null?null:round(machine.availableAt),firstOpenOpportunity:machine.firstOpenOpportunity===null?null:round(machine.firstOpenOpportunity),nearestDistance:machine.nearestDistance===null?null:round(machine.nearestDistance)},
   pressure:{...pressure,damage:round(pressure.damage)},checkpoints};
 }
 test('matched 300-second bridge diagnostic: sustained pressure, anchor clearance and machine opportunity',()=>{
- const rows=[];
+ const rows=[],policyPairs=[];
  for(const starter of ['pistonFist','returningSpine'])for(const control of ['stationary','anchored']){
   const wide=run(starter,control,'wide'),compact=run(starter,control,'compact');
   rows.push({starter,control,wide,compact});console.log('G14_SUSTAINED_PAIR '+JSON.stringify(rows.at(-1)));
+  if(control==='stationary'){
+   const candidate=run(starter,control,'compact',true);
+   assert.equal(candidate.movement,0);assert.equal(compact.movement,0);
+   const pair={starter,control:'stationary',size:'compact',baseline:compact,candidate};policyPairs.push(pair);
+   console.log('G14_STATIONARY_SURVIVAL_PAIR '+JSON.stringify(pair));
+  }
  }
- assert.equal(rows.length,4);
+ assert.equal(rows.length,4);assert.equal(policyPairs.length,2);
+ const summarize=key=>({survived:policyPairs.filter(q=>q[key].outcome==='sample-limit').length,reachedMachineTime:policyPairs.filter(q=>q[key].machine.eligibleSamples>0).length,totalDamage:round(policyPairs.reduce((n,q)=>n+q[key].pressure.damage,0)),meanElapsed:round(policyPairs.reduce((n,q)=>n+q[key].elapsed,0)/policyPairs.length),meanXpPerMinute:round(policyPairs.reduce((n,q)=>n+q[key].xpPerMinute,0)/policyPairs.length)});
+ console.log('G14_STATIONARY_SURVIVAL_SUMMARY '+JSON.stringify({pairs:policyPairs.length,baseline:summarize('baseline'),candidate:summarize('candidate')}));
  for(const size of ['wide','compact']){
   const r=rows.map(q=>q[size]);
   console.log('G14_SUSTAINED_SUMMARY '+JSON.stringify({size,pairs:r.length,survived:r.filter(q=>q.outcome==='sample-limit').length,reachedMachineTime:r.filter(q=>q.machine.eligibleSamples>0).length,machineAvailable:r.filter(q=>q.machine.availableAt!==null).length,machineOpenOpportunity:r.filter(q=>q.machine.firstOpenOpportunity!==null).length,anchorBlockedSamples:r.reduce((a,q)=>a+q.congestion.noLegalAnchor,0),samples:r.reduce((a,q)=>a+q.congestion.samples,0),damage:r.reduce((a,q)=>a+q.pressure.damage,0)}));
