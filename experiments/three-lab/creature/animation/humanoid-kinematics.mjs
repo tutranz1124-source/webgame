@@ -8,10 +8,10 @@ const pair=v=>Array.isArray(v)&&v.length===2&&v.every(vec);
 const length=v=>Number.isFinite(v)&&v>=8&&v<=30;
 const freeze=Object.freeze;
 // Editable PROVISIONAL dimensions, not C's approved art contract.
-export const HUMANOID_STUDY=freeze({halfWidth:7,forward:1,thigh:15,shin:15,upperArm:13,forearm:13,armHang:21,armSwing:3.5});
+export const HUMANOID_STUDY=freeze({halfWidth:7,forward:1,thigh:15,shin:15,upperArm:13,forearm:13,armHang:21,armSwing:3.5,footHeight:0});
 function checkProfile(p){
  if(!p||!Number.isFinite(p.halfWidth)||p.halfWidth<4||p.halfWidth>12||!Number.isFinite(p.forward)||Math.abs(p.forward)>4||
- ![p.thigh,p.shin,p.upperArm,p.forearm,p.armHang].every(length)||!Number.isFinite(p.armSwing)||p.armSwing<0||p.armSwing>6)throw new RangeError('Invalid humanoid study dimensions');
+ ![p.thigh,p.shin,p.upperArm,p.forearm,p.armHang].every(length)||!Number.isFinite(p.armSwing)||p.armSwing<0||p.armSwing>6||!Number.isFinite(p.footHeight??0)||(p.footHeight??0)<0||(p.footHeight??0)>5)throw new RangeError('Invalid humanoid study dimensions');
 }
 const freezeVec=v=>freeze(v.slice());
 const solve=(root,target,pole,upper,lower)=>{
@@ -23,10 +23,10 @@ const solve=(root,target,pole,upper,lower)=>{
  * Gait swing is observed from gaitSample, no new oscillator or clock. */
 export function sampleHumanoidKinematics(previous,input={}){
  const {x,z,heading,scale=1,time,world=Infinity,hips,shoulders,handTargets=[null,null],profile=HUMANOID_STUDY,
-  gait,stance,combatLoad=0,speed=0,reduced=false,terminal=false,paused=false,reset=false}=input;
+  restHands=null,elbowPoles=null,gait,stance,combatLoad=0,speed=0,reduced=false,terminal=false,paused=false,reset=false}=input;
  checkProfile(profile);
  if(![x,z,heading,scale,time,speed].every(Number.isFinite)||scale<=0||time<0||speed<0||!(world>0)||
- !pair(hips)||!pair(shoulders)||!Array.isArray(handTargets)||handTargets.length!==2||handTargets.some(v=>v!==null&&!vec(v)))throw new RangeError('Invalid humanoid pose input');
+ !pair(hips)||!pair(shoulders)||(restHands!==null&&!pair(restHands))||(elbowPoles!==null&&!pair(elbowPoles))||!Array.isArray(handTargets)||handTargets.length!==2||handTargets.some(v=>v!==null&&!vec(v)))throw new RangeError('Invalid humanoid pose input');
  const old=reset||!previous||previous.terminal&&!terminal?null:previous,muted=reduced||terminal;
  let feet;
  if(terminal&&old?.feet){
@@ -39,11 +39,12 @@ export function sampleHumanoidKinematics(previous,input={}){
  }
  const load=bound(combatLoad,0,1);
  const swing=muted||!gait?.moving?0:bound(gait.swing,-1,1)*profile.armSwing*(1-.65*load);
- const legs=hips.map((hip,i)=>solve(hip,footLocal(feet.feet[i],x,z,heading,scale),[i?-.18:.18,0,1],profile.thigh,profile.shin));
+ const legs=hips.map((hip,i)=>solve(hip,footLocal({...feet.feet[i],y:feet.feet[i].y+(profile.footHeight??0)*scale},x,z,heading,scale),[i?-.18:.18,0,1],profile.thigh,profile.shin));
  const arms=shoulders.map((shoulder,i)=>{
   const side=i?-1:1;
-  const target=handTargets[i]??[shoulder[0]+side*3,shoulder[1]-profile.armHang,shoulder[2]+side*swing];
-  return solve(shoulder,target,[side*.65,-.15,-1],profile.upperArm,profile.forearm);
+  const rest=restHands?.[i]??[shoulder[0]+side*3,shoulder[1]-profile.armHang,shoulder[2]];
+  const target=handTargets[i]??[rest[0],rest[1],rest[2]+side*swing];
+  return solve(shoulder,target,elbowPoles?.[i]??[side*.65,-.15,-1],profile.upperArm,profile.forearm);
  });
  return {state:{feet,terminal:!!terminal},pose:freeze({legs:freeze(legs),arms:freeze(arms),unreachable:legs.filter(a=>a.clamped).length+arms.filter(a=>a.clamped).length})};
 }
