@@ -1,3 +1,4 @@
+import {heroLimbRadiusFactor} from './hero-limb-study.mjs';
 // G03.B2 — continuous cosmetic skin from authoritative presentation anchors.
 // Geometry is allocated once per limb; callers own lifecycle and shared material.
 export function limbTopology(pointCount,sides=8){
@@ -66,7 +67,8 @@ export function sampleOrganicLimb(topology,points,options={},positions=new Float
   const base=limbRadiusProfile(options.profile,u,leg?2.35-1.05*u:3.05-.95*u);
   const anatomical=options.profile===undefined&&(options.type==='arm'||options.type==='leg');
   const joint=(i%3===2?(anatomical?1.04:1.14):1)*(anatomical?limbAnatomyFactor(options.type,u):1);
-  const radius=(i===0||i===rings-1)?0:base*kindScale*radiusScale*joint*(1+.14*tension*Math.sin(Math.PI*u))/Math.sqrt(stretch);
+  const sculpt=options.kind==='player'&&anatomical?heroLimbRadiusFactor(options.heroLimbRole,u):1;
+  const radius=(i===0||i===rings-1)?0:base*kindScale*radiusScale*joint*(1+.14*tension*Math.sin(Math.PI*u))/Math.sqrt(stretch)*sculpt;
   for(let j=0;j<sides;j++){
    const cos=cosines[j],sin=sines[j],idx=(i*sides+j)*3;
    for(let k=0;k<3;k++){const radial=n[k]*cos+b[k]*sin;positions[idx+k]=c[k]+radius*radial;normals[idx+k]=radial;}
@@ -121,7 +123,7 @@ export function createOrganicLimb(THREE,parent,material,pointCount,sides=8,{uv=f
  geometry.setIndex(new THREE.BufferAttribute(mapped?mapped.indices:topology.indices.slice(),1));
  const mesh=new THREE.Mesh(geometry,material);mesh.visible=false;parent.add(mesh);
  let disposed=false,valid=false;
- const previous=new Float64Array(pointCount*3),keys=['type','kind','reduced','radiusScale','stretch','tension','floor','profile'],previousOptions=new Array(keys.length);
+ const previous=new Float64Array(pointCount*3),keys=['type','kind','reduced','radiusScale','stretch','tension','floor','profile','heroLimbRole'],previousOptions=new Array(keys.length);
  return {mesh,update(points,options={}){
   if(disposed)throw new Error('Organic limb disposed');
   if(!Array.isArray(points)||points.length!==pointCount||points.some(p=>!p||p.length!==3||!p.every(Number.isFinite)))throw new TypeError('Expected finite 3D limb anchors');

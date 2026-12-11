@@ -84,9 +84,13 @@ export function heroFormGalleryFixtures(){
 export function heroFaceGalleryFixtures(){
  return heroFormGalleryFixtures().filter(f=>f.heroForm==='athletic').map(f=>({...f,id:f.id.replace('g13-hero-athletic-','g13-hero-athletic-face-'),heroFaceStudy:'integrated'}));
 }
+// Same Athletic face and installed ranks; only limb sculpture differs.
+export function heroLimbGalleryFixtures(){
+ return heroFaceGalleryFixtures().map(f=>({...f,id:f.id.replace('-face-','-limbs-'),heroLimbStudy:'sculpted'}));
+}
 // Only the explicit art fixtures enable the pilot. Legacy gallery rows and
 // all gameplay callers retain their existing rendering options.
 export function heroStudyRigOptions(fixture){
  return fixture?.kind==='player'&&fixture.heroStudy===true
-  ?{heroDetail:true,heroForm:fixture.heroForm,heroMaterials:true,...(fixture.heroForm==='athletic'&&fixture.heroFaceStudy==='integrated'?{heroFaceStudy:'integrated'}:{})}:{};
+  ?{heroDetail:true,heroForm:fixture.heroForm,heroMaterials:true,...(fixture.heroForm==='athletic'&&fixture.heroFaceStudy==='integrated'?{heroFaceStudy:'integrated'}:{}),...(fixture.heroForm==='athletic'&&fixture.heroLimbStudy==='sculpted'?{heroLimbStudy:'sculpted'}:{})}:{};
 }
