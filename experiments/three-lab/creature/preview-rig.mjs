@@ -1,3 +1,4 @@
+import {prepareHumanoidRenderFrame} from './hero-render-frame.mjs';
 import {humanoidPaletteFor} from './hero-palette-study.mjs';
 import {humanoidMaskEnabled,HUMANOID_MASK,createHumanoidMaskGeometry} from './hero-mask-study.mjs';
 import {starterArtDescriptor,createStarterArtGeometry,returningSpineArtTransform} from './starter-weapon-art.mjs';
@@ -119,9 +120,12 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  function bone(o,x1,y1,z1,x2,y2,z2,width){a.set(x1,y1,z1);b.set(x2,y2,z2);delta.subVectors(b,a);const len=Math.max(.01,delta.length());o.position.copy(a).addScaledVector(delta,.5);o.quaternion.setFromUnitVectors(axis,delta.normalize());o.scale.set(width,len,width);}
  const curve=(arm)=>Array.from({length:4},(_,j)=>{const u=j/3;return arm.start.map((v,i)=>(1-u)**2*v+2*(1-u)*u*arm.middle[i]+u*u*arm.end[i]);});
  let lod='high',previousTime=-Infinity;
- return {root,update(sample,{reduced=false,accents=true,projectedPixels=Infinity,critical=false,allowLow=false}={}){
+ return {root,update(sample,{reduced=false,accents=true,projectedPixels=Infinity,critical=false,allowLow=false,solvedHumanoidFrame=null,humanoidBodyOffset=[0,0]}={}){
   if(disposed)throw Error('Preview rig disposed');
   if(sample.kind!==kind)throw Error('Preview fixture kind mismatch');
+  if(solvedHumanoidFrame&&!upright)throw RangeError('Solved humanoid frame requires upright study');
+  const dynamic=solvedHumanoidFrame?prepareHumanoidRenderFrame(solvedHumanoidFrame,{bodyOffset:humanoidBodyOffset,dominantHandAttached:sample.progression?.slobber>0||sample.visual?.attack?.gland?.attachment==='dominant-hand'&&sample.visual.attack.gland.visible===true}):null;
+  if(dynamic&&dynamic.status!=='ready')throw Error('Humanoid render blocked: '+dynamic.reason);
   const p=sample.visual,profile=anatomyProfile(kind),bulk=kind==='swarm'?.68:kind==='armored'?1.32:kind==='toxic'?1.12:gameKind==='reject'?1.65:gameKind==='biter'?1.15:gameKind==='intern'?.9:1;
   root.scale.setScalar(bulk);
   for(const blade of bladeMeshes)blade.visible=false;
@@ -129,7 +133,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
   lod=selectCreatureDetail(lod,{enabled:adaptive&&allowLow,kind,critical,projectedPixels});
   const blink=fleshMotion(sample.time,7,0,0,reduced).blink;
   const bp=player?p.body:{y:p.pose.bodyY,pitch:p.pose.pitch,roll:p.pose.roll,scale:[1,1,1]};
-  body.position.set(0,bp.y+(upright?joints.bodyLift:0),0);body.rotation.set(bp.pitch,0,bp.roll);body.scale.set(...bp.scale);body.updateMatrix();
+  if(dynamic){body.position.set(...dynamic.body.position);body.rotation.set(...dynamic.body.rotation);body.scale.set(...dynamic.body.scale);}else{body.position.set(0,bp.y+(upright?joints.bodyLift:0),0);body.rotation.set(bp.pitch,0,bp.roll);body.scale.set(...bp.scale);}body.updateMatrix();
   if(mutation&&sample.time<previousTime)mutation.reset();previousTime=sample.time;
   const plan=mutation?.sync(sample.progression,sample.time,reduced);
   const posedScale=sample.coreScale.map((v,i)=>v*(plan?.body.scale[i]??1));core.scale.set(...posedScale);
@@ -150,16 +154,16 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
    const side=i%2?-1:1,z=5-Math.floor(i/2)*8;
    const d=shift('hip'+(Math.floor(i/2)===0?'Front':'Rear')+(side<0?'Left':'Right')),proposal=upright?humanoidLimbAnchors(side):null;
    if(proposal)hip.set(...proposal.hip.map((v,k)=>v+d[k]*.35));else hip.set(side*6+d[0],17+d[1],z+d[2]);hip.applyMatrix4(body.matrix);
-   const start=[hip.x,hip.y,hip.z],target=proposal?proposal.foot:[side*16,0,z],ik=proposal?solveTwoLink(start,target,[side*.12,0,1],joints.legUpper,joints.legLower):solveTwoLink(start,target,[side,0,.15]);
-   if(humanoid)humanoid.feet[i].position.set(ik.foot[0],Math.max(2.4,ik.foot[1]),ik.foot[2]+1.4);
-   legAnchors.push([start,ik.knee,ik.foot]);legs[i].update(legAnchors.at(-1),{type:'leg',kind:gameKind,stretch:ik.stretch,reduced,floor:0,detail:lod,radiusScale:(plan?.body.legTaper??1)*(refined?1.42:1),...(sculptedLimbs?{heroLimbRole:i<2?'front-support':'rear-support'}:{})});
+   const start=[hip.x,hip.y,hip.z],target=proposal?proposal.foot:[side*16,0,z],solved=dynamic?.legs[i],ik=solved?{knee:solved.points[1],foot:solved.points[2],stretch:solved.stretch}:proposal?solveTwoLink(start,target,[side*.12,0,1],joints.legUpper,joints.legLower):solveTwoLink(start,target,[side,0,.15]);
+   if(humanoid)humanoid.feet[i].position.set(...(solved?solved.bootCenter:[ik.foot[0],Math.max(2.4,ik.foot[1]),ik.foot[2]+1.4]));
+   legAnchors.push(solved?solved.points:[start,ik.knee,ik.foot]);legs[i].update(legAnchors.at(-1),{...(solved?{preserveJointCenters:true}:{}),type:'leg',kind:gameKind,stretch:ik.stretch,reduced,floor:0,detail:lod,radiusScale:(plan?.body.legTaper??1)*(refined?1.42:1),...(sculptedLimbs?{heroLimbRole:i<2?'front-support':'rear-support'}:{})});
   }
   for(let i=0;i<2;i++){
    const side=i?1:-1,off=player?null:enemyArmOffsets(p.pose,side);
    const arm=player?p.arms[i]:{start:[side*9,25,1],middle:[side*23+off.x*.5,18+off.y*.5,3+off.z*.5],end:[side*16+off.x,15+off.y,4+off.z],handRadius:(gameKind==='biter'?7:4)*off.handScale,tension:off.tension};
    const d=shift(i?'armRight':'armLeft'),proposal=upright?humanoidLimbAnchors(side).arm:null;
-   const pose=proposal?{...arm,...proposal,start:proposal.start.map((v,k)=>v+d[k]*.45)}:{...arm,start:arm.start.map((v,j)=>v+d[j])};
-   arms[i].limb.update(curve(pose),{type:'arm',kind:gameKind,tension:arm.tension,reduced,detail:lod,...(sculptedLimbs?{heroLimbRole:'combat-arm'}:{})});
+   const solved=dynamic?.arms[i],pose=solved?{...arm,...solved}:proposal?{...arm,...proposal,start:proposal.start.map((v,k)=>v+d[k]*.45)}:{...arm,start:arm.start.map((v,j)=>v+d[j])};
+   arms[i].limb.update(solved?solved.points:curve(pose),{...(solved?{preserveJointCenters:true,stretch:solved.stretch}:{}),type:'arm',kind:gameKind,tension:arm.tension,reduced,detail:lod,...(sculptedLimbs?{heroLimbRole:'combat-arm'}:{})});
    arms[i].hand.position.set(...pose.end);arms[i].hand.scale.setScalar(arm.handRadius);
    if(humanoid)humanoid.shoulders[i].position.set(...pose.start);
   }

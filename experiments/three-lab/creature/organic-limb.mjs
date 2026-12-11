@@ -49,7 +49,7 @@ export function sampleOrganicLimb(topology,points,options={},positions=new Float
  const centers=[points[0]];
  for(let i=1;i<points.length-1;i++){
   const p=points[i],a=mix(p,points[i-1],.23),b=mix(p,points[i+1],.23);
-  centers.push(a,mix(mix(a,p,.5),mix(p,b,.5),.5),b);
+  centers.push(a,options.preserveJointCenters===true?p:mix(mix(a,p,.5),mix(p,b,.5),.5),b);
  }
  if(pointCount===2)centers.push(mix(points[0],points[1],1/3),mix(points[0],points[1],2/3));
  centers.push(points[points.length-1]);
@@ -123,7 +123,7 @@ export function createOrganicLimb(THREE,parent,material,pointCount,sides=8,{uv=f
  geometry.setIndex(new THREE.BufferAttribute(mapped?mapped.indices:topology.indices.slice(),1));
  const mesh=new THREE.Mesh(geometry,material);mesh.visible=false;parent.add(mesh);
  let disposed=false,valid=false;
- const previous=new Float64Array(pointCount*3),keys=['type','kind','reduced','radiusScale','stretch','tension','floor','profile','heroLimbRole'],previousOptions=new Array(keys.length);
+ const previous=new Float64Array(pointCount*3),keys=['type','kind','reduced','radiusScale','stretch','tension','floor','profile','heroLimbRole','preserveJointCenters'],previousOptions=new Array(keys.length);
  return {mesh,update(points,options={}){
   if(disposed)throw new Error('Organic limb disposed');
   if(!Array.isArray(points)||points.length!==pointCount||points.some(p=>!p||p.length!==3||!p.every(Number.isFinite)))throw new TypeError('Expected finite 3D limb anchors');
