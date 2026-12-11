@@ -15,6 +15,6 @@ export function attachmentAcceptance(review){
  return {valid:distance<=ATTACHMENT_SOCKET_TOLERANCE&&exactTether&&finiteFloors&&minimumFloor>=-ATTACHMENT_SOCKET_TOLERANCE,distance,exactTether,minimumFloor};
 }
 export function inheritedBrowserRef(ref){
- const aliases=['refs/heads/dev/g08-g14d14-posed-clearance-review','refs/heads/dev/g08-g14d15-clearance-evidence-review','refs/heads/dev/g08-g14d16-attachment-acceptance-review','refs/heads/dev/g08-g14d17-crowded-hero-review','refs/heads/dev/g08-g14d18-crowded-init-review','refs/heads/dev/g08-g14d19-piston-live-review','refs/heads/dev/g08-g14d20-duel-camera-review'];
+ const aliases=['refs/heads/dev/g08-g14d14-posed-clearance-review','refs/heads/dev/g08-g14d15-clearance-evidence-review','refs/heads/dev/g08-g14d16-attachment-acceptance-review','refs/heads/dev/g08-g14d17-crowded-hero-review','refs/heads/dev/g08-g14d18-crowded-init-review','refs/heads/dev/g08-g14d19-piston-live-review','refs/heads/dev/g08-g14d20-duel-camera-review','refs/heads/dev/g08-g14d21-spine-live-review'];
  return aliases.includes(ref)?'refs/heads/dev/g08-g14d13-joint-deformation-review':ref;
 }
