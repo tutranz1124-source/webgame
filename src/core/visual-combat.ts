@@ -15,6 +15,7 @@ import {EVOLUTION_CATALOG,evolutionDamage,evolutionFootprint,evolutionTargetDama
 import { Foundation, WORLD, RADIUS, SPEED, type Vec } from './feasibility.ts';
 import { GoldWallet, GoldLoot, type GoldDrop, type GoldEnemy } from './gold-economy.ts';
 import { makeRunReport, type RunReport } from './run-report.ts';
+import { MutationReceiptJournal,snapshotMutationRanks,type MutationReceiptWindow } from './mutation-receipts.ts';
 import { resolveRunRules, type RunRules } from './challenges.ts';
 import { speciesOf, validSpeciesKills, type SpeciesId } from './species.ts';
 import {VARIANT_RULES,selectVariant,toxicStep,supportTarget,type EncounterVariant,type VariantState} from './experimental-encounters.mjs';
@@ -49,6 +50,9 @@ export type FusionCombatCue=Readonly<Vec & {id:number;born:number;weapon:'neural
 export type EvolutionCue=Readonly<Vec & {id:number;born:number;weapon:EvolutionWeapon|'membrane';specialization?:SpecializationId;capstone?:EvolutionCapstone;innerRadius?:number;phase:'release'|'absorb';angle?:number;radius?:number;halfAngle?:number;absorbed?:number;intercepted?:InterceptReceipt;targets?:readonly Readonly<Vec & {id:number;hpDamage:number;synergy?:'fracture-burst'}>[]}>;
 export class VisualCombat extends Foundation {
   private readonly attackPresentation=new AttackPresentation();
+  private readonly mutationJournal=new MutationReceiptJournal();
+  /** Accepted XP transactions only. Presentation readers maintain independent cursors. */
+  mutationReceipts(afterId=0):MutationReceiptWindow{return this.mutationJournal.read(afterId);}
   private playerRelease(weapon:PlayerAttackWeapon,cooldown:number,window:number,angle?:number):void{
     this.attackPresentation.release(weapon,this.elapsed,cooldown,window,angle===undefined?undefined:worldHeading(Math.cos(angle),Math.sin(angle)));
   }
@@ -557,10 +561,12 @@ export class VisualCombat extends Foundation {
   choose(offerId:number,choice:UpgradeId,confirmed=false,recipe?:FusionPreview['recipe'],specialization?:SpecializationId):boolean {
     if(this.runResult||this.lifecycle.settlementReady||this.defeated||this.shopOpen||this.machineOpen)return false;
     const oldMax=this.progression.maxHp;
+    const before=snapshotMutationRanks(this.progression);
     if(!this.progression.accept(offerId,choice,confirmed,recipe,specialization))return false;
     if(choice==='fusion')this.resetFusionTimers(this.progression.fusionHistory.at(-1)?.result.id);
     if(this.progression.maxHp!==oldMax)this.hp=preserveHealthFraction(this.hp,oldMax,this.progression.maxHp);
     if(choice==='recover')this.hp=Math.min(this.progression.maxHp,this.hp+15);
+    else this.mutationJournal.record(this.elapsed,offerId,this.progression.level,choice,before,snapshotMutationRanks(this.progression),choice==='fusion'?this.progression.fusionHistory.at(-1)?.recipe:undefined,specialization);
     if(this.pauseForMutation)this.setPause('upgrade',!!this.progression.offer);this.prepareSettlement();return true;
   }
   private resetFusionTimers(result:FusionResult|undefined):void {
