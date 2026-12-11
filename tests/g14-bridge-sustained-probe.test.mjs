@@ -78,10 +78,11 @@ function run(starter,control,size){
    if(steps%3600===0||s.runResult)checkpoints.push({at:round(s.elapsed),hp:s.hp,level:r.level,kills:r.kills,actors:s.enemies.length,xp:r.xpCollected});
   }
  }
+ const d=s.spawnDiagnostics;assert.equal(d.attempts,d.spawned+d.cleared+d.threatLimited+d.anchorLimited);
  const r=s.runStats,xp=s.xpEconomy;assert.equal(xp.earned,xp.collected+xp.pending);assert.equal(wallet.balance,r.goldCollected);assert.equal(r.goldSpent,0);
  assert.ok(steps>0);if(control==='stationary')assert.equal(movement,0);
  return {starter,control,size,seed,elapsed:round(s.elapsed),outcome:s.runResult?.outcome??'sample-limit',level:r.level,kills:r.kills,xpPerMinute:round(xp.collected*60/s.elapsed),movement:round(movement),stillFraction:round(still/steps),minHpRatio:round(minHpRatio),firstDamage:firstDamage===null?null:round(firstDamage),spawned:seen.size,roles,
-  congestion,machine:{...machine,availableAt:machine.availableAt===null?null:round(machine.availableAt),firstOpenOpportunity:machine.firstOpenOpportunity===null?null:round(machine.firstOpenOpportunity),nearestDistance:machine.nearestDistance===null?null:round(machine.nearestDistance)},
+  spawnDiagnostics:s.spawnDiagnostics,congestion,machine:{...machine,availableAt:machine.availableAt===null?null:round(machine.availableAt),firstOpenOpportunity:machine.firstOpenOpportunity===null?null:round(machine.firstOpenOpportunity),nearestDistance:machine.nearestDistance===null?null:round(machine.nearestDistance)},
   pressure:{...pressure,damage:round(pressure.damage)},checkpoints};
 }
 test('matched 300-second bridge diagnostic: sustained pressure, anchor clearance and machine opportunity',()=>{

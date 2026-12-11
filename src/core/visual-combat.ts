@@ -853,6 +853,9 @@ export class VisualCombat extends Foundation {
   arc: Arc | null = null;
   private nextId = 1;
   private spawnTimer = .5;
+  // Read-only diagnostic counts: one outcome per actual spawn() invocation.
+  private readonly spawnOutcomes={attempts:0,spawned:0,cleared:0,threatLimited:0,anchorLimited:0,playerRejectedAnchors:0,enemyRejectedAnchors:0};
+  get spawnDiagnostics(){return Object.freeze({...this.spawnOutcomes});}
   private lastSpitAt=-Infinity;
   private spitDirection={x:0,y:0};
   private fireTimer = 0;
@@ -1293,15 +1296,16 @@ export class VisualCombat extends Foundation {
     if(gained){this.runXpCollected+=gained;this.progression.addXp(gained);if(this.pauseForMutation&&this.progression.offer)this.setPause('upgrade',true);}
   }
   private spawn(): void {
-    if(this.bossCleared)return;
+    this.spawnOutcomes.attempts++;
+    if(this.bossCleared){this.spawnOutcomes.cleared++;return;}
     const originalBand=encounterBand(this.elapsed),wave=this.encounterWave;
     const band={...originalBand,threat:wave?.threat??Math.floor(originalBand.threat*this.encounterPressure.threat)},threat=this.threat;
     const bossDue=!this.bossSpawned&&this.elapsed>=BOSS_RULES.appearAt;
     const eliteDue=!bossDue&&!this.bossSpawned&&!this.eliteSpawned&&this.elapsed>=ELITE.appearAt;
     // Boss uses a separate threat allocation, but never exceeds the global actor cap.
     if(!bossDue){
-      if(this.bossSpawned){if(!canSpawnBossAdd((threat-ELITE.threat+1)/this.encounterPressure.threat-1))return;}
-      else if(threat+(eliteDue?ELITE.threat:1)>band.threat)return;
+      if(this.bossSpawned){if(!canSpawnBossAdd((threat-ELITE.threat+1)/this.encounterPressure.threat-1)){this.spawnOutcomes.threatLimited++;return;}}
+      else if(threat+(eliteDue?ELITE.threat:1)>band.threat){this.spawnOutcomes.threatLimited++;return;}
     }
     const chargers=this.enemies.filter(e=>e.hp>0&&e.charger).length;
     const shooters=this.enemies.filter(e=>e.hp>0&&e.shooter).length;
@@ -1318,13 +1322,14 @@ export class VisualCombat extends Foundation {
     for (let i=0;i<16;i++) {
       const anchor=spawnAnchor(this.spawnIndex++,this.seed),a=anchor*Math.PI/8;
       const {x,y}=this.battlefield==='bridge'?bridgeSpawnAnchor(anchor,this.bridgeSize):clampBattlefield({x:this.position.x+Math.cos(a)*320,y:this.position.y+Math.sin(a)*320},this.battleBounds,RADIUS);
-      if (Math.hypot(x-this.position.x,y-this.position.y)<(this.battlefield==='bridge'?bridgeSpawnDistance(this.bridgeSize):230)) continue;
-      if(this.enemies.some(e=>e.hp>0&&Math.hypot(e.x-x,e.y-y)<30))continue;
+      if (Math.hypot(x-this.position.x,y-this.position.y)<(this.battlefield==='bridge'?bridgeSpawnDistance(this.bridgeSize):230)){this.spawnOutcomes.playerRejectedAnchors++;continue;}
+      if(this.enemies.some(e=>e.hp>0&&Math.hypot(e.x-x,e.y-y)<30)){this.spawnOutcomes.enemyRejectedAnchors++;continue;}
       this.enemies.push({id:this.nextId++,x,y,hp:bossDue?this.bossMaxHp:(eliteDue?ELITE.hp:tactical?tacticalHp(tactical):exploder?EXPLODER.hp:splitter?SPLITTER.hp:shooter?SHOOTER.hp:charger?CHARGER.hp:variant?VARIANT_RULES[variant].hp:20)*this.encounterPressure.enemyHp,emergesAt:this.elapsed+SPAWN_WARNING,...(bossDue?{elite:newElite(),boss:newBoss()}:eliteDue?{elite:newElite()}:tactical?{tactical:newTactical(tactical)}:exploder?{exploder:newExploder()}:splitter?{splitter:'parent' as const}:shooter?{shooter:newShooter()}:charger?{charger:newCharger()}:variant?{variant}:{})});
       if(bossDue)this.bossSpawned=true;
       if(eliteDue)this.eliteSpawned=true;
-      this.spawned++;if(wave&&ordinary&&wave.phase==='pressure')this.waveCursor++;
+      this.spawned++;this.spawnOutcomes.spawned++;if(wave&&ordinary&&wave.phase==='pressure')this.waveCursor++;
       return;
     }
+    this.spawnOutcomes.anchorLimited++;
   }
 }
