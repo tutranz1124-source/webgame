@@ -120,6 +120,10 @@ export function humanoidMaskGalleryFixtures(){
 export function humanoidPaletteGalleryFixtures(){
  return ['infernal','venom','chitin'].flatMap(palette=>humanoidMaskGalleryFixtures().map(f=>({...f,id:f.id.replace('g14-hero-mask-','g14-hero-'+palette+'-'),heroHumanoidPalette:palette})));
 }
+export function humanoidMortarArtGalleryFixtures(){
+ const base=humanoidMaskGalleryFixtures()[0];
+ return [1,3,5].map(rank=>({...base,id:'g14-art-sporeMortar-'+rank,starterWeaponArt:{weapon:'sporeMortar',rank}}));
+}
 // Only the explicit art fixtures enable the pilot. Legacy gallery rows and
 // all gameplay callers retain their existing rendering options.
 export function heroStudyRigOptions(fixture){

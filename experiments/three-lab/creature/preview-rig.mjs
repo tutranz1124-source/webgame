@@ -1,3 +1,4 @@
+import {mortarArtDescriptor,mortarArtFrame,createMortarArtGeometry} from './mortar-weapon-art.mjs';
 import {prepareHumanoidRenderFrame} from './hero-render-frame.mjs';
 import {humanoidPaletteFor} from './hero-palette-study.mjs';
 import {humanoidMaskEnabled,HUMANOID_MASK,createHumanoidMaskGeometry} from './hero-mask-study.mjs';
@@ -101,6 +102,10 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  const starterMaterial=starterArt?mat(0xffffff,{vertexColors:true,roughness:.48}):null;
  const spineStudy=starterArt?.weapon==='returningSpine'?mesh(starterGeometry,starterMaterial,root):null;
  if(spineStudy)spineStudy.visible=false;
+ const mortarArt=mortarArtDescriptor({kind,heroDetail,morphology,heroForm,heroHumanoidStudy,heroHumanoidRefinement,heroHumanoidTorso,heroHumanoidExtremities,starterWeaponArt});
+ const mortarStudy=mortarArt?mesh(own(createMortarArtGeometry(THREE,mortarArt.rank)),mat(0xffffff,{vertexColors:true,roughness:.6}),root):null;
+ const mortarWarning=mortarArt?mesh(own(new THREE.RingGeometry(.94,1,64)),own(new THREE.MeshBasicMaterial({color:0xdcb76a,transparent:true,opacity:.55,side:THREE.DoubleSide,depthWrite:false})),root):null;
+ if(mortarStudy){mortarStudy.visible=false;mortarWarning.visible=false;mortarWarning.rotation.x=-Math.PI/2;}
  const antennae=[-1,1].map(()=>[mesh(rodGeo,skin,body),orb(body,electricMat)]);
  const actor={kind,root,body,core,gland,gut,antennae,eyeRigs,eyeSockets,jaw,lip,legs:legs.map(l=>[l.mesh]),arms:arms.map(a=>[a.limb.mesh,a.limb.mesh,a.limb.mesh,a.hand])};
  const organSurfaceParams=regionalTextures&&skinTextures?(premiumMaterials?createHeroOrganSurfaceParams: createOrganSurfaceParams)(THREE,skinTextures):null;
@@ -183,6 +188,11 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
    }
   }
   if(spineStudy){const q=returningSpineArtTransform({id:1,attackId:1,rank:starterArt.rank,born:0,x:38,y:9,angle:.35,phase:'outbound',hitCount:0});spineStudy.visible=accents;spineStudy.position.set(...q.position);spineStudy.rotation.y=q.yaw;spineStudy.scale.setScalar(q.scale);}
+  // Static concept at synthetic snapshot progress; never an accepted attack.
+  if(mortarStudy){const q=mortarArtFrame({id:1,attackId:1,rank:mortarArt.rank,born:0,impactAt:.65,origin:{x:0,y:0},x:55,y:25,angle:Math.atan2(25,55),progress:.48,radius:48+3*(mortarArt.rank-1),damage:24+7*(mortarArt.rank-1)});
+   mortarStudy.visible=mortarWarning.visible=accents;mortarStudy.position.set(...q.position);mortarStudy.rotation.y=q.yaw;mortarStudy.scale.setScalar(q.scale);
+   mortarWarning.position.set(...q.warning.center);mortarWarning.scale.setScalar(q.warning.radius);
+  }
   if(concept){if(!accents)concept.clear();else{const input={rank:appendage.rank,sculpt:hero?heroFormSampler(form):sculptPoint,scale:posedScale,center:[0,24,0]};concept.update(appendage.form==='tendril'?{anchors:tendrilArtAnchors(input),rank:appendage.rank,reduced}:{spines:spineArtLayout(input),rank:appendage.rank,reduced});}}
   details.update(sample.growth.details,accents&&!mutation);
   // Optional cosmetic energy tissue; never a real damage beam.
