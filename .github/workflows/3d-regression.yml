@@ -3,7 +3,7 @@ name: 3D regression gate
 on:
   push:
     branches:
-      - dev/g15-c06-crawler-model-review
+      - dev/g15-c07-crawler-contact-art-review
       - dev/engine-performance
       - integration/g03-engine-candidate
       - integration/g03-creature-candidate
@@ -70,19 +70,19 @@ jobs:
           actual="$(git rev-parse HEAD)"
           echo "Expected checkout: $GITHUB_SHA; actual: $actual"
           test "$actual" = "$GITHUB_SHA"
-      - name: Verify exact B05 review parent and C art pins
-        if: github.ref == 'refs/heads/dev/g15-c06-crawler-model-review'
+      - name: Verify exact C06 review parent and C07 art pins
+        if: github.ref == 'refs/heads/dev/g15-c07-crawler-contact-art-review'
         shell: bash
         env:
-          B_REVIEW: '520376b5221716d350996ca659b9a83c825b68e1a7898bd14af4bc6e60d4e88f'
-          C_SOURCE: '7f18654185a77b133aae6bf7a2936165391db5ca79d39b9c719f69315a803db8'
+          C06_REVIEW: '095219aaca10c9f12fb713245b59125c6d29ae405a25cad2a27170957acc6907'
+          C_SOURCE: '023b0d854640de7f3cb5ab6b378f5323c50c8ae8e1c76dbae81073f4976bed7c'
         run: |
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_REVIEW"
-          test "$(git rev-parse FETCH_HEAD)" = "$B_REVIEW"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$C06_REVIEW"
+          test "$(git rev-parse FETCH_HEAD)" = "$C06_REVIEW"
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$C_SOURCE"
           test "$(git rev-parse FETCH_HEAD)" = "$C_SOURCE"
-          git diff --exit-code "$B_REVIEW" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)experiments/three-lab/creature/bridgebound-crawler-model.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-crawler-model.test.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-crawler-natural.fixture.mjs' ':(exclude)experiments/three-lab/world/bridgebound-stone-bridge.mjs'
-          git diff --exit-code "$C_SOURCE" HEAD -- 'experiments/three-lab/creature/bridgebound-crawler-model.mjs' 'experiments/three-lab/creature/g15-bridgebound-crawler-model.test.mjs' 'experiments/three-lab/creature/g15-bridgebound-crawler-natural.fixture.mjs' 'experiments/three-lab/world/bridgebound-stone-bridge.mjs' 'experiments/three-lab/anatomy.mjs' 'experiments/three-lab/creature/species-face.mjs'
+          git diff --exit-code "$C06_REVIEW" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)experiments/three-lab/creature/bridgebound-crawler-model.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-crawler-model.test.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-crawler-ingress-gallery.html'
+          git diff --exit-code "$C_SOURCE" HEAD -- 'experiments/three-lab/creature/bridgebound-crawler-model.mjs' 'experiments/three-lab/creature/g15-bridgebound-crawler-model.test.mjs' 'experiments/three-lab/creature/bridgebound-crawler-ingress-gallery.html'
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
@@ -112,10 +112,10 @@ jobs:
       - name: TypeScript
         run: npm run typecheck
       - name: G15 natural reciprocal receipt composition
-        if: github.ref == 'refs/heads/dev/g15-c06-crawler-model-review'
+        if: github.ref == 'refs/heads/dev/g15-c07-crawler-contact-art-review'
         run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-natural-reactions.fixture.mjs experiments/three-lab/creature/g15-bridgebound-earned-combo.fixture.mjs experiments/three-lab/creature/g15-bridgebound-natural-ingress.fixture.mjs
       - name: G15 natural crawler stone geometry
-        if: github.ref == 'refs/heads/dev/g15-c06-crawler-model-review'
+        if: github.ref == 'refs/heads/dev/g15-c07-crawler-contact-art-review'
         run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-crawler-natural.fixture.mjs
       - name: Native gameplay regression
         run: npm test
@@ -142,6 +142,48 @@ jobs:
       - name: Browser acceptance
         if: github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
         run: npm run test:browser
+      - name: Install Chromium for actual ingress captures
+        if: github.ref == 'refs/heads/dev/g15-c07-crawler-contact-art-review'
+        run: npm exec -- playwright install --with-deps chromium
+      - name: Capture actual crawler ingress
+        if: github.ref == 'refs/heads/dev/g15-c07-crawler-contact-art-review'
+        shell: bash
+        run: |
+          set -eu
+          npm run dev -- --port 4173 --strictPort > /tmp/g15-crawler-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:4173/experiments/three-lab/creature/bridgebound-crawler-ingress-gallery.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4173/experiments/three-lab/creature/bridgebound-crawler-ingress-gallery.html >/dev/null
+          node --input-type=module <<'G15_CRAWLER'
+          import {chromium} from 'playwright';
+          import assert from 'node:assert/strict';
+          import {mkdir,writeFile,readFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          const out='preview/g15-crawler-ingress';await mkdir(out,{recursive:true});
+          const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+          const manifest={commit:process.env.GITHUB_SHA,ownerSource:'023b0d854640de7f3cb5ab6b378f5323c50c8ae8e1c76dbae81073f4976bed7c',artOnly:true,captures:[]};
+          try{
+           const page=await browser.newPage({viewport:{width:980,height:700},deviceScaleFactor:1}),errors=[];
+           page.on('pageerror',e=>errors.push(String(e)));
+           const cases=['north','south'].flatMap(side=>[['climb',.1],['climb',.5],['climb',.9],['crest',.25],['crest',.75],['land',.5]].map(([state,fraction])=>({side,state,fraction,blocked:0})));
+           cases.push(...[.1,.5,.9].map(fraction=>({side:'north',state:'retract',fraction,blocked:1})));
+           for(const row of cases){
+            await page.goto('http://127.0.0.1:4173/experiments/three-lab/creature/bridgebound-crawler-ingress-gallery.html?'+new URLSearchParams(row));
+            await page.waitForFunction(()=>document.body.dataset.ready==='true',{},{timeout:30000});
+            assert.deepEqual(errors,[]);
+            const evidence=JSON.parse(await page.locator('body').getAttribute('data-evidence'));
+            assert.equal(evidence.stage,row.state);assert.equal(evidence.side,row.side);assert.equal(evidence.targetable,false);assert.equal(evidence.attack,null);
+            const file=row.side+'-'+row.state+'-'+row.fraction+'.png';await page.locator('canvas').screenshot({path:out+'/'+file});
+            const png=await readFile(out+'/'+file);assert.ok(png.length>1000);assert.equal(png.readUInt32BE(16),980);assert.equal(png.readUInt32BE(20),700);
+            const sha256=createHash('sha256').update(png).digest('hex');manifest.captures.push({file,sha256,...evidence});console.log('G15_CRAWLER_CAPTURE '+JSON.stringify({file,sha256,...evidence}));
+           }
+           assert.equal(manifest.captures.length,15);assert.equal(new Set(manifest.captures.map(r=>r.sha256)).size,15);
+          }finally{await writeFile(out+'/manifest.json',JSON.stringify(manifest,null,2));await browser.close();}
+          G15_CRAWLER
       - name: Export diagnostic evidence
         if: always()
         uses: actions/upload-artifact@v4
