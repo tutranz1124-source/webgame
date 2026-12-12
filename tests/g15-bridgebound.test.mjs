@@ -566,6 +566,15 @@ test('coordinated profile preserves formation opening and grants fair bounded re
 });
 
 test('elite breach uses earned encounters and distinct heavy attack receipts',()=>{
+  const control=new BridgeboundRun('same',0,'coordinated'),candidate=new BridgeboundRun('same',0,'breach');
+  for(let i=0;i<14400;i++){
+    const p=control.snapshot(),skill=p.skills.find(k=>k.available);
+    const input={purchase:skill?{runId:p.runId,skillId:skill.id}:undefined,attune:p.attunementAvailable?{runId:p.runId,element:'earth'}:undefined};
+    assert.deepEqual(control.step(input),candidate.step(input));
+    assert.deepEqual(control.snapshot().player,candidate.snapshot().player);
+    assert.deepEqual(control.snapshot().creatures,candidate.snapshot().creatures);
+  }
+  assert.equal(candidate.snapshot().tick,14400);
   const rows=[];
   for(const seed of [0,1,2])for(const element of ['fire','earth']){
     const run=new BridgeboundRun('breach-'+seed+'-'+element,seed,'breach');
@@ -589,9 +598,12 @@ test('elite breach uses earned encounters and distinct heavy attack receipts',()
     const index=new Map(events.map(e=>[e.eventId,e]));
     const breaches=events.filter(e=>e.kind==='eliteBreach'),ids=new Set(breaches.map(e=>e.actorId));
     assert.ok(breaches.length>0&&eliteFrames>0);assert.ok(maxConcurrent<=2);
+    const admitted=new Map(events.filter(e=>e.kind==='ingress'&&e.state==='active').map(e=>[e.actorId,e.tick]));
+    for(const e of breaches){assert.ok(e.tick>=BRIDGEBOUND_ELITE.startTick);assert.ok(admitted.get(e.actorId)>e.tick);}
     const starts=events.filter(e=>e.kind==='attackStarted'&&ids.has(e.sourceId));
     assert.ok(starts.length>0);
     for(const e of starts){
+      assert.ok(e.tick>admitted.get(e.sourceId));
       assert.equal(e.attack.definitionId,'stonebackSlam');
       assert.equal(e.attack.contactTick-e.tick,BRIDGEBOUND_ELITE.windup);
       assert.equal(e.attack.endTick-e.tick,BRIDGEBOUND_ELITE.duration);
@@ -604,7 +616,10 @@ test('elite breach uses earned encounters and distinct heavy attack receipts',()
     for(const k of kills){assert.equal(k.xp,ids.has(k.actorId)?BRIDGEBOUND_ELITE.xp:R.crawler.xp);assert.equal(index.get(k.causeEventId).result,'fatal');}
     assert.equal(previous.xp,kills.reduce((n,k)=>n+k.xp,0));
     const bonus=events.filter(e=>e.kind==='contact'&&e.recoveryBonus>0);
-    for(const e of bonus){assert.equal(e.sourceId,0);assert.ok(ids.has(e.targetId));assert.equal(e.recoveryBonus,BRIDGEBOUND_ELITE.recoveryBonus);}
+    for(const e of bonus){assert.equal(e.sourceId,0);assert.ok(ids.has(e.targetId));assert.equal(e.recoveryBonus,BRIDGEBOUND_ELITE.recoveryBonus);assert.ok(starts.some(a=>a.sourceId===e.targetId&&e.tick>a.attack.contactTick+BRIDGEBOUND_ELITE.followThrough&&e.tick<a.attack.endTick));}
+    assert.ok(kills.some(k=>ids.has(k.actorId)));
+    assert.ok(!events.some(e=>e.kind==='attackInterrupted'&&ids.has(e.actorId)&&index.get(e.causedByEventId)?.kind==='contact'));
+    for(const e of events.filter(e=>e.kind==='contact'&&ids.has(e.targetId)))assert.ok(e.tick>=admitted.get(e.targetId));
     rows.push({seed,element,seconds:previous.tick/60,hp:previous.player.hp,kills:previous.kills,xp:previous.xp,breaches:breaches.length,
       eliteKills:kills.filter(k=>ids.has(k.actorId)).length,eliteAttacks:starts.length,eliteHits:hits.filter(h=>h.hpDamage>0).length,bonus:bonus.length,maxConcurrent});
   }

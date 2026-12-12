@@ -88,7 +88,7 @@ type Actor = { id:number; species:BridgeboundSpecies; hp:number; position:Vec; s
   staggerUntil:number; staggerUsed:boolean; burn:Burn|null; preferredAnchor:number|null; siegeOrderId:number|null; role:BridgeboundCreatureRole; flankSign:-1|1; readySince:number|null };
 export type BridgeboundAttackView = Readonly<Attack & { phase:BridgeboundPhase; contactTick:number; endTick:number; windowId:0|1; phaseStartTick:number; windows:readonly ContactWindow[] }>;
 export type BridgeboundActorView = Readonly<Omit<Actor,'attack'> & {
-  attack:BridgeboundAttackView|null; targetable:boolean; stageDuration:number|null }>;
+  attack:BridgeboundAttackView|null; targetable:boolean; stageDuration:number|null; maxHp:number; radius:number }>;
 export type BridgeboundEvent = Readonly<{
   runId:string; eventId:number; tick:number;
 } & (
@@ -528,7 +528,7 @@ export class BridgeboundRun {
     const mitigatedDamage=guardMitigation+earthMitigation;
     if(guardMitigation){this.guardUntil=0;this.guarding=false;}
     if(earthMitigation)this.wardUntil=0;
-    const recoveryBonus=hit&&sourceId===0&&this.actors.some(b=>b.id===a.targetId&&b.species==='stoneback'&&b.attack&&attackView(b.attack,this.tick).phase==='recovery')?BRIDGEBOUND_ELITE.recoveryBonus:0;
+    const recoveryBonus=hit&&sourceId===0&&this.actors.some(b=>b.id===a.targetId&&b.species==='stoneback'&&b.attack&&this.tick<attackEnd(b.attack)&&attackView(b.attack,this.tick).phase==='recovery')?BRIDGEBOUND_ELITE.recoveryBonus:0;
     const damage=hit&&target?Math.min(target.hp,w.damage-mitigatedDamage+recoveryBonus):0;
     if(target)target.hp-=damage;
     const result=damage===0?'miss':target?.hp===0?'fatal':'hit';
