@@ -1,0 +1,17 @@
+/* G15 development HUD; isolated from Mutation Mayhem and armory. */
+.run-shell{width:min(1120px,100%);padding-top:clamp(12px,2vw,24px)}
+.run-shell h1{font-size:clamp(1.65rem,4vw,3rem);margin:0 0 8px}
+.run-edition{display:inline-block;font-family:system-ui,sans-serif;letter-spacing:0;font-size:.36em;color:#bfb3a0;font-weight:500}
+.run-hud{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;margin:12px 0;background:#191c22;border:1px solid #55504a;border-radius:8px;padding:12px}
+.hud-vital{min-width:0}
+.hud-label{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:.82rem;color:#c9c4bb;margin-bottom:4px}
+.hud-label strong,.hud-stats strong{color:#f0e4cf;font-variant-numeric:tabular-nums}
+.run-hud progress{width:100%;height:9px;display:block;accent-color:#b96158;border:0;border-radius:4px;overflow:hidden}
+#hud-experience{accent-color:#b5a06a}
+.hud-stats{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;border-top:1px solid #3b3d44;padding-top:8px}
+.hud-stats span{font-size:.73rem;color:#b8b7b2;display:flex;flex-direction:column;gap:1px}
+.hud-stats strong{font-size:1rem}
+.combat-feedback{min-height:2.1em;font-size:.83rem;color:#e0c89b;padding:5px 8px;background:#1a1b20;border-bottom:1px solid #45433d}
+.run-diagnostics{margin-top:16px;color:#bab5ab;font-size:.8rem}.run-diagnostics summary{cursor:pointer}
+.run-shell [data-move]{touch-action:none;user-select:none}
+@media(max-width:480px){.run-hud{gap:8px;padding:9px}.hud-label{font-size:.74rem}.hud-stats span{font-size:.67rem}.hud-stats strong{font-size:.9rem}}

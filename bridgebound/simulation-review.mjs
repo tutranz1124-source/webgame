@@ -1,7 +1,9 @@
 import {createRunHost} from './run-host.mjs';
+import {createRunHud} from './run-hud.mjs';
 import {createArenaReview} from './arena-review.mjs';
 import {BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS,BRIDGEBOUND_SKILLS} from '../src/core/bridgebound.ts';
 const $=id=>document.getElementById(id);
+const hud=createRunHud(document,BRIDGEBOUND_V1);
 let outgoing=0,incoming=0,admitted=0,manualPaused=false,purchases=0;
 const skillCards=new Map();
 for(const skill of Object.values(BRIDGEBOUND_SKILLS)){
@@ -36,7 +38,7 @@ function movement(){
 function clearMovement(){keys.clear();held.clear();movement();}
 const host=createRunHost({
   onStep(s,events){
-    arena?.step(s,events);
+    arena?.step(s,events);hud.consume(s,events);
     for(const e of events){
       if(e.kind==='contact'&&e.hpDamage>0){if(e.sourceId===0)outgoing++;if(e.targetId===0)incoming++;}
       if(e.kind==='ingress'&&e.state==='active')admitted++;
@@ -44,12 +46,12 @@ const host=createRunHost({
     }
   },
   onState(s){
-    arena?.render(s);updateSkills(s);
+    arena?.render(s);hud.render(s);updateSkills(s);
     $('start').disabled=!!s;$('pause').disabled=!s||s.status!=='running';$('restart').disabled=!s;
     $('state').textContent=s?s.status+(s.paused?' / paused':''):'Not started';
-    $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,purchases,availableSkillPoints:s.availableSkillPoints,skills:s.skills.map(n=>({id:n.id,owned:n.owned})),cursor:host.diagnostics().cursor,visual:arena?.diagnostics()??null},null,2):'';
+    $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,purchases,availableSkillPoints:s.availableSkillPoints,skills:s.skills.map(n=>({id:n.id,owned:n.owned})),cursor:host.diagnostics().cursor,visual:arena?.diagnostics()??null,hud:hud.diagnostics()},null,2):'';
   },
-  onError(error){$('state').textContent='Simulation stopped: '+error.message;$('pause').disabled=true;}
+  onError(error){$('state').textContent='Simulation stopped: '+error.message;hud.render(host.snapshot());$('pause').disabled=true;}
 });
 function fresh(){
   clearMovement();outgoing=incoming=admitted=purchases=0;manualPaused=false;$('skill-feedback').textContent='Earn XP through combat to unlock skills.';

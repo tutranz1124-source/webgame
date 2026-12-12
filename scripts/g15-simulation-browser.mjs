@@ -27,6 +27,14 @@ try{
  const purchased=await read();assert.equal(purchased.purchases,1);assert.ok(purchased.tick>=earned.tick);
  await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).visual.warrior.secondWindows>0,{},{timeout:20000});
  const previous=await read();
+ assert.equal(previous.hud.hp,previous.hp);
+ assert.equal(previous.hud.xp,previous.xp);
+ assert.equal(previous.hud.kills,previous.kills);
+ assert.equal(previous.hud.active,previous.creatures.filter(a=>a.state==='active').length);
+ assert.equal(previous.hud.cursor,previous.cursor);
+ assert.ok(await page.locator('#hud-health').isVisible());
+ assert.ok(await page.locator('#hud-experience').isVisible());
+ assert.equal(await page.locator('details.run-diagnostics').getAttribute('open'),null);
  assert.ok(previous.visual&&previous.visual.cursor===previous.cursor);
  assert.ok(previous.visual.contacts>0&&previous.visual.actorCount<=9);
  assert.equal(previous.visual.bridgeInstances,173);
