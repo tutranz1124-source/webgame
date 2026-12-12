@@ -501,3 +501,57 @@ test('formation profile uses real flanking paths and bounded active-body clearan
   }
   console.log('G15_FORMATION_MATRIX',JSON.stringify(rows));
 });
+
+test('coordinated profile preserves formation opening and grants fair bounded real attack opportunities',()=>{
+  const rows=[];
+  for(const seed of [0,1,2])for(const element of [null,'fire','earth']){
+    const run=new BridgeboundRun('coord-'+seed+'-'+element,seed,'coordinated');
+    const events=[];let lastStart=null,maxWindups=0,maxWait=0,waited=0,waitingFrames=0,damage=0,multi=0,seismic=0;
+    let previous=run.snapshot();
+    for(let i=0;i<18000;i++){
+      const skill=previous.skills.find(k=>k.available);
+      const es=run.step({purchase:skill?{runId:previous.runId,skillId:skill.id}:undefined,
+        attune:element&&previous.attunementAvailable?{runId:previous.runId,element}:undefined});
+      events.push(...es);
+      const s=run.snapshot();
+      for(const e of es){
+        if(e.kind==='contact'&&e.targetId===0)damage+=e.hpDamage;
+        if(e.kind==='signatureReleased'&&e.targetIds.length>1)multi++;
+        if(e.kind==='attackInterrupted'&&es.some(x=>x.kind==='signatureDamage'&&x.eventId===e.causedByEventId))seismic++;
+        if(e.kind==='attackStarted'&&e.sourceId!==0){
+          if(e.tick>=7201&&lastStart!==null)assert.ok(e.tick-lastStart>=18);
+          lastStart=e.tick;
+        }
+        if(e.kind==='attackOpportunity'){
+          const start=es.find(x=>x.kind==='attackStarted'&&x.attack.id===e.attackId);
+          assert.ok(start);assert.equal(start.sourceId,e.actorId);assert.equal(start.tick,e.tick);
+          assert.equal(start.attack.contactTick-e.tick,R.crawler.windup);
+          assert.equal(e.waitedTicks,e.tick-e.readySince);assert.ok(e.waitedTicks>=0);
+          maxWait=Math.max(maxWait,e.waitedTicks);if(e.waitedTicks)waited++;
+          const earlier=previous.creatures.filter(a=>a.readySince!==null&&a.id!==e.actorId)
+            .filter(a=>s.creatures.some(b=>b.id===a.id&&b.readySince!==null));
+          for(const a of earlier)assert.ok(a.readySince>e.readySince||(a.readySince===e.readySince&&a.id>e.actorId));
+        }
+      }
+      if(s.tick>=7201){
+        const windups=s.creatures.filter(a=>a.attack?.phase==='windup').length;
+        maxWindups=Math.max(maxWindups,windups);assert.ok(windups<=2);
+        if(s.attackPressure.waiting)waitingFrames++;
+        for(const a of s.creatures.filter(a=>a.readySince!==null)){
+          assert.ok(a.targetable&&!a.attack&&a.readySince<=s.tick);
+          assert.ok(Math.hypot(a.position.x-s.player.position.x,a.position.y-s.player.position.y)<=R.crawler.reach+1e-8);
+        }
+      }
+      assert.equal(s.player.hp,R.player.hp-damage);assert.equal(s.xp,s.kills*R.crawler.xp);
+      previous=s;if(s.status==='defeat')break;
+    }
+    const starts=events.filter(e=>e.kind==='attackStarted'&&e.sourceId!==0&&e.tick>=7201);
+    const grants=events.filter(e=>e.kind==='attackOpportunity');
+    assert.ok(starts.length>0);assert.equal(starts.length,grants.length);
+    assert.ok(waitingFrames>0&&waited>0);
+    const ids=new Set(grants.map(e=>e.attackId));assert.equal(ids.size,grants.length);
+    rows.push({seed,element,seconds:previous.tick/60,hp:previous.player.hp,kills:previous.kills,grants:grants.length,
+      maxWindups,maxWait,waited,waitingFrames,multi,seismic});
+  }
+  console.log('G15_COORDINATED_MATRIX',JSON.stringify(rows));
+});

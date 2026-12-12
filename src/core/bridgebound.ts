@@ -27,7 +27,8 @@ export const BRIDGEBOUND_SIEGE=Object.freeze({
     pack:Object.freeze([15,30,270,225] as const)
   })
 });
-export type BridgeboundEncounterProfile='steady'|'siege'|'formation';
+export type BridgeboundEncounterProfile='steady'|'siege'|'formation'|'coordinated';
+export const BRIDGEBOUND_ATTACK_PRESSURE=Object.freeze({minStartGap:18,maxWindups:2});
 export type BridgeboundCreatureRole='pursuer'|'flanker';
 export const BRIDGEBOUND_FORMATION=Object.freeze({flankAngle:Math.PI/6,flankMinRange:48,flankMaxRange:100});
 type SiegeMotif=keyof typeof BRIDGEBOUND_SIEGE.motifs;
@@ -78,7 +79,7 @@ type Attack = { id:number; definitionId:'gauntletStraight'|'crawlerBite'; target
   startTick:number; heading:Vec; hand:Hand; doubleStrike:boolean; element:BridgeboundElementId|null; resonant:boolean };
 type Actor = { id:number; hp:number; position:Vec; state:BridgeboundIngress;
   stageTick:number; queuedTick:number; anchor:number|null; attempts:number; attack:Attack|null;
-  staggerUntil:number; staggerUsed:boolean; burn:Burn|null; preferredAnchor:number|null; siegeOrderId:number|null; role:BridgeboundCreatureRole; flankSign:-1|1 };
+  staggerUntil:number; staggerUsed:boolean; burn:Burn|null; preferredAnchor:number|null; siegeOrderId:number|null; role:BridgeboundCreatureRole; flankSign:-1|1; readySince:number|null };
 export type BridgeboundAttackView = Readonly<Attack & { phase:BridgeboundPhase; contactTick:number; endTick:number; windowId:0|1; phaseStartTick:number; windows:readonly ContactWindow[] }>;
 export type BridgeboundActorView = Readonly<Omit<Actor,'attack'> & {
   attack:BridgeboundAttackView|null; targetable:boolean; stageDuration:number|null }>;
@@ -87,6 +88,7 @@ export type BridgeboundEvent = Readonly<{
 } & (
   { kind:'siegeOrder'; orderId:number; cycle:number; slot:number; motif:SiegeMotif; preferredAnchor:number; nextOrderTick:number; actorId:number|null } |
   { kind:'ingress'; actorId:number; state:BridgeboundIngress|'aborted'; anchor:number|null } |
+  { kind:'attackOpportunity'; actorId:number; attackId:number; readySince:number; waitedTicks:number } |
   { kind:'attackStarted'; sourceId:number; attack:BridgeboundAttackView } |
   { kind:'contact'; attackId:number; windowId:0|1; hand:Hand; definitionId:Attack['definitionId'];
     sourceId:number; targetId:number; sourcePosition:Point; targetPosition:Point;
@@ -184,6 +186,8 @@ export class BridgeboundRun {
   private nextSpawnTick=1;
   private siegeIssued=0;
   private siegeDropped=0;
+  private lastEnemyStartTick:number|null=null;
+  private attackGrant:number|null=null;
   readonly encounterProfile:BridgeboundEncounterProfile;
   private readonly seed:number;
   private skills=new Set<BridgeboundSkillId>();
@@ -201,7 +205,7 @@ export class BridgeboundRun {
   private nextHand:'left'|'right'='left';
   constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady') {
     if(typeof runId!=='string'||!runId.trim()||!Number.isSafeInteger(seed))throw new RangeError('Invalid run identity or seed');
-    if(encounterProfile!=='steady'&&encounterProfile!=='siege'&&encounterProfile!=='formation')throw new RangeError('Invalid encounter profile');
+    if(encounterProfile!=='steady'&&encounterProfile!=='siege'&&encounterProfile!=='formation'&&encounterProfile!=='coordinated')throw new RangeError('Invalid encounter profile');
     this.runId=runId;this.seed=seed;this.encounterProfile=encounterProfile;
     this.anchorCursor=((seed%6)+6)%6;
   }
@@ -231,6 +235,9 @@ export class BridgeboundRun {
     return { mode:R.mode, version:R.version, runId:this.runId, tick:this.tick,
       paused:this.paused, status:this.defeated?'defeat' as const:'running' as const,
       bounds:R.bounds, weaponId:R.weapon.id, encounterProfile:this.encounterProfile,
+      attackPressure:{enabled:this.coordinationActive(),lastStartTick:this.lastEnemyStartTick,
+        nextStartTick:this.lastEnemyStartTick===null?0:this.lastEnemyStartTick+BRIDGEBOUND_ATTACK_PRESSURE.minStartGap,
+        waiting:this.actors.filter(a=>a.readySince!==null).length,maxWindups:BRIDGEBOUND_ATTACK_PRESSURE.maxWindups},
       siege:{issued:this.siegeIssued,dropped:this.siegeDropped,accepted:this.siegeIssued-this.siegeDropped,nextOrderTick:this.nextSpawnTick,
         motif:this.siegeIssued?bridgeboundSiegeOrder(this.seed,this.siegeIssued-1).motif:null}, xp:this.xp, kills:this.kills, aborted:this.aborted,
       level:1+Math.floor(this.xp/R.xpPerLevel), earnedSkillPoints:Math.floor(this.xp/R.xpPerLevel),
@@ -267,6 +274,7 @@ export class BridgeboundRun {
     this.advanceHero(input.autoEngage!==false&&!(manual.x||manual.y));
     this.stationary=gap(previous,this.hero.position)===0;
     this.guarding=this.stationary&&this.tick<this.guardUntil;
+    this.scheduleAttackOpportunity();
     for(const a of this.actors){
       if(a.state!=='active'||this.defeated)continue;
       this.advanceCrawler(a);
@@ -289,8 +297,8 @@ export class BridgeboundRun {
     const a:Actor={id:actorId,hp:R.crawler.hp,position:{x:600,y:600},
       state:'queued',stageTick:this.tick,queuedTick:this.tick,anchor:null,attempts:0,attack:null,
       staggerUntil:0,staggerUsed:false,burn:null,preferredAnchor:order?.preferredAnchor??null,siegeOrderId:order?.ordinal??null,
-      role:this.encounterProfile==='formation'&&order&&order.slot%2===1?'flanker':'pursuer',
-      flankSign:order&&order.preferredAnchor>=3?-1:1};
+      role:(this.encounterProfile==='formation'||this.encounterProfile==='coordinated')&&order&&order.slot%2===1?'flanker':'pursuer',
+      flankSign:order&&order.preferredAnchor>=3?-1:1,readySince:null};
     this.actors.push(a);this.ingress(a,'queued');
   }
   private emit(body:EventBody):void {
@@ -345,7 +353,7 @@ export class BridgeboundRun {
     return a;
   }
   private formationActive():boolean {
-    return this.encounterProfile==='formation'&&this.tick>=BRIDGEBOUND_SIEGE.startTick;
+    return (this.encounterProfile==='formation'||this.encounterProfile==='coordinated')&&this.tick>=BRIDGEBOUND_SIEGE.startTick;
   }
   private moveActor(id:number,from:Point,h:Point,travel:number,radius:number,side=1):Vec {
     if(!this.formationActive())return clampBattlefield({x:from.x+h.x*travel,y:from.y+h.y*travel},R.bounds,radius);
@@ -375,6 +383,25 @@ export class BridgeboundRun {
     const next=this.moveActor(0,p,h,travel,R.player.radius);
     this.engagement.distance+=gap(p,next);this.hero.position=next;
   }
+  private coordinationActive():boolean {
+    return this.encounterProfile==='coordinated'&&this.tick>=BRIDGEBOUND_SIEGE.startTick;
+  }
+  private scheduleAttackOpportunity():void {
+    this.attackGrant=null;
+    if(!this.coordinationActive())return;
+    const candidates=this.actors.filter(a=>{
+      const ready=a.state==='active'&&a.stageTick<this.tick&&this.tick>=a.staggerUntil&&
+        (!a.attack||this.tick>=attackEnd(a.attack))&&gap(a.position,this.hero.position)<=R.crawler.reach;
+      a.readySince=ready?(a.readySince??this.tick):null;
+      return ready;
+    });
+    if(this.lastEnemyStartTick!==null&&this.tick-this.lastEnemyStartTick<BRIDGEBOUND_ATTACK_PRESSURE.minStartGap)return;
+    const windups=this.actors.filter(a=>a.state==='active'&&a.attack&&this.tick<a.attack.startTick+R.crawler.windup).length;
+    if(windups>=BRIDGEBOUND_ATTACK_PRESSURE.maxWindups)return;
+    // Oldest continuously eligible creature wins; deterministic identity tie-break.
+    candidates.sort((a,b)=>(a.readySince??this.tick)-(b.readySince??this.tick)||a.id-b.id);
+    this.attackGrant=candidates[0]?.id??null;
+  }
   private advanceCrawler(a:Actor):void {
     const attack=a.attack;
     if(attack){
@@ -385,7 +412,15 @@ export class BridgeboundRun {
     // Landing itself cannot attack: first eligible tick is strictly later.
     if(a.stageTick===this.tick||this.tick<a.staggerUntil)return;
     const d=gap(a.position,this.hero.position);
-    if(d<=R.crawler.reach){a.attack=this.startAttack(a.id,0,a.position,this.hero.position);return;}
+    if(d<=R.crawler.reach){
+      if(this.coordinationActive()&&this.attackGrant!==a.id)return;
+      const readySince=a.readySince??this.tick;
+      a.attack=this.startAttack(a.id,0,a.position,this.hero.position);
+      this.lastEnemyStartTick=this.tick;a.readySince=null;
+      if(this.coordinationActive())this.emit({kind:'attackOpportunity',actorId:a.id,attackId:a.attack.id,
+        readySince,waitedTicks:this.tick-readySince});
+      return;
+    }
     let h=heading(a.position,this.hero.position);
     if(this.formationActive()&&a.role==='flanker'&&d>=BRIDGEBOUND_FORMATION.flankMinRange&&d<=BRIDGEBOUND_FORMATION.flankMaxRange)
       h=rotated(h,a.flankSign*BRIDGEBOUND_FORMATION.flankAngle);
@@ -498,7 +533,7 @@ export class BridgeboundRun {
       return;
     }
     if(a.targetId===0){
-      this.defeated=true;this.guarding=false;this.guardUntil=0;this.wardUntil=0;this.signatureCharge=0;this.hero.attack=null;for(const b of this.actors){b.attack=null;b.burn=null;}
+      this.defeated=true;this.guarding=false;this.guardUntil=0;this.wardUntil=0;this.signatureCharge=0;this.hero.attack=null;for(const b of this.actors){b.attack=null;b.burn=null;b.readySince=null;}
       this.emit({kind:'defeat'});return;
     }
     this.killCreature(a.targetId,a.id,contactEventId);
