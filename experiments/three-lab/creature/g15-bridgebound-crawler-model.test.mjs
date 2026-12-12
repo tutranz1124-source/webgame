@@ -29,3 +29,22 @@ test('G15 crawler consumes world-space solved rows once for either bridge side',
  }finally{crawler.dispose();crawler.dispose();}
  assert.equal(scene.children.length,0);assert.throws(()=>crawler.update(null),/disposed/);
 });
+
+test('G15 crawler distal segments taper to solved tip and dorsal pigment is finite and nonuniform',()=>{
+ const crawler=createBridgeboundCrawler(THREE,mergeGeometries);
+ try{
+  const lower=crawler.root.getObjectByName('crawler-leg-0-lower'),p=lower.geometry.attributes.position;
+  let tips=0,base=0;
+  for(let i=0;i<p.count;i++){
+   const y=p.getY(i),radius=Math.hypot(p.getX(i),p.getZ(i));assert.ok(Number.isFinite(radius)&&y>=-.500001&&y<=.500001);
+   if(y>.49999){tips++;assert.ok(radius<1e-6);}
+   if(y<-.49999)base=Math.max(base,radius);
+  }
+  assert.ok(tips>0&&base>.99);
+  const core=crawler.root.getObjectByName('crawler-core'),color=core.geometry.attributes.color;
+  assert.equal(core.material.vertexColors,true);assert.equal(color.count,core.geometry.attributes.position.count);
+  let min=Infinity,max=-Infinity;
+  for(let i=0;i<color.count;i++){const v=color.getX(i);assert.ok(Number.isFinite(v)&&v>=0&&v<=1);min=Math.min(min,v);max=Math.max(max,v);}
+  assert.ok(max-min>.04);
+ }finally{crawler.dispose();}
+});
