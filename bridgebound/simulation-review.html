@@ -12,6 +12,10 @@
 <div class="hud-stats"><span>Time <strong id="hud-time">—</strong></span><span>Defeated <strong id="hud-kills">—</strong></span><span>On deck <strong id="hud-active">—</strong></span><span>Climbing <strong id="hud-ingress">—</strong></span></div>
 </section>
 <div id="arena-review" role="img" aria-label="Live spatial diagnostic of the bridge and actual contacts" style="height:clamp(240px,48vw,460px);border:1px solid #49474c;border-radius:8px;overflow:hidden"></div><div class="combat-feedback" id="hud-feedback" aria-label="Latest combat event">No combat yet.</div><p id="arena-status" role="status" class="note"></p>
+<section id="run-result" class="run-result" aria-labelledby="result-title" hidden>
+<h2 id="result-title">Bridge lost</h2><p>The run has ended. Review your build and try again.</p>
+<dl class="result-stats"><div><dt>Survived</dt><dd id="result-time"></dd></div><div><dt>Creatures defeated</dt><dd id="result-kills"></dd></div><div><dt>Level reached</dt><dd id="result-level"></dd></div><div><dt>XP earned</dt><dd id="result-xp"></dd></div><div><dt>Direct damage dealt</dt><dd id="result-dealt"></dd></div><div><dt>Damage received</dt><dd id="result-taken"></dd></div><div><dt>Damage blocked</dt><dd id="result-blocked"></dd></div><div><dt>Weapon</dt><dd>Gauntlets</dd></div></dl>
+<p>Skills learned: <strong id="result-skills"></strong></p><button id="result-retry" type="button">Try again</button></section>
 <section class="skill-tray" aria-labelledby="skill-title"><div class="skill-tray-head"><h2 id="skill-title">Gauntlet skills</h2><span id="skill-points">0 points</span></div><div id="skill-options" class="skill-options"></div><p id="skill-feedback" role="status" class="note">Earn XP through combat to unlock skills.</p></section>
 <details class="run-diagnostics"><summary>Technical diagnostics</summary><pre id="telemetry" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>
 </main><script type="module" src="./simulation-review.mjs"></script></body></html>

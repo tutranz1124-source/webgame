@@ -15,3 +15,12 @@
 .run-diagnostics{margin-top:16px;color:#bab5ab;font-size:.8rem}.run-diagnostics summary{cursor:pointer}
 .run-shell [data-move]{touch-action:none;user-select:none}
 @media(max-width:480px){.run-hud{gap:8px;padding:9px}.hud-label{font-size:.74rem}.hud-stats span{font-size:.67rem}.hud-stats strong{font-size:.9rem}}
+
+.run-result{margin:16px 0;padding:clamp(12px,3vw,22px);background:#222126;border:1px solid #716052;border-radius:10px}
+.run-result[hidden]{display:none}
+.run-result h2{margin:0;color:#e8ccaa;font-size:1.4rem}
+.run-result p{font-size:.88rem;color:#d1c6b7}
+.result-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+.result-stats div{min-width:0;border-bottom:1px solid #484039;padding:0 0 8px}
+.result-stats dt{font-size:.75rem;color:#bdb3a5}.result-stats dd{margin:3px 0 0;color:#f0e4cf;font-weight:600;font-variant-numeric:tabular-nums}
+@media(min-width:720px){.result-stats{grid-template-columns:repeat(4,minmax(0,1fr))}}

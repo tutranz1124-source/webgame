@@ -1,9 +1,11 @@
 import {createRunHost} from './run-host.mjs';
 import {createRunHud} from './run-hud.mjs';
+import {createRunResult} from './run-result.mjs';
 import {createArenaReview} from './arena-review.mjs';
 import {BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS,BRIDGEBOUND_SKILLS} from '../src/core/bridgebound.ts';
 const $=id=>document.getElementById(id);
 const hud=createRunHud(document,BRIDGEBOUND_V1);
+const result=createRunResult(document,BRIDGEBOUND_V1,BRIDGEBOUND_SKILLS);
 let outgoing=0,incoming=0,admitted=0,manualPaused=false,purchases=0;
 const skillCards=new Map();
 for(const skill of Object.values(BRIDGEBOUND_SKILLS)){
@@ -19,7 +21,7 @@ function updateSkills(s){
   const pending=host.diagnostics().pendingSkill;
   for(const skill of Object.values(BRIDGEBOUND_SKILLS)){
     const node=s?.skills.find(n=>n.id===skill.id),button=skillCards.get(skill.id);
-    button.disabled=!node?.available||!!pending;
+    button.disabled=s?.status!=='running'||s.paused||!node?.available||!!pending;
     const label=node?.owned?'Learned':pending===skill.id?'Pending':'Learn · '+skill.cost+' point';
     if(button.textContent!==label)button.textContent=label;
   }
@@ -38,7 +40,7 @@ function movement(){
 function clearMovement(){keys.clear();held.clear();movement();}
 const host=createRunHost({
   onStep(s,events){
-    arena?.step(s,events);hud.consume(s,events);
+    arena?.step(s,events);hud.consume(s,events);result.consume(s,events);
     for(const e of events){
       if(e.kind==='contact'&&e.hpDamage>0){if(e.sourceId===0)outgoing++;if(e.targetId===0)incoming++;}
       if(e.kind==='ingress'&&e.state==='active')admitted++;
@@ -46,10 +48,10 @@ const host=createRunHost({
     }
   },
   onState(s){
-    arena?.render(s);hud.render(s);updateSkills(s);
+    arena?.render(s);hud.render(s);result.render(s);updateSkills(s);
     $('start').disabled=!!s;$('pause').disabled=!s||s.status!=='running';$('restart').disabled=!s;
     $('state').textContent=s?s.status+(s.paused?' / paused':''):'Not started';
-    $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,purchases,availableSkillPoints:s.availableSkillPoints,skills:s.skills.map(n=>({id:n.id,owned:n.owned})),cursor:host.diagnostics().cursor,visual:arena?.diagnostics()??null,hud:hud.diagnostics()},null,2):'';
+    $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,purchases,availableSkillPoints:s.availableSkillPoints,skills:s.skills.map(n=>({id:n.id,owned:n.owned})),cursor:host.diagnostics().cursor,visual:arena?.diagnostics()??null,hud:hud.diagnostics(),result:result.diagnostics()},null,2):'';
   },
   onError(error){$('state').textContent='Simulation stopped: '+error.message;hud.render(host.snapshot());$('pause').disabled=true;}
 });
@@ -60,6 +62,7 @@ function fresh(){
 }
 $('start').onclick=fresh;
 $('restart').onclick=()=>{if(confirm('Discard this diagnostic run and restart?')){host.end();fresh();}};
+$('result-retry').onclick=()=>{if(result.diagnostics()?.runId===host.snapshot()?.runId&&host.snapshot()?.status==='defeat'){host.end();fresh();}};
 $('pause').onclick=()=>{
   manualPaused=!manualPaused;clearMovement();host.setPause('manual',manualPaused);
   $('pause').textContent=manualPaused?'Resume':'Pause';
