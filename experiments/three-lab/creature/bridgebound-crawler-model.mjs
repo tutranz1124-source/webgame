@@ -12,7 +12,7 @@ export function createBridgeboundCrawler(THREE,mergeGeometries){
  const own=r=>(owned.push(r),r);
  function dispose(){if(disposed)return;disposed=true;root.removeFromParent();root.clear();for(const r of owned)r.dispose();}
  try{
-  const skin=own(new THREE.MeshStandardMaterial({color:0x73766b,roughness:.78})),dark=own(new THREE.MeshStandardMaterial({color:0x34212c,roughness:.85})),ivory=own(new THREE.MeshStandardMaterial({color:0xe4e2bd,roughness:.65})),pupil=own(new THREE.MeshStandardMaterial({color:0x191d20,roughness:.55}));
+  const skin=own(new THREE.MeshStandardMaterial({color:0x3d5149,roughness:.78})),dark=own(new THREE.MeshStandardMaterial({color:0x28191e,roughness:.85})),ivory=own(new THREE.MeshStandardMaterial({color:0xd9b67d,roughness:.65})),pupil=own(new THREE.MeshStandardMaterial({color:0x191d20,roughness:.55}));
   const ball=own(new THREE.SphereGeometry(1,12,8)),rod=own(new THREE.CylinderGeometry(.65,1,1,8)),coreGeo=own(new THREE.SphereGeometry(1,28,20)),teeth=own(createSpeciesTeeth(THREE,mergeGeometries,'enemy'));
   // Contact-local +Y points back toward the joint; the tip stays at the
   // solved endpoint, with no sphere centered beyond the contact.
@@ -25,12 +25,15 @@ export function createBridgeboundCrawler(THREE,mergeGeometries){
   // disk penetrating the deck. The solved segment centerline is unchanged.
   const distal=own(new THREE.LatheGeometry([[0,-.5],[1,-.5],[.88,-.18],[.70,.12],[.42,.36],[0,.5]].map(([x,y])=>new THREE.Vector2(x,y)),8));
   const pos=coreGeo.attributes.position;
-  const pigments=new Float32Array(pos.count*3),baseColor=new THREE.Color(0x73766b),backColor=new THREE.Color(0x424940),bellyColor=new THREE.Color(0x888575),tint=new THREE.Color();
+  const pigments=new Float32Array(pos.count*3),baseColor=new THREE.Color(0x4b6356),backColor=new THREE.Color(0x26352f),bellyColor=new THREE.Color(0x927957),stripeColor=new THREE.Color(0x9a7247),tint=new THREE.Color();
   for(let i=0;i<pos.count;i++){
    const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
    const dorsal=Math.max(0,-z),ridge=dorsal*dorsal*(.5+.5*Math.cos(19*y+4*Math.abs(x)))**3;
    const v=minimalEnemyPoint(x,y,z,'enemy');v[2]*=1+.075*ridge;
    pos.setXYZ(i,...v);tint.copy(baseColor).lerp(backColor,Math.min(.82,dorsal*.55+ridge*.25)).lerp(bellyColor,Math.max(0,z)*Math.max(0,-y)*.45);
+   // Warm segmented dorsal markings break up the silhouette at arena scale.
+   const stripe=dorsal*Math.max(0,1-Math.abs(x)*1.4)*(.5+.5*Math.cos(19*y+4*Math.abs(x)))**5;
+   tint.lerp(stripeColor,Math.min(.62,stripe*.85));
    pigments.set([tint.r,tint.g,tint.b],i*3);
   }
   coreGeo.setAttribute('color',new THREE.BufferAttribute(pigments,3));
