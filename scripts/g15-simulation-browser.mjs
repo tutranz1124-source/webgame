@@ -17,15 +17,15 @@ try{
  const paused=await read();await page.waitForTimeout(400);
  assert.equal((await read()).tick,paused.tick);
  await page.getByRole('button',{name:'Resume'}).click();
- await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).outgoing>0,{},{timeout:20000});
- await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).incoming>0,{},{timeout:20000});
+ await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).outgoing>0,{},{timeout:90000});
+ await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).incoming>0,{},{timeout:90000});
  assert.ok((await read()).admitted>0);
- await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).availableSkillPoints>0,{},{timeout:30000});
+ await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).availableSkillPoints>0,{},{timeout:120000});
  const earned=await read();
  await page.getByRole('button',{name:'Learn Double Strike',exact:true}).click();
  await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).skills.some(n=>n.id==='doubleStrike'&&n.owned));
  const purchased=await read();assert.equal(purchased.purchases,1);assert.ok(purchased.tick>=earned.tick);
- await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).visual.warrior.secondWindows>0,{},{timeout:20000});
+ await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).visual.warrior.secondWindows>0,{},{timeout:90000});
  const previous=await read();
  assert.equal(previous.hud.hp,previous.hp);
  assert.equal(previous.hud.xp,previous.xp);
@@ -38,6 +38,8 @@ try{
  assert.ok(previous.visual&&previous.visual.cursor===previous.cursor);
  assert.ok(previous.visual.contacts>0&&previous.visual.actorCount<=9);
  assert.equal(previous.visual.bridgeInstances,173);
+ assert.equal(previous.visual.activeMarkers,0);
+ assert.ok(previous.visual.crawlers.activeFrames>0&&previous.visual.crawlers.contactFrames>0&&previous.visual.crawlers.reactionFrames>0);
  assert.ok(previous.visual.crawlers.frames>0&&previous.visual.crawlers.admissions>0);
  assert.ok(previous.visual.crawlers.visible<=4);
  assert.ok(previous.visual.warrior.visible&&previous.visual.warrior.frames>100&&previous.visual.warrior.contactFrames>0&&previous.visual.warrior.reactionFrames>0);

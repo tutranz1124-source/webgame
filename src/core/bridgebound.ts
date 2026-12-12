@@ -10,12 +10,12 @@ export const BRIDGEBOUND_V1 = Object.freeze({
     windup: 18, followThrough: 12, duration: 60 }),
   ingress: Object.freeze({ climb: 60, crest: 18, land: 18, retract: 36,
     maxActors: 8, maxCommitted: 4, maxAttempts: 3, queueTimeout: 360,
-    spawnInterval: 150 }),
+    spawnInterval: 150, pressureStart: 3601, pressureInterval: 135 }),
   player: Object.freeze({ radius: 12, hp: 100, speed: 150, autoSpeed: 105,
     acquireRange: 160, approachBudget: 100 }),
   crawler: Object.freeze({ id:'abyssCrawler', radius: 10, hp: 36, speed: 54,
-    reach: 32, damage: 8, windup: 24, followThrough: 10, duration: 84, xp: 10 }),
-  xpPerLevel: 30
+    reach: 32, damage: 8, windup: 24, followThrough: 10, duration: 84, xp: 10, interruptRecovery: 36 }),
+  xpPerLevel: 120
 } as const);
 const R = BRIDGEBOUND_V1;
 // The catalog is the sole source for skill labels, costs and mechanics.
@@ -37,7 +37,8 @@ export type BridgeboundPhase = 'windup'|'contact'|'followThrough'|'recovery';
 type Attack = { id:number; definitionId:'gauntletStraight'|'crawlerBite'; targetId:number;
   startTick:number; heading:Vec; hand:Hand; doubleStrike:boolean };
 type Actor = { id:number; hp:number; position:Vec; state:BridgeboundIngress;
-  stageTick:number; queuedTick:number; anchor:number|null; attempts:number; attack:Attack|null };
+  stageTick:number; queuedTick:number; anchor:number|null; attempts:number; attack:Attack|null;
+  staggerUntil:number; staggerUsed:boolean };
 export type BridgeboundAttackView = Readonly<Attack & { phase:BridgeboundPhase; contactTick:number; endTick:number; windowId:0|1; phaseStartTick:number; windows:readonly ContactWindow[] }>;
 export type BridgeboundActorView = Readonly<Omit<Actor,'attack'> & {
   attack:BridgeboundAttackView|null; targetable:boolean; stageDuration:number|null }>;
@@ -49,6 +50,7 @@ export type BridgeboundEvent = Readonly<{
   { kind:'contact'; attackId:number; windowId:0|1; hand:Hand; definitionId:Attack['definitionId'];
     sourceId:number; targetId:number; sourcePosition:Point; targetPosition:Point;
     direction:Point; result:'miss'|'hit'|'fatal'; hpDamage:number; mitigatedDamage:number; targetHp:number } |
+  { kind:'attackInterrupted'; actorId:number; attackId:number; causedByEventId:number; untilTick:number } |
   { kind:'skillPurchased'; skillId:BridgeboundSkillId; cost:number; availableSkillPoints:number } |
   { kind:'kill'; actorId:number; attackId:number; xp:number } |
   { kind:'defeat' }
@@ -106,6 +108,7 @@ export class BridgeboundRun {
   private nextEvent=1;
   private anchorCursor:number;
   private xp=0;
+  private nextSpawnTick=1;
   private skills=new Set<BridgeboundSkillId>();
   private guarding=false;
   private kills=0;
@@ -150,10 +153,13 @@ export class BridgeboundRun {
     this.tick++;
     this.purchase(input.purchase);
     const previous=copy(this.hero.position);
-    if((this.tick-1)%R.ingress.spawnInterval===0&&this.actors.length<R.ingress.maxActors){
+    if(this.tick>=this.nextSpawnTick){
+      this.nextSpawnTick=this.tick+(this.tick>=R.ingress.pressureStart?R.ingress.pressureInterval:R.ingress.spawnInterval);
+      if(this.actors.length<R.ingress.maxActors){
       const a:Actor={id:this.nextActor++,hp:R.crawler.hp,position:{x:600,y:600},
-        state:'queued',stageTick:this.tick,queuedTick:this.tick,anchor:null,attempts:0,attack:null};
+        state:'queued',stageTick:this.tick,queuedTick:this.tick,anchor:null,attempts:0,attack:null,staggerUntil:0,staggerUsed:false};
       this.actors.push(a);this.ingress(a,'queued');
+      }
     }
     this.advanceIngress();
     const manual=normalize(input.movement??{x:0,y:0});
@@ -252,7 +258,7 @@ export class BridgeboundRun {
       a.attack=null;
     }
     // Landing itself cannot attack: first eligible tick is strictly later.
-    if(a.stageTick===this.tick)return;
+    if(a.stageTick===this.tick||this.tick<a.staggerUntil)return;
     const d=gap(a.position,this.hero.position);
     if(d<=R.crawler.reach){a.attack=this.startAttack(a.id,0,a.position,this.hero.position);return;}
     const h=heading(a.position,this.hero.position),travel=Math.min(R.crawler.speed*STEP,d-R.crawler.reach+2);
@@ -272,6 +278,19 @@ export class BridgeboundRun {
     this.emit({kind:'contact',attackId:a.id,windowId:w.windowId,hand:w.hand,definitionId:a.definitionId,sourceId,
       targetId:a.targetId,sourcePosition:copy(p),targetPosition:copy(q),direction:h,
       result,hpDamage:damage,mitigatedDamage,targetHp:target?.hp??0});
+    // A real nonlethal gauntlet contact can interrupt an ordinary crawler's
+    // uncommitted windup once in its lifetime. No delayed/retroactive damage,
+    // no repeated stun-lock, and no changes to the hero's committed windows.
+    if(result==='hit'&&sourceId===0){
+      const victim=this.actors.find(b=>b.id===a.targetId&&b.state==='active');
+      const interrupted=victim?.attack;
+      if(victim&&interrupted&&!victim.staggerUsed&&this.tick<interrupted.startTick+R.crawler.windup){
+        const causedByEventId=this.nextEvent-1;
+        victim.attack=null;victim.staggerUsed=true;victim.staggerUntil=this.tick+R.crawler.interruptRecovery;
+        this.emit({kind:'attackInterrupted',actorId:victim.id,attackId:interrupted.id,
+          causedByEventId,untilTick:victim.staggerUntil});
+      }
+    }
     if(result!=='fatal')return;
     if(a.targetId===0){
       this.defeated=true;this.guarding=false;this.hero.attack=null;for(const b of this.actors)b.attack=null;

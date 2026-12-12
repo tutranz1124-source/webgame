@@ -46,7 +46,8 @@ test('pause reasons, bounded catchup, manual movement and fresh restart',()=>{
 test('terminal run freezes and renderer exception fails closed without replay',()=>{
   const h=createRunHost();
   h.start(0,{scheduleFrames:false});
-  for(let i=0;i<1000&&h.snapshot().status==='running';i++)h.advance(.1);
+  h.setAutoEngage(false);
+  for(let i=0;i<1800&&h.snapshot().status==='running';i++)h.advance(.1);
   const terminal=h.snapshot();assert.equal(terminal.status,'defeat');
   assert.equal(h.advance(.1),0);assert.deepEqual(h.snapshot(),terminal);
   h.dispose();

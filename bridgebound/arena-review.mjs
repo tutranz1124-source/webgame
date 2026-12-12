@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import {createBridgeboundStoneBridge} from '../experiments/three-lab/world/bridgebound-stone-bridge.mjs';
 import {createCrawlerIngressPresentation} from './crawler-ingress-presentation.mjs';
+import {sampleBridgeboundCrawler} from './owner-pins/three-lab/creature/animation/bridgebound-crawler-frame.mjs';
 import {sampleBridgeboundIngress} from './owner-pins/three-lab/creature/animation/bridgebound-ingress.mjs';
 import {createWarriorPresentation} from './warrior-presentation.mjs';
 import {advanceBridgeboundReactions} from '../experiments/three-lab/creature/animation/bridgebound-reactions.mjs';
-export function createArenaReview(container,rules,anchors,{activeSampler=null}={}){
+export function createArenaReview(container,rules,anchors,{activeSampler=sampleBridgeboundCrawler}={}){
   const bounds=rules.bounds,centerX=(bounds.minX+bounds.maxX)/2,centerZ=(bounds.minZ+bounds.maxZ)/2;
   const width=bounds.maxX-bounds.minX,depth=bounds.maxZ-bounds.minZ;
   const scene=new THREE.Scene();scene.background=new THREE.Color(0x12151b);
