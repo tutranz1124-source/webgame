@@ -8,7 +8,7 @@ import {sampleBridgeboundCrawler} from './animation/bridgebound-crawler-frame.mj
 import {advanceBridgeboundReactions} from './animation/bridgebound-reactions.mjs';
 import {createBridgeboundCrawler} from './bridgebound-crawler-model.mjs';
 
-test('C08 crawler mesh follows actual B06 active frames without changing A03',()=>{
+test('C13 crawler mesh follows actual B06 active frames with deck-safe foot soles',()=>{
  const scene=new THREE.Scene(), run=new BridgeboundRun('crawler',0),control=new BridgeboundRun('crawler',0);
  const v=new THREE.Vector3(),expected=new THREE.Vector3(),box=new THREE.Box3();
  const models=new Map(),states=new Map();let rx=null;
@@ -64,7 +64,10 @@ test('C08 crawler mesh follows actual B06 active frames without changing A03',()
   }
   for(const phase of ['move','windup','contact','followThrough','recovery','stagger'])assert.ok(stats.phaseCounts[phase]>0,phase);
   assert.ok(stats.contacts>0&&stats.interrupts>0&&stats.removed>0);
-  console.log('G15_C11_ACTIVE_MESH '+JSON.stringify(stats));
+  console.log('G15_C13_ACTIVE_MESH '+JSON.stringify(stats));
+  assert.equal(stats.floor.pad.below,0,'active contact pad penetrates deck');
+  assert.equal(stats.floor.body.below,0,'active body penetrates deck');
+  assert.ok(stats.floor.limb.below<=8&&stats.floor.limb.maxDepth<=.096409,'limb clearance regressed');
  }finally{for(const model of models.values())model.dispose();models.clear();states.clear();}
  assert.equal(scene.children.length,0);
 });
