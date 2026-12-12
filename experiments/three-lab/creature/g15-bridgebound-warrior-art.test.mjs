@@ -31,7 +31,7 @@ test('G15 forged gauntlets mirror each other, stay within wrist envelope and ref
  assert.throws(()=>createWarGauntletGeometry(THREE,mergeGeometries,{tier:'rank99'}),RangeError);
 });
 test('G15 armor uses finite forged panels and grounded normalized boot soles',()=>{
- for(const tier of tiers)for(const part of ['helmet','chest','pauldron','boot']){
+ for(const tier of tiers)for(const part of ['helmet','chest','pauldron','boot','greave','vambrace','cuisses']){
   const g=createWarriorArmorGeometry(THREE,mergeGeometries,part,{tier});
   try{check(g);if(part==='boot')near(g.boundingBox.min.y,-1);}finally{g.dispose();}
  }
@@ -46,6 +46,10 @@ test('G15 equipment gallery attaches actual bilateral weapons and armor on the e
    for(const time of [0,.5,1]){
     rig.update(seekFixture(row,time,true),{reduced:true});rig.root.updateMatrixWorld(true);
     const named=n=>rig.root.getObjectByName(n);for(const n of ['g15-gauntlet-left','g15-gauntlet-right','g15-helmet','g15-breastplate'])assert.ok(named(n)?.visible,n);
+    for(const part of ['greave','vambrace','cuisses']){
+     const meshes=[];rig.root.traverse(o=>{if(o.name==='g15-'+part)meshes.push(o);});assert.equal(meshes.length,2);
+     for(const m of meshes){assert.ok(m.visible);assert.ok(m.matrixWorld.elements.every(Number.isFinite));assert.ok(new THREE.Box3().setFromObject(m,true).min.y>=-1e-5);}
+    }
     const boots=[];rig.root.traverse(o=>{if(o.name==='g15-boot')boots.push(o);});
     assert.equal(boots.length,2);
     for(const boot of boots){const box=new THREE.Box3().setFromObject(boot,true);assert.ok(box.min.y>=-1e-5);}
@@ -55,4 +59,9 @@ test('G15 equipment gallery attaches actual bilateral weapons and armor on the e
   }finally{rig.dispose();}
  }
  assert.equal(scene.children.length,0);
+});
+
+test('G15 master rear armor has real extra geometry, not only a recolor',()=>{
+ const a=createWarriorArmorGeometry(THREE,mergeGeometries,'chest',{tier:'adept'}),b=createWarriorArmorGeometry(THREE,mergeGeometries,'chest',{tier:'master'});
+ try{assert.ok(b.attributes.position.count>a.attributes.position.count);assert.ok(b.boundingBox.min.z<a.boundingBox.min.z);}finally{a.dispose();b.dispose();}
 });
