@@ -22,12 +22,15 @@ if(!frame||chosen.side!==side||chosen.targetable||chosen.attack!==null||!crawler
 scene.updateMatrixWorld(true);
 // Exact mesh vertex samples inside strict interior of structural boxes.
 // Not a continuous triangle intersection or physics certificate.
-const solids=['deck','wall','support'].flatMap(k=>bridge.layout.groups[k]),v=new THREE.Vector3(),overlaps={core:0,limb:0,face:0,pad:0};
+const solids=['deck','wall','support'].flatMap(k=>bridge.layout.groups[k]),v=new THREE.Vector3(),overlaps={core:0,limb:0,face:0,pad:0},samples={core:0,limb:0,face:0,pad:0},maxDepth={core:0,limb:0,face:0,pad:0};
 crawler.root.traverse(o=>{if(!o.isMesh||!o.visible)return;
  const p=o.geometry.attributes.position,key=o.name==='crawler-core'?'core':o.name.endsWith('-end')?'pad':/^crawler-(arm|leg)-/.test(o.name)?'limb':'face';
  for(let i=0;i<p.count;i++){
   v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);
-  if(solids.some(r=>Math.abs(v.x-r.x)<r.sx/2-.05&&Math.abs(v.y-r.y)<r.sy/2-.05&&Math.abs(v.z-r.z)<r.sz/2-.05))overlaps[key]++;
+  samples[key]++;
+  let depth=0;
+  for(const r of solids)depth=Math.max(depth,Math.min(r.sx/2-Math.abs(v.x-r.x),r.sy/2-Math.abs(v.y-r.y),r.sz/2-Math.abs(v.z-r.z)));
+  if(depth>.05){overlaps[key]++;maxDepth[key]=Math.max(maxDepth[key],depth);}
  }
 });
 const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setPixelRatio(1);renderer.setSize(980,700);document.body.append(renderer.domElement);
@@ -36,6 +39,6 @@ camera.position.set(x+75,y+55,z+out*110);camera.lookAt(x,y+9,z);
 scene.add(new THREE.HemisphereLight(0xcbd6e4,0x77706c,2));const key=new THREE.DirectionalLight(0xffe0b5,2.5);key.position.set(x+80,100,z+out*100);scene.add(key);
 const fill=new THREE.DirectionalLight(0x9bbddd,1.4);fill.position.set(x-80,50,z-out*60);scene.add(fill);
 renderer.render(scene,camera);document.querySelector('#label').textContent='Actual ingress · '+state+' · tick '+chosen.tick;
-document.body.dataset.evidence=JSON.stringify({...chosen,blocked,fraction,overlaps,root:frame.root});document.body.dataset.ready='true';
+document.body.dataset.evidence=JSON.stringify({...chosen,blocked,fraction,overlaps,samples,maxDepth,root:frame.root});document.body.dataset.ready='true';
 window.addEventListener('pagehide',()=>{crawler.dispose();bridge.dispose();renderer.dispose();},{once:true});
 </script></body></html>
