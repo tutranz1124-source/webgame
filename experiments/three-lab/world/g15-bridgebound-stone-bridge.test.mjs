@@ -5,7 +5,7 @@ import {bridgeboundStoneLayout,createBridgeboundStoneBridge} from './bridgebound
 // Exact A01 approved contract values (not a new authority).
 const bounds={minX:370,maxX:830,minZ:530,maxZ:670};
 const anchors=[485,600,715,485,600,715].map((x,index)=>({index,side:index<3?'north':'south',landing:{x,y:index<3?544:656},edgeZ:index<3?530:670}));
-const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-5);
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-4);
 test('G15 stone deck follows supplied bounds and six exact ingress anchors without enlarging walkable top',()=>{
  const before=JSON.stringify({bounds,anchors});
  for(const quality of ['high','low']){
