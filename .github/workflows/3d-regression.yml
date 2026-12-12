@@ -3,7 +3,7 @@ name: 3D regression gate
 on:
   push:
     branches:
-      - dev/g15-c08-crawler-tapered-limbs-review
+      - dev/g15-b07-ingress-clearance-review
       - dev/engine-performance
       - integration/g03-engine-candidate
       - integration/g03-creature-candidate
@@ -70,19 +70,19 @@ jobs:
           actual="$(git rev-parse HEAD)"
           echo "Expected checkout: $GITHUB_SHA; actual: $actual"
           test "$actual" = "$GITHUB_SHA"
-      - name: Verify exact C07 review parent and C08 art pins
-        if: github.ref == 'refs/heads/dev/g15-c08-crawler-tapered-limbs-review'
+      - name: Verify exact C08 baseline and B07 source
+        if: github.ref == 'refs/heads/dev/g15-b07-ingress-clearance-review'
         shell: bash
         env:
-          C07_REVIEW: '67f6d952fad57a7503bb7c0089abcf64ec8b9a4da7c60ca6500ac73de5dd4969'
-          C_SOURCE: '033848e11edefa3b1511e51eb22f40cecbe44b7cd057bc3b8b795ea7c1200205'
+          BASELINE: '4cf0ca9970b58ef0a3e6c113fa08bd50342e57035defe119354ece42c6864642'
+          B_SOURCE: '4139eb7938fadb9facb2b8acadb843e3d296444168acda4fb042b13478761136'
         run: |
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$C07_REVIEW"
-          test "$(git rev-parse FETCH_HEAD)" = "$C07_REVIEW"
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$C_SOURCE"
-          test "$(git rev-parse FETCH_HEAD)" = "$C_SOURCE"
-          git diff --exit-code "$C07_REVIEW" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)experiments/three-lab/creature/bridgebound-crawler-model.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-crawler-model.test.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-crawler-ingress-gallery.html'
-          git diff --exit-code "$C_SOURCE" HEAD -- 'experiments/three-lab/creature/bridgebound-crawler-model.mjs' 'experiments/three-lab/creature/g15-bridgebound-crawler-model.test.mjs' 'experiments/three-lab/creature/bridgebound-crawler-ingress-gallery.html'
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$BASELINE"
+          test "$(git rev-parse FETCH_HEAD)" = "$BASELINE"
+          git diff --exit-code "$BASELINE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)experiments/three-lab/creature/animation/bridgebound-ingress.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-ingress.test.mjs'
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
+          test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
+          git diff --exit-code "$B_SOURCE" HEAD -- 'experiments/three-lab/creature/animation/bridgebound-ingress.mjs' 'experiments/three-lab/creature/g15-bridgebound-ingress.test.mjs'
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
@@ -112,11 +112,59 @@ jobs:
       - name: TypeScript
         run: npm run typecheck
       - name: G15 natural reciprocal receipt composition
-        if: github.ref == 'refs/heads/dev/g15-c08-crawler-tapered-limbs-review'
+        if: github.ref == 'refs/heads/dev/g15-b07-ingress-clearance-review'
         run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-natural-reactions.fixture.mjs experiments/three-lab/creature/g15-bridgebound-earned-combo.fixture.mjs experiments/three-lab/creature/g15-bridgebound-natural-ingress.fixture.mjs
       - name: G15 natural crawler stone geometry
-        if: github.ref == 'refs/heads/dev/g15-c08-crawler-tapered-limbs-review'
+        if: github.ref == 'refs/heads/dev/g15-b07-ingress-clearance-review'
         run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-crawler-natural.fixture.mjs
+      - name: Matched actual C08 mesh full-cycle clearance comparison
+        if: github.ref == 'refs/heads/dev/g15-b07-ingress-clearance-review'
+        shell: bash
+        run: |
+          set -eu
+          git show '4cf0ca9970b58ef0a3e6c113fa08bd50342e57035defe119354ece42c6864642:experiments/three-lab/creature/animation/bridgebound-ingress.mjs' > 'experiments/three-lab/creature/animation/bridgebound-ingress-baseline.mjs'
+          trap 'rm -f experiments/three-lab/creature/animation/bridgebound-ingress-baseline.mjs' EXIT
+          mkdir -p preview
+          node --experimental-strip-types --input-type=module <<'B07_COMPARE'
+          import * as THREE from 'three';
+          import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+          import assert from 'node:assert/strict';
+          import {writeFile} from 'node:fs/promises';
+          import {BridgeboundRun,BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS} from './src/core/bridgebound.ts';
+          import {sampleBridgeboundIngress as before} from './experiments/three-lab/creature/animation/bridgebound-ingress-baseline.mjs';
+          import {sampleBridgeboundIngress as after} from './experiments/three-lab/creature/animation/bridgebound-ingress.mjs';
+          import {createBridgeboundCrawler} from './experiments/three-lab/creature/bridgebound-crawler-model.mjs';
+          import {createBridgeboundStoneBridge} from './experiments/three-lab/world/bridgebound-stone-bridge.mjs';
+          const scene=new THREE.Scene(),bridge=createBridgeboundStoneBridge(THREE,scene,BRIDGEBOUND_V1.bounds,BRIDGEBOUND_ANCHORS),crawler=createBridgeboundCrawler(THREE,mergeGeometries);scene.add(crawler.root);
+          const solids=['deck','wall','support'].flatMap(k=>bridge.layout.groups[k]),v=new THREE.Vector3();
+          const report={baseline:'4cf0ca9970b58ef0a3e6c113fa08bd50342e57035defe119354ece42c6864642',candidate:'4139eb7938fadb9facb2b8acadb843e3d296444168acda4fb042b13478761136',cases:[]};
+          function measure(f){
+            assert.ok(f&&f.unreachable===0);assert.ok(crawler.update(f));crawler.root.updateMatrixWorld(true);
+            let count=0,maxDepth=0,core=0;
+            crawler.root.traverse(o=>{if(!o.isMesh||!o.visible)return;const p=o.geometry.attributes.position;for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);let depth=0;for(const r of solids)depth=Math.max(depth,Math.min(r.sx/2-Math.abs(v.x-r.x),r.sy/2-Math.abs(v.y-r.y),r.sz/2-Math.abs(v.z-r.z)));if(depth>.05){count++;maxDepth=Math.max(maxDepth,depth);if(o.name==='crawler-core')core++;}}});
+            return {count,maxDepth,core};
+          }
+          try{
+            for(const seed of [1,4])for(const blocked of [false,true]){
+              const run=new BridgeboundRun('clearance-'+seed+'-'+blocked,seed),rows=[];
+              for(let i=0;i<160;i++){
+                const events=run.step(blocked&&i>=1&&i<=22?{autoEngage:false,movement:{x:0,y:seed===1?-1:1}}:{autoEngage:false}),s=run.snapshot(),a=s.creatures.find(c=>c.id===1);
+                if(!a)continue;
+                if(a.state==='active'||a.state==='queued'&&rows.length)break;
+                const entry=bridge.layout.entries.find(e=>e.index===a.anchor);
+                const old=before(s,1,entry),next=after(s,1,entry);if(!old&&!next)continue;
+                assert.ok(old&&next);assert.deepEqual(old.root,next.root);assert.equal(old.state,next.state);assert.equal(old.progress,next.progress);
+                assert.ok(!a.targetable&&!a.attack);assert.ok(!events.some(e=>e.kind==='contact'||e.kind==='kill'||e.kind==='attackStarted'));
+                rows.push({tick:s.tick,state:a.state,age:s.tick-a.stageTick,before:measure(old),after:measure(next)});
+              }
+              const aggregate=k=>({count:rows.reduce((n,r)=>n+r[k].count,0),maxDepth:Math.max(...rows.map(r=>r[k].maxDepth)),core:rows.reduce((n,r)=>n+r[k].core,0),overlapFrames:rows.filter(r=>r[k].count>0).length});
+              assert.equal(rows.length,blocked?132:96);
+              const summary={seed,blocked,frames:rows.length,before:aggregate('before'),after:aggregate('after')};
+              report.cases.push({...summary,rows});console.log('G15_B07_CLEARANCE '+JSON.stringify(summary));
+            }
+            await writeFile('preview/g15-b07-clearance.json',JSON.stringify(report,null,2));
+          }finally{crawler.dispose();bridge.dispose();}
+          B07_COMPARE
       - name: Native gameplay regression
         run: npm test
       - name: Native 3D and engine regression
@@ -143,10 +191,10 @@ jobs:
         if: github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
         run: npm run test:browser
       - name: Install Chromium for actual ingress captures
-        if: github.ref == 'refs/heads/dev/g15-c08-crawler-tapered-limbs-review'
+        if: github.ref == 'refs/heads/dev/g15-b07-ingress-clearance-review'
         run: npm exec -- playwright install --with-deps chromium
       - name: Capture actual crawler ingress
-        if: github.ref == 'refs/heads/dev/g15-c08-crawler-tapered-limbs-review'
+        if: github.ref == 'refs/heads/dev/g15-b07-ingress-clearance-review'
         shell: bash
         run: |
           set -eu
@@ -165,7 +213,7 @@ jobs:
           import {createHash} from 'node:crypto';
           const out='preview/g15-crawler-ingress';await mkdir(out,{recursive:true});
           const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-          const manifest={commit:process.env.GITHUB_SHA,ownerSource:'033848e11edefa3b1511e51eb22f40cecbe44b7cd057bc3b8b795ea7c1200205',artOnly:true,captures:[]};
+          const manifest={commit:process.env.GITHUB_SHA,ownerSource:'4139eb7938fadb9facb2b8acadb843e3d296444168acda4fb042b13478761136',artOnly:true,captures:[]};
           try{
            const page=await browser.newPage({viewport:{width:980,height:700},deviceScaleFactor:1}),errors=[];
            page.on('pageerror',e=>errors.push(String(e)));
