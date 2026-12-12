@@ -1,0 +1,66 @@
+// G15B06: active crawler world-space solved pose, no simulation authority.
+import {stepFeet,solveTwoLink} from '../../ik.mjs';
+import {sampleBridgeboundReaction} from './bridgebound-reactions.mjs';
+export function sampleBridgeboundCrawler(previous,{snapshot,actorId,rules,reactionState=null,idleHeading=0,scale=.65,reduced=false}={}){
+ const a=snapshot?.creatures?.find(c=>c.id===actorId),r=rules?.crawler,tick=snapshot?.tick;
+ if(snapshot?.mode!=='bridgebound'||snapshot.version!==1||snapshot.status!=='running'||typeof snapshot.runId!=='string'||!snapshot.runId||
+ !Number.isSafeInteger(tick)||tick<0||!Number.isSafeInteger(actorId)||actorId<=0||!a||a.state!=='active'||a.targetable!==true||!(a.hp>0)||
+ rules?.mode!=='bridgebound'||rules.version!==1||r?.id!=='abyssCrawler'||!Number.isFinite(rules.tickSeconds)||rules.tickSeconds<=0||
+ ![a.position?.x,a.position?.y,idleHeading,scale].every(Number.isFinite)||scale<.55||scale>.8)return null;
+ const b=snapshot.bounds;
+ if(![b?.minX,b?.maxX,b?.minZ,b?.maxZ].every(Number.isFinite)||b.minX>=b.maxX||b.minZ>=b.maxZ||a.position.x<b.minX||a.position.x>b.maxX||a.position.y<b.minZ||a.position.y>b.maxZ)return null;
+ const old=previous?.runId===snapshot.runId&&previous.actorId===actorId&&previous.tick<=tick&&previous.scale===scale?previous:null;
+ const x=a.position.x,z=a.position.y,dx=old?x-old.x:0,dz=old?z-old.z:0;
+ const elapsed=old?tick-old.tick:0,travel=Math.hypot(dx,dz),speed=elapsed>0?Math.min(5,travel/elapsed/scale):old?.speed??0;
+ let yaw=travel>1e-6?Math.atan2(dx,dz):old?.yaw??idleHeading;
+ let phase='idle',attackId=null,attackProgress=0,drive=0,load=0;
+ const smooth=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u);};
+ const staggerUntil=a.staggerUntil??0;
+ if(!Number.isSafeInteger(staggerUntil)||staggerUntil<0)return null;
+ const stagger=tick<staggerUntil;
+ if(stagger){
+  if(a.attack!==null||!Number.isSafeInteger(r.interruptRecovery)||r.interruptRecovery<=0||staggerUntil-tick>r.interruptRecovery)return null;
+  phase='stagger';attackProgress=1-(staggerUntil-tick)/r.interruptRecovery;
+ }else if(a.attack){
+  const q=a.attack;
+  if(q.definitionId!=='crawlerBite'||q.targetId!==0||q.hand!==null||!Number.isSafeInteger(q.id)||q.id<=0||
+    ![q.startTick,q.contactTick,q.endTick,r.windup,r.followThrough,r.duration].every(Number.isSafeInteger)||r.windup<2||r.followThrough<1||r.duration<=r.windup+r.followThrough||
+    q.contactTick!==q.startTick+r.windup||q.endTick!==q.startTick+r.duration||tick<q.startTick||tick>=q.endTick||
+    ![q.heading?.x,q.heading?.y].every(Number.isFinite)||Math.abs(Math.hypot(q.heading.x,q.heading.y)-1)>1e-5)return null;
+  const age=tick-q.startTick,expected=age<r.windup?'windup':age===r.windup?'contact':age<=r.windup+r.followThrough?'followThrough':'recovery';
+  if(q.phase!==expected)return null;
+  phase=expected;attackId=q.id;yaw=Math.atan2(q.heading.x,q.heading.y);
+  const gather=Math.floor(r.windup*.55);
+  if(age<=gather){load=smooth(age/gather);attackProgress=age/r.windup;}
+  else if(age<=r.windup){drive=smooth((age-gather)/(r.windup-gather));load=1-drive;attackProgress=age/r.windup;}
+  else if(age<=r.windup+r.followThrough){attackProgress=(age-r.windup)/r.followThrough;drive=1-.65*smooth(attackProgress);}
+  else{attackProgress=(age-r.windup-r.followThrough)/Math.max(1,r.duration-1-r.windup-r.followThrough);drive=.35*(1-smooth(attackProgress));}
+ }else if(speed>1e-6)phase='move';
+ const reaction=sampleBridgeboundReaction(reactionState,{runId:snapshot.runId,tick,actorId,heading:yaw,reduced,committed:attackId!==null&&phase!=='recovery'});
+ // C crawler body supports pitch only. Side recoil moves arms, not actor root.
+ const gain=reduced?.45:1,stun=stagger?1-smooth(attackProgress):0;
+ const pitch=gain*(.28*drive-.12*load-.20*stun+.035*Math.min(speed,1))+(reaction?.pitch??0);
+ const root=[x,0,z],c=Math.cos(yaw),s=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ const world=(v,body=true)=>{
+  const [lx,ly,lz]=v.map(n=>n*scale),Y=body?cp*ly-sp*lz:ly,Z=body?sp*ly+cp*lz:lz;
+  return [x+c*lx+s*Z,Y,z-s*lx+c*Z];
+ };
+ const time=tick*rules.tickSeconds;
+ // Same-tick render/pause does not advance feet or resample movement.
+ const feet=old&&elapsed===0&&travel===0&&old.yaw===yaw?old.feet:stepFeet(old?.feet,{x,z,heading:yaw,scale,t:time,count:4,speed,world:Infinity,reduced});
+ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+ const solve=(v,target,side,arm)=>{
+  const start=world(v),pole=[c*side-s*.35,0,-s*side-c*.35];
+  const q=solveTwoLink(start,target,pole,(arm?16:15)*scale,(arm?12:16)*scale,1);
+  return {root:start,joint:q.knee,end:q.foot,target,clamped:q.clamped};
+ };
+ const arms=[1,-1].map(side=>{
+  const spread=(reaction?.roll??0)*side*8;
+  return solve([side*9,25,1],world([side*(16-4*drive+3*load+3*stun)+spread,15+5*drive+3*stun,4+12*drive-4*load-3*stun]),side,true);
+ });
+ const legs=[1,-1,1,-1].map((side,i)=>{
+  const f=feet.feet[i],target=[clamp(f.x,b.minX,b.maxX),Math.max(0,f.y),clamp(f.z,b.minZ,b.maxZ)];
+  return solve([side*6,17,5-Math.floor(i/2)*8],target,side,false);
+ });
+ return {state:{runId:snapshot.runId,actorId,tick,x,z,yaw,scale,feet,speed},frame:{runId:snapshot.runId,actorId,root,yaw,pitch,scale,arms,legs,phase,attackId,attackProgress,staggerUntil,reactionEventId:reaction?.eventId??null,unreachable:[...arms,...legs].filter(q=>q.clamped).length}};
+}

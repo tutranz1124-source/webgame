@@ -1,0 +1,39 @@
+// Review-only B06 active sampler. Actual A02 core and D08 arena, no fake stage.
+import assert from 'node:assert/strict';import {chromium} from 'playwright';
+const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try{
+ const page=await browser.newPage({viewport:{width:980,height:700}});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(new URL('bridgebound/simulation-review.html',process.env.G15_DEV_URL??'http://127.0.0.1:4174/').href);
+ const result=await page.evaluate(async()=>{
+   const {BridgeboundRun,BRIDGEBOUND_V1:R,BRIDGEBOUND_ANCHORS}=await import('/src/core/bridgebound.ts');
+   const {createArenaReview}=await import('/bridgebound/arena-review.mjs');
+   const {sampleBridgeboundCrawler}=await import('/bridgebound/owner-pins/three-lab/creature/animation/bridgebound-crawler-frame.mjs');
+   const container=document.createElement('div');Object.assign(container.style,{position:'fixed',inset:'0',background:'#12151b',zIndex:'10000'});
+   document.body.append(container);
+   const arena=createArenaReview(container,R,BRIDGEBOUND_ANCHORS,{activeSampler:sampleBridgeboundCrawler});
+   const run=new BridgeboundRun('actual-active-review',0),captures=[];
+   const save=(name,s)=>{arena.render(s);const d=arena.diagnostics();captures.push({name,tick:s.tick,diag:d,png:container.querySelector('canvas').toDataURL('image/png')});};
+   try{
+    arena.render(run.snapshot());
+    for(let i=0;i<900;i++){
+      const events=run.step(),s=run.snapshot();arena.step(s,events);
+      if(s.tick===40)save('climb',s);
+      if(s.tick===97)save('admission',s);
+      if(!captures.some(c=>c.name==='punch')&&events.some(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0&&e.result==='hit'))save('punch',s);
+      if(!captures.some(c=>c.name==='bite')&&events.some(e=>e.kind==='contact'&&e.targetId===0&&e.hpDamage>0))save('bite',s);
+      if(captures.length===4)break;
+    }
+    return captures;
+   }finally{arena.dispose();container.remove();}
+ });
+ assert.equal(result.length,4);assert.deepEqual(errors,[]);
+ assert.ok(result.every(c=>c.diag.activeMarkers===0));
+ assert.ok(result.find(c=>c.name==='admission').diag.crawlers.admissions>0);
+ assert.ok(result.find(c=>c.name==='punch').diag.crawlers.reactionFrames>0);
+ assert.ok(result.find(c=>c.name==='bite').diag.crawlers.contactFrames>0);
+ assert.equal(new Set(result.map(c=>c.png)).size,4);
+ const {writeFile}=await import('node:fs/promises');
+ for(const c of result)await writeFile('artifacts/g15-shell/full-crawler-review-'+c.name+'.png',Buffer.from(c.png.split(',')[1],'base64'));
+ console.log('G15_D08_REAL_ACTIVE_BROWSER',result.map(({png,...c})=>c));
+}finally{await browser.close();}
