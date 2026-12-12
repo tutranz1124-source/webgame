@@ -11,29 +11,39 @@ try{
    const container=document.createElement('div');Object.assign(container.style,{position:'fixed',inset:'0',background:'#12151b',zIndex:'10000'});
    document.body.append(container);
    const arena=createArenaReview(container,R,BRIDGEBOUND_ANCHORS);
-   const run=new BridgeboundRun('actual-active-review',0),captures=[];
+   const run=new BridgeboundRun('actual-active-review',0),captures=[],counts={climb:0,admission:0,punch:0,bite:0,stagger:0};
+   const has=name=>captures.some(c=>c.name===name);
    const save=(name,s)=>{arena.render(s);const d=arena.diagnostics();captures.push({name,tick:s.tick,diag:d,png:container.querySelector('canvas').toDataURL('image/png')});};
    try{
     arena.render(run.snapshot());
     for(let i=0;i<3600;i++){
       const events=run.step(),s=run.snapshot();arena.step(s,events);
-      if(s.tick===40)save('climb',s);
-      if(s.tick===97)save('admission',s);
-      if(!captures.some(c=>c.name==='punch')&&events.some(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0&&e.result==='hit'))save('punch',s);
-      if(!captures.some(c=>c.name==='bite')&&events.some(e=>e.kind==='contact'&&e.targetId===0&&e.hpDamage>0))save('bite',s);
-      if(!captures.some(c=>c.name==='stagger')&&events.some(e=>e.kind==='attackInterrupted'))save('stagger',s);
+      const climb=s.creatures.some(a=>a.state==='climb');
+      const admission=events.some(e=>e.kind==='ingress'&&e.state==='active');
+      const punch=events.some(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0&&e.result==='hit');
+      const bite=events.some(e=>e.kind==='contact'&&e.targetId===0&&e.hpDamage>0);
+      const stagger=events.some(e=>e.kind==='attackInterrupted');
+      for(const [name,yes] of Object.entries({climb,admission,punch,bite,stagger}))if(yes)counts[name]++;
+      if(climb&&!has('climb'))save('climb',s);
+      if(admission&&!has('admission'))save('admission',s);
+      // Prefer a noninterrupting punch, then capture a separate actual stagger.
+      if(punch&&!stagger&&!has('punch'))save('punch',s);
+      if(bite&&!has('bite'))save('bite',s);
+      if(stagger&&!has('stagger'))save('stagger',s);
       if(captures.length===5)break;
     }
-    return captures;
+    return {captures,counts};
    }finally{arena.dispose();container.remove();}
  });
- assert.equal(result.length,5);assert.deepEqual(errors,[]);
- assert.ok(result.every(c=>c.diag.activeMarkers===0));
- assert.ok(result.find(c=>c.name==='admission').diag.crawlers.admissions>0);
- assert.ok(result.find(c=>c.name==='punch').diag.crawlers.reactionFrames>0);
- assert.ok(result.find(c=>c.name==='bite').diag.crawlers.contactFrames>0);
- assert.equal(new Set(result.map(c=>c.png)).size,5);
+ const {captures,counts}=result;
+ console.log('G15_D10_CAPTURE_COVERAGE',counts,captures.map(c=>({name:c.name,tick:c.tick})));
  const {writeFile}=await import('node:fs/promises');
- for(const c of result)await writeFile('artifacts/g15-shell/full-crawler-review-'+c.name+'.png',Buffer.from(c.png.split(',')[1],'base64'));
- console.log('G15_D09_REAL_ACTIVE_BROWSER',result.map(({png,...c})=>c));
+ for(const c of captures)await writeFile('artifacts/g15-shell/full-crawler-review-'+c.name+'.png',Buffer.from(c.png.split(',')[1],'base64'));
+ assert.deepEqual(captures.map(c=>c.name).sort(),['admission','bite','climb','punch','stagger']);assert.deepEqual(errors,[]);
+ assert.ok(captures.every(c=>c.diag.activeMarkers===0));
+ assert.ok(captures.find(c=>c.name==='admission').diag.crawlers.admissions>0);
+ assert.ok(captures.find(c=>c.name==='punch').diag.crawlers.reactionFrames>0);
+ assert.ok(captures.find(c=>c.name==='bite').diag.crawlers.contactFrames>0);
+ assert.equal(new Set(captures.map(c=>c.png)).size,5);
+ console.log('G15_D09_REAL_ACTIVE_BROWSER',captures.map(({png,...c})=>c));
 }finally{await browser.close();}
