@@ -18,6 +18,26 @@ export const BRIDGEBOUND_V1 = Object.freeze({
   xpPerLevel: 120
 } as const);
 const R = BRIDGEBOUND_V1;
+// Opt-in encounter profile: preserve the verified steady opening as a control.
+// Each 540-tick cycle issues four orders, equal to steady late-game demand.
+export const BRIDGEBOUND_SIEGE=Object.freeze({
+  startTick:7201,cycleTicks:540,
+  motifs:Object.freeze({
+    pincer:Object.freeze([45,225,45,225] as const),
+    pack:Object.freeze([15,30,270,225] as const)
+  })
+});
+export type BridgeboundEncounterProfile='steady'|'siege';
+type SiegeMotif=keyof typeof BRIDGEBOUND_SIEGE.motifs;
+export function bridgeboundSiegeOrder(seed:number,ordinal:number) {
+  if(!Number.isSafeInteger(seed)||!Number.isSafeInteger(ordinal)||ordinal<0)throw new RangeError('Invalid siege order');
+  const cycle=Math.floor(ordinal/4),slot=ordinal%4;
+  const motif:SiegeMotif=cycle%2===0?'pincer':'pack';
+  const column=((seed%3+3)%3+cycle%3)%3;
+  const side=(slot%2+((seed%2+2)%2))%2;
+  return {ordinal,cycle,slot,motif,preferredAnchor:column+side*3,
+    interval:BRIDGEBOUND_SIEGE.motifs[motif][slot]};
+}
 // The catalog is the sole source for skill labels, costs and mechanics.
 export const BRIDGEBOUND_SKILLS = Object.freeze({
   doubleStrike:Object.freeze({id:'doubleStrike',name:'Double Strike',branch:'technique',cost:1,
@@ -56,13 +76,14 @@ type Attack = { id:number; definitionId:'gauntletStraight'|'crawlerBite'; target
   startTick:number; heading:Vec; hand:Hand; doubleStrike:boolean; element:BridgeboundElementId|null; resonant:boolean };
 type Actor = { id:number; hp:number; position:Vec; state:BridgeboundIngress;
   stageTick:number; queuedTick:number; anchor:number|null; attempts:number; attack:Attack|null;
-  staggerUntil:number; staggerUsed:boolean; burn:Burn|null };
+  staggerUntil:number; staggerUsed:boolean; burn:Burn|null; preferredAnchor:number|null; siegeOrderId:number|null };
 export type BridgeboundAttackView = Readonly<Attack & { phase:BridgeboundPhase; contactTick:number; endTick:number; windowId:0|1; phaseStartTick:number; windows:readonly ContactWindow[] }>;
 export type BridgeboundActorView = Readonly<Omit<Actor,'attack'> & {
   attack:BridgeboundAttackView|null; targetable:boolean; stageDuration:number|null }>;
 export type BridgeboundEvent = Readonly<{
   runId:string; eventId:number; tick:number;
 } & (
+  { kind:'siegeOrder'; orderId:number; cycle:number; slot:number; motif:SiegeMotif; preferredAnchor:number; nextOrderTick:number; actorId:number|null } |
   { kind:'ingress'; actorId:number; state:BridgeboundIngress|'aborted'; anchor:number|null } |
   { kind:'attackStarted'; sourceId:number; attack:BridgeboundAttackView } |
   { kind:'contact'; attackId:number; windowId:0|1; hand:Hand; definitionId:Attack['definitionId'];
@@ -134,6 +155,10 @@ export class BridgeboundRun {
   private anchorCursor:number;
   private xp=0;
   private nextSpawnTick=1;
+  private siegeIssued=0;
+  private siegeDropped=0;
+  readonly encounterProfile:BridgeboundEncounterProfile;
+  private readonly seed:number;
   private skills=new Set<BridgeboundSkillId>();
   private guarding=false;
   private stationary=true;
@@ -147,9 +172,10 @@ export class BridgeboundRun {
   private events:BridgeboundEvent[]=[];
   private engagement:{id:number;distance:number}|null=null;
   private nextHand:'left'|'right'='left';
-  constructor(runId:string,seed=0) {
+  constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady') {
     if(typeof runId!=='string'||!runId.trim()||!Number.isSafeInteger(seed))throw new RangeError('Invalid run identity or seed');
-    this.runId=runId;
+    if(encounterProfile!=='steady'&&encounterProfile!=='siege')throw new RangeError('Invalid encounter profile');
+    this.runId=runId;this.seed=seed;this.encounterProfile=encounterProfile;
     this.anchorCursor=((seed%6)+6)%6;
   }
   setPaused(paused:boolean):void { this.paused=paused; }
@@ -177,7 +203,9 @@ export class BridgeboundRun {
   snapshot() {
     return { mode:R.mode, version:R.version, runId:this.runId, tick:this.tick,
       paused:this.paused, status:this.defeated?'defeat' as const:'running' as const,
-      bounds:R.bounds, weaponId:R.weapon.id, xp:this.xp, kills:this.kills, aborted:this.aborted,
+      bounds:R.bounds, weaponId:R.weapon.id, encounterProfile:this.encounterProfile,
+      siege:{issued:this.siegeIssued,dropped:this.siegeDropped,accepted:this.siegeIssued-this.siegeDropped,nextOrderTick:this.nextSpawnTick,
+        motif:this.siegeIssued?bridgeboundSiegeOrder(this.seed,this.siegeIssued-1).motif:null}, xp:this.xp, kills:this.kills, aborted:this.aborted,
       level:1+Math.floor(this.xp/R.xpPerLevel), earnedSkillPoints:Math.floor(this.xp/R.xpPerLevel),
       availableSkillPoints:this.availablePoints(),
       signature:this.element?{...BRIDGEBOUND_SIGNATURES[this.element],unlocked:this.skills.has('resonantImpact'),charge:this.signatureCharge}:null,
@@ -200,14 +228,7 @@ export class BridgeboundRun {
     this.purchase(input.purchase);
     this.attune(input.attune);
     const previous=copy(this.hero.position);
-    if(this.tick>=this.nextSpawnTick){
-      this.nextSpawnTick=this.tick+(this.tick>=R.ingress.pressureStart?R.ingress.pressureInterval:R.ingress.spawnInterval);
-      if(this.actors.length<R.ingress.maxActors){
-      const a:Actor={id:this.nextActor++,hp:R.crawler.hp,position:{x:600,y:600},
-        state:'queued',stageTick:this.tick,queuedTick:this.tick,anchor:null,attempts:0,attack:null,staggerUntil:0,staggerUsed:false,burn:null};
-      this.actors.push(a);this.ingress(a,'queued');
-      }
-    }
+    this.advanceSpawn();
     this.advanceIngress();
     this.advanceBurns();
     const manual=normalize(input.movement??{x:0,y:0});
@@ -225,6 +246,24 @@ export class BridgeboundRun {
       this.advanceCrawler(a);
     }
     return this.events.slice();
+  }
+  private advanceSpawn():void {
+    if(this.tick<this.nextSpawnTick)return;
+    const order=this.encounterProfile==='siege'&&this.tick>=BRIDGEBOUND_SIEGE.startTick?
+      bridgeboundSiegeOrder(this.seed,this.siegeIssued++):null;
+    this.nextSpawnTick=this.tick+(order?.interval??(this.tick>=R.ingress.pressureStart?R.ingress.pressureInterval:R.ingress.spawnInterval));
+    const actorId=this.actors.length<R.ingress.maxActors?this.nextActor++:null;
+    if(order){
+      if(actorId===null)this.siegeDropped++;
+      this.emit({kind:'siegeOrder',orderId:order.ordinal,cycle:order.cycle,slot:order.slot,motif:order.motif,
+        preferredAnchor:order.preferredAnchor,nextOrderTick:this.nextSpawnTick,actorId});
+    }
+    // Full queue drops demand. No arrears, bypass or artificial XP.
+    if(actorId===null)return;
+    const a:Actor={id:actorId,hp:R.crawler.hp,position:{x:600,y:600},
+      state:'queued',stageTick:this.tick,queuedTick:this.tick,anchor:null,attempts:0,attack:null,
+      staggerUntil:0,staggerUsed:false,burn:null,preferredAnchor:order?.preferredAnchor??null,siegeOrderId:order?.ordinal??null};
+    this.actors.push(a);this.ingress(a,'queued');
   }
   private emit(body:EventBody):void {
     this.events.push({...body,runId:this.runId,eventId:this.nextEvent++,tick:this.tick} as BridgeboundEvent);
@@ -247,7 +286,7 @@ export class BridgeboundRun {
         if(this.tick-a.queuedTick>=R.ingress.queueTimeout||a.attempts>=R.ingress.maxAttempts){this.abort(a);continue;}
         if(this.actors.filter(b=>b.state!=='queued').length>=R.ingress.maxCommitted)continue;
         for(let i=0;i<6;i++){
-          const index=(this.anchorCursor+i)%6,p=anchorPoint(index);
+          const index=((a.preferredAnchor??this.anchorCursor)+i)%6,p=anchorPoint(index);
           if(this.actors.some(b=>b!==a&&b.state!=='active'&&b.anchor===index)||!this.clearLanding(p,a))continue;
           this.anchorCursor=(index+1)%6;a.anchor=index;a.position=p;a.attempts++;
           // Reservation is atomic with the climb transition; no combat actor yet.

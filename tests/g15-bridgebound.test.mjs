@@ -365,3 +365,68 @@ test('earned resonance unlock and bounded contact-driven signature matrix',()=>{
   }
   console.log('G15_SIGNATURE_MATRIX',JSON.stringify(rows));
 });
+
+test('siege profile preserves verified opening and bounded deterministic order budget',()=>{
+  const steady=new BridgeboundRun('same',1),siege=new BridgeboundRun('same',1,'siege');
+  for(let i=0;i<7200;i++){
+    const s=steady.snapshot(),skill=s.skills.find(k=>k.available&&k.id!=='resonantImpact');
+    const input={purchase:skill?{runId:s.runId,skillId:skill.id}:undefined};
+    assert.deepEqual(steady.step(input),siege.step(input));
+    const a=steady.snapshot(),b=siege.snapshot();
+    assert.deepEqual(a.player,b.player);assert.deepEqual(a.creatures,b.creatures);assert.equal(a.xp,b.xp);
+  }
+  assert.equal(siege.snapshot().siege.issued,0);
+  assert.throws(()=>new BridgeboundRun('bad',0,'bogus'));
+});
+test('siege motifs preserve ingress budgets, real overlap and elemental receipt provenance',()=>{
+  const rows=[];let totalMulti=0,totalSeismicInterrupt=0;
+  for(const seed of [0,1,2])for(const element of [null,'fire','earth'])for(const resonance of element?[false,true]:[false]){
+    const run=new BridgeboundRun('siege-'+seed+'-'+element+'-'+resonance,seed,'siege');
+    const events=[],orders=[],admitted=new Set();let maxActive=0,maxClimbing=0,incoming=0,overlapTicks=0;
+    for(let i=0;i<18000;i++){
+      const s=run.snapshot(),skill=s.skills.find(k=>k.available&&(resonance||k.id!=='resonantImpact'));
+      const es=run.step({purchase:skill?{runId:s.runId,skillId:skill.id}:undefined,
+        attune:element&&s.attunementAvailable?{runId:s.runId,element}:undefined});
+      events.push(...es);
+      for(const e of es){
+        if(e.kind==='siegeOrder')orders.push(e);
+        if(e.kind==='ingress'&&e.state==='active')admitted.add(e.actorId);
+        if(e.kind==='contact'){
+          assert.ok(e.sourceId===0||admitted.has(e.sourceId));
+          assert.ok(e.targetId===0||admitted.has(e.targetId));
+          if(e.targetId===0)incoming+=e.hpDamage;
+        }
+      }
+      const p=run.snapshot(),active=p.creatures.filter(a=>a.targetable).length,climbing=p.creatures.filter(a=>a.state==='climb').length;
+      if(active>1&&p.tick>=7201)overlapTicks++;
+      maxActive=Math.max(maxActive,active);maxClimbing=Math.max(maxClimbing,climbing);
+      assert.ok(p.creatures.length<=R.ingress.maxActors);
+      assert.ok(p.creatures.filter(a=>a.state!=='queued').length<=R.ingress.maxCommitted);
+      const anchors=p.creatures.filter(a=>a.anchor!==null).map(a=>a.anchor);
+      assert.equal(new Set(anchors).size,anchors.length);
+      assert.equal(p.player.hp,R.player.hp-incoming);
+      if(p.status==='defeat')break;
+    }
+    const s=run.snapshot(),index=new Map(events.map(e=>[e.eventId,e]));
+    assert.ok(orders.length>=8);assert.ok(maxActive>=2&&maxClimbing>=2&&overlapTicks>0);
+    assert.equal(s.siege.issued,orders.length);
+    assert.equal(s.siege.dropped,orders.filter(e=>e.actorId===null).length);
+    assert.equal(s.siege.accepted,orders.filter(e=>e.actorId!==null).length);
+    for(let i=0;i<orders.length;i++){
+      const e=orders[i];assert.equal(e.orderId,i);assert.equal(e.slot,i%4);
+      assert.equal(e.motif,Math.floor(i/4)%2===0?'pincer':'pack');
+      assert.ok(e.preferredAnchor>=0&&e.preferredAnchor<6);
+      if(i+1<orders.length)assert.equal(orders[i+1].tick,e.nextOrderTick);
+      if(i+4<orders.length)assert.equal(orders[i+4].tick,e.tick+540);
+      if(e.actorId!==null)assert.ok(events.some(x=>x.kind==='ingress'&&x.state==='queued'&&x.actorId===e.actorId&&x.tick===e.tick));
+    }
+    const kills=events.filter(e=>e.kind==='kill');
+    assert.equal(new Set(kills.map(e=>e.actorId)).size,kills.length);assert.equal(s.xp,kills.length*R.crawler.xp);
+    const multi=events.filter(e=>e.kind==='signatureReleased'&&e.targetIds.length>1).length;
+    const seismic=events.filter(e=>e.kind==='attackInterrupted'&&index.get(e.causedByEventId)?.kind==='signatureDamage').length;
+    for(const e of events.filter(e=>e.kind==='signatureDamage'))assert.ok(admitted.has(e.actorId));
+    totalMulti+=multi;totalSeismicInterrupt+=seismic;
+    rows.push({seed,element,resonance,seconds:s.tick/60,hp:s.player.hp,kills:s.kills,orders:orders.length,dropped:s.siege.dropped,maxActive,maxClimbing,overlapTicks,multi,seismic});
+  }
+  console.log('G15_SIEGE_MATRIX',JSON.stringify({rows,totalMulti,totalSeismicInterrupt}));
+});
