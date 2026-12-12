@@ -1,0 +1,13 @@
+# G15 isolated owner source pins
+Exact B03 transitive module closure from C05 verified composition 7ef1539ed80582a1820d289548d8b42c704334c755339943d3424e96f516fcd7. Relocated without byte edits to preserve relative imports and avoid changing the legacy animation modules (notably humanoid-posture and weapon-choreography). This is a versioned presentation dependency, not a fork of gameplay. Do not modify copied modules locally; replace as a verified owner-approved closure. C05 model uses existing exact C render-frame and humanoid-study, C03 equipment bank and C02 art; C04 stone uses actual A bounds/anchors.
+- `bridgebound/owner-pins/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs`: `a339525e88514409f39ddb97e6ce760b6bfefa9d805727fd4cebb504dc9945be`
+- `bridgebound/owner-pins/three-lab/creature/animation/bridgebound-gauntlet-pose.mjs`: `570f356dd7d9757a999f2f792d786792f06c3958662b3cbe3612a7167cbc03d7`
+- `bridgebound/owner-pins/three-lab/creature/animation/bridgebound-reactions.mjs`: `6e5dcd2ac15deb944d8d98ba3c90e6fa992eb6288fa69475a285671ed570af3e`
+- `bridgebound/owner-pins/three-lab/creature/animation/humanoid-posture.mjs`: `66b031b6ba4be6facbf1e038ddf4a475fc42c02040fb5aa63f4ba0dd97b457ea`
+- `bridgebound/owner-pins/three-lab/creature/animation/humanoid-kinematics.mjs`: `8d9310edcc8c77485d2cba712ce8a9e4454913f531836c60930aeef99bc6af83`
+- `bridgebound/owner-pins/three-lab/creature/animation/starter-motion.mjs`: `288d3721a60fd07a77ce1bb099105caa2495b0adcdebb38223064307075c7724`
+- `bridgebound/owner-pins/three-lab/creature/animation/weapon-choreography.mjs`: `d8e341109c01dab9ecc18bd99cb0007a3e582d92ddae3152f6cbafba2807c082`
+- `bridgebound/owner-pins/three-lab/ik.mjs`: `0f9834050ee3ffe350f605e46dab2552df27436c3865ce18c15c6fb386b070c2`
+- `experiments/three-lab/creature/bridgebound-warrior-model.mjs`: `5d40c3b394238c43350d9eca347cb0a8005e06351f7fcbe814a3e88a75558b62`
+- `experiments/three-lab/creature/bridgebound-equipment-bank.mjs`: `854409b65790fced74aff080048dfbaeeb4d9c6dfbe6ade9b78deb2113b079c3`
+- `experiments/three-lab/world/bridgebound-stone-bridge.mjs`: `b71fc303a6ef28d542510bcd447759acb60c182e252d613727af494b448e26a1`

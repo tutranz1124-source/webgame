@@ -1,5 +1,7 @@
 // Development-only spatial renderer. No gameplay decisions, no invented climb pose.
 import * as THREE from 'three';
+import {createBridgeboundStoneBridge} from '../experiments/three-lab/world/bridgebound-stone-bridge.mjs';
+import {createWarriorPresentation} from './warrior-presentation.mjs';
 import {advanceBridgeboundReactions} from '../experiments/three-lab/creature/animation/bridgebound-reactions.mjs';
 export function createArenaReview(container,rules,anchors){
   const bounds=rules.bounds,centerX=(bounds.minX+bounds.maxX)/2,centerZ=(bounds.minZ+bounds.maxZ)/2;
@@ -8,18 +10,13 @@ export function createArenaReview(container,rules,anchors){
   const camera=new THREE.PerspectiveCamera(40,1,1,3000);
   const target=new THREE.Vector3(centerX,0,centerZ);
   const resources=[],own=x=>{resources.push(x);return x;};
-  let renderer,observer,disposed=false,reaction=null,runId=null,contacts=0,latest=null;
+  let renderer,observer,stone,warrior,disposed=false,reaction=null,runId=null,contacts=0,latest=null;
   const actors=new Map(),effects=[];
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // Boundary lines only: not a replacement for C04 stone geometry.
-  const line=(points,color)=>{
-    const g=own(new THREE.BufferGeometry().setFromPoints(points));
-    const m=own(new THREE.LineBasicMaterial({color}));
-    const l=new THREE.Line(g,m);scene.add(l);return l;
-  };
-  line([[bounds.minX,0,bounds.minZ],[bounds.maxX,0,bounds.minZ],[bounds.maxX,0,bounds.maxZ],[bounds.minX,0,bounds.maxZ],[bounds.minX,0,bounds.minZ]].map(v=>new THREE.Vector3(...v)),0xa8a6a1);
+  scene.add(new THREE.HemisphereLight(0xdce5ff,0x514236,2.1));
+  const key=new THREE.DirectionalLight(0xffe0b5,2.8);key.position.set(centerX-100,180,centerZ+100);key.target.position.copy(target);scene.add(key,key.target);
+  const rim=new THREE.DirectionalLight(0x94baff,1.6);rim.position.set(centerX+100,110,centerZ-120);rim.target.position.copy(target);scene.add(rim,rim.target);
   const markerGeo=own(new THREE.SphereGeometry(1,12,8));
-  const playerMat=own(new THREE.MeshBasicMaterial({color:0x9cd7f4}));
   const activeMat=own(new THREE.MeshBasicMaterial({color:0xe99175}));
   const ingressMat=own(new THREE.MeshBasicMaterial({color:0xc6a66a,wireframe:true}));
   const anchorMat=own(new THREE.MeshBasicMaterial({color:0x766b56}));
@@ -37,7 +34,7 @@ export function createArenaReview(container,rules,anchors){
   function reset(id){
     for(const mesh of actors.values())scene.remove(mesh);
     actors.clear();for(const e of effects){e.mesh.visible=false;e.until=0;e.eventId=0;}
-    reaction=null;contacts=0;runId=id;
+    reaction=null;contacts=0;runId=id;warrior?.reset();
   }
   function step(s,events){
     if(disposed)return;
@@ -45,6 +42,7 @@ export function createArenaReview(container,rules,anchors){
     const next=advanceBridgeboundReactions(reaction,s,events);
     if(!next||next.gap)throw Error('Invalid B03 receipt stream');
     reaction=next.state;
+    warrior.step(s,reaction);
     for(const hit of next.accepted){
       const receipt=events.find(e=>e.eventId===hit.eventId);
       if(!receipt)throw Error('Missing accepted receipt');
@@ -64,9 +62,10 @@ export function createArenaReview(container,rules,anchors){
   function render(s){
     if(disposed)return;
     latest=s;
-    if(!s){reset(null);renderer.render(scene,camera);return;}
+    if(!s){reset(null);frameCamera(null);renderer.render(scene,camera);return;}
     if(runId!==s.runId)reset(s.runId);
-    const visible=new Set([0]);updateActor(0,s.player.position,rules.player.radius,playerMat);
+    const visible=new Set();
+    warrior.step(s,reaction);
     for(const a of s.creatures){
       if(a.state==='queued')continue;
       // Preactive logical reservation marker only, not physical climb animation.
@@ -78,28 +77,40 @@ export function createArenaReview(container,rules,anchors){
       const age=12-(e.until-s.tick);
       e.mesh.scale.setScalar(reduced?1:1+Math.max(0,age)/12);
     }
+    frameCamera(s);
     renderer.render(scene,camera);
+  }
+  function frameCamera(s){
+    const aspect=camera.aspect;
+    // Follow the hero at a readable scale; frame the full deck when idle.
+    target.set(s?s.player.position.x:centerX,s?20:-12,s?s.player.position.y:centerZ);
+    const half=Math.min(THREE.MathUtils.degToRad(20),Math.atan(Math.tan(THREE.MathUtils.degToRad(20))*aspect));
+    const span=s?Math.hypot(150,100):Math.hypot(width,depth)*.58;
+    const distance=span/Math.sin(half);
+    camera.position.copy(target).add(new THREE.Vector3(0,.70,.714).normalize().multiplyScalar(distance));
+    camera.lookAt(target);camera.updateProjectionMatrix();
   }
   function resize(){
     const rect=container.getBoundingClientRect();if(rect.width<1||rect.height<1)return;
     const aspect=rect.width/rect.height;
     renderer.setPixelRatio(Math.min(1.5,window.devicePixelRatio||1));renderer.setSize(rect.width,rect.height,false);
     camera.aspect=aspect;
-    const half=Math.min(THREE.MathUtils.degToRad(20),Math.atan(Math.tan(THREE.MathUtils.degToRad(20))*aspect));
-    const distance=Math.hypot(width,depth)*.55/Math.sin(half);
-    camera.position.copy(target).add(new THREE.Vector3(0,.86,.51).normalize().multiplyScalar(distance));
-    camera.lookAt(target);camera.updateProjectionMatrix();render(latest);
+    frameCamera(latest);render(latest);
   }
   function dispose(){
     if(disposed)return;disposed=true;observer?.disconnect();renderer?.domElement.remove();
+    warrior?.dispose();stone?.dispose();
     for(const r of resources.reverse())r.dispose();
     renderer?.dispose();renderer?.forceContextLoss();scene.clear();
   }
   try{
+    stone=createBridgeboundStoneBridge(THREE,scene,bounds,anchors,{quality:'high'});
+    warrior=createWarriorPresentation(THREE,scene,rules,{reduced});
     renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'low-power'});
+    renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;
     Object.assign(renderer.domElement.style,{width:'100%',height:'100%',display:'block'});
     renderer.domElement.setAttribute('aria-hidden','true');container.append(renderer.domElement);
     observer=new ResizeObserver(resize);observer.observe(container);resize();
-    return {step,render,dispose,diagnostics:()=>({cursor:reaction?.cursor??0,contacts,actorCount:actors.size,activeEffects:effects.filter(e=>e.mesh.visible).length})};
+    return {step,render,dispose,diagnostics:()=>({cursor:reaction?.cursor??0,contacts,actorCount:actors.size+(warrior.root.visible?1:0),bridgeInstances:stone.layout.instanceCount,warrior:warrior.diagnostics(),activeEffects:effects.filter(e=>e.mesh.visible).length})};
   }catch(error){dispose();throw error;}
 }

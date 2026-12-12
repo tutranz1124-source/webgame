@@ -1,0 +1,36 @@
+// D host adapter: A owns coordinates/time, B owns pose, C owns model.
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {createBridgeboundWarrior,BRIDGEBOUND_WARRIOR_JOINTS,bridgeboundWarriorAnchors} from '../experiments/three-lab/creature/bridgebound-warrior-model.mjs';
+import {sampleBridgeboundGauntletFrame} from './owner-pins/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs';
+export function createWarriorPresentation(THREE,scene,rules,{reduced=false}={}){
+  const model=createBridgeboundWarrior(THREE,mergeGeometries),root=model.root;
+  const anchors=bridgeboundWarriorAnchors(),joints=BRIDGEBOUND_WARRIOR_JOINTS;
+  scene.add(root);root.scale.setScalar(1);
+  let pose=null,prior=null,runId=null,tick=-1,frames=0,contactFrames=0,reactionFrames=0,disposed=false;
+  function reset(){
+    pose=null;prior=null;runId=null;tick=-1;frames=contactFrames=reactionFrames=0;
+    model.update(null);
+  }
+  function step(snapshot,reactionState){
+    if(disposed)return;
+    if(snapshot.runId!==runId||snapshot.tick<tick){reset();runId=snapshot.runId;}
+    if(snapshot.tick===tick)return;
+    tick=snapshot.tick;
+    const p=snapshot.player.position;
+    const dx=prior?p.x-prior.x:0,dz=prior?p.y-prior.y:0,speed=Math.min(5,Math.hypot(dx,dz));
+    const idleHeading=speed>.001?Math.atan2(dx,dz):pose?.frame.heading??0;
+    const next=sampleBridgeboundGauntletFrame(pose?.state,{snapshot,rules,joints,anchors,reactionState,scale:1,speed,idleHeading,reduced});
+    root.position.set(p.x,0,p.y);prior={...p};
+    if(!next){
+      if(snapshot.status==='running')throw Error('Unsupported warrior frame');
+      pose=null;model.update(null);return;
+    }
+    root.rotation.y=next.frame.heading;
+    if(!model.update(next.frame))throw Error('Invalid warrior art frame');
+    pose=next;frames++;
+    if(next.frame.phase==='contact')contactFrames++;
+    if(next.frame.reactionEventId!==null)reactionFrames++;
+  }
+  function dispose(){if(disposed)return;disposed=true;model.dispose();}
+  return {root,step,reset,dispose,diagnostics:()=>({frames,contactFrames,reactionFrames,visible:root.visible,tick,attackId:pose?.frame.attackId??null,reactionEventId:pose?.frame.reactionEventId??null})};
+}

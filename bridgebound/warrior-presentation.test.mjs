@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {BridgeboundRun,BRIDGEBOUND_V1 as R,BRIDGEBOUND_ANCHORS} from '../src/core/bridgebound.ts';
+import {advanceBridgeboundReactions} from '../experiments/three-lab/creature/animation/bridgebound-reactions.mjs';
+import {createBridgeboundStoneBridge} from '../experiments/three-lab/world/bridgebound-stone-bridge.mjs';
+import {createWarriorPresentation} from './warrior-presentation.mjs';
+test('D host composes exact A01 B03 C05 live warrior and C04 stone bridge',()=>{
+  const scene=new THREE.Scene(),stone=createBridgeboundStoneBridge(THREE,scene,R.bounds,BRIDGEBOUND_ANCHORS);
+  const hero=createWarriorPresentation(THREE,scene,R),run=new BridgeboundRun('actual',0);
+  let reaction=null,out=0,incoming=0;
+  try{
+    hero.step(run.snapshot(),null);
+    for(let i=0;i<3600;i++){
+      const events=run.step(),s=run.snapshot();
+      const next=advanceBridgeboundReactions(reaction,s,events);assert.equal(next.gap,false);reaction=next.state;
+      hero.step(s,reaction);
+      const diag=hero.diagnostics();hero.step(s,reaction);assert.deepEqual(hero.diagnostics(),diag);
+      assert.deepEqual(hero.root.position.toArray(),[s.player.position.x,0,s.player.position.y]);
+      if(s.status==='defeat'){assert.equal(hero.root.visible,false);break;}
+      assert.equal(hero.root.visible,true);
+      for(const e of events)if(e.kind==='contact'&&e.hpDamage>0){
+        if(e.sourceId===0){out++;assert.equal(diag.attackId,e.attackId);}
+        if(e.targetId===0){incoming++;assert.equal(diag.reactionEventId,e.eventId);}
+      }
+    }
+    assert.ok(out>0&&incoming>0);
+    const diag=hero.diagnostics();assert.ok(diag.contactFrames>=out&&diag.reactionFrames>=incoming);
+    assert.equal(stone.layout.instanceCount,173);
+    assert.deepEqual(stone.layout.bounds,R.bounds);
+    hero.step(new BridgeboundRun('fresh',0).snapshot(),null);
+    assert.equal(hero.diagnostics().contactFrames,0);assert.equal(hero.diagnostics().frames,1);
+    console.log('G15_D06_ACTUAL',JSON.stringify({out,incoming,...diag}));
+  }finally{hero.dispose();stone.dispose();}
+  assert.equal(scene.children.length,0);
+});
