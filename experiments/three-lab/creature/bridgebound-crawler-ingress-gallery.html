@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Actual crawler ingress art review</title><style>body{margin:0;background:#171b20;color:#ddd;font:14px system-ui}canvas{display:block}#label{position:absolute;top:12px;left:16px;pointer-events:none}</style></head><body><div id="label"></div><script type="module">
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {BridgeboundRun,BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS} from '../../../src/core/bridgebound.ts';
+import {sampleBridgeboundIngress} from './animation/bridgebound-ingress.mjs';
+import {createBridgeboundStoneBridge} from '../world/bridgebound-stone-bridge.mjs';
+import {createBridgeboundCrawler} from './bridgebound-crawler-model.mjs';
+const q=new URLSearchParams(location.search),side=q.get('side')??'north',blocked=q.get('blocked')==='1',state=q.get('state')??'climb',fraction=Number(q.get('fraction')??.5);
+if(!['north','south'].includes(side)||!['climb','crest','land','retract'].includes(state)||!Number.isFinite(fraction)||fraction<0||fraction>=1||blocked&&side!=='north')throw Error('Bad review selection');
+const run=new BridgeboundRun('crawler-art',side==='north'?1:4);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x1b2028);
+const bridge=createBridgeboundStoneBridge(THREE,scene,BRIDGEBOUND_V1.bounds,BRIDGEBOUND_ANCHORS),crawler=createBridgeboundCrawler(THREE,mergeGeometries);scene.add(crawler.root);
+let frame=null,chosen=null;
+for(let i=0;i<160;i++){
+ const events=run.step(blocked&&i>=1&&i<=22?{autoEngage:false,movement:{x:0,y:-1}}:{autoEngage:false}),s=run.snapshot(),a=s.creatures.find(c=>c.id===1);
+ if(!a||a.state!==state||s.tick-a.stageTick!==Math.floor(a.stageDuration*fraction))continue;
+ const entry=bridge.layout.entries.find(e=>e.index===a.anchor);
+ frame=sampleBridgeboundIngress(s,1,entry);chosen={tick:s.tick,stage:a.state,side:entry.side,targetable:a.targetable,attack:a.attack,anchor:entry.index,events:events.length};
+ break;
+}
+if(!frame||chosen.side!==side||chosen.targetable||chosen.attack!==null||!crawler.update(frame))throw Error('No actual preactive pose');
+scene.updateMatrixWorld(true);
+// Exact mesh vertex samples inside strict interior of structural boxes.
+// Not a continuous triangle intersection or physics certificate.
+const solids=['deck','wall','support'].flatMap(k=>bridge.layout.groups[k]),v=new THREE.Vector3(),overlaps={core:0,limb:0,face:0,pad:0};
+crawler.root.traverse(o=>{if(!o.isMesh||!o.visible)return;
+ const p=o.geometry.attributes.position,key=o.name==='crawler-core'?'core':o.name.endsWith('-end')?'pad':/^crawler-(arm|leg)-/.test(o.name)?'limb':'face';
+ for(let i=0;i<p.count;i++){
+  v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);
+  if(solids.some(r=>Math.abs(v.x-r.x)<r.sx/2-.05&&Math.abs(v.y-r.y)<r.sy/2-.05&&Math.abs(v.z-r.z)<r.sz/2-.05))overlaps[key]++;
+ }
+});
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setPixelRatio(1);renderer.setSize(980,700);document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(37,980/700,1,1800),[x,y,z]=frame.root,out=side==='north'?-1:1;
+camera.position.set(x+75,y+55,z+out*110);camera.lookAt(x,y+9,z);
+scene.add(new THREE.HemisphereLight(0xcbd6e4,0x77706c,2));const key=new THREE.DirectionalLight(0xffe0b5,2.5);key.position.set(x+80,100,z+out*100);scene.add(key);
+const fill=new THREE.DirectionalLight(0x9bbddd,1.4);fill.position.set(x-80,50,z-out*60);scene.add(fill);
+renderer.render(scene,camera);document.querySelector('#label').textContent='Actual ingress · '+state+' · tick '+chosen.tick;
+document.body.dataset.evidence=JSON.stringify({...chosen,blocked,fraction,overlaps,root:frame.root});document.body.dataset.ready='true';
+window.addEventListener('pagehide',()=>{crawler.dispose();bridge.dispose();renderer.dispose();},{once:true});
+</script></body></html>
