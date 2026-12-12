@@ -1,0 +1,104 @@
+name: G15 D10 defeat result review
+on:
+  push:
+    branches: [dev/g15-d10-run-result-review]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact source
+        shell: bash
+        run: |
+          case "${#GITHUB_SHA}" in
+            40) format=sha1 ;;
+            64) format=sha256 ;;
+            *) exit 1 ;;
+          esac
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" || git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Verify approved C02 equipment source
+        run: test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-art.mjs)" = "618bbd3775290e34f28a36233b1b666559ed94c0a511076ea21c18e595f11e3d"
+      - name: Verify exact approved A03 source and geometry
+        run: |
+          test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = "6a279bf1e57e9253a0e4f36cf0c88701c616c7d23cccf6c3a93f5f1323d1142e"
+          test "$(git rev-parse HEAD:src/core/feasibility.ts)" = "58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a"
+          test "$(git rev-parse HEAD:tests/g15-bridgebound.test.mjs)" = "804d04fec1cacdb90c09dd3a8b3e5023646f676c821a77efedfbefe06b21d67c"
+      - name: Verify approved B03 reaction source
+        run: test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reactions.mjs)" = "6e5dcd2ac15deb944d8d98ba3c90e6fa992eb6288fa69475a285671ed570af3e"
+      - name: Verify isolated B03 closure and exact C04/C05 dependencies
+        run: |
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs)" = "7b76cc65d9c3a9d939e1dad9c722676246aeda5f9412026a4e042a72e0f8e394"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-gauntlet-pose.mjs)" = "570f356dd7d9757a999f2f792d786792f06c3958662b3cbe3612a7167cbc03d7"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-reactions.mjs)" = "6e5dcd2ac15deb944d8d98ba3c90e6fa992eb6288fa69475a285671ed570af3e"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/humanoid-posture.mjs)" = "66b031b6ba4be6facbf1e038ddf4a475fc42c02040fb5aa63f4ba0dd97b457ea"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/humanoid-kinematics.mjs)" = "8d9310edcc8c77485d2cba712ce8a9e4454913f531836c60930aeef99bc6af83"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/starter-motion.mjs)" = "288d3721a60fd07a77ce1bb099105caa2495b0adcdebb38223064307075c7724"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/weapon-choreography.mjs)" = "d8e341109c01dab9ecc18bd99cb0007a3e582d92ddae3152f6cbafba2807c082"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/ik.mjs)" = "0f9834050ee3ffe350f605e46dab2552df27436c3865ce18c15c6fb386b070c2"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-model.mjs)" = "5d40c3b394238c43350d9eca347cb0a8005e06351f7fcbe814a3e88a75558b62"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-equipment-bank.mjs)" = "854409b65790fced74aff080048dfbaeeb4d9c6dfbe6ade9b78deb2113b079c3"
+          test "$(git rev-parse HEAD:experiments/three-lab/world/bridgebound-stone-bridge.mjs)" = "b71fc303a6ef28d542510bcd447759acb60c182e252d613727af494b448e26a1"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/hero-render-frame.mjs)" = "9453ab13aedc3127ba62ac73697c4089184f630657e110c1923c2f75f7024eb7"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/hero-humanoid-study.mjs)" = "74b63e4e5e58d01287990003969c9755a8ceb87a49af8560df6ea0bd943827d5"
+      - name: Verify C08 crawler and approved B05 ingress
+        run: |
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-crawler-model.mjs)" = "22c1fc53fe5d74fbfde3de633d7a0b2e46e0fb41d2e2dea1be6c5044168f5f90"
+          test "$(git rev-parse HEAD:experiments/three-lab/anatomy.mjs)" = "9ddd916c9511f8e2c0fbd71764d8f221cb28a1627e1ca66de7db398f6e03c40b"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/species-face.mjs)" = "bdfb8370866b2c4d0e2b56f4f615d7e3169fbb79af4cd197a5a4c839daeb0d07"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-ingress.mjs)" = "bdca311e3006b865a69f0b4a8b78717b14415dbeb31aaa388ffa62404470a3f1"
+      - name: Verify approved B06 active crawler source
+        run: test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-crawler-frame.mjs)" = "04835975a7569e0a27b9718d6ffb6e818b9762145dc0310b203e2e4a0d42aba8"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm ci --no-audit --no-fund
+      - name: Foundation isolation native checks
+        run: node --test experiments/three-lab/engine/g15-shell-isolation.test.mjs experiments/three-lab/engine/g15-preview-stage.test.mjs experiments/three-lab/engine/g15-equipment-preview.test.mjs
+      - name: Authoritative host and core native acceptance
+        run: node --experimental-strip-types --test bridgebound/run-host.test.mjs bridgebound/warrior-presentation.test.mjs bridgebound/crawler-ingress.test.mjs bridgebound/crawler-active.test.mjs bridgebound/run-hud.test.mjs bridgebound/run-result.test.mjs tests/g15-bridgebound.test.mjs
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:3d:integration
+      - run: npm run build
+      - name: Ensure diagnostic page is excluded from production build
+        run: test ! -e dist/bridgebound/simulation-review.html
+      - run: npx playwright install --with-deps chromium
+      - name: Built browser acceptance
+        shell: bash
+        run: |
+          npm run preview -- --port 4173 > /tmp/g15-preview.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:4173/bridgebound/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4173/bridgebound/ >/dev/null
+          node scripts/g15-shell-browser.mjs
+      - name: Real WebGL preview lifecycle and live warrior arena
+        shell: bash
+        run: |
+          npm run dev -- --port 4174 --strictPort > /tmp/g15-dev.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:4174/bridgebound/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4174/bridgebound/ >/dev/null
+          node scripts/g15-preview-stage-browser.mjs
+          node scripts/g15-simulation-browser.mjs
+          node scripts/g15-crawler-active-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g15-shell-captures
+          path: artifacts/g15-shell/
+          if-no-files-found: warn
