@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>BRIDGEBOUND stone bridge art review</title><style>body{margin:0;background:#171b20;color:#ddd;font:14px system-ui}canvas{display:block}#label{position:absolute;top:12px;left:16px;pointer-events:none}</style></head><body><div id="label">G15C04 art review — not gameplay</div><script type="module">
+import * as THREE from 'three';
+import {createBridgeboundStoneBridge} from './bridgebound-stone-bridge.mjs';
+const q=new URLSearchParams(location.search),view=q.get('view')??'overview',quality=q.get('quality')??'high';
+// Explicit A01 fixture, never loaded by the live game.
+const bounds={minX:370,maxX:830,minZ:530,maxZ:670};
+const anchors=[485,600,715,485,600,715].map((x,index)=>({index,side:index<3?'north':'south',landing:{x,y:index<3?544:656},edgeZ:index<3?530:670}));
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x171b20);
+const bridge=createBridgeboundStoneBridge(THREE,scene,bounds,anchors,{quality});
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setPixelRatio(1);renderer.setSize(980,700);document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(43,980/700,1,2000);
+const views={overview:[[910,360,970],[600,-15,600]],north:[[600,42,310],[600,-22,570]],underside:[[900,-145,900],[600,-35,600]],south:[[600,45,890],[600,-22,630]]};
+if(!Object.hasOwn(views,view))throw Error('Unknown view');
+camera.position.set(...views[view][0]);camera.lookAt(...views[view][1]);
+scene.add(new THREE.HemisphereLight(0xcbd6e4,0x77706c,2));
+const key=new THREE.DirectionalLight(0xffe0b5,2.5);key.position.set(600,250,850);scene.add(key);
+const fill=new THREE.DirectionalLight(0x9bbddd,1.4);fill.position.set(400,80,320);scene.add(fill);
+renderer.render(scene,camera);document.body.dataset.ready='true';document.body.dataset.instances=String(bridge.layout.instanceCount);
+window.addEventListener('pagehide',()=>{bridge.dispose();renderer.dispose();},{once:true});
+</script></body></html>
