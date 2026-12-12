@@ -2,7 +2,8 @@
 import {sampleGauntletPose} from './bridgebound-gauntlet-pose.mjs';
 import {sampleHumanoidPosture,humanoidBodyVector} from './humanoid-posture.mjs';
 import {sampleHumanoidKinematics} from './humanoid-kinematics.mjs';
-export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,anchors,idleHeading=0,scale=1,reduced=false,speed=0,world=Infinity}={}){
+import {sampleBridgeboundReaction} from './bridgebound-reactions.mjs';
+export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,anchors,reactionState=null,idleHeading=0,scale=1,reduced=false,speed=0,world=Infinity}={}){
   // Candidate A01 V1 read-only adapter. Unknown version/technique is unsupported.
   if(snapshot?.mode!=='bridgebound'||snapshot.version!==1||snapshot.weaponId!=='warGauntlets'||rules?.mode!=='bridgebound'||rules.version!==1||rules.weapon?.attackId!=='gauntletStraight')return null;
   if(snapshot.status!=='running')return null;
@@ -32,7 +33,8 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
   const cue=sampleGauntletPose({phase,progress,hand,reduced});
   // Existing C render-frame contract supports pitch/roll but not torso yaw.
   // Do not silently rotate the torso or root independently of the sockets.
-  const posture=sampleHumanoidPosture({joints,anchors,body:{y:cue.bodyY,pitch:cue.pitch,roll:cue.roll,scale:[1,1,1]}});
+  const reaction=sampleBridgeboundReaction(reactionState,{runId,tick,actorId:0,heading,reduced,committed:!!a&&a.phase!=='recovery'});
+  const posture=sampleHumanoidPosture({joints,anchors,body:{y:cue.bodyY+(reaction?.bodyY??0),pitch:cue.pitch+(reaction?.pitch??0),roll:cue.roll+(reaction?.roll??0),scale:[1,1,1]}});
   const length=posture.profile.upperArm+posture.profile.forearm;
   const handTargets=cue.wrists.map((v,i)=>{
     const delta=humanoidBodyVector(v.map(x=>x*length),posture.body);
@@ -45,6 +47,6 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
   });
   return {state:{runId,tick,kinematics:solved.state},frame:{
     body:posture.body,heading,arms:solved.pose.arms,legs:solved.pose.legs,unreachable:solved.pose.unreachable,
-    attackId:a?.id??null,hand:a?.hand??null,phase:a?.phase??null,posePhase:phase,poseProgress:progress
+    reactionEventId:reaction?.eventId??null,attackId:a?.id??null,hand:a?.hand??null,phase:a?.phase??null,posePhase:phase,poseProgress:progress
   }};
 }
