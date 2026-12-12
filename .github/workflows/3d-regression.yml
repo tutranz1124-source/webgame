@@ -3,7 +3,7 @@ name: 3D regression gate
 on:
   push:
     branches:
-      - dev/g15-c14-crawler-fatal-art-review
+      - dev/g15-c15-crawler-material-review
       - dev/engine-performance
       - integration/g03-engine-candidate
       - integration/g03-creature-candidate
@@ -71,24 +71,27 @@ jobs:
           echo "Expected checkout: $GITHUB_SHA; actual: $actual"
           test "$actual" = "$GITHUB_SHA"
       - name: Verify pinned owner candidate source parity
-        if: github.ref == 'refs/heads/dev/g15-c14-crawler-fatal-art-review'
+        if: github.ref == 'refs/heads/dev/g15-c15-crawler-material-review'
         shell: bash
         env:
           B_SOURCE: 'b580aeac35a12c44684728412cd9588a33cb414cc2c66f091defc23b0d9369b5'
         run: |
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
           test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
-          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)src/core/bridgebound.ts' ':(exclude)src/core/feasibility.ts' ':(exclude)experiments/three-lab/creature/g15-bridgebound-active-crawler-mesh.fixture.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-crawler-model.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-crawler-fatal-art.test.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-crawler-sole.test.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-crawler-mouth.test.mjs'
+          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)src/core/bridgebound.ts' ':(exclude)src/core/feasibility.ts' ':(exclude)experiments/three-lab/creature/g15-bridgebound-active-crawler-mesh.fixture.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-crawler-model.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-crawler-material-gallery.html' ':(exclude)experiments/three-lab/creature/bridgebound-crawler-material-baseline.mjs' ':(exclude)scripts/g15-crawler-material-capture.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-crawler-fatal-art.test.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-crawler-sole.test.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-crawler-mouth.test.mjs'
           test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = '6a279bf1e57e9253a0e4f36cf0c88701c616c7d23cccf6c3a93f5f1323d1142e'
           test "$(git rev-parse HEAD:src/core/feasibility.ts)" = '58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-active-crawler-mesh.fixture.mjs)" = '802d6f091575a6f4380678e00cc023feef4697bd92e47ebbe97926900a61a12f'
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-crawler-model.mjs)" = 'd92eb5b6b8163951e5063241ff553649833c0ecf12efa6e03f1ebf3ffe8fde25'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-crawler-model.mjs)" = '1052861925c07455e0267729688924e07fa354380c62c5d87d04f6dbdfe12cd5'
           test "$(git rev-parse HEAD:experiments/three-lab/anatomy.mjs)" = '9ddd916c9511f8e2c0fbd71764d8f221cb28a1627e1ca66de7db398f6e03c40b'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/species-face.mjs)" = 'bdfb8370866b2c4d0e2b56f4f615d7e3169fbb79af4cd197a5a4c839daeb0d07'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-crawler-mouth.test.mjs)" = 'd03decf1f18296daf9805744fd50fd0eccd5ab3dea93f1f2c974a0e43ce26b2c'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-crawler-sole.test.mjs)" = 'fbcd1ac943b40215c27c674a6260d11062c1afaf33984f8779abb6759409c6a2'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-crawler-fatal-art.test.mjs)" = '2d9b005ee4d1db290537b07b364e58c8bf80aa734ddc0bd515778fff5a80505e'
-          echo "Exact B06/A03/C13/C14 diagnostic pins verified"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-crawler-material-gallery.html)" = '7877bcd15941f146d58b524fa6691d2e7b21ffc179b22a7d1ef8eed71a1cca2b'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-crawler-material-baseline.mjs)" = 'd92eb5b6b8163951e5063241ff553649833c0ecf12efa6e03f1ebf3ffe8fde25'
+          test "$(git rev-parse HEAD:scripts/g15-crawler-material-capture.mjs)" = 'e165fc04d6f3368fa149da9b9bb58ae0c01cf0c01a31a9178d2fbc45f6c53820'
+          echo "Exact B06/A03/C14/C15 diagnostic pins verified"
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
@@ -118,7 +121,7 @@ jobs:
       - name: TypeScript
         run: npm run typecheck
       - name: G15 actual A03 crawler combat and ingress
-        if: github.ref == 'refs/heads/dev/g15-c14-crawler-fatal-art-review'
+        if: github.ref == 'refs/heads/dev/g15-c15-crawler-material-review'
         run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-crawler-combat.fixture.mjs experiments/three-lab/creature/g15-bridgebound-natural-ingress.fixture.mjs experiments/three-lab/creature/g15-bridgebound-active-crawler-mesh.fixture.mjs experiments/three-lab/creature/g15-bridgebound-crawler-mouth.test.mjs experiments/three-lab/creature/g15-bridgebound-crawler-sole.test.mjs experiments/three-lab/creature/g15-bridgebound-crawler-fatal-art.test.mjs
       - name: Native gameplay regression
         run: npm test
@@ -140,11 +143,24 @@ jobs:
           node --experimental-strip-types scripts/balance-probe.mjs 180 experimental-ecosystem > preview/ecosystem-b.json
           cmp preview/ecosystem-a.json preview/ecosystem-b.json
       - name: Install browser
-        if: github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
+        if: github.ref == 'refs/heads/dev/g15-c15-crawler-material-review' || github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
         run: npm exec -- playwright install --with-deps chromium
       - name: Browser acceptance
         if: github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
         run: npm run test:browser
+      - name: Matched actual pose material and fade shader captures
+        if: github.ref == 'refs/heads/dev/g15-c15-crawler-material-review'
+        shell: bash
+        run: |
+          npm run dev -- --port 4173 --strictPort > /tmp/g15-crawler-material-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:4173/experiments/three-lab/creature/bridgebound-crawler-material-gallery.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4173/experiments/three-lab/creature/bridgebound-crawler-material-gallery.html >/dev/null
+          node scripts/g15-crawler-material-capture.mjs
       - name: Export diagnostic evidence
         if: always()
         uses: actions/upload-artifact@v4
