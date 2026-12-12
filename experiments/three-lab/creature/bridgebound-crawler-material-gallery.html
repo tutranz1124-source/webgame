@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>C15 crawler art comparison</title><style>body{margin:0;background:#151921;color:#ddd;font:14px system-ui}canvas{display:block}#label{position:absolute;top:12px;left:16px}</style></head><body><div id="label"></div><script type="module">
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {BridgeboundRun,BRIDGEBOUND_V1 as rules} from '../../../src/core/bridgebound.ts';
+import {sampleBridgeboundCrawler} from './animation/bridgebound-crawler-frame.mjs';
+import {advanceBridgeboundReactions} from './animation/bridgebound-reactions.mjs';
+import {createBridgeboundCrawler} from './bridgebound-crawler-model.mjs';
+const query=new URLSearchParams(location.search),phase=query.get('phase')??'move',variant=query.get('variant')??'candidate',fade=Number(query.get('fade')??0);
+if(!['move','windup','contact'].includes(phase)||!['baseline','candidate'].includes(variant)||![0,.5,1].includes(fade))throw Error('invalid comparison');
+const factory=variant==='baseline'?(await import('./bridgebound-crawler-material-baseline.mjs')).createBridgeboundCrawler:createBridgeboundCrawler;
+const run=new BridgeboundRun('crawler',0),states=new Map();let rx=null,frame=null,tick=null;
+for(let i=0;i<3600&&!frame;i++){
+ const events=run.step(),s=run.snapshot();rx=advanceBridgeboundReactions(rx,s,events).state;
+ for(const a of s.creatures){
+  const q=sampleBridgeboundCrawler(states.get(a.id),{snapshot:s,actorId:a.id,rules,reactionState:rx});
+  if(!q){states.delete(a.id);continue;}states.set(a.id,q.state);
+  if(q.frame.phase===phase&&(phase!=='contact'||events.some(e=>e.kind==='contact'&&e.sourceId===a.id&&e.hpDamage>0))){frame=q.frame;tick=s.tick;break;}
+ }
+}
+if(!frame)throw Error('actual requested pose missing');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x161c24);
+const model=factory(THREE,mergeGeometries);scene.add(model.root);
+if(!model.update({...frame,deathFade:fade}))throw Error('model rejected actual pose');
+const floorGeo=new THREE.PlaneGeometry(150,150),floorMat=new THREE.MeshStandardMaterial({color:0x89898b,roughness:.94}),floor=new THREE.Mesh(floorGeo,floorMat);
+const [x,y,z]=frame.root;floor.rotation.x=-Math.PI/2;floor.position.set(x,-.05,z);scene.add(floor);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(37,980/700,1,1000),yaw=frame.yaw;
+camera.position.set(x+Math.sin(yaw+.7)*80,48,z+Math.cos(yaw+.7)*80);camera.lookAt(x,13,z);
+scene.add(new THREE.HemisphereLight(0xd2ddeb,0x807770,2));const key=new THREE.DirectionalLight(0xffe0b5,2.5);key.position.set(x+60,100,z+80);scene.add(key);
+const fill=new THREE.DirectionalLight(0x9bbddd,1.4);fill.position.set(x-80,50,z-60);scene.add(fill);
+renderer.render(scene,camera);document.querySelector('#label').textContent=variant+' · actual '+phase+' · tick '+tick+(fade?' · manual shader sample '+fade:'');
+document.body.dataset.evidence=JSON.stringify({variant,phase,tick,actorId:frame.actorId,fade,root:frame.root,attackId:frame.attackId});
+document.body.dataset.ready='true';
+window.addEventListener('pagehide',()=>{model.dispose();floorGeo.dispose();floorMat.dispose();renderer.dispose();},{once:true});
+</script></body></html>
