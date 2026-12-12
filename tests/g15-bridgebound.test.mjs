@@ -503,14 +503,22 @@ test('formation profile uses real flanking paths and bounded active-body clearan
 });
 
 test('coordinated profile preserves formation opening and grants fair bounded real attack opportunities',()=>{
+  const control=new BridgeboundRun('opening',1,'formation'),candidate=new BridgeboundRun('opening',1,'coordinated');
+  for(let i=0;i<7200;i++){
+    const p=control.snapshot(),skill=p.skills.find(k=>k.available);
+    const input={purchase:skill?{runId:p.runId,skillId:skill.id}:undefined};
+    assert.deepEqual(control.step(input),candidate.step(input));
+    assert.deepEqual(control.snapshot().player,candidate.snapshot().player);
+    assert.deepEqual(control.snapshot().creatures,candidate.snapshot().creatures);
+  }
   const rows=[];
-  for(const seed of [0,1,2])for(const element of [null,'fire','earth']){
+  for(const seed of [0,1,2])for(const [element,stationary] of [[null,false],['fire',false],['earth',false],['earth',true]]){
     const run=new BridgeboundRun('coord-'+seed+'-'+element,seed,'coordinated');
     const events=[];let lastStart=null,maxWindups=0,maxWait=0,waited=0,waitingFrames=0,damage=0,multi=0,seismic=0;
     let previous=run.snapshot();
     for(let i=0;i<18000;i++){
       const skill=previous.skills.find(k=>k.available);
-      const es=run.step({purchase:skill?{runId:previous.runId,skillId:skill.id}:undefined,
+      const es=run.step({autoEngage:!stationary||previous.tick<7200,purchase:skill?{runId:previous.runId,skillId:skill.id}:undefined,
         attune:element&&previous.attunementAvailable?{runId:previous.runId,element}:undefined});
       events.push(...es);
       const s=run.snapshot();
@@ -548,9 +556,10 @@ test('coordinated profile preserves formation opening and grants fair bounded re
     const starts=events.filter(e=>e.kind==='attackStarted'&&e.sourceId!==0&&e.tick>=7201);
     const grants=events.filter(e=>e.kind==='attackOpportunity');
     assert.ok(starts.length>0);assert.equal(starts.length,grants.length);
-    assert.ok(waitingFrames>0&&waited>0);
+    if(stationary){assert.ok(waitingFrames>0&&waited>0);assert.equal(maxWindups,2);}
+    else assert.equal(previous.tick,18000);
     const ids=new Set(grants.map(e=>e.attackId));assert.equal(ids.size,grants.length);
-    rows.push({seed,element,seconds:previous.tick/60,hp:previous.player.hp,kills:previous.kills,grants:grants.length,
+    rows.push({seed,element,stationary,seconds:previous.tick/60,hp:previous.player.hp,kills:previous.kills,grants:grants.length,
       maxWindups,maxWait,waited,waitingFrames,multi,seismic});
   }
   console.log('G15_COORDINATED_MATRIX',JSON.stringify(rows));
