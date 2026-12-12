@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>War Gauntlets attunement art review</title><style>body{margin:0;background:#181e26;color:#eee;font:14px system-ui}canvas{display:block}#label{position:absolute;top:12px;left:16px;pointer-events:none}</style></head><body><div id="label"></div><script type="module">
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {createBridgeboundWarrior} from './bridgebound-warrior-model.mjs';
+import {createBridgeboundGauntletAttunement} from './bridgebound-gauntlet-attunement.mjs';
+const q=new URLSearchParams(location.search),element=q.get('element')??'neutral',angle=Number(q.get('angle')??0);
+if(!['neutral','fire','earth'].includes(element)||![0,45,90].includes(angle))throw Error('Invalid review selection');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x181e26);
+const warrior=createBridgeboundWarrior(THREE,mergeGeometries);
+const layer=createBridgeboundGauntletAttunement(THREE,mergeGeometries,warrior.root);
+layer.setElement(element==='neutral'?null:element);
+// Isolated close-up: move original attached hands into a neutral exhibit
+// group after layer creation. This is not a solved pose or gameplay.
+const display=new THREE.Group();scene.add(display);
+for(const [i,n] of ['left','right'].entries()){
+ const h=warrior.root.getObjectByName('g15-gauntlet-'+n);display.add(h);
+ h.position.set((i*2-1)*5.6,0,0);h.scale.setScalar(5);h.rotation.set(0,0,0);h.visible=true;
+}
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setPixelRatio(1);renderer.setSize(980,700);document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(32,980/700,.1,500),a=angle*Math.PI/180;
+camera.position.set(35*Math.sin(a),8,35*Math.cos(a));camera.lookAt(0,0,0);
+scene.add(new THREE.HemisphereLight(0xcbd6e4,0x77706c,2));
+const key=new THREE.DirectionalLight(0xffe0b5,3);key.position.set(10,20,30);scene.add(key);
+const fill=new THREE.DirectionalLight(0xa6c3ef,2);fill.position.set(-20,10,-15);scene.add(fill);
+renderer.render(scene,camera);document.querySelector('#label').textContent='Art only · '+element+' · '+angle+'°';
+document.body.dataset.evidence=JSON.stringify({element,angle,overlays:display.children.filter(h=>h.getObjectByName('g15-attunement')?.visible).length});document.body.dataset.ready='true';
+window.addEventListener('pagehide',()=>{layer.dispose();display.clear();warrior.dispose();renderer.dispose();},{once:true});
+</script></body></html>
