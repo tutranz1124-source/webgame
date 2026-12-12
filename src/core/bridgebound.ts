@@ -27,9 +27,15 @@ export const BRIDGEBOUND_SIEGE=Object.freeze({
     pack:Object.freeze([15,30,270,225] as const)
   })
 });
-export type BridgeboundEncounterProfile='steady'|'siege'|'formation'|'coordinated';
+export type BridgeboundEncounterProfile='steady'|'siege'|'formation'|'coordinated'|'breach';
+export const BRIDGEBOUND_ELITE=Object.freeze({
+  id:'stoneback',attackId:'stonebackSlam',radius:14,hp:72,speed:36,reach:38,damage:16,
+  windup:48,followThrough:18,duration:156,xp:30,interruptRecovery:48,
+  startTick:14401,interval:3600,breatherTicks:180,recoveryBonus:4
+} as const);
+export type BridgeboundSpecies='abyssCrawler'|'stoneback';
 export const BRIDGEBOUND_ATTACK_PRESSURE=Object.freeze({minStartGap:18,maxWindups:2});
-export type BridgeboundCreatureRole='pursuer'|'flanker';
+export type BridgeboundCreatureRole='pursuer'|'flanker'|'elite';
 export const BRIDGEBOUND_FORMATION=Object.freeze({flankAngle:Math.PI/6,flankMinRange:48,flankMaxRange:100});
 type SiegeMotif=keyof typeof BRIDGEBOUND_SIEGE.motifs;
 export function bridgeboundSiegeOrder(seed:number,ordinal:number) {
@@ -75,9 +81,9 @@ const opposite=(hand:Hand):Hand=>hand==='left'?'right':hand==='right'?'left':nul
 type Point = Readonly<Vec>;
 export type BridgeboundIngress = 'queued'|'climb'|'crest'|'land'|'retract'|'active';
 export type BridgeboundPhase = 'windup'|'contact'|'followThrough'|'recovery';
-type Attack = { id:number; definitionId:'gauntletStraight'|'crawlerBite'; targetId:number;
+type Attack = { id:number; definitionId:'gauntletStraight'|'crawlerBite'|'stonebackSlam'; targetId:number;
   startTick:number; heading:Vec; hand:Hand; doubleStrike:boolean; element:BridgeboundElementId|null; resonant:boolean };
-type Actor = { id:number; hp:number; position:Vec; state:BridgeboundIngress;
+type Actor = { id:number; species:BridgeboundSpecies; hp:number; position:Vec; state:BridgeboundIngress;
   stageTick:number; queuedTick:number; anchor:number|null; attempts:number; attack:Attack|null;
   staggerUntil:number; staggerUsed:boolean; burn:Burn|null; preferredAnchor:number|null; siegeOrderId:number|null; role:BridgeboundCreatureRole; flankSign:-1|1; readySince:number|null };
 export type BridgeboundAttackView = Readonly<Attack & { phase:BridgeboundPhase; contactTick:number; endTick:number; windowId:0|1; phaseStartTick:number; windows:readonly ContactWindow[] }>;
@@ -86,13 +92,14 @@ export type BridgeboundActorView = Readonly<Omit<Actor,'attack'> & {
 export type BridgeboundEvent = Readonly<{
   runId:string; eventId:number; tick:number;
 } & (
+  { kind:'eliteBreach'; actorId:number; species:'stoneback'; nextEligibleTick:number } |
   { kind:'siegeOrder'; orderId:number; cycle:number; slot:number; motif:SiegeMotif; preferredAnchor:number; nextOrderTick:number; actorId:number|null } |
   { kind:'ingress'; actorId:number; state:BridgeboundIngress|'aborted'; anchor:number|null } |
   { kind:'attackOpportunity'; actorId:number; attackId:number; readySince:number; waitedTicks:number } |
   { kind:'attackStarted'; sourceId:number; attack:BridgeboundAttackView } |
   { kind:'contact'; attackId:number; windowId:0|1; hand:Hand; definitionId:Attack['definitionId'];
     sourceId:number; targetId:number; sourcePosition:Point; targetPosition:Point;
-    direction:Point; result:'miss'|'hit'|'fatal'; hpDamage:number; mitigatedDamage:number; guardMitigation:number; earthMitigation:number; targetHp:number; element:BridgeboundElementId|null } |
+    direction:Point; result:'miss'|'hit'|'fatal'; hpDamage:number; mitigatedDamage:number; guardMitigation:number; earthMitigation:number; recoveryBonus:number; targetHp:number; element:BridgeboundElementId|null } |
   { kind:'attackInterrupted'; actorId:number; attackId:number; causedByEventId:number; untilTick:number } |
   { kind:'skillPurchased'; skillId:BridgeboundSkillId; cost:number; availableSkillPoints:number } |
   { kind:'elementSelected'; element:BridgeboundElementId } |
@@ -135,7 +142,8 @@ export function bridgeboundCrowdStep(from:Point,h:Point,travel:number,radius:num
   }
   return copy(from);
 }
-const rules=(a:Attack)=>a.definitionId==='gauntletStraight'?R.weapon:R.crawler;
+const rules=(a:Attack)=>a.definitionId==='gauntletStraight'?R.weapon:a.definitionId==='stonebackSlam'?BRIDGEBOUND_ELITE:R.crawler;
+const creatureRules=(a:Actor)=>a.species==='stoneback'?BRIDGEBOUND_ELITE:R.crawler;
 function windows(a:Attack):ContactWindow[] {
   const r=rules(a);
   const first:ContactWindow={windowId:0,tick:a.startTick+r.windup,hand:a.hand,damage:r.damage};
@@ -186,6 +194,7 @@ export class BridgeboundRun {
   private nextSpawnTick=1;
   private siegeIssued=0;
   private siegeDropped=0;
+  private nextEliteTick=BRIDGEBOUND_ELITE.startTick as number;
   private lastEnemyStartTick:number|null=null;
   private attackGrant:number|null=null;
   readonly encounterProfile:BridgeboundEncounterProfile;
@@ -205,7 +214,7 @@ export class BridgeboundRun {
   private nextHand:'left'|'right'='left';
   constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady') {
     if(typeof runId!=='string'||!runId.trim()||!Number.isSafeInteger(seed))throw new RangeError('Invalid run identity or seed');
-    if(encounterProfile!=='steady'&&encounterProfile!=='siege'&&encounterProfile!=='formation'&&encounterProfile!=='coordinated')throw new RangeError('Invalid encounter profile');
+    if(encounterProfile!=='steady'&&encounterProfile!=='siege'&&encounterProfile!=='formation'&&encounterProfile!=='coordinated'&&encounterProfile!=='breach')throw new RangeError('Invalid encounter profile');
     this.runId=runId;this.seed=seed;this.encounterProfile=encounterProfile;
     this.anchorCursor=((seed%6)+6)%6;
   }
@@ -235,6 +244,7 @@ export class BridgeboundRun {
     return { mode:R.mode, version:R.version, runId:this.runId, tick:this.tick,
       paused:this.paused, status:this.defeated?'defeat' as const:'running' as const,
       bounds:R.bounds, weaponId:R.weapon.id, encounterProfile:this.encounterProfile,
+      elite:{enabled:this.encounterProfile==='breach',nextEligibleTick:this.nextEliteTick,actorId:this.actors.find(a=>a.species==='stoneback')?.id??null},
       attackPressure:{enabled:this.coordinationActive(),lastStartTick:this.lastEnemyStartTick,
         nextStartTick:this.lastEnemyStartTick===null?0:this.lastEnemyStartTick+BRIDGEBOUND_ATTACK_PRESSURE.minStartGap,
         waiting:this.actors.filter(a=>a.readySince!==null).length,maxWindups:BRIDGEBOUND_ATTACK_PRESSURE.maxWindups},
@@ -250,7 +260,7 @@ export class BridgeboundRun {
       player:{id:0,guarding:!this.paused&&!this.defeated&&this.guarding,guardUntil:this.guardUntil,wardUntil:this.wardUntil,
         warding:!this.paused&&!this.defeated&&this.stationary&&this.tick<this.wardUntil,position:copy(this.hero.position),hp:this.hero.hp,maxHp:R.player.hp,
         attack:this.hero.attack?attackView(this.hero.attack,this.tick):null},
-      creatures:this.actors.map((a):BridgeboundActorView=>({...a,position:copy(a.position),burn:a.burn?{...a.burn}:null,
+      creatures:this.actors.map((a):BridgeboundActorView=>({...a,maxHp:creatureRules(a).hp,radius:creatureRules(a).radius,position:copy(a.position),burn:a.burn?{...a.burn}:null,
         attack:a.attack?attackView(a.attack,this.tick):null,targetable:a.state==='active',
         stageDuration:duration(a.state)})) };
   }
@@ -283,6 +293,23 @@ export class BridgeboundRun {
   }
   private advanceSpawn():void {
     if(this.tick<this.nextSpawnTick)return;
+    if(this.encounterProfile==='breach'&&this.tick>=this.nextEliteTick&&!this.actors.some(a=>a.species==='stoneback')){
+      if(this.actors.length===0){
+        const actorId=this.nextActor++;
+        this.nextEliteTick=this.tick+BRIDGEBOUND_ELITE.interval;
+        this.nextSpawnTick=this.tick+BRIDGEBOUND_ELITE.breatherTicks;
+        const a:Actor={id:actorId,species:'stoneback',hp:BRIDGEBOUND_ELITE.hp,position:{x:600,y:600},
+          state:'queued',stageTick:this.tick,queuedTick:this.tick,anchor:null,attempts:0,attack:null,
+          staggerUntil:0,staggerUsed:false,burn:null,preferredAnchor:1,siegeOrderId:null,role:'elite',flankSign:1,readySince:null};
+        this.actors.push(a);this.emit({kind:'eliteBreach',actorId,species:'stoneback',nextEligibleTick:this.nextEliteTick});this.ingress(a,'queued');
+        return;
+      }
+      // No demand backlog: wait for the existing encounter to clear.
+      this.nextSpawnTick=this.tick+1;return;
+    }
+    if(this.encounterProfile==='breach'&&this.actors.some(a=>a.species==='stoneback')&&this.actors.length>=2){
+      this.nextSpawnTick=this.tick+R.ingress.pressureInterval;return;
+    }
     const order=this.encounterProfile!=='steady'&&this.tick>=BRIDGEBOUND_SIEGE.startTick?
       bridgeboundSiegeOrder(this.seed,this.siegeIssued++):null;
     this.nextSpawnTick=this.tick+(order?.interval??(this.tick>=R.ingress.pressureStart?R.ingress.pressureInterval:R.ingress.spawnInterval));
@@ -294,10 +321,10 @@ export class BridgeboundRun {
     }
     // Full queue drops demand. No arrears, bypass or artificial XP.
     if(actorId===null)return;
-    const a:Actor={id:actorId,hp:R.crawler.hp,position:{x:600,y:600},
+    const a:Actor={id:actorId,species:'abyssCrawler',hp:R.crawler.hp,position:{x:600,y:600},
       state:'queued',stageTick:this.tick,queuedTick:this.tick,anchor:null,attempts:0,attack:null,
       staggerUntil:0,staggerUsed:false,burn:null,preferredAnchor:order?.preferredAnchor??null,siegeOrderId:order?.ordinal??null,
-      role:(this.encounterProfile==='formation'||this.encounterProfile==='coordinated')&&order&&order.slot%2===1?'flanker':'pursuer',
+      role:(this.encounterProfile==='formation'||this.encounterProfile==='coordinated'||this.encounterProfile==='breach')&&order&&order.slot%2===1?'flanker':'pursuer',
       flankSign:order&&order.preferredAnchor>=3?-1:1,readySince:null};
     this.actors.push(a);this.ingress(a,'queued');
   }
@@ -312,8 +339,8 @@ export class BridgeboundRun {
     this.actors=this.actors.filter(b=>b!==a);
   }
   private clearLanding(p:Point,except:Actor):boolean {
-    return gap(p,this.hero.position)>=R.player.radius+R.crawler.radius+8&&
-      this.actors.every(a=>a===except||a.state!=='active'||gap(a.position,p)>=2*R.crawler.radius+4);
+    return gap(p,this.hero.position)>=R.player.radius+creatureRules(except).radius+8&&
+      this.actors.every(a=>a===except||a.state!=='active'||gap(a.position,p)>=creatureRules(a).radius+creatureRules(except).radius+4);
   }
   private advanceIngress():void {
     for(const a of [...this.actors]){
@@ -347,18 +374,18 @@ export class BridgeboundRun {
     const doubleStrike=sourceId===0&&this.skills.has('doubleStrike');
     if(hand&&!doubleStrike)this.nextHand=opposite(hand) as 'left'|'right';
     // Two hands in a combo leave the same lead hand for the next full cycle.
-    const a:Attack={id:this.nextAttack++,definitionId:sourceId===0?'gauntletStraight':'crawlerBite',
+    const a:Attack={id:this.nextAttack++,definitionId:sourceId===0?'gauntletStraight':this.actors.find(b=>b.id===sourceId)?.species==='stoneback'?'stonebackSlam':'crawlerBite',
       targetId,startTick:this.tick,heading:heading(from,to),hand,doubleStrike,element:sourceId===0?this.element:null,resonant:sourceId===0&&this.skills.has('resonantImpact')};
     this.emit({kind:'attackStarted',sourceId,attack:attackView(a,this.tick)});
     return a;
   }
   private formationActive():boolean {
-    return (this.encounterProfile==='formation'||this.encounterProfile==='coordinated')&&this.tick>=BRIDGEBOUND_SIEGE.startTick;
+    return (this.encounterProfile==='formation'||this.encounterProfile==='coordinated'||this.encounterProfile==='breach')&&this.tick>=BRIDGEBOUND_SIEGE.startTick;
   }
   private moveActor(id:number,from:Point,h:Point,travel:number,radius:number,side=1):Vec {
     if(!this.formationActive())return clampBattlefield({x:from.x+h.x*travel,y:from.y+h.y*travel},R.bounds,radius);
     const obstacles:Obstacle[]=this.actors.filter(a=>a.state==='active'&&a.id!==id)
-      .map(a=>({position:a.position,radius:R.crawler.radius}));
+      .map(a=>({position:a.position,radius:creatureRules(a).radius}));
     if(id!==0)obstacles.push({position:this.hero.position,radius:R.player.radius});
     return bridgeboundCrowdStep(from,h,travel,radius,obstacles,side);
   }
@@ -384,35 +411,35 @@ export class BridgeboundRun {
     this.engagement.distance+=gap(p,next);this.hero.position=next;
   }
   private coordinationActive():boolean {
-    return this.encounterProfile==='coordinated'&&this.tick>=BRIDGEBOUND_SIEGE.startTick;
+    return (this.encounterProfile==='coordinated'||this.encounterProfile==='breach')&&this.tick>=BRIDGEBOUND_SIEGE.startTick;
   }
   private scheduleAttackOpportunity():void {
     this.attackGrant=null;
     if(!this.coordinationActive())return;
     const candidates=this.actors.filter(a=>{
       const ready=a.state==='active'&&a.stageTick<this.tick&&this.tick>=a.staggerUntil&&
-        (!a.attack||this.tick>=attackEnd(a.attack))&&gap(a.position,this.hero.position)<=R.crawler.reach;
+        (!a.attack||this.tick>=attackEnd(a.attack))&&gap(a.position,this.hero.position)<=creatureRules(a).reach;
       a.readySince=ready?(a.readySince??this.tick):null;
       return ready;
     });
     if(this.lastEnemyStartTick!==null&&this.tick-this.lastEnemyStartTick<BRIDGEBOUND_ATTACK_PRESSURE.minStartGap)return;
-    const windups=this.actors.filter(a=>a.state==='active'&&a.attack&&this.tick<a.attack.startTick+R.crawler.windup).length;
+    const windups=this.actors.filter(a=>a.state==='active'&&a.attack&&this.tick<a.attack.startTick+rules(a.attack).windup).length;
     if(windups>=BRIDGEBOUND_ATTACK_PRESSURE.maxWindups)return;
     // Oldest continuously eligible creature wins; deterministic identity tie-break.
     candidates.sort((a,b)=>(a.readySince??this.tick)-(b.readySince??this.tick)||a.id-b.id);
     this.attackGrant=candidates[0]?.id??null;
   }
   private advanceCrawler(a:Actor):void {
-    const attack=a.attack;
+    const r=creatureRules(a),attack=a.attack;
     if(attack){
-      if(this.tick===attack.startTick+R.crawler.windup)this.resolve(a.id,attack,windows(attack)[0]);
-      if(this.defeated||this.tick<attack.startTick+R.crawler.duration)return;
+      if(this.tick===attack.startTick+r.windup)this.resolve(a.id,attack,windows(attack)[0]);
+      if(this.defeated||this.tick<attack.startTick+r.duration)return;
       a.attack=null;
     }
     // Landing itself cannot attack: first eligible tick is strictly later.
     if(a.stageTick===this.tick||this.tick<a.staggerUntil)return;
     const d=gap(a.position,this.hero.position);
-    if(d<=R.crawler.reach){
+    if(d<=r.reach){
       if(this.coordinationActive()&&this.attackGrant!==a.id)return;
       const readySince=a.readySince??this.tick;
       a.attack=this.startAttack(a.id,0,a.position,this.hero.position);
@@ -424,13 +451,16 @@ export class BridgeboundRun {
     let h=heading(a.position,this.hero.position);
     if(this.formationActive()&&a.role==='flanker'&&d>=BRIDGEBOUND_FORMATION.flankMinRange&&d<=BRIDGEBOUND_FORMATION.flankMaxRange)
       h=rotated(h,a.flankSign*BRIDGEBOUND_FORMATION.flankAngle);
-    const travel=Math.min(R.crawler.speed*STEP,d-R.crawler.reach+2);
-    a.position=this.moveActor(a.id,a.position,h,travel,R.crawler.radius,a.flankSign);
+    const travel=Math.min(r.speed*STEP,d-r.reach+2);
+    a.position=this.moveActor(a.id,a.position,h,travel,r.radius,a.flankSign);
   }
   private killCreature(actorId:number,attackId:number,causeEventId:number):void {
+    const victim=this.actors.find(b=>b.id===actorId&&b.state==='active');
+    if(!victim)return;
+    const xp=creatureRules(victim).xp;
     this.actors=this.actors.filter(b=>b.id!==actorId);
-    this.kills++;this.xp+=R.crawler.xp;
-    this.emit({kind:'kill',actorId,attackId,xp:R.crawler.xp,causeEventId});
+    this.kills++;this.xp+=xp;
+    this.emit({kind:'kill',actorId,attackId,xp,causeEventId});
   }
   private advanceBurns():void {
     // One finite, non-refreshing burn per active actor; secondary damage never procs.
@@ -480,8 +510,8 @@ export class BridgeboundRun {
       if(result==='fatal'){this.killCreature(victim.id,a.id,causedByEventId);continue;}
       const interrupted=victim.attack;
       // The same lifetime interruption budget applies to direct and seismic hits.
-      if(a.element==='earth'&&interrupted&&!victim.staggerUsed&&this.tick<interrupted.startTick+R.crawler.windup){
-        victim.attack=null;victim.staggerUsed=true;victim.staggerUntil=this.tick+R.crawler.interruptRecovery;
+      if(a.element==='earth'&&interrupted&&!victim.staggerUsed&&this.tick<interrupted.startTick+rules(interrupted).windup){
+        victim.attack=null;victim.staggerUsed=true;victim.staggerUntil=this.tick+creatureRules(victim).interruptRecovery;
         this.emit({kind:'attackInterrupted',actorId:victim.id,attackId:interrupted.id,causedByEventId,untilTick:victim.staggerUntil});
       }
     }
@@ -498,12 +528,13 @@ export class BridgeboundRun {
     const mitigatedDamage=guardMitigation+earthMitigation;
     if(guardMitigation){this.guardUntil=0;this.guarding=false;}
     if(earthMitigation)this.wardUntil=0;
-    const damage=hit&&target?Math.min(target.hp,w.damage-mitigatedDamage):0;
+    const recoveryBonus=hit&&sourceId===0&&this.actors.some(b=>b.id===a.targetId&&b.species==='stoneback'&&b.attack&&attackView(b.attack,this.tick).phase==='recovery')?BRIDGEBOUND_ELITE.recoveryBonus:0;
+    const damage=hit&&target?Math.min(target.hp,w.damage-mitigatedDamage+recoveryBonus):0;
     if(target)target.hp-=damage;
     const result=damage===0?'miss':target?.hp===0?'fatal':'hit';
     this.emit({kind:'contact',attackId:a.id,windowId:w.windowId,hand:w.hand,definitionId:a.definitionId,sourceId,
       targetId:a.targetId,sourcePosition:copy(p),targetPosition:copy(q),direction:h,
-      result,hpDamage:damage,mitigatedDamage,guardMitigation,earthMitigation,targetHp:target?.hp??0,element:a.element});
+      result,hpDamage:damage,mitigatedDamage,guardMitigation,earthMitigation,recoveryBonus,targetHp:target?.hp??0,element:a.element});
     const contactEventId=this.nextEvent-1;
     if(earthMitigation&&this.skills.has('resonantImpact'))this.chargeSignature('earth',contactEventId);
     if(sourceId===0&&damage>0){
@@ -516,9 +547,9 @@ export class BridgeboundRun {
     if(result==='hit'&&sourceId===0){
       const victim=this.actors.find(b=>b.id===a.targetId&&b.state==='active');
       const interrupted=victim?.attack;
-      if(victim&&interrupted&&!victim.staggerUsed&&this.tick<interrupted.startTick+R.crawler.windup){
+      if(victim&&victim.species!=='stoneback'&&interrupted&&!victim.staggerUsed&&this.tick<interrupted.startTick+rules(interrupted).windup){
         const causedByEventId=contactEventId;
-        victim.attack=null;victim.staggerUsed=true;victim.staggerUntil=this.tick+R.crawler.interruptRecovery;
+        victim.attack=null;victim.staggerUsed=true;victim.staggerUntil=this.tick+creatureRules(victim).interruptRecovery;
         this.emit({kind:'attackInterrupted',actorId:victim.id,attackId:interrupted.id,
           causedByEventId,untilTick:victim.staggerUntil});
       }

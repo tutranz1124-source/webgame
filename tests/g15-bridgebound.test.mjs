@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BridgeboundRun, BRIDGEBOUND_V1 as R, BRIDGEBOUND_ANCHORS, bridgeboundCrowdStep } from '../src/core/bridgebound.ts';
+import { BridgeboundRun, BRIDGEBOUND_V1 as R, BRIDGEBOUND_ANCHORS, bridgeboundCrowdStep, BRIDGEBOUND_ELITE } from '../src/core/bridgebound.ts';
 
 function simulate(seed,ticks,input=()=>({})){
   const run=new BridgeboundRun('g15-test',seed),events=[];
@@ -563,4 +563,50 @@ test('coordinated profile preserves formation opening and grants fair bounded re
       maxWindups,maxWait,waited,waitingFrames,multi,seismic});
   }
   console.log('G15_COORDINATED_MATRIX',JSON.stringify(rows));
+});
+
+test('elite breach uses earned encounters and distinct heavy attack receipts',()=>{
+  const rows=[];
+  for(const seed of [0,1,2])for(const element of ['fire','earth']){
+    const run=new BridgeboundRun('breach-'+seed+'-'+element,seed,'breach');
+    const events=[];let previous=run.snapshot(),damage=0,eliteFrames=0,maxConcurrent=0;
+    for(let i=0;i<18000;i++){
+      const skill=previous.skills.find(k=>k.available);
+      const es=run.step({purchase:skill?{runId:previous.runId,skillId:skill.id}:undefined,
+        attune:previous.attunementAvailable?{runId:previous.runId,element}:undefined});
+      events.push(...es);
+      const s=run.snapshot(),elite=s.creatures.find(a=>a.species==='stoneback');
+      if(elite){
+        eliteFrames++;maxConcurrent=Math.max(maxConcurrent,s.creatures.length);
+        assert.equal(elite.maxHp,BRIDGEBOUND_ELITE.hp);
+        assert.ok(elite.hp>0&&elite.hp<=elite.maxHp);
+        assert.equal(s.creatures.filter(a=>a.species==='stoneback').length,1);
+      }
+      for(const e of es)if(e.kind==='contact'&&e.targetId===0)damage+=e.hpDamage;
+      assert.equal(s.player.hp,R.player.hp-damage);
+      previous=s;if(s.status==='defeat')break;
+    }
+    const index=new Map(events.map(e=>[e.eventId,e]));
+    const breaches=events.filter(e=>e.kind==='eliteBreach'),ids=new Set(breaches.map(e=>e.actorId));
+    assert.ok(breaches.length>0&&eliteFrames>0);assert.ok(maxConcurrent<=2);
+    const starts=events.filter(e=>e.kind==='attackStarted'&&ids.has(e.sourceId));
+    assert.ok(starts.length>0);
+    for(const e of starts){
+      assert.equal(e.attack.definitionId,'stonebackSlam');
+      assert.equal(e.attack.contactTick-e.tick,BRIDGEBOUND_ELITE.windup);
+      assert.equal(e.attack.endTick-e.tick,BRIDGEBOUND_ELITE.duration);
+      assert.equal(e.attack.windows[0].damage,BRIDGEBOUND_ELITE.damage);
+    }
+    const hits=events.filter(e=>e.kind==='contact'&&ids.has(e.sourceId));
+    for(const e of hits){const start=starts.find(a=>a.attack.id===e.attackId);assert.ok(start);assert.equal(e.tick,start.attack.contactTick);}
+    const kills=events.filter(e=>e.kind==='kill');
+    assert.equal(new Set(kills.map(e=>e.actorId)).size,kills.length);
+    for(const k of kills){assert.equal(k.xp,ids.has(k.actorId)?BRIDGEBOUND_ELITE.xp:R.crawler.xp);assert.equal(index.get(k.causeEventId).result,'fatal');}
+    assert.equal(previous.xp,kills.reduce((n,k)=>n+k.xp,0));
+    const bonus=events.filter(e=>e.kind==='contact'&&e.recoveryBonus>0);
+    for(const e of bonus){assert.equal(e.sourceId,0);assert.ok(ids.has(e.targetId));assert.equal(e.recoveryBonus,BRIDGEBOUND_ELITE.recoveryBonus);}
+    rows.push({seed,element,seconds:previous.tick/60,hp:previous.player.hp,kills:previous.kills,xp:previous.xp,breaches:breaches.length,
+      eliteKills:kills.filter(k=>ids.has(k.actorId)).length,eliteAttacks:starts.length,eliteHits:hits.filter(h=>h.hpDamage>0).length,bonus:bonus.length,maxConcurrent});
+  }
+  console.log('G15_ELITE_MATRIX',JSON.stringify(rows));
 });
