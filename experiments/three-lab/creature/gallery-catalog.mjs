@@ -137,9 +137,14 @@ export function humanoidCoherentArmorGalleryFixtures(){
 export function humanoidSiegePistonGalleryFixtures(){
  return humanoidCoherentArmorGalleryFixtures().filter(f=>f.heroCoherentArmor).flatMap(f=>['forged','siege'].map(variant=>({...f,id:f.id.replace('g14-coherent-','g14-siege-').replace('-coherent','-'+variant),heroSiegePiston:variant==='siege'})));
 }
+// G15 equipment-only gallery. No earned tier or playable weapon is asserted.
+export function bridgeboundWarriorGalleryFixtures(){
+ const base=humanoidTorsoGalleryFixtures()[0];
+ return ['initiate','adept','master'].map(tier=>({...base,id:'g15-warrior-'+tier,progression:{},heroHumanoidPalette:'infernal',bridgeboundArtTier:tier}));
+}
 // Only the explicit art fixtures enable the pilot. Legacy gallery rows and
 // all gameplay callers retain their existing rendering options.
 export function heroStudyRigOptions(fixture){
  return fixture?.kind==='player'&&fixture.heroStudy===true
-  ?{heroDetail:true,heroForm:fixture.heroForm,heroMaterials:true,...(fixture.heroForm==='athletic'&&fixture.heroFaceStudy==='integrated'?{heroFaceStudy:'integrated'}:{}),...(fixture.heroForm==='athletic'&&fixture.heroLimbStudy==='sculpted'?{heroLimbStudy:'sculpted'}:{}),...(fixture.heroForm==='athletic'&&fixture.heroHumanoidStudy==='upright'?{heroHumanoidStudy:'upright'}:{}),...(fixture.heroHumanoidRefinement==='carapace'?{heroHumanoidRefinement:'carapace'}:{}),...(fixture.heroHumanoidTorso==='integrated'?{heroHumanoidTorso:'integrated'}:{}),...(fixture.heroHumanoidExtremities==='talons'?{heroHumanoidExtremities:'talons'}:{}),...(fixture.starterWeaponArt?{starterWeaponArt:fixture.starterWeaponArt}:{}),...(fixture.heroHumanoidMask==='predator'?{heroHumanoidMask:'predator'}:{}),...(fixture.heroHumanoidPalette?{heroHumanoidPalette:fixture.heroHumanoidPalette}:{}),...(fixture.heroCoherentArmor===true?{heroCoherentArmor:true}:{}),...(fixture.heroCoherentArmor===true&&fixture.heroSiegePiston===true?{heroSiegePiston:true}:{})}:{};
+  ?{heroDetail:true,heroForm:fixture.heroForm,heroMaterials:true,...(fixture.heroForm==='athletic'&&fixture.heroFaceStudy==='integrated'?{heroFaceStudy:'integrated'}:{}),...(fixture.heroForm==='athletic'&&fixture.heroLimbStudy==='sculpted'?{heroLimbStudy:'sculpted'}:{}),...(fixture.heroForm==='athletic'&&fixture.heroHumanoidStudy==='upright'?{heroHumanoidStudy:'upright'}:{}),...(fixture.heroHumanoidRefinement==='carapace'?{heroHumanoidRefinement:'carapace'}:{}),...(fixture.heroHumanoidTorso==='integrated'?{heroHumanoidTorso:'integrated'}:{}),...(fixture.heroHumanoidExtremities==='talons'?{heroHumanoidExtremities:'talons'}:{}),...(fixture.starterWeaponArt?{starterWeaponArt:fixture.starterWeaponArt}:{}),...(fixture.heroHumanoidMask==='predator'?{heroHumanoidMask:'predator'}:{}),...(fixture.heroHumanoidPalette?{heroHumanoidPalette:fixture.heroHumanoidPalette}:{}),...(fixture.bridgeboundArtTier?{bridgeboundArtTier:fixture.bridgeboundArtTier}:{}),...(fixture.heroCoherentArmor===true?{heroCoherentArmor:true}:{}),...(fixture.heroCoherentArmor===true&&fixture.heroSiegePiston===true?{heroSiegePiston:true}:{})}:{};
 }
