@@ -41,7 +41,7 @@ export function createBridgeboundElementalImpacts(THREE,scene){
    for(const e of events){
     if(e?.runId!==runId||e.tick!==tick||!positive(e.eventId)||e.eventId<=cursor)continue;
     cursor=e.eventId;
-    const cue=elementalContactCue(e);if(cue)active.push(cue);
+    const cue=elementalContactCue(e);if(cue){active.push(cue);if(active.length>LIMIT)active.shift();}
    }
    active=active.filter(c=>tick-c.tick<LIFE[c.kind]).slice(-LIMIT);
    if(snapshot.status!=='running'){clear();return stats();}
