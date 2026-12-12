@@ -123,14 +123,14 @@ test('earned purchases are run-local, non-pausing, and lock new combo windows at
 });
 test('Iron Guard is earned, conditional, and accounted in real incoming receipts',()=>{
   const run=new BridgeboundRun('guard',0),events=[];
-  for(let i=0;i<3600&&run.snapshot().availableSkillPoints===0;i++)run.step();
+  for(let i=0;i<3600&&run.snapshot().availableSkillPoints===0;i++)run.step({autoEngage:false});
   assert.ok(run.snapshot().availableSkillPoints>=1);
-  const p=run.step({purchase:{runId:'guard',skillId:'ironGuard'}});
+  const p=run.step({autoEngage:false,purchase:{runId:'guard',skillId:'ironGuard'}});
   assert.equal(p.filter(e=>e.kind==='skillPurchased').length,1);
   const hp=run.snapshot().player.hp;
   let guarded=0;
   for(let i=0;i<18000;i++){
-    const es=run.step();
+    const es=run.step({autoEngage:false});
     for(const e of es){
       if(e.kind==='contact'&&e.targetId===0){
         events.push(e);
@@ -159,4 +159,58 @@ test('skill choices reject unknown IDs and paused commands without spending or a
   const count=run.snapshot().availableSkillPoints;
   assert.ok(!run.step({purchase:{runId:'paused',skillId:'toString'}}).some(e=>e.kind==='skillPurchased'));
   assert.equal(run.snapshot().availableSkillPoints,count);
+});
+
+test('real interrupts cancel only uncommitted crawler attacks once per actor',()=>{
+  const {snapshot:s,events}=simulate(0,3600);
+  const starts=new Map(events.filter(e=>e.kind==='attackStarted').map(e=>[e.attack.id,e]));
+  const contacts=new Map(events.filter(e=>e.kind==='contact').map(e=>[e.eventId,e]));
+  const interrupts=events.filter(e=>e.kind==='attackInterrupted');
+  assert.ok(interrupts.length>0);
+  assert.equal(new Set(interrupts.map(e=>e.actorId)).size,interrupts.length);
+  for(const e of interrupts){
+    const start=starts.get(e.attackId),hit=contacts.get(e.causedByEventId);
+    assert.ok(start&&hit);assert.equal(start.sourceId,e.actorId);
+    assert.equal(hit.sourceId,0);assert.equal(hit.targetId,e.actorId);
+    assert.equal(hit.result,'hit');assert.ok(hit.hpDamage>0);
+    assert.equal(hit.tick,e.tick);assert.ok(e.tick<start.attack.contactTick);
+    assert.equal(e.untilTick-e.tick,R.crawler.interruptRecovery);
+    assert.ok(!events.some(c=>c.kind==='contact'&&c.attackId===e.attackId));
+    assert.ok(!events.some(c=>c.kind==='attackStarted'&&c.sourceId===e.actorId&&c.tick>=e.tick&&c.tick<e.untilTick));
+  }
+  assert.equal(s.xp,s.kills*R.crawler.xp);
+});
+test('matched natural 300s opening probes preserve earned XP, bounded ingress and real damage',()=>{
+  const rows=[];
+  for(const seed of [0,17,2027])for(const autoEngage of [true,false])for(const first of ['doubleStrike','ironGuard']){
+    const run=new BridgeboundRun('pacing-'+seed+'-'+autoEngage+'-'+first,seed);
+    let firstPoint=null,purchases=0,damage=0,interrupts=0,guarded=0,contacts=0,comboContacts=0;
+    for(let i=0;i<18000;i++){
+      const before=run.snapshot();
+      const next=before.skills.find(s=>s.id===first&&!s.owned)??before.skills.find(s=>!s.owned);
+      const es=run.step({autoEngage,purchase:next&&next.available?{runId:before.runId,skillId:next.id}:undefined});
+      const s=run.snapshot();
+      if(firstPoint===null&&s.earnedSkillPoints>0)firstPoint=s.tick;
+      for(const e of es){
+        if(e.kind==='skillPurchased')purchases++;
+        if(e.kind==='attackInterrupted')interrupts++;
+        if(e.kind==='contact'&&e.targetId===0){damage+=e.hpDamage;if(e.mitigatedDamage)guarded++;}
+        if(e.kind==='contact'&&e.sourceId===0&&e.hpDamage){contacts++;if(e.windowId===1)comboContacts++;}
+      }
+      assert.ok(s.creatures.length<=R.ingress.maxActors);
+      assert.ok(s.creatures.filter(a=>a.state!=='queued').length<=R.ingress.maxCommitted);
+      assert.equal(s.xp,s.kills*R.crawler.xp);
+      assert.equal(s.availableSkillPoints,s.earnedSkillPoints-purchases);
+      assert.equal(s.player.hp,R.player.hp-damage);
+      if(s.status==='defeat')break;
+    }
+    const s=run.snapshot();
+    assert.ok(contacts>0&&interrupts>0);
+    // Pacing objective for this auto-engagement candidate, not a stationary
+    // survival requirement. Stationary controls must still report failures.
+    if(autoEngage){assert.ok(firstPoint>=1800&&firstPoint<=3600);assert.ok(s.tick>=3600);}
+    rows.push({seed,autoEngage,first,seconds:s.tick/60,status:s.status,kills:s.kills,xp:s.xp,hp:s.player.hp,
+      firstPointSeconds:firstPoint===null?null:firstPoint/60,purchases,damage,interrupts,guarded,contacts,comboContacts});
+  }
+  console.log('G15_PACING_MATRIX',JSON.stringify(rows));
 });
