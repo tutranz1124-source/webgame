@@ -3,7 +3,7 @@ name: 3D regression gate
 on:
   push:
     branches:
-      - dev/g15-b05-ingress-review
+      - dev/g15-c06-crawler-model-review
       - dev/engine-performance
       - integration/g03-engine-candidate
       - integration/g03-creature-candidate
@@ -70,18 +70,19 @@ jobs:
           actual="$(git rev-parse HEAD)"
           echo "Expected checkout: $GITHUB_SHA; actual: $actual"
           test "$actual" = "$GITHUB_SHA"
-      - name: Verify pinned owner candidate source parity
-        if: github.ref == 'refs/heads/dev/g15-b05-ingress-review'
+      - name: Verify exact B05 review parent and C art pins
+        if: github.ref == 'refs/heads/dev/g15-c06-crawler-model-review'
         shell: bash
         env:
-          B_SOURCE: '45268e948d5bdc5bbb7627740b9a2c6a36f8e60e0c4e3c6ccc8d91167ee27d00'
+          B_REVIEW: '520376b5221716d350996ca659b9a83c825b68e1a7898bd14af4bc6e60d4e88f'
+          C_SOURCE: '7f18654185a77b133aae6bf7a2936165391db5ca79d39b9c719f69315a803db8'
         run: |
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
-          test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
-          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)src/core/bridgebound.ts' ':(exclude)src/core/feasibility.ts'
-          test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = 'ee8874d96f78ae01068a85c2faf97fdb89feb6219b82e01c34a18feacbb9f900'
-          test "$(git rev-parse HEAD:src/core/feasibility.ts)" = '58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a'
-          echo "Exact B source and approved A01/A45 dependency blobs verified"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_REVIEW"
+          test "$(git rev-parse FETCH_HEAD)" = "$B_REVIEW"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$C_SOURCE"
+          test "$(git rev-parse FETCH_HEAD)" = "$C_SOURCE"
+          git diff --exit-code "$B_REVIEW" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)experiments/three-lab/creature/bridgebound-crawler-model.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-crawler-model.test.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-crawler-natural.fixture.mjs' ':(exclude)experiments/three-lab/world/bridgebound-stone-bridge.mjs'
+          git diff --exit-code "$C_SOURCE" HEAD -- 'experiments/three-lab/creature/bridgebound-crawler-model.mjs' 'experiments/three-lab/creature/g15-bridgebound-crawler-model.test.mjs' 'experiments/three-lab/creature/g15-bridgebound-crawler-natural.fixture.mjs' 'experiments/three-lab/world/bridgebound-stone-bridge.mjs' 'experiments/three-lab/anatomy.mjs' 'experiments/three-lab/creature/species-face.mjs'
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
@@ -111,8 +112,11 @@ jobs:
       - name: TypeScript
         run: npm run typecheck
       - name: G15 natural reciprocal receipt composition
-        if: github.ref == 'refs/heads/dev/g15-b05-ingress-review'
+        if: github.ref == 'refs/heads/dev/g15-c06-crawler-model-review'
         run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-natural-reactions.fixture.mjs experiments/three-lab/creature/g15-bridgebound-earned-combo.fixture.mjs experiments/three-lab/creature/g15-bridgebound-natural-ingress.fixture.mjs
+      - name: G15 natural crawler stone geometry
+        if: github.ref == 'refs/heads/dev/g15-c06-crawler-model-review'
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-crawler-natural.fixture.mjs
       - name: Native gameplay regression
         run: npm test
       - name: Native 3D and engine regression
