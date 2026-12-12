@@ -221,7 +221,7 @@ test('earned Fire/Earth attunement is exclusive, run-scoped and never spends ski
     assert.ok(!run.step({attune:command}).some(e=>e.kind==='elementSelected'));
     const events=[];
     for(let i=0;i<18000&&!run.snapshot().attunementAvailable;i++){
-      const s=run.snapshot(),skill=s.skills.find(k=>k.available);
+      const s=run.snapshot(),skill=s.skills.find(k=>k.available&&k.id!=='resonantImpact');
       events.push(...run.step({purchase:skill?{runId:s.runId,skillId:skill.id}:undefined}));
     }
     const before=run.snapshot();
@@ -240,7 +240,7 @@ test('earned Fire/Earth attunement is exclusive, run-scoped and never spends ski
 test('natural Fire burns are finite, traceable and cannot duplicate earned kills',()=>{
   const run=new BridgeboundRun('fire',0),events=[];
   for(let i=0;i<18000;i++){
-    const s=run.snapshot(),skill=s.skills.find(k=>k.available);
+    const s=run.snapshot(),skill=s.skills.find(k=>k.available&&k.id!=='resonantImpact');
     events.push(...run.step({purchase:skill?{runId:s.runId,skillId:skill.id}:undefined,
       attune:s.attunementAvailable?{runId:s.runId,element:'fire'}:undefined}));
     if(run.snapshot().status==='defeat')break;
@@ -265,7 +265,7 @@ test('natural Fire burns are finite, traceable and cannot duplicate earned kills
 test('Earth trades recovery time for one contact-earned ward, never elemental damage',()=>{
   const run=new BridgeboundRun('earth',1),events=[];
   for(let i=0;i<18000;i++){
-    const s=run.snapshot(),skill=s.skills.find(k=>k.available);
+    const s=run.snapshot(),skill=s.skills.find(k=>k.available&&k.id!=='resonantImpact');
     events.push(...run.step({purchase:skill?{runId:s.runId,skillId:skill.id}:undefined,
       attune:s.attunementAvailable?{runId:s.runId,element:'earth'}:undefined}));
     if(run.snapshot().status==='defeat')break;
@@ -284,7 +284,7 @@ test('Fire can earn a kill from a delayed burn when a real follow-up misses',()=
   const run=new BridgeboundRun('burn-kill',0),events=[];
   let retreat=null,retreatUntil=0;
   for(let i=0;i<18000;i++){
-    const s=run.snapshot(),skill=s.skills.find(k=>k.available);
+    const s=run.snapshot(),skill=s.skills.find(k=>k.available&&k.id!=='resonantImpact');
     const es=run.step({purchase:skill?{runId:s.runId,skillId:skill.id}:undefined,
       attune:s.attunementAvailable?{runId:s.runId,element:'fire'}:undefined,
       movement:s.tick<retreatUntil?retreat:undefined,autoEngage:s.tick>=retreatUntil});
@@ -301,4 +301,55 @@ test('Fire can earn a kill from a delayed burn when a real follow-up misses',()=
   assert.ok(kill);assert.equal(kill.actorId,fatal.actorId);
   assert.equal(events.filter(e=>e.kind==='kill'&&e.actorId===fatal.actorId).length,1);
   assert.equal(run.snapshot().xp,events.filter(e=>e.kind==='kill').length*R.crawler.xp);
+});
+
+test('earned resonance unlock and bounded contact-driven signature matrix',()=>{
+  const rows=[];
+  for(const seed of [0,1,2])for(const element of [null,'fire','earth'])for(const resonance of element?[false,true]:[false]){
+    const run=new BridgeboundRun('signature-'+seed+'-'+element+'-'+resonance,seed);
+    const events=[];let selectedAt=null,unlockedAt=null,spent=0,incoming=0;
+    assert.ok(!run.step({purchase:{runId:run.runId,skillId:'resonantImpact'}}).some(e=>e.kind==='skillPurchased'));
+    for(let i=1;i<18000;i++){
+      const before=run.snapshot();
+      const skill=before.skills.find(k=>k.available&&(resonance||k.id!=='resonantImpact'));
+      const es=run.step({purchase:skill?{runId:before.runId,skillId:skill.id}:undefined,
+        attune:element&&before.attunementAvailable?{runId:before.runId,element}:undefined});
+      events.push(...es);
+      const after=run.snapshot();
+      for(const e of es){
+        if(e.kind==='elementSelected')selectedAt=e.tick;
+        if(e.kind==='skillPurchased'){spent+=e.cost;if(e.skillId==='resonantImpact'){
+          unlockedAt=e.tick;assert.ok(before.level>=5);assert.equal(before.element,element);assert.equal(e.cost,2);
+        }}
+        if(e.kind==='contact'&&e.targetId===0)incoming+=e.hpDamage;
+      }
+      assert.equal(after.availableSkillPoints,after.earnedSkillPoints-spent);
+      assert.equal(after.player.hp,R.player.hp-incoming);
+      if(after.signature)assert.ok(after.signature.charge>=0&&after.signature.charge<=after.signature.chargeRequired);
+      if(after.status==='defeat')break;
+    }
+    const s=run.snapshot(),index=new Map(events.map(e=>[e.eventId,e]));
+    const releases=events.filter(e=>e.kind==='signatureReleased'),hits=events.filter(e=>e.kind==='signatureDamage');
+    const kills=events.filter(e=>e.kind==='kill');
+    assert.equal(new Set(kills.map(e=>e.actorId)).size,kills.length);
+    assert.equal(s.xp,kills.length*R.crawler.xp);
+    assert.equal(new Set(releases.map(e=>e.attackId)).size,releases.length);
+    for(const e of releases){
+      const c=index.get(e.originEventId);
+      assert.equal(c.kind,'contact');assert.equal(c.sourceId,0);assert.ok(c.hpDamage>0);
+      assert.equal(c.attackId,e.attackId);assert.equal(c.tick,e.tick);assert.deepEqual(c.targetPosition,e.center);
+      assert.ok(e.targetIds.length>=1&&e.targetIds.length<=3);
+      assert.equal(new Set(e.targetIds).size,e.targetIds.length);
+      const group=hits.filter(h=>h.releaseEventId===e.eventId);
+      assert.deepEqual(group.map(h=>h.actorId),e.targetIds);
+      for(const h of group){assert.equal(h.originEventId,e.originEventId);assert.equal(h.tick,e.tick);assert.ok(h.hpDamage>0&&h.hpDamage<=(element==='fire'?10:16));}
+    }
+    for(const k of kills){const cause=index.get(k.causeEventId);assert.ok(cause);assert.equal(cause.result,'fatal');}
+    if(!resonance){assert.equal(releases.length,0);assert.equal(unlockedAt,null);}
+    else {assert.ok(unlockedAt!==null);assert.ok(releases.length>0);}
+    rows.push({seed,element,resonance,seconds:s.tick/60,kills:s.kills,hp:s.player.hp,selectedAt,unlockedAt,releases:releases.length,
+      signatureDamage:hits.reduce((n,e)=>n+e.hpDamage,0),signatureKills:hits.filter(e=>e.result==='fatal').length,
+      warded:events.filter(e=>e.kind==='contact'&&e.earthMitigation>0).length});
+  }
+  console.log('G15_SIGNATURE_MATRIX',JSON.stringify(rows));
 });
