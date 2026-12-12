@@ -1,6 +1,11 @@
 import {createRunHost} from './run-host.mjs';
+import {createArenaReview} from './arena-review.mjs';
+import {BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS} from '../src/core/bridgebound.ts';
 const $=id=>document.getElementById(id);
 let outgoing=0,incoming=0,admitted=0,manualPaused=false;
+let arena=null;
+try{arena=createArenaReview($('arena-review'),BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS);$('arena-status').textContent='Live WebGL spatial review · markers only';}
+catch(error){$('arena-status').textContent='WebGL unavailable; authoritative telemetry remains available.';console.warn(error);}
 const keys=new Set(),held=new Map();
 const vectors={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],a:[-1,0],d:[1,0],w:[0,-1],s:[0,1]};
 function movement(){
@@ -12,15 +17,17 @@ function movement(){
 function clearMovement(){keys.clear();held.clear();movement();}
 const host=createRunHost({
   onStep(s,events){
+    arena?.step(s,events);
     for(const e of events){
       if(e.kind==='contact'&&e.hpDamage>0){if(e.sourceId===0)outgoing++;if(e.targetId===0)incoming++;}
       if(e.kind==='ingress'&&e.state==='active')admitted++;
     }
   },
   onState(s){
+    arena?.render(s);
     $('start').disabled=!!s;$('pause').disabled=!s||s.status!=='running';$('restart').disabled=!s;
     $('state').textContent=s?s.status+(s.paused?' / paused':''):'Not started';
-    $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,cursor:host.diagnostics().cursor},null,2):'';
+    $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,cursor:host.diagnostics().cursor,visual:arena?.diagnostics()??null},null,2):'';
   },
   onError(error){$('state').textContent='Simulation stopped: '+error.message;$('pause').disabled=true;}
 });
@@ -45,5 +52,5 @@ window.addEventListener('keyup',e=>{if(keys.delete(e.key))movement();});
 window.addEventListener('blur',()=>{clearMovement();host.setPause('blur',true);});
 window.addEventListener('focus',()=>host.setPause('blur',false));
 document.addEventListener('visibilitychange',()=>{clearMovement();host.setPause('hidden',document.hidden);});
-window.addEventListener('pagehide',()=>{clearMovement();host.setPause('hidden',true);});
+window.addEventListener('pagehide',event=>{clearMovement();host.setPause('hidden',true);if(!event.persisted){arena?.dispose();arena=null;host.dispose();}});
 window.addEventListener('pageshow',()=>host.setPause('hidden',document.hidden));

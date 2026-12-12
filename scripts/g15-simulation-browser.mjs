@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try{
  const page=await browser.newPage({viewport:{width:360,height:800}});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -8,7 +8,7 @@ try{
  const read=()=>page.locator('#telemetry').textContent().then(JSON.parse);
  await page.waitForTimeout(300);
  assert.equal(await page.locator('#state').textContent(),'Not started');
- await page.getByRole('button',{name:'Start simulation'}).click();
+ await page.getByRole('button',{name:'Start simulation',exact:true}).click();
  await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).tick>=100);
  await page.getByRole('button',{name:'Pause',exact:true}).click();
  const paused=await read();await page.waitForTimeout(400);
@@ -18,10 +18,15 @@ try{
  await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).incoming>0,{},{timeout:20000});
  assert.ok((await read()).admitted>0);
  const previous=await read();
+ assert.ok(previous.visual&&previous.visual.cursor===previous.cursor);
+ assert.ok(previous.visual.contacts>0&&previous.visual.actorCount<=9);
+ assert.equal(await page.locator('#arena-review canvas').count(),1);
+ await page.screenshot({path:'artifacts/g15-shell/live-spatial-review.png',fullPage:true});
  page.once('dialog',d=>d.accept());
  await page.getByRole('button',{name:'Restart simulation'}).click();
  const restarted=await read();
  assert.notEqual(restarted.runId,previous.runId);assert.equal(restarted.xp,0);assert.equal(restarted.hp,100);
+ assert.ok(restarted.visual&&restarted.visual.contacts===0);
  await page.getByRole('button',{name:'Pause',exact:true}).click();
  assert.deepEqual(errors,[]);
  console.log('Actual G15 simulation browser host PASS',previous);
