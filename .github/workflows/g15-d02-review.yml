@@ -1,0 +1,66 @@
+name: G15 D02 preview stage review
+on:
+  push:
+    branches: [dev/g15-d02-preview-stage-review]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact source
+        shell: bash
+        run: |
+          case "${#GITHUB_SHA}" in
+            40) format=sha1 ;;
+            64) format=sha256 ;;
+            *) exit 1 ;;
+          esac
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" || git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm ci --no-audit --no-fund
+      - name: Foundation isolation native checks
+        run: node --test experiments/three-lab/engine/g15-shell-isolation.test.mjs experiments/three-lab/engine/g15-preview-stage.test.mjs
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:3d:integration
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Built browser acceptance
+        shell: bash
+        run: |
+          npm run preview -- --port 4173 > /tmp/g15-preview.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:4173/bridgebound/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4173/bridgebound/ >/dev/null
+          node scripts/g15-shell-browser.mjs
+      - name: Real WebGL preview stage lifecycle (dev fixture only)
+        shell: bash
+        run: |
+          npm run dev -- --port 4174 --strictPort > /tmp/g15-dev.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:4174/bridgebound/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4174/bridgebound/ >/dev/null
+          node scripts/g15-preview-stage-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g15-shell-captures
+          path: artifacts/g15-shell/
+          if-no-files-found: warn
