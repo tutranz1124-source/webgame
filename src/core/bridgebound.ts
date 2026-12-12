@@ -73,8 +73,9 @@ export type BridgeboundEvent = Readonly<{
   { kind:'elementSelected'; element:BridgeboundElementId } |
   { kind:'burnApplied'; actorId:number; attackId:number; originEventId:number; nextTick:number; remaining:number } |
   { kind:'elementDamage'; element:'fire'; actorId:number; sourceId:0; attackId:number; originEventId:number; hpDamage:number; targetHp:number; result:'hit'|'fatal' } |
+  { kind:'signatureCharged'; signature:SignatureId; element:BridgeboundElementId; originEventId:number; charge:number; chargeRequired:number } |
   { kind:'signatureReleased'; signature:SignatureId; element:BridgeboundElementId; attackId:number; originEventId:number; center:Point; radius:number; targetIds:readonly number[] } |
-  { kind:'signatureDamage'; signature:SignatureId; element:BridgeboundElementId; actorId:number; sourceId:0; attackId:number; originEventId:number; releaseEventId:number; hpDamage:number; targetHp:number; result:'hit'|'fatal' } |
+  { kind:'signatureDamage'; signature:SignatureId; element:BridgeboundElementId; actorId:number; sourceId:0; attackId:number; originEventId:number; releaseEventId:number; targetPosition:Point; hpDamage:number; targetHp:number; result:'hit'|'fatal' } |
   { kind:'kill'; actorId:number; attackId:number; xp:number; causeEventId:number } |
   { kind:'defeat' }
 )>;
@@ -330,12 +331,19 @@ export class BridgeboundRun {
       a.burn=b.remaining>1?{...b,remaining:b.remaining-1,nextTick:this.tick+BRIDGEBOUND_ELEMENTS.fire.burnInterval}:null;
     }
   }
+  private chargeSignature(element:BridgeboundElementId,originEventId:number):void {
+    const config=BRIDGEBOUND_SIGNATURES[element];
+    if(this.signatureCharge>=config.chargeRequired)return;
+    this.signatureCharge++;
+    this.emit({kind:'signatureCharged',signature:config.id,element,originEventId,
+      charge:this.signatureCharge,chargeRequired:config.chargeRequired});
+  }
   private releaseSignature(a:Attack,originEventId:number,center:Point):void {
     if(!a.element||!a.resonant||a.id===this.lastSignatureAttack)return;
     this.lastSignatureAttack=a.id;
     const config=BRIDGEBOUND_SIGNATURES[a.element];
     if(this.signatureCharge<config.chargeRequired){
-      if(a.element==='fire')this.signatureCharge++;
+      if(a.element==='fire')this.chargeSignature('fire',originEventId);
       return;
     }
     const targets=this.actors.filter(b=>b.state==='active'&&gap(b.position,center)<=config.radius)
@@ -352,7 +360,7 @@ export class BridgeboundRun {
       victim.hp-=hpDamage;
       const result=victim.hp===0?'fatal':'hit';
       this.emit({kind:'signatureDamage',signature:config.id,element:a.element,actorId:victim.id,sourceId:0,
-        attackId:a.id,originEventId,releaseEventId,hpDamage,targetHp:victim.hp,result});
+        attackId:a.id,originEventId,releaseEventId,targetPosition:copy(victim.position),hpDamage,targetHp:victim.hp,result});
       const causedByEventId=this.nextEvent-1;
       if(result==='fatal'){this.killCreature(victim.id,a.id,causedByEventId);continue;}
       const interrupted=victim.attack;
@@ -374,7 +382,7 @@ export class BridgeboundRun {
     const earthMitigation=hit&&a.targetId===0&&this.stationary&&this.tick<this.wardUntil?Math.min(w.damage-guardMitigation-1,BRIDGEBOUND_ELEMENTS.earth.wardMitigation):0;
     const mitigatedDamage=guardMitigation+earthMitigation;
     if(guardMitigation){this.guardUntil=0;this.guarding=false;}
-    if(earthMitigation){this.wardUntil=0;if(this.skills.has('resonantImpact'))this.signatureCharge=BRIDGEBOUND_SIGNATURES.earth.chargeRequired;}
+    if(earthMitigation)this.wardUntil=0;
     const damage=hit&&target?Math.min(target.hp,w.damage-mitigatedDamage):0;
     if(target)target.hp-=damage;
     const result=damage===0?'miss':target?.hp===0?'fatal':'hit';
@@ -382,6 +390,7 @@ export class BridgeboundRun {
       targetId:a.targetId,sourcePosition:copy(p),targetPosition:copy(q),direction:h,
       result,hpDamage:damage,mitigatedDamage,guardMitigation,earthMitigation,targetHp:target?.hp??0,element:a.element});
     const contactEventId=this.nextEvent-1;
+    if(earthMitigation&&this.skills.has('resonantImpact'))this.chargeSignature('earth',contactEventId);
     if(sourceId===0&&damage>0){
       if(this.skills.has('ironGuard'))this.guardUntil=this.tick+BRIDGEBOUND_SKILLS.ironGuard.chargeTicks;
       if(a.element==='earth')this.wardUntil=this.tick+BRIDGEBOUND_ELEMENTS.earth.wardTicks;

@@ -342,9 +342,21 @@ test('earned resonance unlock and bounded contact-driven signature matrix',()=>{
       assert.equal(new Set(e.targetIds).size,e.targetIds.length);
       const group=hits.filter(h=>h.releaseEventId===e.eventId);
       assert.deepEqual(group.map(h=>h.actorId),e.targetIds);
-      for(const h of group){assert.equal(h.originEventId,e.originEventId);assert.equal(h.tick,e.tick);assert.ok(h.hpDamage>0&&h.hpDamage<=(element==='fire'?10:16));}
+      for(const h of group){assert.equal(h.originEventId,e.originEventId);assert.equal(h.tick,e.tick);assert.ok(h.hpDamage>0&&h.hpDamage<=(element==='fire'?10:16));assert.ok(Math.hypot(h.targetPosition.x-e.center.x,h.targetPosition.y-e.center.y)<=e.radius);}
     }
     for(const k of kills){const cause=index.get(k.causeEventId);assert.ok(cause);assert.equal(cause.result,'fatal');}
+    let charge=0;const chargedAttacks=new Set();
+    for(const e of events){
+      if(e.kind==='signatureCharged'){
+        const c=index.get(e.originEventId);assert.equal(c.kind,'contact');assert.ok(c.hpDamage>0);assert.equal(c.tick,e.tick);
+        if(e.element==='fire'){assert.equal(c.sourceId,0);assert.equal(c.element,'fire');assert.ok(!chargedAttacks.has(c.attackId));chargedAttacks.add(c.attackId);}
+        else {assert.equal(c.targetId,0);assert.ok(c.earthMitigation>0);}
+        charge++;assert.equal(e.charge,charge);assert.ok(charge<=e.chargeRequired);
+      }
+      if(e.kind==='signatureReleased'){assert.equal(charge,e.element==='fire'?3:1);charge=0;}
+      if(e.kind==='defeat')charge=0;
+    }
+    assert.equal(s.signature?.charge??0,charge);
     if(!resonance){assert.equal(releases.length,0);assert.equal(unlockedAt,null);}
     else {assert.ok(unlockedAt!==null);assert.ok(releases.length>0);}
     rows.push({seed,element,resonance,seconds:s.tick/60,kills:s.kills,hp:s.player.hp,selectedAt,unlockedAt,releases:releases.length,
