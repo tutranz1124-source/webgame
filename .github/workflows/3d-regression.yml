@@ -3,7 +3,7 @@ name: 3D regression gate
 on:
   push:
     branches:
-      - dev/g15-a04-attunement-review
+      - dev/g15-c10-elemental-impact-art-review
       - dev/engine-performance
       - integration/g03-engine-candidate
       - integration/g03-creature-candidate
@@ -70,16 +70,19 @@ jobs:
           actual="$(git rev-parse HEAD)"
           echo "Expected checkout: $GITHUB_SHA; actual: $actual"
           test "$actual" = "$GITHUB_SHA"
-      - name: Verify pinned owner candidate source parity
-        if: github.ref == 'refs/heads/dev/g15-a04-attunement-review'
+      - name: Verify exact A04 review and C10 art pins
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
         shell: bash
         env:
-          B_SOURCE: '2d4b373f98c9bbcfd3bf45450b5ba581904c0622e67bd888d097f21643ecbe9b'
+          A04_REVIEW: 'a7f4080509e4b232300c02e3680066960f72690dfe4bd4e69419cf73fc0e5f65'
+          C_SOURCE: 'a265954f4c5b134891346f4d246f69553c5dec049bdeecafec843e13f5492d8d'
         run: |
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
-          test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
-          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml'
-          echo "All non-workflow tracked paths match owner candidate $B_SOURCE"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$A04_REVIEW"
+          test "$(git rev-parse FETCH_HEAD)" = "$A04_REVIEW"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$C_SOURCE"
+          test "$(git rev-parse FETCH_HEAD)" = "$C_SOURCE"
+          git diff --exit-code "$A04_REVIEW" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)experiments/three-lab/creature/bridgebound-elemental-impacts.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-elemental-impacts.test.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-elemental-impact-natural.fixture.mjs'
+          git diff --exit-code "$C_SOURCE" HEAD -- 'experiments/three-lab/creature/bridgebound-elemental-impacts.mjs' 'experiments/three-lab/creature/g15-bridgebound-elemental-impacts.test.mjs' 'experiments/three-lab/creature/g15-bridgebound-elemental-impact-natural.fixture.mjs'
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
@@ -108,59 +111,62 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: TypeScript
         run: npm run typecheck
+      - name: G15 elemental contact art and natural earned receipts
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-elemental-impacts.test.mjs experiments/three-lab/creature/g15-bridgebound-elemental-impact-natural.fixture.mjs
       - name: Targeted rank receipt regression
-        if: github.ref == 'refs/heads/dev/g15-a04-attunement-review'
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
         run: node --experimental-strip-types --test tests/g13a-rank-receipt-drain.test.mjs
       - name: Targeted difficulty contract
-        if: github.ref == 'refs/heads/dev/g15-a04-attunement-review'
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
         run: node --experimental-strip-types --test tests/g14-difficulty-pilot.test.mjs
       - name: Targeted Piston Fist contract
-        if: github.ref == 'refs/heads/dev/g15-a04-attunement-review'
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
         run: node --experimental-strip-types --test tests/g14-piston-fist.test.mjs
       - name: Targeted returning spine and registry contract
-        if: github.ref == 'refs/heads/dev/g15-a04-attunement-review'
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
         run: node --experimental-strip-types --test tests/g14-returning-spine.test.mjs tests/g08-xp-weapon-registry.test.mjs
       - name: Targeted Bubble balance contract
-        if: github.ref == 'refs/heads/dev/g15-a04-attunement-review'
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
         run: node --experimental-strip-types --test tests/g14-bubble-balance.test.mjs
       - name: Targeted Spore Mortar contract
-        if: github.ref == 'refs/heads/dev/g15-a04-attunement-review'
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
         run: node --experimental-strip-types --test tests/g14-spore-mortar.test.mjs tests/g08-xp-weapon-registry.test.mjs
       - name: Targeted Reactive Carapace contract
-        if: github.ref == 'refs/heads/dev/g15-a04-attunement-review'
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
         run: node --experimental-strip-types --test tests/g14-reactive-carapace.test.mjs tests/g08-xp-weapon-registry.test.mjs
       - name: Targeted selectable starter roster
-        if: github.ref == 'refs/heads/dev/g15-a04-attunement-review'
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
         run: node --experimental-strip-types --test tests/g14-selectable-starters.test.mjs
       - name: Targeted arsenal presentation transfer
-        if: github.ref == 'refs/heads/dev/g15-a04-attunement-review'
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
         run: node --experimental-strip-types --test tests/g14-arsenal-presentation.test.mjs
       - name: Targeted focused battlefield contract
-        if: github.ref == 'refs/heads/dev/g15-a04-attunement-review'
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
         run: node --experimental-strip-types --test tests/g14-focused-battlefield.test.mjs
       - name: Targeted anchored steering contract
-        if: github.ref == 'refs/heads/dev/g15-a04-attunement-review'
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
         run: node --experimental-strip-types --test --test-name-pattern="anchored bridge steering is opt-in" tests/g14-focused-battlefield-probe.test.mjs
       - name: Targeted bridge opening cadence
-        if: github.ref == 'refs/heads/dev/g15-a04-attunement-review'
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
         run: node --experimental-strip-types --test --test-name-pattern="bridge opening cadence is explicit" tests/g14-focused-battlefield-probe.test.mjs
       - name: Targeted compact bridge geometry
-        if: github.ref == 'refs/heads/dev/g15-a04-attunement-review'
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
         run: node --experimental-strip-types --test --test-name-pattern="compact bridge is opt-in" tests/g14-focused-battlefield-probe.test.mjs
       - name: Targeted actor motion and contact receipt contract
-        if: github.ref == 'refs/heads/dev/g15-a04-attunement-review'
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
         run: node --experimental-strip-types --test tests/g14-combat-motion-contact.test.mjs
       - name: Targeted enemy attack source attribution
-        if: github.ref == 'refs/heads/dev/g15-a04-attunement-review'
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
         run: node --experimental-strip-types --test tests/g14-enemy-attack-attribution.test.mjs
       - name: Targeted combat receipt windows
-        if: github.ref == 'refs/heads/dev/g15-a04-attunement-review'
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
         run: node --experimental-strip-types --test tests/g14-combat-receipt-window.test.mjs
       - name: Targeted bridge spawn diagnostics
-        if: github.ref == 'refs/heads/dev/g15-a04-attunement-review'
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
         run: node --experimental-strip-types --test tests/g14-bridge-spawn-diagnostics.test.mjs
       - name: Targeted Spine opening candidate
-        if: github.ref == 'refs/heads/dev/g15-a04-attunement-review'
+        if: github.ref == 'refs/heads/dev/g15-c10-elemental-impact-art-review'
         run: node --experimental-strip-types --test tests/g14-spine-opening-probe.test.mjs
       - name: G15 isolated gauntlet and ingress contract
         run: node --experimental-strip-types --test tests/g15-bridgebound.test.mjs
