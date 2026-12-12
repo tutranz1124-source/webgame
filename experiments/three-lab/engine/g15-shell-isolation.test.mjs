@@ -6,17 +6,22 @@ const shell=read('../../../bridgebound/index.html');
 const css=read('../../../bridgebound/shell.css');
 const config=read('../../../vite.config.ts');
 const legacy=read('../../../index.html');
-test('G15 has a separate production entry and no legacy entry import',()=>{
+test('G15 isolated entry and explicit art-only module',()=>{
   assert.match(config,/bridgebound:\s*['"]bridgebound\/index\.html['"]/);
   assert.match(config,/game:\s*['"]index\.html['"]/);
   assert.match(config,/creature:\s*['"]experiments\/three-lab\/creature\/preview\.html['"]/);
   assert.doesNotMatch(legacy,/bridgebound\/shell\.css/);
-  assert.doesNotMatch(shell,/<script\b|<iframe\b|<canvas\b/i);
+  assert.equal((shell.match(/<script\b/g)||[]).length,1);
+  assert.match(shell,/src="\.\/equipment-preview\.mjs"/);
+  for(const name of ['equipment-preview','equipment-model','preview-stage']){
+    const source=read('../../../bridgebound/'+name+'.mjs');
+    assert.doesNotMatch(source,/localStorage|sessionStorage|src\/core|wallet|BridgeboundRun/);
+  }
 });
-test('foundation never advertises a playable starter or fabricated preview',()=>{
+test('foundation never advertises an integrated playable starter',()=>{
   assert.match(shell,/<button[^>]*\bdisabled\b[^>]*>Start run<\/button>/);
   assert.match(shell,/NOT SELECTABLE/);
-  assert.match(shell,/Awaiting approved 3D assets/);
+  assert.match(shell,/Full warrior rig pending integration/);
   assert.match(shell,/aria-describedby="start-reason"/);
   assert.match(shell,/id="start-reason"/);
   assert.doesNotMatch(shell,/<form\b|<input\b|<select\b/i);

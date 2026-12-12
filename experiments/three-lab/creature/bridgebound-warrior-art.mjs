@@ -1,0 +1,110 @@
+// G15 C01: conventional forged equipment, pure visual assets.
+// Wrist-local origin is the existing IK endpoint; +Y cuff toward elbow,
+// -Y knuckle direction, +Z dorsal plate. Side -1 left, +1 right.
+// No gameplay IDs, rank inference, attachment timing or collision authority.
+const COLORS=Object.freeze({iron:0x35414c,steel:0x8494a2,edge:0xa8b8c5,leather:0x26282b,brass:0x9b8053,visor:0x12191f});
+const TIERS=Object.freeze(['initiate','adept','master']);
+export const BRIDGEBOUND_ART_VERSION=2;
+export const WAR_GAUNTLET_ART=Object.freeze({wrist:[0,0,0],cuffAxis:[0,1,0],strikeAxis:[0,-1,0],maxRadius:1.6,previewScale:5});
+function check(tier){if(!TIERS.includes(tier))throw new RangeError('Invalid visual equipment tier');}
+function block(center,size,bevel,color){return {center,size,bevel,color};}
+const silhouette=(row,outline)=>({...row,outline});
+// Counterclockwise convex contours; no self intersections or concave bevels.
+const helm=[[-.56,-1],[.56,-1],[.9,-.48],[1,.35],[.65,1],[-.65,1],[-1,.35],[-.9,-.48]];
+const cuirass=[[-.55,-1],[.55,-1],[.78,-.35],[1,.55],[.70,1],[-.70,1],[-1,.55],[-.78,-.35]];
+const plate=[[-.65,-1],[.65,-1],[1,-.25],[.78,.8],[.45,1],[-.45,1],[-.78,.8],[-1,-.25]];
+// Chamfered polygon faces, actual beveled edges; no emissive material.
+// Merged non-indexed geometry permits hard panel normals and one draw per part.
+function make(THREE,mergeGeometries,rows){
+ const parts=[];
+ try{
+  for(const r of rows){
+   const [w,h,d]=r.size,b=r.bevel;
+   const shape=new THREE.Shape();
+   const points=r.outline?r.outline.map(([x,y])=>[x*(w/2-b),y*(h/2-b)]):[[-w/2+b,-h/2+b],[w/2-b,-h/2+b],[w/2-b,h/2-b],[-w/2+b,h/2-b]];
+   shape.moveTo(...points[0]);for(const v of points.slice(1))shape.lineTo(...v);shape.closePath();
+   const g=new THREE.ExtrudeGeometry(shape,{depth:d-2*b,bevelEnabled:true,bevelThickness:b,bevelSize:b,bevelSegments:1,steps:1,curveSegments:1});parts.push(g);
+   g.translate(0,0,-d/2+b);
+   if(r.tilt)g.rotateZ(r.tilt);
+   g.translate(...r.center);
+   const p=g.attributes.position,c=new THREE.Color(r.color),colors=new Float32Array(p.count*3);
+   for(let i=0;i<p.count;i++)colors.set([c.r,c.g,c.b],i*3);
+   g.setAttribute('color',new THREE.BufferAttribute(colors,3));
+  }
+  const g=mergeGeometries(parts,false);if(!g)throw Error('Equipment geometry merge failed');
+  try{g.computeBoundingBox();g.computeBoundingSphere();return g;}catch(e){g.dispose();throw e;}
+ }finally{for(const g of parts)g.dispose();}
+}
+export function createWarGauntletGeometry(THREE,mergeGeometries,{side=1,tier='initiate'}={}){
+ check(tier);if(side!==-1&&side!==1)throw new RangeError('Invalid gauntlet side');
+ const detail=tier==='initiate'?0:tier==='adept'?1:2;
+ const rows=[
+  block([0,-.24,0],[1.36,1.26,1.02],.12,COLORS.leather),
+  block([0,.34,0],[1.28,.72,1.04],.12,COLORS.iron),
+  block([0,.62,0],[1.38,.19,1.14],.06,COLORS.steel),
+  block([0,-.18,.46],[1.36,.94,.30],.10,COLORS.steel),
+  block([0,-.14,.62],[.96,.49,.10],.04,detail?COLORS.brass:COLORS.iron),
+  block([-side*.64,-.28,.10],[.38,.70,.64],.10,COLORS.iron),
+ ];
+ // Four individually readable finger/knuckle plates, no spikes or claws.
+ for(const x of [-.48,-.16,.16,.48]){
+  rows.push(block([x,-.86,.10],[.29,.39,.83],.08,COLORS.steel));
+  rows.push(block([x,-.89,.50],[.27,.24,.10],.04,detail?COLORS.edge:COLORS.iron));
+ }
+ if(detail)for(const x of [-.53,.53])rows.push(block([x,.31,.51],[.12,.39,.10],.04,COLORS.brass));
+ if(detail===2)rows.push(block([0,-.14,.69],[.40,.24,.09],.035,COLORS.edge));
+ const g=make(THREE,mergeGeometries,rows);
+ // All tiers retain exactly the same wrist origin and host scale.
+ const p=g.attributes.position;
+ for(let i=0;i<p.count;i++)if(Math.hypot(p.getX(i),p.getY(i),p.getZ(i))>WAR_GAUNTLET_ART.maxRadius+1e-6){g.dispose();throw RangeError('Gauntlet exceeds art envelope');}
+ return g;
+}
+// Head and torso are in the existing normalized mesh space. These closed
+// equipment shells replace visible organic surfaces, not anatomical joints.
+export function createWarriorArmorGeometry(THREE,mergeGeometries,part,{tier='initiate'}={}){
+ check(tier);const trim=tier==='initiate'?COLORS.steel:COLORS.brass;
+ let rows;
+ if(part==='helmet')rows=[
+  silhouette(block([0,.05,0],[1.82,1.92,1.72],.22,COLORS.iron),helm),
+  block([0,.12,.78],[1.59,.28,.23],.10,COLORS.visor),
+  block([0,.40,.80],[1.59,.24,.26],.10,COLORS.steel),
+  silhouette(block([0,-.30,.80],[1.48,.62,.28],.10,COLORS.steel),helm),
+  block([0,-.06,.95],[.16,.55,.11],.04,trim),
+  ...[-1,1].map(s=>block([s*.72,-.34,.51],[.31,.55,.60],.12,COLORS.iron)),
+ ];
+ else if(part==='chest')rows=[
+  silhouette(block([0,.12,0],[1.84,1.58,1.52],.20,COLORS.iron),cuirass),
+  silhouette(block([0,.29,.73],[1.72,.82,.34],.12,COLORS.steel),cuirass),
+  silhouette(block([0,.12,-.76],[1.62,1.36,.24],.10,COLORS.iron),cuirass),
+  ...[-1,1].map(s=>({...block([s*.37,.32,-.91],[.62,.24,.12],.045,trim),tilt:s*.28})),
+  block([0,-.30,-.81],[.24,.72,.14],.05,COLORS.steel),
+  ...(tier==='master'?[silhouette(block([0,.34,-.94],[.48,.60,.13],.05,COLORS.brass),plate)]:[]),
+  ...[-1,1].map(s=>({...block([s*.43,.30,.91],[.68,.43,.16],.06,COLORS.iron),tilt:-s*.12})),
+  block([0,.29,1.00],[.13,.46,.11],.04,trim),
+  ...[-.16,-.42,-.64].map((y,i)=>block([0,y,.67-i*.06],[1.38-i*.13,.34,.36],.10,COLORS.iron)),
+  block([0,-.78,.41],[1.12,.20,.75],.08,COLORS.leather),
+ ];
+ else if(part==='pauldron')rows=[
+  silhouette(block([0,0,0],[1.74,1.58,1.67],.22,COLORS.iron),plate),
+  block([0,.48,.04],[1.86,.56,1.62],.21,COLORS.steel),
+  block([0,-.30,.72],[1.34,.40,.28],.12,trim),
+ ];
+ else if(part==='boot')rows=[
+  block([0,-.18,-.04],[1.66,1.64,1.78],.22,COLORS.iron),
+  block([0,-.40,.49],[1.62,.91,.98],.15,COLORS.steel),
+  block([0,-.85,.08],[1.72,.30,1.84],.10,COLORS.leather),
+  block([0,.32,-.24],[1.50,.66,1.12],.17,COLORS.iron),
+ ];
+ else if(part==='greave'||part==='vambrace'||part==='cuisses'){
+  // Segment-local Y follows the solved limb, +Z outer plate. Ends remain
+  // inset from joints; geometry is never used for collision or reach.
+  rows=[silhouette(block([0,0,0],[1.52,1.60,1.38],.18,COLORS.iron),plate),
+   silhouette(block([0,.04,.66],[1.26,1.34,.28],.10,COLORS.steel),plate),
+   block([0,.12,.81],[.14,.82,.09],.035,trim),
+   block([0,-.53,-.56],[1.28,.20,.23],.07,COLORS.leather)];
+ }else throw new RangeError('Unknown warrior armor part');
+ return make(THREE,mergeGeometries,rows);
+}
+export function createBridgeboundEquipmentMaterial(THREE){
+ return new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,metalness:.56,roughness:.58});
+}

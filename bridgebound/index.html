@@ -19,11 +19,18 @@
       <p class="lead">Stand against the creatures beneath the bridge. Master your weapon. Hold the line.</p>
     </section>
     <section class="setup" aria-labelledby="setup-title">
-      <section class="preview" aria-label="Warrior preview">
-        <div class="preview-copy">
-          <p class="eyebrow">WARRIOR PREVIEW</p>
-          <h2>Awaiting approved 3D assets</h2>
-          <p>No substitute model or simulated fight is shown in this review.</p>
+      <section class="preview" aria-labelledby="equipment-title">
+        <div class="preview-heading">
+          <p class="eyebrow">THE ARMORY / ART REVIEW</p>
+          <h2 id="equipment-title">Forged War Gauntlets</h2>
+          <p class="note">Actual paired starter equipment · initiate finish</p>
+        </div>
+        <div id="equipment-canvas" role="img" aria-label="Three-dimensional inspection of the left and right War Gauntlets" hidden></div>
+        <p id="equipment-status" class="note" role="status">Loading equipment preview. Full warrior rig pending integration.</p>
+        <div id="equipment-controls" class="orbit" aria-label="Equipment viewing angle" hidden>
+          <button id="orbit-left" type="button" aria-label="Rotate left">← Left</button>
+          <button id="orbit-reset" type="button">Front</button>
+          <button id="orbit-right" type="button" aria-label="Rotate right">Right →</button>
         </div>
       </section>
       <div class="configuration">
@@ -37,10 +44,11 @@
         </article>
         <p class="note">Additional weapons will appear here only after their playable integrations are approved.</p>
         <button class="start" type="button" disabled aria-describedby="start-reason">Start run</button>
-        <p id="start-reason" class="note" role="status">Combat and the live warrior preview are not connected. No run or rewards can start in this build.</p>
+        <p id="start-reason" class="note" role="status">Combat and the full warrior rig are not connected. No run or rewards can start in this build.</p>
       </div>
     </section>
     <footer>Isolated development entry · No profile or save access</footer>
   </main>
+  <script type="module" src="./equipment-preview.mjs"></script>
 </body>
 </html>
