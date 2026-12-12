@@ -27,7 +27,9 @@ export const BRIDGEBOUND_SIEGE=Object.freeze({
     pack:Object.freeze([15,30,270,225] as const)
   })
 });
-export type BridgeboundEncounterProfile='steady'|'siege';
+export type BridgeboundEncounterProfile='steady'|'siege'|'formation';
+export type BridgeboundCreatureRole='pursuer'|'flanker';
+export const BRIDGEBOUND_FORMATION=Object.freeze({flankAngle:Math.PI/6,flankMinRange:48,flankMaxRange:100});
 type SiegeMotif=keyof typeof BRIDGEBOUND_SIEGE.motifs;
 export function bridgeboundSiegeOrder(seed:number,ordinal:number) {
   if(!Number.isSafeInteger(seed)||!Number.isSafeInteger(ordinal)||ordinal<0)throw new RangeError('Invalid siege order');
@@ -76,7 +78,7 @@ type Attack = { id:number; definitionId:'gauntletStraight'|'crawlerBite'; target
   startTick:number; heading:Vec; hand:Hand; doubleStrike:boolean; element:BridgeboundElementId|null; resonant:boolean };
 type Actor = { id:number; hp:number; position:Vec; state:BridgeboundIngress;
   stageTick:number; queuedTick:number; anchor:number|null; attempts:number; attack:Attack|null;
-  staggerUntil:number; staggerUsed:boolean; burn:Burn|null; preferredAnchor:number|null; siegeOrderId:number|null };
+  staggerUntil:number; staggerUsed:boolean; burn:Burn|null; preferredAnchor:number|null; siegeOrderId:number|null; role:BridgeboundCreatureRole; flankSign:-1|1 };
 export type BridgeboundAttackView = Readonly<Attack & { phase:BridgeboundPhase; contactTick:number; endTick:number; windowId:0|1; phaseStartTick:number; windows:readonly ContactWindow[] }>;
 export type BridgeboundActorView = Readonly<Omit<Actor,'attack'> & {
   attack:BridgeboundAttackView|null; targetable:boolean; stageDuration:number|null }>;
@@ -106,6 +108,31 @@ export type BridgeboundInput = Readonly<{ movement?:Point; autoEngage?:boolean; 
 const gap=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const heading=(a:Point,b:Point):Vec=>{const d=gap(a,b);return d>0?{x:(b.x-a.x)/d,y:(b.y-a.y)/d}:{x:1,y:0};};
 const copy=(p:Point):Vec=>({...p});
+type Obstacle=Readonly<{position:Point;radius:number}>;
+const rotated=(h:Point,angle:number):Vec=>({x:h.x*Math.cos(angle)-h.y*Math.sin(angle),y:h.x*Math.sin(angle)+h.y*Math.cos(angle)});
+// Bounded, swept circle clearance. Never push a stationary actor, teleport,
+// move further into an existing overlap, or invent a collision hit receipt.
+export function bridgeboundCrowdStep(from:Point,h:Point,travel:number,radius:number,obstacles:readonly Obstacle[],side=1):Vec {
+  if(!Number.isFinite(travel)||travel<=0||!Number.isFinite(h.x)||!Number.isFinite(h.y))return copy(from);
+  const unit=normalize(h);
+  if(!unit.x&&!unit.y)return copy(from);
+  const sign=side<0?-1:1;
+  for(const angle of [0,sign*Math.PI/4,-sign*Math.PI/4,sign*Math.PI/2,-sign*Math.PI/2]){
+    const v=rotated(unit,angle);
+    const next=clampBattlefield({x:from.x+v.x*travel,y:from.y+v.y*travel},R.bounds,radius);
+    const dx=next.x-from.x,dy=next.y-from.y,len2=dx*dx+dy*dy;
+    if(len2<=1e-12)continue;
+    if(obstacles.every(o=>{
+      const px=from.x-o.position.x,py=from.y-o.position.y;
+      const start2=px*px+py*py,limit=(radius+o.radius)**2;
+      const dot=px*dx+py*dy;
+      if(start2<limit-1e-8)return dot>=-1e-8;
+      const u=Math.max(0,Math.min(1,-dot/len2));
+      return (px+u*dx)**2+(py+u*dy)**2>=limit-1e-8;
+    }))return next;
+  }
+  return copy(from);
+}
 const rules=(a:Attack)=>a.definitionId==='gauntletStraight'?R.weapon:R.crawler;
 function windows(a:Attack):ContactWindow[] {
   const r=rules(a);
@@ -174,7 +201,7 @@ export class BridgeboundRun {
   private nextHand:'left'|'right'='left';
   constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady') {
     if(typeof runId!=='string'||!runId.trim()||!Number.isSafeInteger(seed))throw new RangeError('Invalid run identity or seed');
-    if(encounterProfile!=='steady'&&encounterProfile!=='siege')throw new RangeError('Invalid encounter profile');
+    if(encounterProfile!=='steady'&&encounterProfile!=='siege'&&encounterProfile!=='formation')throw new RangeError('Invalid encounter profile');
     this.runId=runId;this.seed=seed;this.encounterProfile=encounterProfile;
     this.anchorCursor=((seed%6)+6)%6;
   }
@@ -233,8 +260,7 @@ export class BridgeboundRun {
     this.advanceBurns();
     const manual=normalize(input.movement??{x:0,y:0});
     if(manual.x||manual.y){
-      this.hero.position=clampBattlefield({x:this.hero.position.x+manual.x*R.player.speed*STEP,
-        y:this.hero.position.y+manual.y*R.player.speed*STEP},R.bounds,R.player.radius);
+      this.hero.position=this.moveActor(0,this.hero.position,manual,R.player.speed*STEP,R.player.radius);
       // Manual movement takes priority, but does not erase committed contact windows.
       this.engagement=null;
     }
@@ -249,7 +275,7 @@ export class BridgeboundRun {
   }
   private advanceSpawn():void {
     if(this.tick<this.nextSpawnTick)return;
-    const order=this.encounterProfile==='siege'&&this.tick>=BRIDGEBOUND_SIEGE.startTick?
+    const order=this.encounterProfile!=='steady'&&this.tick>=BRIDGEBOUND_SIEGE.startTick?
       bridgeboundSiegeOrder(this.seed,this.siegeIssued++):null;
     this.nextSpawnTick=this.tick+(order?.interval??(this.tick>=R.ingress.pressureStart?R.ingress.pressureInterval:R.ingress.spawnInterval));
     const actorId=this.actors.length<R.ingress.maxActors?this.nextActor++:null;
@@ -262,7 +288,9 @@ export class BridgeboundRun {
     if(actorId===null)return;
     const a:Actor={id:actorId,hp:R.crawler.hp,position:{x:600,y:600},
       state:'queued',stageTick:this.tick,queuedTick:this.tick,anchor:null,attempts:0,attack:null,
-      staggerUntil:0,staggerUsed:false,burn:null,preferredAnchor:order?.preferredAnchor??null,siegeOrderId:order?.ordinal??null};
+      staggerUntil:0,staggerUsed:false,burn:null,preferredAnchor:order?.preferredAnchor??null,siegeOrderId:order?.ordinal??null,
+      role:this.encounterProfile==='formation'&&order&&order.slot%2===1?'flanker':'pursuer',
+      flankSign:order&&order.preferredAnchor>=3?-1:1};
     this.actors.push(a);this.ingress(a,'queued');
   }
   private emit(body:EventBody):void {
@@ -316,6 +344,16 @@ export class BridgeboundRun {
     this.emit({kind:'attackStarted',sourceId,attack:attackView(a,this.tick)});
     return a;
   }
+  private formationActive():boolean {
+    return this.encounterProfile==='formation'&&this.tick>=BRIDGEBOUND_SIEGE.startTick;
+  }
+  private moveActor(id:number,from:Point,h:Point,travel:number,radius:number,side=1):Vec {
+    if(!this.formationActive())return clampBattlefield({x:from.x+h.x*travel,y:from.y+h.y*travel},R.bounds,radius);
+    const obstacles:Obstacle[]=this.actors.filter(a=>a.state==='active'&&a.id!==id)
+      .map(a=>({position:a.position,radius:R.crawler.radius}));
+    if(id!==0)obstacles.push({position:this.hero.position,radius:R.player.radius});
+    return bridgeboundCrowdStep(from,h,travel,radius,obstacles,side);
+  }
   private advanceHero(auto:boolean):void {
     const attack=this.hero.attack;
     if(attack){
@@ -334,7 +372,7 @@ export class BridgeboundRun {
     const h=heading(p,target.position);
     const travel=Math.max(0,Math.min(R.player.autoSpeed*STEP,d-R.weapon.reach+3,
       R.player.approachBudget-this.engagement.distance));
-    const next=clampBattlefield({x:p.x+h.x*travel,y:p.y+h.y*travel},R.bounds,R.player.radius);
+    const next=this.moveActor(0,p,h,travel,R.player.radius);
     this.engagement.distance+=gap(p,next);this.hero.position=next;
   }
   private advanceCrawler(a:Actor):void {
@@ -348,8 +386,11 @@ export class BridgeboundRun {
     if(a.stageTick===this.tick||this.tick<a.staggerUntil)return;
     const d=gap(a.position,this.hero.position);
     if(d<=R.crawler.reach){a.attack=this.startAttack(a.id,0,a.position,this.hero.position);return;}
-    const h=heading(a.position,this.hero.position),travel=Math.min(R.crawler.speed*STEP,d-R.crawler.reach+2);
-    a.position=clampBattlefield({x:a.position.x+h.x*travel,y:a.position.y+h.y*travel},R.bounds,R.crawler.radius);
+    let h=heading(a.position,this.hero.position);
+    if(this.formationActive()&&a.role==='flanker'&&d>=BRIDGEBOUND_FORMATION.flankMinRange&&d<=BRIDGEBOUND_FORMATION.flankMaxRange)
+      h=rotated(h,a.flankSign*BRIDGEBOUND_FORMATION.flankAngle);
+    const travel=Math.min(R.crawler.speed*STEP,d-R.crawler.reach+2);
+    a.position=this.moveActor(a.id,a.position,h,travel,R.crawler.radius,a.flankSign);
   }
   private killCreature(actorId:number,attackId:number,causeEventId:number):void {
     this.actors=this.actors.filter(b=>b.id!==actorId);

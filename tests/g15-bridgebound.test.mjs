@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BridgeboundRun, BRIDGEBOUND_V1 as R, BRIDGEBOUND_ANCHORS } from '../src/core/bridgebound.ts';
+import { BridgeboundRun, BRIDGEBOUND_V1 as R, BRIDGEBOUND_ANCHORS, bridgeboundCrowdStep } from '../src/core/bridgebound.ts';
 
 function simulate(seed,ticks,input=()=>({})){
   const run=new BridgeboundRun('g15-test',seed),events=[];
@@ -429,4 +429,75 @@ test('siege motifs preserve ingress budgets, real overlap and elemental receipt 
     rows.push({seed,element,resonance,seconds:s.tick/60,hp:s.player.hp,kills:s.kills,orders:orders.length,dropped:s.siege.dropped,maxActive,maxClimbing,overlapTicks,multi,seismic});
   }
   console.log('G15_SIEGE_MATRIX',JSON.stringify({rows,totalMulti,totalSeismicInterrupt}));
+});
+
+test('crowd movement slides within speed budget and never creates new circle penetration',()=>{
+  const from={x:600,y:600},obstacle={position:{x:622,y:600},radius:10};
+  const step=bridgeboundCrowdStep(from,{x:1,y:0},2.5,12,[obstacle]);
+  assert.ok(Math.hypot(step.x-from.x,step.y-from.y)<=2.5+1e-8);
+  assert.ok(Math.hypot(step.x-622,step.y-600)>=22-1e-8);
+  assert.notEqual(step.y,600);
+  const overlapped={x:605,y:600};
+  const escaped=bridgeboundCrowdStep(overlapped,{x:-1,y:0},2.5,12,[obstacle]);
+  assert.ok(Math.hypot(escaped.x-622,escaped.y-600)>17);
+  const wall=bridgeboundCrowdStep({x:818,y:600},{x:1,y:0},2.5,12,[]);
+  assert.ok(wall.x<=818);assert.ok(Math.hypot(wall.x-818,wall.y-600)<=2.5+1e-8);
+  assert.deepEqual(bridgeboundCrowdStep(from,{x:0,y:0},2.5,12,[]),from);
+});
+test('formation profile uses real flanking paths and bounded active-body clearance',()=>{
+  const rows=[];
+  for(const seed of [0,1,2])for(const element of [null,'fire','earth']){
+    const run=new BridgeboundRun('formation-'+seed+'-'+element,seed,'formation');
+    let prior=run.snapshot(),damage=0,flankSteps=0,minGap=Infinity,overlapFrames=0,multi=0,seismic=0;
+    const roles=new Set(),events=[];
+    for(let i=0;i<18000;i++){
+      const skill=prior.skills.find(k=>k.available);
+      const es=run.step({purchase:skill?{runId:prior.runId,skillId:skill.id}:undefined,
+        attune:element&&prior.attunementAvailable?{runId:prior.runId,element}:undefined});
+      events.push(...es);
+      const s=run.snapshot();
+      for(const e of es){
+        if(e.kind==='contact'&&e.targetId===0)damage+=e.hpDamage;
+        if(e.kind==='signatureReleased'&&e.targetIds.length>1)multi++;
+        if(e.kind==='attackInterrupted'&&es.some(x=>x.kind==='signatureDamage'&&x.eventId===e.causedByEventId))seismic++;
+      }
+      assert.equal(s.player.hp,R.player.hp-damage);assert.equal(s.xp,s.kills*R.crawler.xp);
+      assert.ok(s.creatures.length<=R.ingress.maxActors);
+      if(s.tick>=7201){
+        const active=s.creatures.filter(a=>a.targetable);
+        const all=[{...s.player,radius:R.player.radius},...active.map(a=>({...a,radius:R.crawler.radius}))];
+        const old=[{...prior.player,radius:R.player.radius},...prior.creatures.filter(a=>a.targetable).map(a=>({...a,radius:R.crawler.radius}))];
+        let overlapping=false;
+        for(let j=0;j<all.length;j++)for(let k=j+1;k<all.length;k++){
+          const a=all[j],b=all[k],d=Math.hypot(a.position.x-b.position.x,a.position.y-b.position.y),limit=a.radius+b.radius;
+          minGap=Math.min(minGap,d-limit);
+          if(d<limit-1e-6){
+            overlapping=true;
+            const oa=old.find(x=>x.id===a.id),ob=old.find(x=>x.id===b.id);
+            assert.ok(oa&&ob,'newly admitted body cannot overlap');
+            const oldGap=Math.hypot(oa.position.x-ob.position.x,oa.position.y-ob.position.y);
+            assert.ok(d>=oldGap-1e-6&&oldGap<limit,'cannot create or deepen penetration');
+          }
+        }
+        if(overlapping)overlapFrames++;
+        for(const a of active){
+          roles.add(a.role);
+          const old=prior.creatures.find(b=>b.id===a.id&&b.targetable);
+          if(!old)continue;
+          const dx=a.position.x-old.position.x,dy=a.position.y-old.position.y;
+          assert.ok(Math.hypot(dx,dy)<=R.crawler.speed*R.tickSeconds+1e-6);
+          if(old.attack&&a.attack&&old.attack.id===a.attack.id)assert.ok(Math.hypot(dx,dy)<1e-8);
+          if(a.role==='flanker'&&Math.abs(dx)+Math.abs(dy)>0){
+            const hx=s.player.position.x-old.position.x,hy=s.player.position.y-old.position.y;
+            if(Math.abs(hx*dy-hy*dx)>1e-5)flankSteps++;
+          }
+        }
+      }
+      prior=s;if(s.status==='defeat')break;
+    }
+    assert.ok(roles.has('pursuer')&&roles.has('flanker'));assert.ok(flankSteps>0);
+    const kills=events.filter(e=>e.kind==='kill');assert.equal(new Set(kills.map(e=>e.actorId)).size,kills.length);
+    rows.push({seed,element,seconds:prior.tick/60,hp:prior.player.hp,kills:prior.kills,flankSteps,minGap,overlapFrames,multi,seismic});
+  }
+  console.log('G15_FORMATION_MATRIX',JSON.stringify(rows));
 });
