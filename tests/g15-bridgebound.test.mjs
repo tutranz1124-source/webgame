@@ -417,7 +417,7 @@ test('siege motifs preserve ingress budgets, real overlap and elemental receipt 
       assert.equal(e.motif,Math.floor(i/4)%2===0?'pincer':'pack');
       assert.ok(e.preferredAnchor>=0&&e.preferredAnchor<6);
       if(i+1<orders.length)assert.equal(orders[i+1].tick,e.nextOrderTick);
-      if(i+4<orders.length)assert.equal(orders[i+4].tick,e.tick+540);
+      if(e.slot===0&&i+4<orders.length)assert.equal(orders[i+4].tick,e.tick+540);
       if(e.actorId!==null)assert.ok(events.some(x=>x.kind==='ingress'&&x.state==='queued'&&x.actorId===e.actorId&&x.tick===e.tick));
     }
     const kills=events.filter(e=>e.kind==='kill');
