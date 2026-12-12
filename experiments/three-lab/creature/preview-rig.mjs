@@ -116,7 +116,8 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
   const boot=armor('boot'),pauldron=armor('pauldron');
   for(const f of humanoid.feet){f.geometry=boot;f.material=material;f.name='g15-boot';}
   for(const s of humanoid.shoulders){s.geometry=pauldron;s.material=material;s.name='g15-pauldron';}
-  return {chest,gauntlets,material,lining};
+  const segment=(part,parent)=>{const g=armor(part);return Array.from({length:2},()=>{const o=mesh(g,material,parent);o.name='g15-'+part;return o;});};
+  return {chest,gauntlets,material,lining,greaves:segment('greave',root),cuisses:segment('cuisses',root),vambraces:segment('vambrace',body)};
  })():null;
  const starterGeometry=starterArt?own(createStarterArtGeometry(THREE,starterArt.weapon,starterArt.rank,{pistonStyle:coherent?(heroSiegePiston===true?'siege':'forged'):'baseline'})):null;
  const starterMaterial=starterArt?mat(0xffffff,{vertexColors:true,roughness:.48}):null;
@@ -240,6 +241,13 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
    core.visible=false;bb.chest.scale.copy(core.scale);
    for(const node of [jaw,lip,...eyeRigs,...eyeSockets])node.visible=false;
    for(const limb of legs)limb.mesh.material=bb.lining;
+   // Use existing solved segment endpoints, never alter the IK solution.
+   // Segment shell spans 72% of the bone, leaving both joints clear.
+   const armorBone=(o,a,b,width,depth)=>{bone(o,...a,...b,width);o.scale.y*=.44;o.scale.z=depth;};
+   for(let i=0;i<2;i++){
+    const [h,k,f]=legAnchors[i];armorBone(bb.cuisses[i],h,k,4.0,3.6);armorBone(bb.greaves[i],k,f,3.5,3.4);
+    armorBone(bb.vambraces[i],bbArms[i].middle,bbArms[i].end,3.1,3.0);
+   }
    for(let i=0;i<2;i++){
     const {hand,limb}=arms[i];limb.mesh.material=bb.lining;
     hand.geometry=bb.gauntlets[i];hand.material=bb.material;hand.name='g15-gauntlet-'+(i?'right':'left');hand.scale.setScalar(5);
