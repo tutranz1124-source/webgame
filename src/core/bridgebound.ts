@@ -31,8 +31,8 @@ export type BridgeboundSkillId = keyof typeof BRIDGEBOUND_SKILLS;
 export const BRIDGEBOUND_ELEMENTS=Object.freeze({
   fire:Object.freeze({id:'fire',name:'Fire',description:'Nonlethal punches ignite a target for up to four 4-damage ticks, one active burn per creature with no refresh.',
     burnDamage:4,burnInterval:12,burnTicks:4}),
-  earth:Object.freeze({id:'earth',name:'Earth',description:'Punches extend recovery by 12 ticks but ready a stone ward for 4 seconds, reducing the next stationary melee hit by 2.',
-    extraRecovery:12,wardMitigation:2,wardTicks:240})
+  earth:Object.freeze({id:'earth',name:'Earth',description:'Punches extend recovery by 11 ticks but ready a stone ward for 4 seconds, reducing the next stationary melee hit by 3.',
+    extraRecovery:11,wardMitigation:3,wardTicks:240})
 } as const);
 export type BridgeboundElementId=keyof typeof BRIDGEBOUND_ELEMENTS;
 export const BRIDGEBOUND_ATTUNEMENT_LEVEL=4;

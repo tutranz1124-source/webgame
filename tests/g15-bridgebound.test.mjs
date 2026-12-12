@@ -273,9 +273,32 @@ test('Earth trades recovery time for one contact-earned ward, never elemental da
   const attacks=events.filter(e=>e.kind==='attackStarted'&&e.attack.element==='earth');
   const guarded=events.filter(e=>e.kind==='contact'&&e.earthMitigation>0);
   assert.ok(attacks.length>0);assert.ok(guarded.length>0);
-  for(const e of attacks){assert.equal(e.sourceId,0);assert.equal(e.attack.windows[0].damage,20);if(e.attack.doubleStrike)assert.equal(e.attack.windows[1].damage,16);assert.equal(e.attack.endTick-e.tick,e.attack.doubleStrike?96:72);}
+  for(const e of attacks){assert.equal(e.sourceId,0);assert.equal(e.attack.windows[0].damage,20);if(e.attack.doubleStrike)assert.equal(e.attack.windows[1].damage,16);assert.equal(e.attack.endTick-e.tick,e.attack.doubleStrike?95:71);}
   assert.equal(events.some(e=>e.kind==='elementDamage'||e.kind==='burnApplied'),false);
-  for(const e of guarded){assert.equal(e.earthMitigation,2);assert.equal(e.targetId,0);assert.ok(e.hpDamage>0);assert.ok(e.mitigatedDamage<=5);}
+  for(const e of guarded){assert.equal(e.earthMitigation,3);assert.equal(e.targetId,0);assert.ok(e.hpDamage>0);assert.ok(e.mitigatedDamage<=6);}
   assert.equal(run.snapshot().player.hp,R.player.hp-events.filter(e=>e.kind==='contact'&&e.targetId===0).reduce((n,e)=>n+e.hpDamage,0));
   console.log('G15_EARTH_NATURAL',JSON.stringify({attacks:attacks.length,warded:guarded.length,kills:run.snapshot().kills,hp:run.snapshot().player.hp,seconds:run.snapshot().tick/60}));
+});
+
+test('Fire can earn a kill from a delayed burn when a real follow-up misses',()=>{
+  const run=new BridgeboundRun('burn-kill',0),events=[];
+  let retreat=null,retreatUntil=0;
+  for(let i=0;i<18000;i++){
+    const s=run.snapshot(),skill=s.skills.find(k=>k.available);
+    const es=run.step({purchase:skill?{runId:s.runId,skillId:skill.id}:undefined,
+      attune:s.attunementAvailable?{runId:s.runId,element:'fire'}:undefined,
+      movement:s.tick<retreatUntil?retreat:undefined,autoEngage:s.tick>=retreatUntil});
+    events.push(...es);
+    for(const e of es)if(e.kind==='burnApplied'&&retreat===null){
+      const hit=es.find(c=>c.kind==='contact'&&c.eventId===e.originEventId);
+      retreat={x:-hit.direction.x,y:-hit.direction.y};retreatUntil=e.tick+48;
+    }
+    if(es.some(e=>e.kind==='elementDamage'&&e.result==='fatal')||run.snapshot().status==='defeat')break;
+  }
+  const fatal=events.find(e=>e.kind==='elementDamage'&&e.result==='fatal');
+  assert.ok(fatal,'real earned burn must complete one delayed kill');
+  const kill=events.find(e=>e.kind==='kill'&&e.causeEventId===fatal.eventId);
+  assert.ok(kill);assert.equal(kill.actorId,fatal.actorId);
+  assert.equal(events.filter(e=>e.kind==='kill'&&e.actorId===fatal.actorId).length,1);
+  assert.equal(run.snapshot().xp,events.filter(e=>e.kind==='kill').length*R.crawler.xp);
 });
