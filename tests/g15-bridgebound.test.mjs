@@ -254,7 +254,7 @@ test('natural Fire burns are finite, traceable and cannot duplicate earned kills
     assert.equal(cause.targetId,e.actorId);assert.equal(cause.attackId,e.attackId);
     const ticks=damage.filter(d=>d.originEventId===e.originEventId);
     assert.ok(ticks.length<=4);
-    ticks.forEach((d,i)=>{assert.equal(d.tick,e.tick+(i+1)*30);assert.ok(d.hpDamage>0&&d.hpDamage<=4);});
+    ticks.forEach((d,i)=>{assert.equal(d.tick,e.tick+(i+1)*12);assert.ok(d.hpDamage>0&&d.hpDamage<=4);});
   }
   const kills=events.filter(e=>e.kind==='kill');
   assert.equal(new Set(kills.map(e=>e.actorId)).size,kills.length);
@@ -262,7 +262,7 @@ test('natural Fire burns are finite, traceable and cannot duplicate earned kills
   assert.equal(run.snapshot().xp,kills.length*R.crawler.xp);
   console.log('G15_FIRE_NATURAL',JSON.stringify({applications:applied.length,ticks:damage.length,damage:damage.reduce((n,e)=>n+e.hpDamage,0),kills:kills.length,hp:run.snapshot().player.hp,seconds:run.snapshot().tick/60}));
 });
-test('Earth trades punch damage for one contact-earned ward, never elemental damage',()=>{
+test('Earth trades recovery time for one contact-earned ward, never elemental damage',()=>{
   const run=new BridgeboundRun('earth',1),events=[];
   for(let i=0;i<18000;i++){
     const s=run.snapshot(),skill=s.skills.find(k=>k.available);
@@ -273,7 +273,7 @@ test('Earth trades punch damage for one contact-earned ward, never elemental dam
   const attacks=events.filter(e=>e.kind==='attackStarted'&&e.attack.element==='earth');
   const guarded=events.filter(e=>e.kind==='contact'&&e.earthMitigation>0);
   assert.ok(attacks.length>0);assert.ok(guarded.length>0);
-  for(const e of attacks){assert.equal(e.sourceId,0);assert.equal(e.attack.windows[0].damage,18);if(e.attack.doubleStrike)assert.equal(e.attack.windows[1].damage,14);}
+  for(const e of attacks){assert.equal(e.sourceId,0);assert.equal(e.attack.windows[0].damage,20);if(e.attack.doubleStrike)assert.equal(e.attack.windows[1].damage,16);assert.equal(e.attack.endTick-e.tick,e.attack.doubleStrike?96:72);}
   assert.equal(events.some(e=>e.kind==='elementDamage'||e.kind==='burnApplied'),false);
   for(const e of guarded){assert.equal(e.earthMitigation,2);assert.equal(e.targetId,0);assert.ok(e.hpDamage>0);assert.ok(e.mitigatedDamage<=5);}
   assert.equal(run.snapshot().player.hp,R.player.hp-events.filter(e=>e.kind==='contact'&&e.targetId===0).reduce((n,e)=>n+e.hpDamage,0));
