@@ -1,6 +1,18 @@
 // G15B06: active crawler world-space solved pose, no simulation authority.
 import {stepFeet,solveTwoLink} from '../../ik.mjs';
 import {sampleBridgeboundReaction} from './bridgebound-reactions.mjs';
+export function sampleCrawlerJaw({phase,progress=0,reduced=false}={}){
+ if(!['windup','contact','followThrough','recovery','stagger','idle','move'].includes(phase)||!Number.isFinite(progress)||progress<0||progress>1)return 0;
+ const smooth=t=>t*t*(3-2*t);
+ // Open in anticipation, snap mostly closed at the real contact tick.
+ // No jaw strike or timing authority; stagger cancels the bite channel.
+ let open=0;
+ if(phase==='windup')open=progress<=.7?smooth(progress/.7):1-.84*smooth((progress-.7)/.3);
+ else if(phase==='contact')open=.16;
+ else if(phase==='followThrough')open=.16*(1-smooth(progress));
+ else if(phase==='stagger')open=.22*(1-smooth(progress));
+ return open*(reduced?.45:1);
+}
 export function sampleBridgeboundCrawler(previous,{snapshot,actorId,rules,reactionState=null,idleHeading=0,scale=.65,reduced=false}={}){
  const a=snapshot?.creatures?.find(c=>c.id===actorId),r=rules?.crawler,tick=snapshot?.tick;
  if(snapshot?.mode!=='bridgebound'||snapshot.version!==1||snapshot.status!=='running'||typeof snapshot.runId!=='string'||!snapshot.runId||
@@ -62,5 +74,5 @@ export function sampleBridgeboundCrawler(previous,{snapshot,actorId,rules,reacti
   const f=feet.feet[i],target=[clamp(f.x,b.minX,b.maxX),Math.max(0,f.y),clamp(f.z,b.minZ,b.maxZ)];
   return solve([side*6,17,5-Math.floor(i/2)*8],target,side,false);
  });
- return {state:{runId:snapshot.runId,actorId,tick,x,z,yaw,scale,feet,speed},frame:{runId:snapshot.runId,actorId,root,yaw,pitch,scale,arms,legs,phase,attackId,attackProgress,staggerUntil,reactionEventId:reaction?.eventId??null,unreachable:[...arms,...legs].filter(q=>q.clamped).length}};
+ return {state:{runId:snapshot.runId,actorId,tick,x,z,yaw,scale,feet,speed},frame:{runId:snapshot.runId,actorId,root,yaw,pitch,scale,arms,legs,phase,attackId,attackProgress,jawOpen:sampleCrawlerJaw({phase,progress:attackProgress,reduced}),staggerUntil,reactionEventId:reaction?.eventId??null,unreachable:[...arms,...legs].filter(q=>q.clamped).length}};
 }

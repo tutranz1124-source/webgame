@@ -10,7 +10,7 @@ test('actual earned A04 elemental frame and mitigation receipt separation',()=>{
   let prev=null,rx=null,frames=0,contacts=0,extended=0,guard=0,ward=0,secondary=0,selected=false;
   for(let i=0;i<18000;i++){
    const before=run.snapshot(),skill=before.skills.find(s=>s.available&&!s.owned);
-   const input=before.attunementAvailable?{attune:{runId:before.runId,element}}:skill?{purchase:{runId:before.runId,skillId:skill.id}}:{};
+   const input={attune:before.attunementAvailable?{runId:before.runId,element}:undefined,purchase:skill?{runId:before.runId,skillId:skill.id}:undefined};
    const events=run.step(input),s=run.snapshot();assert.deepEqual(events,control.step(input));
    const r=advance(rx,s,events);rx=r.state;assert.equal(r.gap,false);
    const q=sample(prev,{snapshot:s,rules,joints,anchors,reactionState:rx});
@@ -26,7 +26,24 @@ test('actual earned A04 elemental frame and mitigation receipt separation',()=>{
    }
    assert.deepEqual(s,control.snapshot());if(s.status==='defeat')break;
   }
-  assert.ok(selected&&contacts>0&&guard>0);if(element==='earth')assert.ok(extended>0&&ward>0);else assert.ok(secondary>0);
+  assert.ok(selected&&contacts>0,JSON.stringify({element,frames,contacts,guard,ward,secondary,selected}));if(element==='earth')assert.ok(extended>0&&ward>0);else assert.ok(secondary>0);
   console.log('G15_B08_NATURAL '+JSON.stringify({element,frames,contacts,extended,guard,ward,secondary}));
  }
+});
+
+test('actual stationary earned Iron Guard consumes charge only on genuine receipt',()=>{
+ const run=new BridgeboundRun('guard',0),control=new BridgeboundRun('guard',0);
+ let prior=null,rx=null,mitigations=0,ready=0,defense=0;
+ for(let i=0;i<18000;i++){
+  const b=run.snapshot(),skill=b.skills.find(k=>k.id==='ironGuard'&&k.available);
+  const input={autoEngage:false,purchase:skill?{runId:b.runId,skillId:skill.id}:undefined};
+  const events=run.step(input),s=run.snapshot();assert.deepEqual(events,control.step(input));
+  const r=advance(rx,s,events);rx=r.state;
+  const q=sample(prior,{snapshot:s,rules,joints,anchors,reactionState:rx});
+  if(q){prior=q.state;if(q.frame.guardReady)ready++;if(q.frame.defenseWeight>0)defense++;assert.equal(q.frame.guardReady,s.player.guardUntil>s.tick);}
+  for(const e of events)if(e.kind==='contact'&&e.guardMitigation>0){mitigations++;assert.equal(e.targetId,0);assert.equal(e.guardMitigation,3);assert.ok(e.hpDamage>0);assert.equal(s.player.guardUntil,0);}
+  assert.deepEqual(s,control.snapshot());if(s.status==='defeat')break;
+ }
+ assert.ok(mitigations>0&&ready>0&&defense>0,JSON.stringify({mitigations,ready,defense}));
+ console.log('G15_B09_GUARD '+JSON.stringify({mitigations,ready,defense}));
 });
