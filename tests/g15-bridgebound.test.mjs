@@ -137,7 +137,7 @@ test('Iron Guard is earned, conditional, and accounted in real incoming receipts
         if(e.mitigatedDamage>0){
           guarded++;assert.equal(e.mitigatedDamage,3);
           assert.ok(e.hpDamage>0&&e.hpDamage<=5);
-          assert.ok(run.snapshot().player.guarding||run.snapshot().status==='defeat');
+          assert.equal(e.guardMitigation,3);assert.equal(run.snapshot().player.guardUntil,0);
         }
       }
     }
@@ -213,4 +213,69 @@ test('matched natural 300s opening probes preserve earned XP, bounded ingress an
       firstPointSeconds:firstPoint===null?null:firstPoint/60,purchases,damage,interrupts,guarded,contacts,comboContacts});
   }
   console.log('G15_PACING_MATRIX',JSON.stringify(rows));
+});
+
+test('earned Fire/Earth attunement is exclusive, run-scoped and never spends skill points',()=>{
+  for(const element of ['fire','earth']){
+    const run=new BridgeboundRun('element-'+element,0),command={runId:'element-'+element,element};
+    assert.ok(!run.step({attune:command}).some(e=>e.kind==='elementSelected'));
+    const events=[];
+    for(let i=0;i<18000&&!run.snapshot().attunementAvailable;i++){
+      const s=run.snapshot(),skill=s.skills.find(k=>k.available);
+      events.push(...run.step({purchase:skill?{runId:s.runId,skillId:skill.id}:undefined}));
+    }
+    const before=run.snapshot();
+    assert.equal(before.level,4);assert.equal(before.element,null);
+    run.setPaused(true);assert.deepEqual(run.step({attune:command}),[]);run.setPaused(false);
+    assert.ok(!run.step({attune:{...command,runId:'stale'}}).some(e=>e.kind==='elementSelected'));
+    assert.ok(!run.step({attune:{...command,element:'toString'}}).some(e=>e.kind==='elementSelected'));
+    const es=run.step({attune:command});assert.equal(es.filter(e=>e.kind==='elementSelected').length,1);
+    assert.equal(run.snapshot().availableSkillPoints,before.availableSkillPoints);
+    assert.equal(run.snapshot().element,element);assert.equal(run.snapshot().attunementAvailable,false);
+    assert.ok(!run.step({attune:{...command,element:element==='fire'?'earth':'fire'}}).some(e=>e.kind==='elementSelected'));
+    assert.equal(run.snapshot().element,element);assert.equal(run.snapshot().paused,false);
+    assert.equal(new BridgeboundRun('new').snapshot().element,null);
+  }
+});
+test('natural Fire burns are finite, traceable and cannot duplicate earned kills',()=>{
+  const run=new BridgeboundRun('fire',0),events=[];
+  for(let i=0;i<18000;i++){
+    const s=run.snapshot(),skill=s.skills.find(k=>k.available);
+    events.push(...run.step({purchase:skill?{runId:s.runId,skillId:skill.id}:undefined,
+      attune:s.attunementAvailable?{runId:s.runId,element:'fire'}:undefined}));
+    if(run.snapshot().status==='defeat')break;
+  }
+  const applied=events.filter(e=>e.kind==='burnApplied'),damage=events.filter(e=>e.kind==='elementDamage');
+  const index=new Map(events.map(e=>[e.eventId,e]));
+  assert.ok(applied.length>0&&damage.length>0);
+  for(const e of applied){
+    const cause=index.get(e.originEventId);
+    assert.equal(cause.kind,'contact');assert.equal(cause.result,'hit');assert.equal(cause.element,'fire');
+    assert.equal(cause.targetId,e.actorId);assert.equal(cause.attackId,e.attackId);
+    const ticks=damage.filter(d=>d.originEventId===e.originEventId);
+    assert.ok(ticks.length<=4);
+    ticks.forEach((d,i)=>{assert.equal(d.tick,e.tick+(i+1)*30);assert.ok(d.hpDamage>0&&d.hpDamage<=4);});
+  }
+  const kills=events.filter(e=>e.kind==='kill');
+  assert.equal(new Set(kills.map(e=>e.actorId)).size,kills.length);
+  for(const k of kills){const cause=index.get(k.causeEventId);assert.equal(cause.result,'fatal');assert.ok(cause.kind==='contact'||cause.kind==='elementDamage');}
+  assert.equal(run.snapshot().xp,kills.length*R.crawler.xp);
+  console.log('G15_FIRE_NATURAL',JSON.stringify({applications:applied.length,ticks:damage.length,damage:damage.reduce((n,e)=>n+e.hpDamage,0),kills:kills.length,hp:run.snapshot().player.hp,seconds:run.snapshot().tick/60}));
+});
+test('Earth trades punch damage for one contact-earned ward, never elemental damage',()=>{
+  const run=new BridgeboundRun('earth',1),events=[];
+  for(let i=0;i<18000;i++){
+    const s=run.snapshot(),skill=s.skills.find(k=>k.available);
+    events.push(...run.step({purchase:skill?{runId:s.runId,skillId:skill.id}:undefined,
+      attune:s.attunementAvailable?{runId:s.runId,element:'earth'}:undefined}));
+    if(run.snapshot().status==='defeat')break;
+  }
+  const attacks=events.filter(e=>e.kind==='attackStarted'&&e.attack.element==='earth');
+  const guarded=events.filter(e=>e.kind==='contact'&&e.earthMitigation>0);
+  assert.ok(attacks.length>0);assert.ok(guarded.length>0);
+  for(const e of attacks){assert.equal(e.sourceId,0);assert.equal(e.attack.windows[0].damage,18);if(e.attack.doubleStrike)assert.equal(e.attack.windows[1].damage,14);}
+  assert.equal(events.some(e=>e.kind==='elementDamage'||e.kind==='burnApplied'),false);
+  for(const e of guarded){assert.equal(e.earthMitigation,2);assert.equal(e.targetId,0);assert.ok(e.hpDamage>0);assert.ok(e.mitigatedDamage<=5);}
+  assert.equal(run.snapshot().player.hp,R.player.hp-events.filter(e=>e.kind==='contact'&&e.targetId===0).reduce((n,e)=>n+e.hpDamage,0));
+  console.log('G15_EARTH_NATURAL',JSON.stringify({attacks:attacks.length,warded:guarded.length,kills:run.snapshot().kills,hp:run.snapshot().player.hp,seconds:run.snapshot().tick/60}));
 });
