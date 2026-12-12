@@ -13,6 +13,9 @@ export function createBridgeboundCrawler(THREE,mergeGeometries){
  try{
   const skin=own(new THREE.MeshStandardMaterial({color:0x73766b,roughness:.78})),dark=own(new THREE.MeshStandardMaterial({color:0x34212c,roughness:.85})),ivory=own(new THREE.MeshStandardMaterial({color:0xe4e2bd,roughness:.65})),pupil=own(new THREE.MeshStandardMaterial({color:0x191d20,roughness:.55}));
   const ball=own(new THREE.SphereGeometry(1,12,8)),rod=own(new THREE.CylinderGeometry(.65,1,1,8)),coreGeo=own(new THREE.SphereGeometry(1,28,20)),teeth=own(createSpeciesTeeth(THREE,mergeGeometries,'enemy'));
+  // Contact-local +Y points back toward the joint; the tip stays at the
+  // solved endpoint, with no sphere centered beyond the contact.
+  const pad=own(new THREE.SphereGeometry(1,12,8));pad.translate(0,1,0);
   const pos=coreGeo.attributes.position;
   for(let i=0;i<pos.count;i++)pos.setXYZ(i,...minimalEnemyPoint(pos.getX(i),pos.getY(i),pos.getZ(i),'enemy'));
   pos.needsUpdate=true;coreGeo.computeVertexNormals();coreGeo.computeBoundingBox();coreGeo.computeBoundingSphere();
@@ -28,7 +31,7 @@ export function createBridgeboundCrawler(THREE,mergeGeometries){
   mesh(teeth,ivory,jaw,'crawler-teeth');
   const limbs=(count,arm)=>Array.from({length:count},(_,i)=>{
    const name='crawler-'+(arm?'arm':'leg')+'-'+i;
-   const upper=mesh(rod,skin,root,name+'-upper'),lower=mesh(rod,skin,root,name+'-lower'),joint=mesh(ball,skin,root,name+'-joint'),end=mesh(ball,skin,root,name+'-end');
+   const upper=mesh(rod,skin,root,name+'-upper'),lower=mesh(rod,skin,root,name+'-lower'),joint=mesh(ball,skin,root,name+'-joint'),end=mesh(pad,skin,root,name+'-end');
    return {upper,lower,joint,end};
   });
   const arms=limbs(2,true),legs=limbs(4,false);
@@ -43,13 +46,17 @@ export function createBridgeboundCrawler(THREE,mergeGeometries){
    root.position.set(...frame.root);root.rotation.set(0,frame.yaw,0);root.scale.setScalar(frame.scale);body.rotation.set(frame.pitch,0,0);
    const [x,y,z]=frame.root,c=Math.cos(frame.yaw),s=Math.sin(frame.yaw),k=frame.scale;
    const local=v=>{const dx=v[0]-x,dz=v[2]-z;return [(c*dx-s*dz)/k,(v[1]-y)/k,(s*dx+c*dz)/k];};
-   // Keep solved endpoints exact. Small endpoint meshes may intersect the
-   // surface by their radius; physical mesh clearance remains a review gate.
+   // End pads extend toward the joint, not past the solved contact along
+   // that axis. Oblique contact and other limb/body intersections remain
+   // subject to actual stone clearance review.
    for(const [list,solved,arm] of [[arms,frame.arms,true],[legs,frame.legs,false]])for(let i=0;i<list.length;i++){
     const o=list[i],r=solved[i],start=local(r.root),mid=local(r.joint),end=local(r.end);
     segment(o.upper,start,mid,arm?2.6:2.2);segment(o.lower,mid,end,arm?1.9:1.5);
     o.joint.position.set(...mid);o.joint.scale.setScalar(arm?2.1:1.7);
-    o.end.position.set(...end);o.end.scale.setScalar(arm?1.2:.85);
+    o.end.position.set(...end);d.set(...mid).sub(a.set(...end));
+    o.end.visible=d.lengthSq()>1e-12;
+    if(o.end.visible)o.end.quaternion.setFromUnitVectors(up,d.normalize());
+    o.end.scale.set(arm?1.15:.85,arm?1.45:1.0,arm?1.05:.75);
    }
    root.visible=true;return true;
   }
