@@ -1,4 +1,4 @@
-import {createWarGauntletGeometry,createWarriorArmorGeometry,createBridgeboundEquipmentMaterial} from './bridgebound-warrior-art.mjs';
+import {createBridgeboundEquipmentBank} from './bridgebound-equipment-bank.mjs';
 import {createFocusedEnemyLimbVisual} from './focused-enemy-limbs.mjs';
 import {carapaceArtDescriptor,createCarapaceArtGeometry,updateCarapaceArtGeometry} from './carapace-weapon-art.mjs';
 import {mortarArtDescriptor,mortarArtFrame,createMortarArtGeometry} from './mortar-weapon-art.mjs';
@@ -30,7 +30,7 @@ import {createBossMetamorphRig,createBossPartGeometryBank} from './boss-metamorp
 import {surfaceFrame,createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
 import {ornamentLayout,sculptOrnamentGeometry} from './species-ornaments.mjs';
 // Preview-only rig, independent of main.mjs, gameplay state and renderer host.
-export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroForm='classic',heroFaceStudy='baseline',heroLimbStudy='baseline',heroHumanoidStudy='baseline',heroHumanoidRefinement='baseline',heroHumanoidTorso='baseline',heroHumanoidExtremities='baseline',heroHumanoidMask='baseline',heroHumanoidPalette='bioelectric',starterWeaponArt=null,heroCoherentArmor=false,heroSiegePiston=false,bridgeboundArtTier=null,focusedEnemyLimbStudy=false,heroMaterials=false,enemyMinimal=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
+export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroForm='classic',heroFaceStudy='baseline',heroLimbStudy='baseline',heroHumanoidStudy='baseline',heroHumanoidRefinement='baseline',heroHumanoidTorso='baseline',heroHumanoidExtremities='baseline',heroHumanoidMask='baseline',heroHumanoidPalette='bioelectric',starterWeaponArt=null,heroCoherentArmor=false,heroSiegePiston=false,bridgeboundArtTier=null,bridgeboundEquipmentBank=null,focusedEnemyLimbStudy=false,heroMaterials=false,enemyMinimal=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
  const cleanup=[],root=new THREE.Group(),body=new THREE.Group();
  root.add(body);scene.add(root);
  cleanup.push(()=>scene.remove(root));
@@ -108,9 +108,10 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  // Synthetic installed weapon reference only. Live host must supply actual
  // accepted snapshots and retain existing mutation-specific hand precedence.
  const bb=bridgeboundArtTier!==null&&upright?(()=>{
-  const tier=bridgeboundArtTier,options={tier},material=own(createBridgeboundEquipmentMaterial(THREE)),lining=mat(0x34383e,{roughness:.8});
-  const armor=part=>own(createWarriorArmorGeometry(THREE,mergeGeometries,part,options));
-  const gauntlets=[-1,1].map(side=>own(createWarGauntletGeometry(THREE,mergeGeometries,{side,tier})));
+  const bank=bridgeboundEquipmentBank??own(createBridgeboundEquipmentBank(THREE,mergeGeometries));
+  const lease=bank.acquire(bridgeboundArtTier);cleanup.push(()=>{root.removeFromParent();lease.release();});
+  const {geometries,material,lining}=lease.bundle,armor=part=>geometries[part];
+  const gauntlets=[geometries.leftGauntlet,geometries.rightGauntlet];
   const chest=mesh(armor('chest'),material,body);chest.name='g15-breastplate';chest.position.copy(core.position);
   humanoid.skull.geometry=armor('helmet');humanoid.skull.material=material;humanoid.skull.name='g15-helmet';
   const boot=armor('boot'),pauldron=armor('pauldron');
