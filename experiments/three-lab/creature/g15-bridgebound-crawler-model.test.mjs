@@ -15,6 +15,11 @@ test('G15 crawler consumes world-space solved rows once for either bridge side',
    for(const [kind,list] of [['arm',f.arms],['leg',f.legs]])for(let i=0;i<list.length;i++){
     const end=crawler.root.getObjectByName('crawler-'+kind+'-'+i+'-end');
     assert.ok(end.getWorldPosition(v).distanceTo(new THREE.Vector3(...list[i].end))<1e-5);
+    const direction=new THREE.Vector3(...list[i].joint).sub(new THREE.Vector3(...list[i].end)).normalize();
+    const axis=new THREE.Vector3(0,1,0).applyQuaternion(end.getWorldQuaternion(new THREE.Quaternion()));
+    assert.ok(axis.distanceTo(direction)<1e-5);
+    const attr=end.geometry.attributes.position,origin=end.getWorldPosition(new THREE.Vector3());
+    for(let j=0;j<attr.count;j++)assert.ok(v.fromBufferAttribute(attr,j).applyMatrix4(end.matrixWorld).sub(origin).dot(direction)>=-1e-5);
     const joint=crawler.root.getObjectByName('crawler-'+kind+'-'+i+'-joint');
     assert.ok(joint.getWorldPosition(v).distanceTo(new THREE.Vector3(...list[i].joint))<1e-5);
    }
