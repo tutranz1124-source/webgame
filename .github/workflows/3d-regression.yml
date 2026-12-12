@@ -3,7 +3,7 @@ name: 3D regression gate
 on:
   push:
     branches:
-      - dev/g15-b06-crawler-combat-review
+      - dev/g15-c11-active-crawler-review
       - dev/engine-performance
       - integration/g03-engine-candidate
       - integration/g03-creature-candidate
@@ -71,17 +71,21 @@ jobs:
           echo "Expected checkout: $GITHUB_SHA; actual: $actual"
           test "$actual" = "$GITHUB_SHA"
       - name: Verify pinned owner candidate source parity
-        if: github.ref == 'refs/heads/dev/g15-b06-crawler-combat-review'
+        if: github.ref == 'refs/heads/dev/g15-c11-active-crawler-review'
         shell: bash
         env:
           B_SOURCE: 'b580aeac35a12c44684728412cd9588a33cb414cc2c66f091defc23b0d9369b5'
         run: |
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
           test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
-          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)src/core/bridgebound.ts' ':(exclude)src/core/feasibility.ts'
+          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)src/core/bridgebound.ts' ':(exclude)src/core/feasibility.ts' ':(exclude)experiments/three-lab/creature/g15-bridgebound-active-crawler-mesh.fixture.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-crawler-model.mjs'
           test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = '6a279bf1e57e9253a0e4f36cf0c88701c616c7d23cccf6c3a93f5f1323d1142e'
           test "$(git rev-parse HEAD:src/core/feasibility.ts)" = '58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a'
-          echo "Exact B source and approved A01/A45 dependency blobs verified"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-active-crawler-mesh.fixture.mjs)" = '3634727d276c4ea261995a15ea5f54cde08ad74a0bb37323f776d3e420a25a3c'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-crawler-model.mjs)" = '22c1fc53fe5d74fbfde3de633d7a0b2e46e0fb41d2e2dea1be6c5044168f5f90'
+          test "$(git rev-parse HEAD:experiments/three-lab/anatomy.mjs)" = '9ddd916c9511f8e2c0fbd71764d8f221cb28a1627e1ca66de7db398f6e03c40b'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/species-face.mjs)" = 'bdfb8370866b2c4d0e2b56f4f615d7e3169fbb79af4cd197a5a4c839daeb0d07'
+          echo "Exact B06/A03/C08/C11 diagnostic pins verified"
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
@@ -111,8 +115,8 @@ jobs:
       - name: TypeScript
         run: npm run typecheck
       - name: G15 actual A03 crawler combat and ingress
-        if: github.ref == 'refs/heads/dev/g15-b06-crawler-combat-review'
-        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-crawler-combat.fixture.mjs experiments/three-lab/creature/g15-bridgebound-natural-ingress.fixture.mjs
+        if: github.ref == 'refs/heads/dev/g15-c11-active-crawler-review'
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-crawler-combat.fixture.mjs experiments/three-lab/creature/g15-bridgebound-natural-ingress.fixture.mjs experiments/three-lab/creature/g15-bridgebound-active-crawler-mesh.fixture.mjs
       - name: Native gameplay regression
         run: npm test
       - name: Native 3D and engine regression
