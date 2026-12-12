@@ -6,9 +6,9 @@ export function createWarriorPresentation(THREE,scene,rules,{reduced=false}={}){
   const model=createBridgeboundWarrior(THREE,mergeGeometries),root=model.root;
   const anchors=bridgeboundWarriorAnchors(),joints=BRIDGEBOUND_WARRIOR_JOINTS;
   scene.add(root);root.scale.setScalar(1);
-  let pose=null,prior=null,runId=null,tick=-1,frames=0,contactFrames=0,reactionFrames=0,disposed=false;
+  let pose=null,prior=null,runId=null,tick=-1,frames=0,contactFrames=0,reactionFrames=0,secondWindows=0,disposed=false;
   function reset(){
-    pose=null;prior=null;runId=null;tick=-1;frames=contactFrames=reactionFrames=0;
+    pose=null;prior=null;runId=null;tick=-1;frames=contactFrames=reactionFrames=secondWindows=0;
     model.update(null);
   }
   function step(snapshot,reactionState){
@@ -28,9 +28,9 @@ export function createWarriorPresentation(THREE,scene,rules,{reduced=false}={}){
     root.rotation.y=next.frame.heading;
     if(!model.update(next.frame))throw Error('Invalid warrior art frame');
     pose=next;frames++;
-    if(next.frame.phase==='contact')contactFrames++;
+    if(next.frame.phase==='contact'){contactFrames++;if(next.frame.windowId===1)secondWindows++;}
     if(next.frame.reactionEventId!==null)reactionFrames++;
   }
   function dispose(){if(disposed)return;disposed=true;model.dispose();}
-  return {root,step,reset,dispose,diagnostics:()=>({frames,contactFrames,reactionFrames,visible:root.visible,tick,attackId:pose?.frame.attackId??null,reactionEventId:pose?.frame.reactionEventId??null})};
+  return {root,step,reset,dispose,diagnostics:()=>({frames,contactFrames,reactionFrames,secondWindows,windowId:pose?.frame.windowId??null,visible:root.visible,tick,attackId:pose?.frame.attackId??null,reactionEventId:pose?.frame.reactionEventId??null})};
 }

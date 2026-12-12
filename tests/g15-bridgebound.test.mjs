@@ -85,3 +85,78 @@ test('occupied landing retracts instead of admitting through the player',()=>{
   assert.ok(!events.some(e=>e.kind==='ingress'&&e.actorId===1&&e.state==='active'));
   assert.equal(run.snapshot().xp,0);
 });
+
+test('earned purchases are run-local, non-pausing, and lock new combo windows at attack start',()=>{
+  const run=new BridgeboundRun('skills',0),events=[];
+  const purchase={runId:'skills',skillId:'doubleStrike'};
+  const early=run.step({purchase});
+  assert.ok(!early.some(e=>e.kind==='skillPurchased'));
+  for(let i=0;i<3600&&run.snapshot().availableSkillPoints===0;i++)events.push(...run.step());
+  const before=run.snapshot();
+  assert.ok(before.availableSkillPoints>=1,'natural kills must earn a point');
+  assert.ok(before.xp>=R.xpPerLevel);
+  assert.equal(run.step({purchase:{...purchase,runId:'stale'}}).some(e=>e.kind==='skillPurchased'),false);
+  const purchased=run.step({purchase});
+  assert.equal(purchased.filter(e=>e.kind==='skillPurchased').length,1);
+  assert.equal(run.snapshot().availableSkillPoints,before.availableSkillPoints-1);
+  assert.equal(run.snapshot().paused,false);
+  assert.equal(run.step({purchase}).some(e=>e.kind==='skillPurchased'),false);
+  for(let i=0;i<3600;i++)events.push(...run.step({purchase}));
+  const combos=events.filter(e=>e.kind==='attackStarted'&&e.attack.doubleStrike);
+  assert.ok(combos.length>0);
+  let complete=0;
+  for(const e of combos){
+    const w=e.attack.windows;
+    assert.equal(w.length,2);assert.notEqual(w[0].hand,w[1].hand);
+    assert.equal(w[1].tick-e.tick,42);assert.equal(e.attack.endTick-e.tick,84);
+    const hits=events.filter(c=>c.kind==='contact'&&c.attackId===e.attack.id);
+    assert.equal(new Set(hits.map(c=>c.windowId)).size,hits.length);
+    for(const hit of hits){
+      assert.equal(hit.tick,w[hit.windowId].tick);assert.equal(hit.hand,w[hit.windowId].hand);
+      assert.ok(hit.hpDamage<=w[hit.windowId].damage);
+    }
+    if(hits.length===2&&hits.every(c=>c.hpDamage>0))complete++;
+  }
+  assert.ok(complete>0,'at least one natural two-hit combo');
+  assert.equal(run.snapshot().skills.find(s=>s.id==='doubleStrike').owned,true);
+  assert.equal(new BridgeboundRun('fresh').snapshot().skills.some(s=>s.owned),false);
+});
+test('Iron Guard is earned, conditional, and accounted in real incoming receipts',()=>{
+  const run=new BridgeboundRun('guard',0),events=[];
+  for(let i=0;i<3600&&run.snapshot().availableSkillPoints===0;i++)run.step();
+  assert.ok(run.snapshot().availableSkillPoints>=1);
+  const p=run.step({purchase:{runId:'guard',skillId:'ironGuard'}});
+  assert.equal(p.filter(e=>e.kind==='skillPurchased').length,1);
+  const hp=run.snapshot().player.hp;
+  let guarded=0;
+  for(let i=0;i<18000;i++){
+    const es=run.step();
+    for(const e of es){
+      if(e.kind==='contact'&&e.targetId===0){
+        events.push(e);
+        if(e.mitigatedDamage>0){
+          guarded++;assert.equal(e.mitigatedDamage,3);
+          assert.ok(e.hpDamage>0&&e.hpDamage<=5);
+          assert.ok(run.snapshot().player.guarding||run.snapshot().status==='defeat');
+        }
+      }
+    }
+    if(run.snapshot().status==='defeat')break;
+  }
+  assert.ok(guarded>0,'natural recovery must mitigate at least one bite');
+  assert.equal(run.snapshot().player.hp,hp-events.reduce((sum,e)=>sum+e.hpDamage,0));
+  console.log('G15_IRON_GUARD_NATURAL',JSON.stringify({guarded,contacts:events.length,hp:run.snapshot().player.hp}));
+});
+test('skill choices reject unknown IDs and paused commands without spending or advancing',()=>{
+  const run=new BridgeboundRun('paused',17);
+  for(let i=0;i<3600&&run.snapshot().availableSkillPoints===0;i++)run.step();
+  assert.ok(run.snapshot().availableSkillPoints>=1);
+  run.setPaused(true);
+  const before=run.snapshot();
+  assert.deepEqual(run.step({purchase:{runId:'paused',skillId:'doubleStrike'}}),[]);
+  assert.deepEqual(run.snapshot(),before);
+  run.setPaused(false);
+  const count=run.snapshot().availableSkillPoints;
+  assert.ok(!run.step({purchase:{runId:'paused',skillId:'toString'}}).some(e=>e.kind==='skillPurchased'));
+  assert.equal(run.snapshot().availableSkillPoints,count);
+});

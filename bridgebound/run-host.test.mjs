@@ -58,3 +58,18 @@ test('terminal run freezes and renderer exception fails closed without replay',(
   assert.equal(broken.advance(.1),0);assert.equal(calls,1);
   broken.dispose();
 });
+
+test('earned purchase intent is bounded, non-pausing, and cleared by pause/restart',()=>{
+  const receipts=[];const h=createRunHost({onStep:(s,e)=>receipts.push(...e)});
+  const first=h.start(0,{scheduleFrames:false});
+  assert.equal(h.requestPurchase(first.runId,'doubleStrike'),false);
+  while(h.snapshot().availableSkillPoints===0&&h.snapshot().status==='running')h.advance(.1);
+  const s=h.snapshot();assert.ok(s.availableSkillPoints>0);assert.equal(h.requestPurchase('stale','doubleStrike'),false);
+  assert.equal(h.requestPurchase(s.runId,'doubleStrike'),true);assert.equal(h.requestPurchase(s.runId,'ironGuard'),false);
+  h.setPause('manual',true);assert.equal(h.diagnostics().pendingSkill,null);h.setPause('manual',false);
+  assert.equal(h.requestPurchase(s.runId,'doubleStrike'),true);assert.equal(h.snapshot().paused,false);
+  h.advance(.1);assert.ok(h.snapshot().skills.find(n=>n.id==='doubleStrike').owned);
+  assert.equal(receipts.filter(e=>e.kind==='skillPurchased').length,1);
+  assert.equal(h.requestPurchase(s.runId,'doubleStrike'),false);
+  h.end();const fresh=h.start(0,{scheduleFrames:false});assert.notEqual(fresh.runId,s.runId);assert.equal(fresh.availableSkillPoints,0);assert.equal(h.diagnostics().pendingSkill,null);h.dispose();
+});

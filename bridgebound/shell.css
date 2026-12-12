@@ -40,3 +40,9 @@ footer{margin-top:24px;font-size:.76rem;color:#aaa69e}
 .orbit button{min-height:44px;min-width:0;border:1px solid #6e6457;border-radius:7px;background:#28292e;color:#e9dfce;font:inherit;font-weight:600;padding:6px}
 .orbit button:focus-visible{outline:2px solid #e2ca9c;outline-offset:3px}
 @media(max-width:700px){#equipment-canvas{height:clamp(210px,72vw,300px)}}
+
+/* G15 run-local, non-modal skill tray. */
+.skill-tray{border:1px solid #77664d;border-radius:8px;padding:12px;margin-top:12px;background:#202127}
+.skill-tray-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.skill-tray-head h2{margin:0;font-size:1rem}.skill-tray-head span{color:#dfc79a;font-weight:700}
+.skill-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}.skill-card{min-width:0;border:1px solid #4e5058;border-radius:7px;padding:10px}.skill-card h3{font-size:.95rem;margin:0}.skill-card p{font-size:.78rem;margin:6px 0;color:#d0cbc3}.skill-card button{width:100%;min-height:44px;background:#3b3428;color:#f0debb;border:1px solid #9b8053;border-radius:5px;font:inherit}.skill-card button:disabled{opacity:.65;cursor:not-allowed}.skill-card button:focus-visible{outline:2px solid #e2ca9c;outline-offset:2px}
+@media(max-width:480px){.skill-options{grid-template-columns:1fr}}

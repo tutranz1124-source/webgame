@@ -1,0 +1,77 @@
+// G15C06: reuse ordinary enemy sculpt/face with a six-limb solved-frame host.
+// No IK, phase sampling, clock, damage or admission authority.
+// Parent must be an identity world-space scene/group; frame rows are WORLD
+// coordinates with scale already applied. Convert exactly once to root local.
+import {anatomyProfile,minimalEnemyPoint} from '../anatomy.mjs';
+import {facePose,createSpeciesTeeth} from './species-face.mjs';
+const valid=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
+const rows=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(r=>r&&[r.root,r.joint,r.end].every(valid));
+export function createBridgeboundCrawler(THREE,mergeGeometries){
+ const root=new THREE.Group(),body=new THREE.Group(),owned=[];root.name='bridgebound-crawler';root.add(body);root.visible=false;let disposed=false;
+ const own=r=>(owned.push(r),r);
+ function dispose(){if(disposed)return;disposed=true;root.removeFromParent();root.clear();for(const r of owned)r.dispose();}
+ try{
+  const skin=own(new THREE.MeshStandardMaterial({color:0x73766b,roughness:.78})),dark=own(new THREE.MeshStandardMaterial({color:0x34212c,roughness:.85})),ivory=own(new THREE.MeshStandardMaterial({color:0xe4e2bd,roughness:.65})),pupil=own(new THREE.MeshStandardMaterial({color:0x191d20,roughness:.55}));
+  const ball=own(new THREE.SphereGeometry(1,12,8)),rod=own(new THREE.CylinderGeometry(.65,1,1,8)),coreGeo=own(new THREE.SphereGeometry(1,28,20)),teeth=own(createSpeciesTeeth(THREE,mergeGeometries,'enemy'));
+  // Contact-local +Y points back toward the joint; the tip stays at the
+  // solved endpoint, with no sphere centered beyond the contact.
+  const pad=own(new THREE.SphereGeometry(1,12,8));pad.translate(0,1,0);
+  // Lower segments terminate at a tapered point instead of a tilted end
+  // disk penetrating the deck. The solved segment centerline is unchanged.
+  const distal=own(new THREE.LatheGeometry([[0,-.5],[1,-.5],[.88,-.18],[.70,.12],[.42,.36],[0,.5]].map(([x,y])=>new THREE.Vector2(x,y)),8));
+  const pos=coreGeo.attributes.position;
+  const pigments=new Float32Array(pos.count*3),baseColor=new THREE.Color(0x73766b),backColor=new THREE.Color(0x424940),bellyColor=new THREE.Color(0x888575),tint=new THREE.Color();
+  for(let i=0;i<pos.count;i++){
+   const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+   const dorsal=Math.max(0,-z),ridge=dorsal*dorsal*(.5+.5*Math.cos(19*y+4*Math.abs(x)))**3;
+   const v=minimalEnemyPoint(x,y,z,'enemy');v[2]*=1+.075*ridge;
+   pos.setXYZ(i,...v);tint.copy(baseColor).lerp(backColor,Math.min(.82,dorsal*.55+ridge*.25)).lerp(bellyColor,Math.max(0,z)*Math.max(0,-y)*.45);
+   pigments.set([tint.r,tint.g,tint.b],i*3);
+  }
+  coreGeo.setAttribute('color',new THREE.BufferAttribute(pigments,3));
+  pos.needsUpdate=true;coreGeo.computeVertexNormals();coreGeo.computeBoundingBox();coreGeo.computeBoundingSphere();
+  const mesh=(g,m,parent,name)=>{const o=new THREE.Mesh(g,m);o.name=name;parent.add(o);return o;};
+  const coreMat=own(new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.82}));
+  const profile=anatomyProfile('enemy'),core=mesh(coreGeo,coreMat,body,'crawler-core');core.position.set(0,24,0);core.scale.set(...profile.core);
+  const face=facePose('enemy',profile.core,profile.jaw);
+  for(const [i,e] of face.eyes.entries()){
+   const socket=mesh(ball,dark,body,'crawler-socket-'+i);socket.position.set(...e.socket);socket.scale.setScalar(e.radius*1.12);
+   const eye=mesh(ball,ivory,body,'crawler-eye-'+i);eye.position.set(...e.center);eye.scale.set(e.radius*.85,e.radius*.7,e.radius*.55);
+   const p=mesh(ball,pupil,body,'crawler-pupil-'+i);p.position.set(e.center[0],e.center[1],e.center[2]+e.radius*.48);p.scale.set(e.radius*.35,e.radius*.52,e.radius*.18);
+  }
+  const jaw=mesh(ball,dark,body,'crawler-jaw');jaw.position.set(...face.jaw.center);jaw.scale.set(...face.jaw.scale);
+  mesh(teeth,ivory,jaw,'crawler-teeth');
+  const limbs=(count,arm)=>Array.from({length:count},(_,i)=>{
+   const name='crawler-'+(arm?'arm':'leg')+'-'+i;
+   const upper=mesh(rod,skin,root,name+'-upper'),lower=mesh(distal,skin,root,name+'-lower'),joint=mesh(ball,skin,root,name+'-joint'),end=mesh(pad,skin,root,name+'-end');
+   return {upper,lower,joint,end};
+  });
+  const arms=limbs(2,true),legs=limbs(4,false);
+  const up=new THREE.Vector3(0,1,0),a=new THREE.Vector3(),b=new THREE.Vector3(),d=new THREE.Vector3();
+  function segment(m,start,end,radius){
+   a.set(...start);b.set(...end);d.subVectors(b,a);const len=d.length();m.visible=len>1e-7;if(!m.visible)return;
+   m.position.copy(a).addScaledVector(d,.5);m.quaternion.setFromUnitVectors(up,d.multiplyScalar(1/len));m.scale.set(radius,len,radius);
+  }
+  function update(frame){
+   if(disposed)throw Error('Crawler disposed');
+   if(!frame||!valid(frame.root)||![frame.yaw,frame.pitch,frame.scale].every(Number.isFinite)||frame.scale<.55||frame.scale>.8||!rows(frame.arms,2)||!rows(frame.legs,4)){root.visible=false;return false;}
+   root.position.set(...frame.root);root.rotation.set(0,frame.yaw,0);root.scale.setScalar(frame.scale);body.rotation.set(frame.pitch,0,0);
+   const [x,y,z]=frame.root,c=Math.cos(frame.yaw),s=Math.sin(frame.yaw),k=frame.scale;
+   const local=v=>{const dx=v[0]-x,dz=v[2]-z;return [(c*dx-s*dz)/k,(v[1]-y)/k,(s*dx+c*dz)/k];};
+   // End pads extend toward the joint, not past the solved contact along
+   // that axis. Oblique contact and other limb/body intersections remain
+   // subject to actual stone clearance review.
+   for(const [list,solved,arm] of [[arms,frame.arms,true],[legs,frame.legs,false]])for(let i=0;i<list.length;i++){
+    const o=list[i],r=solved[i],start=local(r.root),mid=local(r.joint),end=local(r.end);
+    segment(o.upper,start,mid,arm?2.6:2.2);segment(o.lower,mid,end,arm?1.9:1.5);
+    o.joint.position.set(...mid);o.joint.scale.setScalar(arm?2.1:1.7);
+    o.end.position.set(...end);d.set(...mid).sub(a.set(...end));
+    o.end.visible=d.lengthSq()>1e-12;
+    if(o.end.visible)o.end.quaternion.setFromUnitVectors(up,d.normalize());
+    o.end.scale.set(arm?.85:.60,arm?1.10:.80,arm?.78:.55);
+   }
+   root.visible=true;return true;
+  }
+  return {root,update,dispose};
+ }catch(e){dispose();throw e;}
+}

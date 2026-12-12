@@ -1,8 +1,27 @@
 import {createRunHost} from './run-host.mjs';
 import {createArenaReview} from './arena-review.mjs';
-import {BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS} from '../src/core/bridgebound.ts';
+import {BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS,BRIDGEBOUND_SKILLS} from '../src/core/bridgebound.ts';
 const $=id=>document.getElementById(id);
-let outgoing=0,incoming=0,admitted=0,manualPaused=false;
+let outgoing=0,incoming=0,admitted=0,manualPaused=false,purchases=0;
+const skillCards=new Map();
+for(const skill of Object.values(BRIDGEBOUND_SKILLS)){
+  const card=document.createElement('article');card.className='skill-card';
+  const title=document.createElement('h3');title.textContent=skill.name;
+  const desc=document.createElement('p');desc.textContent=skill.description;
+  const button=document.createElement('button');button.type='button';button.disabled=true;button.textContent='Learn '+skill.name;button.setAttribute('aria-label','Learn '+skill.name);
+  button.addEventListener('click',()=>{const s=host.snapshot();if(s&&host.requestPurchase(s.runId,skill.id))$('skill-feedback').textContent='Request queued for next simulation tick.';});
+  card.append(title,desc,button);$('skill-options').append(card);skillCards.set(skill.id,button);
+}
+function updateSkills(s){
+  $('skill-points').textContent=(s?.availableSkillPoints??0)+' points';
+  const pending=host.diagnostics().pendingSkill;
+  for(const skill of Object.values(BRIDGEBOUND_SKILLS)){
+    const node=s?.skills.find(n=>n.id===skill.id),button=skillCards.get(skill.id);
+    button.disabled=!node?.available||!!pending;
+    const label=node?.owned?'Learned':pending===skill.id?'Pending':'Learn · '+skill.cost+' point';
+    if(button.textContent!==label)button.textContent=label;
+  }
+}
 let arena=null;
 try{arena=createArenaReview($('arena-review'),BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS);$('arena-status').textContent='Live warrior and stone bridge · enemy markers only';}
 catch(error){$('arena-status').textContent='WebGL unavailable; authoritative telemetry remains available.';console.warn(error);}
@@ -21,18 +40,19 @@ const host=createRunHost({
     for(const e of events){
       if(e.kind==='contact'&&e.hpDamage>0){if(e.sourceId===0)outgoing++;if(e.targetId===0)incoming++;}
       if(e.kind==='ingress'&&e.state==='active')admitted++;
+      if(e.kind==='skillPurchased'){purchases++;$('skill-feedback').textContent=BRIDGEBOUND_SKILLS[e.skillId].name+' learned.';}
     }
   },
   onState(s){
-    arena?.render(s);
+    arena?.render(s);updateSkills(s);
     $('start').disabled=!!s;$('pause').disabled=!s||s.status!=='running';$('restart').disabled=!s;
     $('state').textContent=s?s.status+(s.paused?' / paused':''):'Not started';
-    $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,cursor:host.diagnostics().cursor,visual:arena?.diagnostics()??null},null,2):'';
+    $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,purchases,availableSkillPoints:s.availableSkillPoints,skills:s.skills.map(n=>({id:n.id,owned:n.owned})),cursor:host.diagnostics().cursor,visual:arena?.diagnostics()??null},null,2):'';
   },
   onError(error){$('state').textContent='Simulation stopped: '+error.message;$('pause').disabled=true;}
 });
 function fresh(){
-  clearMovement();outgoing=incoming=admitted=0;manualPaused=false;
+  clearMovement();outgoing=incoming=admitted=purchases=0;manualPaused=false;$('skill-feedback').textContent='Earn XP through combat to unlock skills.';
   $('pause').textContent='Pause';$('auto').checked=true;
   host.start(0);
 }

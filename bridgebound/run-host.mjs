@@ -5,7 +5,7 @@ const MAX_FRAME=.1,MAX_STEPS=6;
 let sequence=0;
 export function createRunHost({onStep=()=>{},onState=()=>{},onError=()=>{}}={}){
   let useFrames=false,run=null,remainder=0,previousTime=null,frame=null,cursor=0,disposed=false,faulted=false;
-  let movement={x:0,y:0},autoEngage=true,droppedSeconds=0;
+  let movement={x:0,y:0},autoEngage=true,droppedSeconds=0,purchase=null;
   const pauses=new Set();
   const snapshot=()=>run?.snapshot()??null;
   function cancel(){
@@ -15,7 +15,7 @@ export function createRunHost({onStep=()=>{},onState=()=>{},onError=()=>{}}={}){
   function publish(){onState(snapshot());}
   function running(){return !disposed&&!faulted&&run&&pauses.size===0&&snapshot().status==='running';}
   function fail(error){
-    faulted=true;cancel();run?.setPaused(true);onError(error);
+    faulted=true;purchase=null;cancel();run?.setPaused(true);onError(error);
   }
   function schedule(){
     if(useFrames&&frame===null&&running())frame=requestAnimationFrame(loop);
@@ -39,7 +39,8 @@ export function createRunHost({onStep=()=>{},onState=()=>{},onError=()=>{}}={}){
     try{
       while(remainder+1e-9>=STEP&&count<MAX_STEPS&&running()){
         remainder=Math.max(0,remainder-STEP);
-        const events=run.step({movement:{...movement},autoEngage});
+        const command=purchase;purchase=null;
+        const events=run.step({movement:{...movement},autoEngage,...(command?{purchase:command}:{})});
         const state=snapshot();
         // A returns a complete ordered batch per tick. Reject gaps instead
         // of fabricating a receipt or replaying partial presentation history.
@@ -63,13 +64,13 @@ export function createRunHost({onStep=()=>{},onState=()=>{},onError=()=>{}}={}){
     if(run)throw Error('End the existing run before starting another');
     if(!Number.isSafeInteger(seed))throw RangeError('Invalid seed');
     useFrames=scheduleFrames;run=new BridgeboundRun('g15-host-'+(++sequence),seed);
-    cursor=0;faulted=false;droppedSeconds=0;movement={x:0,y:0};autoEngage=true;
+    cursor=0;faulted=false;droppedSeconds=0;purchase=null;movement={x:0,y:0};autoEngage=true;
     run.setPaused(pauses.size>0);publish();
     if(scheduleFrames)schedule();
     return snapshot();
   }
   function end(){
-    cancel();useFrames=false;run=null;cursor=0;faulted=false;droppedSeconds=0;
+    cancel();purchase=null;useFrames=false;run=null;cursor=0;faulted=false;droppedSeconds=0;
     movement={x:0,y:0};autoEngage=true;pauses.delete('manual');publish();
   }
   function setPause(reason,active){
@@ -78,7 +79,7 @@ export function createRunHost({onStep=()=>{},onState=()=>{},onError=()=>{}}={}){
     const had=pauses.has(reason);
     if(had===Boolean(active))return;
     if(active)pauses.add(reason);else pauses.delete(reason);
-    cancel();movement={x:0,y:0};
+    cancel();purchase=null;movement={x:0,y:0};
     run?.setPaused(pauses.size>0||faulted);publish();schedule();
   }
   function setMovement(x,y){
@@ -86,9 +87,16 @@ export function createRunHost({onStep=()=>{},onState=()=>{},onError=()=>{}}={}){
     movement={x,y};
   }
   function setAutoEngage(value){autoEngage=Boolean(value);}
-  function dispose(){
-    if(disposed)return;disposed=true;cancel();run=null;pauses.clear();
+  // One pending run-scoped intent; only the core may accept/spend it.
+  function requestPurchase(runId,skillId){
+    if(!running()||purchase)return false;
+    const s=snapshot();
+    if(s.runId!==runId||!s.skills.some(n=>n.id===skillId&&n.available))return false;
+    purchase={runId,skillId};publish();return true;
   }
-  return Object.freeze({start,end,advance,setPause,setMovement,setAutoEngage,dispose,snapshot,
-    diagnostics:()=>({cursor,droppedSeconds,pausedReasons:[...pauses],faulted})});
+  function dispose(){
+    if(disposed)return;disposed=true;cancel();purchase=null;run=null;pauses.clear();
+  }
+  return Object.freeze({start,end,advance,setPause,setMovement,setAutoEngage,requestPurchase,dispose,snapshot,
+    diagnostics:()=>({cursor,droppedSeconds,pausedReasons:[...pauses],faulted,pendingSkill:purchase?.skillId??null})});
 }
