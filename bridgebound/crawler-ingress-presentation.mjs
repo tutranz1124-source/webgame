@@ -1,33 +1,47 @@
-// C08 actual model; caller supplies owner-reviewed B ingress sampler.
-// No invented active pose, targetability, admission or simulation authority.
+// D lifecycle only. B supplies poses; C supplies model; A owns admission and combat.
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createBridgeboundCrawler} from '../experiments/three-lab/creature/bridgebound-crawler-model.mjs';
-export function createCrawlerIngressPresentation(THREE,scene,layout,sample,{reduced=false}={}){
- if(typeof sample!=='function')throw TypeError('Ingress sampler required');
+export function createCrawlerIngressPresentation(THREE,scene,layout,sample,{rules=null,reduced=false,activeSampler=null}={}){
+ if(typeof sample!=='function'||(activeSampler!==null&&(typeof activeSampler!=='function'||!rules)))throw TypeError('Invalid crawler sampler');
  const entries=new Map(layout.entries.map(e=>[e.index,e])),models=new Map();
- let runId=null,disposed=false,frames=0,admissions=0;
- function reset(){for(const model of models.values())model.dispose();models.clear();runId=null;frames=admissions=0;}
- function update(s){
+ let runId=null,tick=-1,disposed=false,frames=0,admissions=0,activeFrames=0,contactFrames=0,reactionFrames=0,created=0,removed=0;
+ let visible=new Set();
+ function reset(){for(const row of models.values())row.model.dispose();models.clear();runId=null;tick=-1;visible.clear();frames=admissions=activeFrames=contactFrames=reactionFrames=created=removed=0;}
+ function update(s,reactionState=null){
    if(disposed)return new Set();
-   if(s?.runId!==runId){reset();runId=s?.runId??null;}
-   const visible=new Set();
-   if(s?.status==='running'){
+   if(!s){reset();return new Set();}
+   if(s.runId!==runId||s.tick<tick){reset();runId=s.runId;}
+   if(s.tick===tick)return new Set(visible);
+   tick=s.tick;visible=new Set();
+   if(s.status==='running'){
      for(const a of s.creatures){
-       if(a.state==='active'||a.state==='queued')continue;
-       const f=sample(s,a.id,entries.get(a.anchor),{scale:.65,reduced});
-       if(!f)throw Error('Unsupported ingress frame');
-       let model=models.get(a.id);
-       if(!model){model=createBridgeboundCrawler(THREE,mergeGeometries);scene.add(model.root);models.set(a.id,model);}
-       if(!model.update(f))throw Error('Invalid crawler geometry frame');
-       visible.add(a.id);frames++;
+       if(a.state==='queued')continue;
+       let row=models.get(a.id),f,state=null;
+       if(a.state==='active'){
+         if(!activeSampler)continue;
+         const result=activeSampler(row?.state??null,{snapshot:s,actorId:a.id,rules,reactionState,idleHeading:row?.yaw??0,scale:.65,reduced});
+         if(!result)throw Error('Unsupported active crawler frame');
+         f=result.frame;state=result.state;
+         if(row&&row.phase!=='active')admissions++;
+         activeFrames++;
+         if(f.phase==='contact')contactFrames++;
+         if(f.reactionEventId!=null)reactionFrames++;
+       }else{
+         f=sample(s,a.id,entries.get(a.anchor),{scale:.65,reduced});
+         if(!f)throw Error('Unsupported ingress frame');
+         frames++;
+       }
+       if(!row){const model=createBridgeboundCrawler(THREE,mergeGeometries);scene.add(model.root);row={model,state:null,yaw:0,phase:null};models.set(a.id,row);created++;}
+       if(!row.model.update(f))throw Error('Invalid crawler geometry frame');
+       row.state=state;row.yaw=f.yaw;row.phase=a.state;visible.add(a.id);
      }
    }
-   for(const [id,model] of models)if(!visible.has(id)){
-     if(s?.creatures.some(a=>a.id===id&&a.state==='active'))admissions++;
-     model.dispose();models.delete(id);
+   for(const [id,row] of models)if(!visible.has(id)){
+     if(s.status==='running'&&row.phase!=='active'&&s.creatures.some(a=>a.id===id&&a.state==='active'))admissions++;
+     row.model.dispose();models.delete(id);removed++;
    }
-   return visible;
+   return new Set(visible);
  }
  function dispose(){if(disposed)return;reset();disposed=true;}
- return {update,reset,dispose,diagnostics:()=>({frames,admissions,visible:models.size})};
+ return {update,reset,dispose,diagnostics:()=>({frames,admissions,visible:models.size,activeFrames,contactFrames,reactionFrames,created,removed})};
 }

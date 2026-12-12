@@ -9,6 +9,9 @@ try{
  await page.waitForTimeout(300);
  assert.equal(await page.locator('#state').textContent(),'Not started');
  await page.getByRole('button',{name:'Start simulation',exact:true}).click();
+ await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).visual.crawlers.visible>0);
+ const climbing=await read();assert.ok(climbing.visual.crawlers.frames>0);
+ await page.screenshot({path:'artifacts/g15-shell/live-crawler-ingress.png',fullPage:true});
  await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).tick>=100);
  await page.getByRole('button',{name:'Pause',exact:true}).click();
  const paused=await read();await page.waitForTimeout(400);
@@ -27,6 +30,8 @@ try{
  assert.ok(previous.visual&&previous.visual.cursor===previous.cursor);
  assert.ok(previous.visual.contacts>0&&previous.visual.actorCount<=9);
  assert.equal(previous.visual.bridgeInstances,173);
+ assert.ok(previous.visual.crawlers.frames>0&&previous.visual.crawlers.admissions>0);
+ assert.ok(previous.visual.crawlers.visible<=4);
  assert.ok(previous.visual.warrior.visible&&previous.visual.warrior.frames>100&&previous.visual.warrior.contactFrames>0&&previous.visual.warrior.reactionFrames>0);
  assert.equal(await page.locator('#arena-review canvas').count(),1);
  await page.screenshot({path:'artifacts/g15-shell/live-earned-combo-portrait.png',fullPage:true});
@@ -34,7 +39,7 @@ try{
  await page.getByRole('button',{name:'Restart simulation'}).click();
  const restarted=await read();
  assert.notEqual(restarted.runId,previous.runId);assert.equal(restarted.xp,0);assert.equal(restarted.hp,100);assert.equal(restarted.purchases,0);assert.ok(restarted.skills.every(n=>!n.owned));
- assert.ok(restarted.visual&&restarted.visual.contacts===0&&restarted.visual.warrior.contactFrames===0);
+ assert.ok(restarted.visual&&restarted.visual.contacts===0&&restarted.visual.warrior.contactFrames===0&&restarted.visual.crawlers.admissions===0);
  await page.setViewportSize({width:1280,height:800});
  await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).visual.warrior.frames>15);
  await page.screenshot({path:'artifacts/g15-shell/live-warrior-desktop.png',fullPage:true});

@@ -23,7 +23,7 @@ function updateSkills(s){
   }
 }
 let arena=null;
-try{arena=createArenaReview($('arena-review'),BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS);$('arena-status').textContent='Live warrior and stone bridge · enemy markers only';}
+try{arena=createArenaReview($('arena-review'),BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS);$('arena-status').textContent='Live warrior and physical crawler ingress · active enemy markers pending motion handoff';}
 catch(error){$('arena-status').textContent='WebGL unavailable; authoritative telemetry remains available.';console.warn(error);}
 const keys=new Set(),held=new Map();
 const vectors={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],a:[-1,0],d:[1,0],w:[0,-1],s:[0,1]};

@@ -13,3 +13,5 @@ Exact B03 transitive module closure from C05 verified composition 7ef1539ed80582
 - `experiments/three-lab/world/bridgebound-stone-bridge.mjs`: `b71fc303a6ef28d542510bcd447759acb60c182e252d613727af494b448e26a1`
 
 D07: B04 approved A01/A02 contact-window adapter replaces B03 frame only; remaining closure unchanged. Exact source daf64bc7aa51287c5339d169d3a5dcf25f655b2fc0f4e1adfa2a15d6e8f13a67.
+
+D08: B05 scoped native GO recorded in G15B05-GO/G15B06. Exact ingress source bdca311e3006b865a69f0b4a8b78717b14415dbeb31aaa388ffa62404470a3f1 at `bridgebound/owner-pins/three-lab/creature/animation/bridgebound-ingress.mjs`; unchanged IK closure. Active B06 remains review-only until owner approval.
