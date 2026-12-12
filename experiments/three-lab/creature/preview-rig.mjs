@@ -1,3 +1,4 @@
+import {createWarGauntletGeometry,createWarriorArmorGeometry,createBridgeboundEquipmentMaterial} from './bridgebound-warrior-art.mjs';
 import {createFocusedEnemyLimbVisual} from './focused-enemy-limbs.mjs';
 import {carapaceArtDescriptor,createCarapaceArtGeometry,updateCarapaceArtGeometry} from './carapace-weapon-art.mjs';
 import {mortarArtDescriptor,mortarArtFrame,createMortarArtGeometry} from './mortar-weapon-art.mjs';
@@ -29,7 +30,7 @@ import {createBossMetamorphRig,createBossPartGeometryBank} from './boss-metamorp
 import {surfaceFrame,createAppendageArtRig,spineArtLayout,tendrilArtAnchors} from './appendage-art.mjs';
 import {ornamentLayout,sculptOrnamentGeometry} from './species-ornaments.mjs';
 // Preview-only rig, independent of main.mjs, gameplay state and renderer host.
-export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroForm='classic',heroFaceStudy='baseline',heroLimbStudy='baseline',heroHumanoidStudy='baseline',heroHumanoidRefinement='baseline',heroHumanoidTorso='baseline',heroHumanoidExtremities='baseline',heroHumanoidMask='baseline',heroHumanoidPalette='bioelectric',starterWeaponArt=null,heroCoherentArmor=false,heroSiegePiston=false,focusedEnemyLimbStudy=false,heroMaterials=false,enemyMinimal=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
+export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=false,morphology=false,heroDetail=false,heroForm='classic',heroFaceStudy='baseline',heroLimbStudy='baseline',heroHumanoidStudy='baseline',heroHumanoidRefinement='baseline',heroHumanoidTorso='baseline',heroHumanoidExtremities='baseline',heroHumanoidMask='baseline',heroHumanoidPalette='bioelectric',starterWeaponArt=null,heroCoherentArmor=false,heroSiegePiston=false,bridgeboundArtTier=null,focusedEnemyLimbStudy=false,heroMaterials=false,enemyMinimal=false,appendage=null,bossMetamorph=false,playerSkinColor,playerSkinPattern,skinTextures=null,regionalTextures=false,limbTextures=false,chitinArt=false,staticGeometryBank=null,staticMaterialBank=null}={}){
  const cleanup=[],root=new THREE.Group(),body=new THREE.Group();
  root.add(body);scene.add(root);
  cleanup.push(()=>scene.remove(root));
@@ -106,6 +107,17 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
  })():null;
  // Synthetic installed weapon reference only. Live host must supply actual
  // accepted snapshots and retain existing mutation-specific hand precedence.
+ const bb=bridgeboundArtTier!==null&&upright?(()=>{
+  const tier=bridgeboundArtTier,options={tier},material=own(createBridgeboundEquipmentMaterial(THREE)),lining=mat(0x34383e,{roughness:.8});
+  const armor=part=>own(createWarriorArmorGeometry(THREE,mergeGeometries,part,options));
+  const gauntlets=[-1,1].map(side=>own(createWarGauntletGeometry(THREE,mergeGeometries,{side,tier})));
+  const chest=mesh(armor('chest'),material,body);chest.name='g15-breastplate';chest.position.copy(core.position);
+  humanoid.skull.geometry=armor('helmet');humanoid.skull.material=material;humanoid.skull.name='g15-helmet';
+  const boot=armor('boot'),pauldron=armor('pauldron');
+  for(const f of humanoid.feet){f.geometry=boot;f.material=material;f.name='g15-boot';}
+  for(const s of humanoid.shoulders){s.geometry=pauldron;s.material=material;s.name='g15-pauldron';}
+  return {chest,gauntlets,material,lining};
+ })():null;
  const starterGeometry=starterArt?own(createStarterArtGeometry(THREE,starterArt.weapon,starterArt.rank,{pistonStyle:coherent?(heroSiegePiston===true?'siege':'forged'):'baseline'})):null;
  const starterMaterial=starterArt?mat(0xffffff,{vertexColors:true,roughness:.48}):null;
  const spineStudy=starterArt?.weapon==='returningSpine'?mesh(starterGeometry,starterMaterial,root):null;
@@ -171,6 +183,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
   const role=ornamentLayout(kind,posedScale,[0,24,0],sample.bossDetail??{},{enemyMinimal});for(let i=0;i<ornaments.length;i++){ornaments[i].position.set(...role[i].center);ornaments[i].scale.set(...role[i].scale);ornaments[i].visible=accents;}
   const focusedArms=focusedLimbs?[]:null;
   focusedLimbs?.reset();
+  const bbArms=[];
   const legAnchors=[];for(let i=0;i<legs.length;i++){
    const side=i%2?-1:1,z=5-Math.floor(i/2)*8;
    const d=shift('hip'+(Math.floor(i/2)===0?'Front':'Rear')+(side<0?'Left':'Right')),proposal=upright?humanoidLimbAnchors(side):null;
@@ -185,6 +198,7 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
    const d=shift(i?'armRight':'armLeft'),proposal=upright?humanoidLimbAnchors(side).arm:null;
    const solved=dynamic?.arms[i],pose=solved?{...arm,...solved}:proposal?{...arm,...proposal,start:proposal.start.map((v,k)=>v+d[k]*.45)}:{...arm,start:arm.start.map((v,j)=>v+d[j])};
    const armPoints=solved?solved.points:curve(pose);
+   if(bb)bbArms.push({middle:pose.middle,end:pose.end});
    if(focusedArms)focusedArms.push([armPoints[0],armPoints[1],armPoints.at(-1)].map(v=>focusedPoint.set(...v).applyMatrix4(body.matrix).toArray()));
    arms[i].limb.update(armPoints,{...(solved?{preserveJointCenters:true,stretch:solved.stretch}:{}),type:'arm',kind:gameKind,tension:arm.tension,reduced,detail:lod,...(sculptedLimbs?{heroLimbRole:'combat-arm'}:{})});
    arms[i].hand.position.set(...pose.end);arms[i].hand.scale.setScalar(arm.handRadius);
@@ -220,6 +234,17 @@ export function createPreviewRig(THREE,mergeGeometries,scene,kind,{adaptive=fals
    const hand=arms[1].hand,solved=dynamic.arms[1];
    const q=hand.geometry===starterGeometry?pistonWristAlignment(solved.middle,solved.end):null;
    if(q){wristAlignmentRestore={hand,quaternion:hand.quaternion.clone()};hand.quaternion.set(...q);}
+  }
+  // G15 art-only gallery: stable equipment, never a combat event or skill grant.
+  if(bb){
+   core.visible=false;bb.chest.scale.copy(core.scale);
+   for(const node of [jaw,lip,...eyeRigs,...eyeSockets])node.visible=false;
+   for(const limb of legs)limb.mesh.material=bb.lining;
+   for(let i=0;i<2;i++){
+    const {hand,limb}=arms[i];limb.mesh.material=bb.lining;
+    hand.geometry=bb.gauntlets[i];hand.material=bb.material;hand.name='g15-gauntlet-'+(i?'right':'left');hand.scale.setScalar(5);
+    const q=pistonWristAlignment(bbArms[i].middle,bbArms[i].end);if(q)hand.quaternion.set(...q);
+   }
   }
   if(spineStudy){const q=returningSpineArtTransform({id:1,attackId:1,rank:starterArt.rank,born:0,x:38,y:9,angle:.35,phase:'outbound',hitCount:0});spineStudy.visible=accents;spineStudy.position.set(...q.position);spineStudy.rotation.y=q.yaw;spineStudy.scale.setScalar(q.scale);}
   // Static concept at synthetic snapshot progress; never an accepted attack.
