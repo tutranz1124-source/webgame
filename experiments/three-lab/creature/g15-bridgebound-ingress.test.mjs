@@ -25,3 +25,7 @@ function verify(sample,entries,assert){
 }
 const anchors=[{"index":0,"side":"north","landing":{"x":485,"y":544},"edgeZ":530},{"index":1,"side":"north","landing":{"x":600,"y":544},"edgeZ":530},{"index":2,"side":"north","landing":{"x":715,"y":544},"edgeZ":530},{"index":3,"side":"south","landing":{"x":485,"y":656},"edgeZ":670},{"index":4,"side":"south","landing":{"x":600,"y":656},"edgeZ":670},{"index":5,"side":"south","landing":{"x":715,"y":656},"edgeZ":670}];
 test('G15 ingress candidate art grip contract, both sides and reduced motion',()=>{const r=verify(sampleBridgeboundIngress,anchors.map(entryFor),(v,m)=>assert.ok(v,m));console.log('G15_B05_INGRESS '+JSON.stringify(r));});
+
+test('lip support stays on outward ledge top and does not alter admission',()=>{
+ for(const a of anchors){const e=entryFor(a);for(const reduced of [false,true]){const f=sampleBridgeboundIngress({mode:'bridgebound',version:1,runId:'lip',tick:18,status:'running',creatures:[{id:1,hp:36,state:'retract',stageTick:0,stageDuration:36,targetable:false,attack:null,anchor:e.index,position:e.landing}]},1,e,{reduced});assert.ok(f&&f.unreachable===0);for(const q of f.arms){assert.ok(Math.abs(q.end[1]-e.lip[1])<1e-8);assert.ok(Math.abs(q.end[2]-e.lip[2]-e.outward*1.5)<1e-8);}}}
+});

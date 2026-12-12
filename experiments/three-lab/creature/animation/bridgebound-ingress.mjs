@@ -18,7 +18,9 @@ export function sampleBridgeboundIngress(snapshot,actorId,entry,{scale=.65,reduc
  // World Y up; root yaw faces the deck. No gameplay position is changed.
  const yaw=outward<0?0:Math.PI,sign=-outward,wallZ=edgeZ+outward*20*scale;
  const pitch0=.30,shoulderY=25*scale*Math.cos(pitch0);
- const hold=[grips[2],grips[1],grips[0],lip];
+ // C04 lip ledge spans 0..3 units outward. Contact its top surface.
+ const lipContact=[lip[0],lip[1],lip[2]+outward*1.5];
+ const hold=[grips[2],grips[1],grips[0],lipContact];
  const top=lip[1]-shoulderY+1,ground=[x,0,landing.y];
  const poseAt=(stage,u)=>{
   let root,pitch,handTargets,footTargets;
@@ -47,7 +49,7 @@ export function sampleBridgeboundIngress(snapshot,actorId,entry,{scale=.65,reduc
    const lift=sm(Math.min(1,u*2)),cross=sm(Math.max(0,u*2-1));
    root=[x,mix(top,0,lift),mix(wallZ,landing.y,cross)];
    pitch=mix(pitch0,0,lift);
-   const start=[1,-1].map(side=>[x+sign*side*6,lip[1],lip[2]]);
+   const start=[1,-1].map(side=>[x+sign*side*6,lipContact[1],lipContact[2]]);
    const free=neutralHands(root,pitch);
    handTargets=start.map((h,i)=>lerp(h,free[i],lift));
    const old=wallFeet([x,top,wallZ]),feet=neutralFeet(root);
@@ -57,7 +59,10 @@ export function sampleBridgeboundIngress(snapshot,actorId,entry,{scale=.65,reduc
    handTargets=neutralHands(root,pitch);footTargets=neutralFeet(root);
   }
   const solve=(v,target,side,arm)=>{
-   const rootJoint=world(root,v,pitch),pole=[sign*side,0,-sign*.35];
+   const rootJoint=world(root,v,pitch);
+   // Blend outward elbow support near the lip, without changing reach.
+   const lipBlend=arm?sm(Math.max(0,Math.min(1,(target[1]-grips[0][1])/(lip[1]-grips[0][1]))))*sm(Math.max(0,Math.min(1,-root[1]/Math.max(1,-top)))):0;
+   const pole=[sign*side,0,-sign*(.35+3*lipBlend)];
    const q=solveTwoLink(rootJoint,target,pole,(arm?16:15)*scale,(arm?12:16)*scale,1);
    return {root:rootJoint,joint:q.knee,end:q.foot,target,clamped:q.clamped};
   };
