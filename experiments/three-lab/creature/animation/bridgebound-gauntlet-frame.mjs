@@ -81,7 +81,8 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
   if(![null,'fire','earth'].includes(element))return null;
   const reset=previous?.runId!==runId||tick<(previous?.tick??0);
   const defense=sampleBridgeboundDefense(reset?null:previous?.defense,{player,tick,phase:a?.phase??null,reduced});
-  const cue=sampleGauntletPose({phase,progress,hand,reduced});
+  const poseVariant=a?.doubleStrike===true&&windowId===1?'followup':'standard';
+  const cue=sampleGauntletPose({phase,progress,hand,reduced,variant:poseVariant});
   // Attack-locked element and a restrained defense overlay; neither changes
   // the striking wrist at contact nor implies that mitigation was consumed.
   const accent=phase==='windup'?Math.sin(Math.PI*progress):phase==='follow-through'?Math.sin(Math.PI*progress):0;
@@ -104,6 +105,6 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
   });
   return {state:{runId,tick,kinematics:solved.state,defense: defense.state},frame:{
     body:posture.body,heading,arms:solved.pose.arms,legs:solved.pose.legs,unreachable:solved.pose.unreachable,
-    element,guardReady:defense.guardReady,wardReady:defense.wardReady,defenseWeight:defense.weight,reactionEventId:reaction?.eventId??null,attackId:a?.id??null,windowId,hand:a?.hand??null,phase:a?.phase??null,posePhase:phase,poseProgress:progress
+    element,guardReady:defense.guardReady,wardReady:defense.wardReady,defenseWeight:defense.weight,reactionEventId:reaction?.eventId??null,attackId:a?.id??null,windowId,hand:a?.hand??null,phase:a?.phase??null,posePhase:phase,poseProgress:progress,poseVariant
   }};
 }
