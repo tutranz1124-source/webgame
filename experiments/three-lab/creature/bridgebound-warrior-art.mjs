@@ -87,8 +87,8 @@ export function createWarriorArmorGeometry(THREE,mergeGeometries,part,{tier='ini
   block([0,-.78,.41],[1.12,.20,.75],.08,COLORS.leather),
  ];
  else if(part==='pauldron')rows=[
-  silhouette(block([0,0,0],[1.68,1.54,1.67],.22,COLORS.iron),shoulderShell),
-  silhouette(block([0,.48,.04],[1.80,.54,1.62],.18,COLORS.steel),shoulderShell),
+  silhouette(block([0,0,0],[1.58,1.54,1.67],.20,COLORS.iron),shoulderShell),
+  silhouette(block([0,.46,.04],[1.54,.50,1.62],.12,COLORS.steel),shoulderShell),
   block([0,-.30,.72],[1.34,.40,.28],.12,trim),
  ];
  else if(part==='boot')rows=[
