@@ -44,6 +44,14 @@ export const BRIDGEBOUND_SIGNATURES=Object.freeze({
   earth:Object.freeze({id:'seismicFist',name:'Seismic Fist',chargeRequired:1,radius:46,maxTargets:3,damage:16,
     description:'An absorbed ward impact primes a later landed attack for a local seismic pulse and eligible windup interruption.'})
 } as const);
+// Experimental profile is explicitly selected per run; baseline remains the shipped contract.
+export const BRIDGEBOUND_BALANCE_PROFILES=Object.freeze({
+  baseline:Object.freeze({guardMitigation:BRIDGEBOUND_SKILLS.ironGuard.mitigation,
+    earthSingleRecovery:BRIDGEBOUND_ELEMENTS.earth.extraRecovery,earthComboRecovery:BRIDGEBOUND_ELEMENTS.earth.extraRecovery}),
+  masteryTrial:Object.freeze({guardMitigation:6,earthSingleRecovery:0,earthComboRecovery:11})
+} as const);
+export type BridgeboundBalanceProfile=keyof typeof BRIDGEBOUND_BALANCE_PROFILES;
+type BalanceRules=typeof BRIDGEBOUND_BALANCE_PROFILES[BridgeboundBalanceProfile];
 type SignatureId=typeof BRIDGEBOUND_SIGNATURES[BridgeboundElementId]['id'];
 type Burn=Readonly<{originEventId:number;attackId:number;nextTick:number;remaining:number}>;
 type Hand='left'|'right'|null;
@@ -92,11 +100,11 @@ function windows(a:Attack):ContactWindow[] {
   return a.doubleStrike?[first,{windowId:1,tick:a.startTick+BRIDGEBOUND_SKILLS.doubleStrike.secondContact,
     hand:opposite(a.hand),damage:BRIDGEBOUND_SKILLS.doubleStrike.secondDamage}]:[first];
 }
-function attackEnd(a:Attack):number {
+function attackEnd(a:Attack,balance:BalanceRules):number {
   return a.startTick+(a.doubleStrike?BRIDGEBOUND_SKILLS.doubleStrike.duration:rules(a).duration)+
-    (a.element==='earth'?BRIDGEBOUND_ELEMENTS.earth.extraRecovery:0);
+    (a.element==='earth'?(a.doubleStrike?balance.earthComboRecovery:balance.earthSingleRecovery):0);
 }
-function attackView(a:Attack,tick:number):BridgeboundAttackView {
+function attackView(a:Attack,tick:number,balance:BalanceRules):BridgeboundAttackView {
   const r=rules(a), all=windows(a);
   // Finish the first follow-through before starting the opposite-hand windup.
   const second=a.doubleStrike&&tick>all[0].tick+r.followThrough;
@@ -105,7 +113,7 @@ function attackView(a:Attack,tick:number):BridgeboundAttackView {
     tick<=contactTick+r.followThrough?'followThrough':'recovery';
   const phaseStartTick=phase==='windup'?(second?all[0].tick+r.followThrough+1:a.startTick):
     phase==='contact'?contactTick:phase==='followThrough'?contactTick+1:contactTick+r.followThrough+1;
-  return {...a,heading:copy(a.heading),hand:w.hand,phase,contactTick,endTick:attackEnd(a),
+  return {...a,heading:copy(a.heading),hand:w.hand,phase,contactTick,endTick:attackEnd(a,balance),
     phaseStartTick,windowId:w.windowId,windows:all};
 }
 function anchorPoint(index:number):Vec {
@@ -123,6 +131,8 @@ function duration(state:BridgeboundIngress):number|null {
 }
 export class BridgeboundRun {
   readonly runId:string;
+  private readonly balanceProfile:BridgeboundBalanceProfile;
+  private readonly balance:BalanceRules;
   private tick=0;
   private paused=false;
   private defeated=false;
@@ -147,12 +157,15 @@ export class BridgeboundRun {
   private events:BridgeboundEvent[]=[];
   private engagement:{id:number;distance:number}|null=null;
   private nextHand:'left'|'right'='left';
-  constructor(runId:string,seed=0) {
+  constructor(runId:string,seed=0,balanceProfile:BridgeboundBalanceProfile='baseline') {
     if(typeof runId!=='string'||!runId.trim()||!Number.isSafeInteger(seed))throw new RangeError('Invalid run identity or seed');
+    if(!Object.hasOwn(BRIDGEBOUND_BALANCE_PROFILES,balanceProfile))throw new RangeError('Invalid balance profile');
+    this.balanceProfile=balanceProfile;
+    this.balance=BRIDGEBOUND_BALANCE_PROFILES[balanceProfile];
     this.runId=runId;
     this.anchorCursor=((seed%6)+6)%6;
   }
-  setPaused(paused:boolean):void { this.paused=paused; }
+  setPaused(paused:boolean):void { if(!this.defeated)this.paused=paused; }
   private availablePoints():number {
     return Math.floor(this.xp/R.xpPerLevel)-[...this.skills].reduce((sum,id)=>sum+BRIDGEBOUND_SKILLS[id].cost,0);
   }
@@ -176,20 +189,23 @@ export class BridgeboundRun {
   }
   snapshot() {
     return { mode:R.mode, version:R.version, runId:this.runId, tick:this.tick,
+      ...(this.balanceProfile==='baseline'?{}:{balanceProfile:this.balanceProfile}),
       paused:this.paused, status:this.defeated?'defeat' as const:'running' as const,
       bounds:R.bounds, weaponId:R.weapon.id, xp:this.xp, kills:this.kills, aborted:this.aborted,
       level:1+Math.floor(this.xp/R.xpPerLevel), earnedSkillPoints:Math.floor(this.xp/R.xpPerLevel),
       availableSkillPoints:this.availablePoints(),
       signature:this.element?{...BRIDGEBOUND_SIGNATURES[this.element],unlocked:this.skills.has('resonantImpact'),charge:this.signatureCharge}:null,
       element:this.element,attunementAvailable:this.canAttune(),attunementLevel:BRIDGEBOUND_ATTUNEMENT_LEVEL,
-      elements:Object.values(BRIDGEBOUND_ELEMENTS).map(e=>({...e,selected:this.element===e.id,available:this.canAttune()})),
-      skills:Object.values(BRIDGEBOUND_SKILLS).map(skill=>({...skill,owned:this.skills.has(skill.id),
+      elements:Object.values(BRIDGEBOUND_ELEMENTS).map(e=>({...e,
+        ...(e.id==='earth'&&this.balanceProfile!=='baseline'?{description:'Single punches keep their normal recovery. Double Strike adds 11 ticks. Land a punch to ready a stone ward for 4 seconds; absorbs up to 3 damage from the next stationary hit.',singleExtraRecovery:this.balance.earthSingleRecovery}:{}),selected:this.element===e.id,available:this.canAttune()})),
+      skills:Object.values(BRIDGEBOUND_SKILLS).map(skill=>({...skill,
+        ...(skill.id==='ironGuard'&&this.balanceProfile!=='baseline'?{mitigation:this.balance.guardMitigation,description:'Land a punch to ready one guard charge for 4 seconds. The next stationary melee hit consumes it and reduces damage by up to 6 (at least one HP damage remains).'}:{}),owned:this.skills.has(skill.id),
         available:this.skillAvailable(skill.id)})),
       player:{id:0,guarding:!this.paused&&!this.defeated&&this.guarding,guardUntil:this.guardUntil,wardUntil:this.wardUntil,
         warding:!this.paused&&!this.defeated&&this.stationary&&this.tick<this.wardUntil,position:copy(this.hero.position),hp:this.hero.hp,maxHp:R.player.hp,
-        attack:this.hero.attack?attackView(this.hero.attack,this.tick):null},
+        attack:this.hero.attack?attackView(this.hero.attack,this.tick,this.balance):null},
       creatures:this.actors.map((a):BridgeboundActorView=>({...a,position:copy(a.position),burn:a.burn?{...a.burn}:null,
-        attack:a.attack?attackView(a.attack,this.tick):null,targetable:a.state==='active',
+        attack:a.attack?attackView(a.attack,this.tick,this.balance):null,targetable:a.state==='active',
         stageDuration:duration(a.state)})) };
   }
   /** Exactly one 1/60s simulation tick. Host must not replay returned events. */
@@ -274,14 +290,14 @@ export class BridgeboundRun {
     // Two hands in a combo leave the same lead hand for the next full cycle.
     const a:Attack={id:this.nextAttack++,definitionId:sourceId===0?'gauntletStraight':'crawlerBite',
       targetId,startTick:this.tick,heading:heading(from,to),hand,doubleStrike,element:sourceId===0?this.element:null,resonant:sourceId===0&&this.skills.has('resonantImpact')};
-    this.emit({kind:'attackStarted',sourceId,attack:attackView(a,this.tick)});
+    this.emit({kind:'attackStarted',sourceId,attack:attackView(a,this.tick,this.balance)});
     return a;
   }
   private advanceHero(auto:boolean):void {
     const attack=this.hero.attack;
     if(attack){
       for(const w of windows(attack))if(this.tick===w.tick)this.resolve(0,attack,w);
-      if(this.tick<attackEnd(attack))return;
+      if(this.tick<attackEnd(attack,this.balance))return;
       this.hero.attack=null;
     }
     const p=this.hero.position;
@@ -378,7 +394,7 @@ export class BridgeboundRun {
     const r=rules(a),p=source.position,q=target?.position??p;
     const h=heading(p,q),d=gap(p,q);
     const hit=!!target&&d<=r.reach&&(d===0||h.x*a.heading.x+h.y*a.heading.y>=R.weapon.arcCos);
-    const guardMitigation=hit&&a.targetId===0&&this.guarding?Math.min(w.damage-1,BRIDGEBOUND_SKILLS.ironGuard.mitigation):0;
+    const guardMitigation=hit&&a.targetId===0&&this.guarding?Math.min(w.damage-1,this.balance.guardMitigation):0;
     const earthMitigation=hit&&a.targetId===0&&this.stationary&&this.tick<this.wardUntil?Math.min(w.damage-guardMitigation-1,BRIDGEBOUND_ELEMENTS.earth.wardMitigation):0;
     const mitigatedDamage=guardMitigation+earthMitigation;
     if(guardMitigation){this.guardUntil=0;this.guarding=false;}
@@ -390,7 +406,8 @@ export class BridgeboundRun {
       targetId:a.targetId,sourcePosition:copy(p),targetPosition:copy(q),direction:h,
       result,hpDamage:damage,mitigatedDamage,guardMitigation,earthMitigation,targetHp:target?.hp??0,element:a.element});
     const contactEventId=this.nextEvent-1;
-    if(earthMitigation&&this.skills.has('resonantImpact'))this.chargeSignature('earth',contactEventId);
+    // A fatal guarded contact is still a real mitigation receipt, but a dead hero cannot prime a new signature.
+    if(earthMitigation&&result!=='fatal'&&this.skills.has('resonantImpact'))this.chargeSignature('earth',contactEventId);
     if(sourceId===0&&damage>0){
       if(this.skills.has('ironGuard'))this.guardUntil=this.tick+BRIDGEBOUND_SKILLS.ironGuard.chargeTicks;
       if(a.element==='earth')this.wardUntil=this.tick+BRIDGEBOUND_ELEMENTS.earth.wardTicks;
