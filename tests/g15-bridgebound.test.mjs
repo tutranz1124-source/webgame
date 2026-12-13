@@ -566,7 +566,11 @@ test('P2 complete run receipts conserve damage and progression through defeat an
         if(e.kind==='skillPurchased'){
           assert.ok(!purchased.has(e.skillId));purchased.add(e.skillId);spent+=e.cost;
         }
-        if(e.kind==='defeat'){defeats++;assert.equal(taken,R.player.hp);assert.equal(e,es.at(-1));}
+        if(e.kind==='defeat'){
+          defeats++;assert.equal(taken,R.player.hp);assert.equal(e,es.at(-1));
+          const fatal=es.find(c=>c.kind==='contact'&&c.targetId===0&&c.result==='fatal');
+          assert.ok(fatal);assert.ok(!es.some(c=>c.kind==='signatureCharged'&&c.originEventId===fatal.eventId));
+        }
       }
       assert.equal(q.xp,xp);assert.equal(q.kills,killed.size);assert.equal(q.player.hp,R.player.hp-taken);
       assert.equal(q.level,1+Math.floor(xp/R.xpPerLevel));
@@ -586,6 +590,7 @@ test('P2 complete run receipts conserve damage and progression through defeat an
       assert.ok(final.creatures.every(a=>a.attack===null&&a.burn===null));
       assert.ok(final.skills.every(k=>!k.available));assert.equal(final.attunementAvailable,false);
       for(let i=0;i<300;i++){
+        run.setPaused(i%2===0);
         assert.deepEqual(run.step({purchase:{runId:run.runId,skillId:'doubleStrike'},
           attune:{runId:run.runId,element},movement:{x:1,y:0}}),[]);
         assert.deepEqual(run.snapshot(),final);
@@ -597,11 +602,10 @@ test('P2 complete run receipts conserve damage and progression through defeat an
     assert.equal(initial.tick,0);assert.equal(initial.xp,0);assert.equal(initial.kills,0);
     assert.equal(initial.player.hp,R.player.hp);assert.equal(initial.element,null);assert.equal(initial.signature,null);
     assert.ok(initial.skills.every(k=>!k.owned));assert.equal(initial.availableSkillPoints,0);
-    let retryCursor=0,eligibleSkill=false,eligibleElement=false;
+    let retryCursor=0,eligibleSkill=false;
     for(let i=0;i<5400;i++){
       const before=retry.snapshot();
       eligibleSkill||=before.skills.some(k=>k.id==='doubleStrike'&&k.available);
-      eligibleElement||=before.attunementAvailable;
       // Send the old identity even when the new run genuinely becomes eligible.
       const a=retry.step({purchase:{runId:run.runId,skillId:'doubleStrike'},
         attune:{runId:run.runId,element},autoEngage:true});
@@ -636,4 +640,54 @@ test('P2 complete run receipts conserve damage and progression through defeat an
   }
   assert.ok(rows.some(r=>r.status==='defeat'));
   console.log('G15_P2_TERMINAL_RECEIPTS',JSON.stringify(rows));
+});
+
+test('P2 earned elemental chapter is deterministic across real pause, manual override and resume',()=>{
+  const rows=[];
+  for(const seed of [0,1,2])for(const element of ['fire','earth']){
+    const run=new BridgeboundRun('p2-chapter-'+seed+'-'+element,seed),control=new BridgeboundRun(run.runId,seed);
+    let pausedOnCharge=false,manualUntil=0,manual=null,manualTicks=0,firstRelease=null,cursor=0,chargedAt=null;
+    const owned=new Set();
+    for(let i=0;i<18000;i++){
+      const before=run.snapshot();
+      const skill=before.skills.find(k=>k.available);
+      const input={purchase:skill?{runId:run.runId,skillId:skill.id}:undefined,
+        attune:before.attunementAvailable?{runId:run.runId,element}:undefined,
+        movement:before.tick<manualUntil?manual:undefined,autoEngage:before.tick>=manualUntil};
+      const a=run.step(input),b=control.step(input);
+      assert.deepEqual(a,b);assert.deepEqual(run.snapshot(),control.snapshot());
+      for(const e of a){
+        assert.equal(e.eventId,++cursor);
+        if(e.kind==='skillPurchased')owned.add(e.skillId);
+        if(e.kind==='signatureReleased')firstRelease??=e.tick;
+      }
+      const q=run.snapshot();
+      if(!pausedOnCharge&&q.signature?.unlocked&&q.signature.charge===q.signature.chargeRequired){
+        chargedAt=q.tick;run.setPaused(true);const frozen=run.snapshot();
+        assert.equal(frozen.signature.charge,q.signature.charge);
+        for(let p=0;p<180;p++){
+          assert.deepEqual(run.step({movement:{x:1,y:0},purchase:{runId:run.runId,skillId:'doubleStrike'},
+            attune:{runId:run.runId,element:element==='fire'?'earth':'fire'}}),[]);
+          assert.deepEqual(run.snapshot(),frozen);
+        }
+        run.setPaused(false);assert.deepEqual(run.snapshot(),control.snapshot());
+        pausedOnCharge=true;
+      }
+      if(firstRelease!==null&&manual===null){
+        manual={x:q.player.position.x>600?-1:1,y:0};manualUntil=q.tick+60;
+      }
+      if(input.movement){
+        manualTicks++;
+        assert.ok(Math.hypot(q.player.position.x-before.player.position.x,q.player.position.y-before.player.position.y)<=R.player.speed*R.tickSeconds+1e-8);
+        assert.ok(q.player.position.x>=R.bounds.minX+R.player.radius&&q.player.position.x<=R.bounds.maxX-R.player.radius);
+        assert.ok(q.player.position.y>=R.bounds.minZ+R.player.radius&&q.player.position.y<=R.bounds.maxZ-R.player.radius);
+      }
+      if(q.status==='defeat')break;
+    }
+    const q=run.snapshot();
+    assert.ok(pausedOnCharge&&firstRelease!==null&&chargedAt<firstRelease);
+    assert.equal(manualTicks,60);assert.equal(owned.size,3);assert.equal(q.element,element);
+    rows.push({seed,element,tick:q.tick,status:q.status,hp:q.player.hp,kills:q.kills,chargedAt,firstRelease,manualTicks,cursor});
+  }
+  console.log('G15_P2_CHAPTER_REPLAY',JSON.stringify(rows));
 });
