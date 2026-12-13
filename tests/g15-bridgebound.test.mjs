@@ -518,3 +518,122 @@ test('P2 first skill defense diagnostic separates mitigation from prevented atta
   }
   console.log('G15_P2_GUARD_OPPORTUNITY',JSON.stringify(rows));
 });
+
+test('P2 complete run receipts conserve damage and progression through defeat and fresh retry',()=>{
+  const rows=[];
+  for(const seed of [0,1,2])for(const element of ['fire','earth']){
+    const run=new BridgeboundRun('terminal-'+seed+'-'+element,seed);
+    const events=new Map(),hp=new Map(),killed=new Set(),purchased=new Set(),released=new Set();
+    let cursor=0,direct=0,burn=0,signature=0,taken=0,guard=0,ward=0,xp=0,spent=0,defeats=0;
+    for(let i=0;i<36000;i++){
+      const p=run.snapshot(),skill=p.skills.find(k=>k.available);
+      const es=run.step({purchase:skill?{runId:p.runId,skillId:skill.id}:undefined,
+        attune:p.attunementAvailable?{runId:p.runId,element}:undefined,autoEngage:p.tick<10800});
+      const q=run.snapshot();
+      for(const e of es){
+        assert.equal(e.runId,p.runId);assert.equal(e.tick,q.tick);assert.equal(e.eventId,++cursor);
+        events.set(e.eventId,e);
+        if(e.kind==='ingress'&&e.state==='active'){
+          assert.ok(!hp.has(e.actorId));hp.set(e.actorId,R.crawler.hp);
+        }
+        if(e.kind==='contact'&&e.targetId===0){
+          taken+=e.hpDamage;guard+=e.guardMitigation;ward+=e.earthMitigation;
+          assert.equal(e.mitigatedDamage,e.guardMitigation+e.earthMitigation);
+          assert.equal(e.targetHp,R.player.hp-taken);
+        }
+        if(e.kind==='signatureReleased'){
+          assert.ok(!released.has(e.eventId));released.add(e.eventId);
+          const origin=events.get(e.originEventId);
+          assert.ok(origin&&origin.kind==='contact'&&origin.sourceId===0&&origin.hpDamage>0);
+        }
+        if((e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0)||e.kind==='elementDamage'||e.kind==='signatureDamage'){
+          const id=e.kind==='contact'?e.targetId:e.actorId;
+          assert.ok(hp.has(id)&&!killed.has(id));
+          const before=hp.get(id);assert.ok(e.hpDamage>0&&e.hpDamage<=before);
+          hp.set(id,before-e.hpDamage);assert.equal(e.targetHp,hp.get(id));
+          assert.equal(e.result,hp.get(id)===0?'fatal':'hit');
+          if(e.kind==='contact')direct+=e.hpDamage;
+          else if(e.kind==='elementDamage')burn+=e.hpDamage;
+          else {signature+=e.hpDamage;assert.ok(released.has(e.releaseEventId));}
+        }
+        if(e.kind==='kill'){
+          assert.ok(!killed.has(e.actorId));assert.equal(hp.get(e.actorId),0);
+          const cause=events.get(e.causeEventId);
+          assert.ok(cause&&cause.result==='fatal'&&cause.tick===e.tick);
+          assert.equal(cause.kind==='contact'?cause.targetId:cause.actorId,e.actorId);
+          killed.add(e.actorId);xp+=e.xp;
+        }
+        if(e.kind==='skillPurchased'){
+          assert.ok(!purchased.has(e.skillId));purchased.add(e.skillId);spent+=e.cost;
+        }
+        if(e.kind==='defeat'){defeats++;assert.equal(taken,R.player.hp);assert.equal(e,es.at(-1));}
+      }
+      assert.equal(q.xp,xp);assert.equal(q.kills,killed.size);assert.equal(q.player.hp,R.player.hp-taken);
+      assert.equal(q.level,1+Math.floor(xp/R.xpPerLevel));
+      assert.equal(q.availableSkillPoints,q.earnedSkillPoints-spent);
+      assert.equal(direct+burn+signature,killed.size*R.crawler.hp+
+        q.creatures.filter(a=>a.targetable).reduce((n,a)=>n+R.crawler.hp-a.hp,0));
+      for(const a of q.creatures.filter(a=>a.targetable))assert.equal(a.hp,hp.get(a.id));
+      if(q.status==='defeat')break;
+    }
+    const final=run.snapshot();
+    assert.equal(final.element,element);assert.equal(purchased.size,3);assert.ok(released.size>0);
+    assert.equal(defeats,final.status==='defeat'?1:0);
+    if(final.status==='defeat'){
+      assert.equal(final.player.hp,0);assert.equal(final.player.attack,null);
+      assert.equal(final.player.guarding,false);assert.equal(final.player.warding,false);
+      assert.equal(final.signature.charge,0);
+      assert.ok(final.creatures.every(a=>a.attack===null&&a.burn===null));
+      assert.ok(final.skills.every(k=>!k.available));assert.equal(final.attunementAvailable,false);
+      for(let i=0;i<300;i++){
+        assert.deepEqual(run.step({purchase:{runId:run.runId,skillId:'doubleStrike'},
+          attune:{runId:run.runId,element},movement:{x:1,y:0}}),[]);
+        assert.deepEqual(run.snapshot(),final);
+      }
+    }else assert.equal(final.tick,36000);
+    // Restart uses a new run identity, never the prior instance or accumulated progress.
+    const retry=new BridgeboundRun('retry-'+seed+'-'+element,seed),control=new BridgeboundRun(retry.runId,seed);
+    const initial=retry.snapshot();
+    assert.equal(initial.tick,0);assert.equal(initial.xp,0);assert.equal(initial.kills,0);
+    assert.equal(initial.player.hp,R.player.hp);assert.equal(initial.element,null);assert.equal(initial.signature,null);
+    assert.ok(initial.skills.every(k=>!k.owned));assert.equal(initial.availableSkillPoints,0);
+    let retryCursor=0,eligibleSkill=false,eligibleElement=false;
+    for(let i=0;i<5400;i++){
+      const before=retry.snapshot();
+      eligibleSkill||=before.skills.some(k=>k.id==='doubleStrike'&&k.available);
+      eligibleElement||=before.attunementAvailable;
+      // Send the old identity even when the new run genuinely becomes eligible.
+      const a=retry.step({purchase:{runId:run.runId,skillId:'doubleStrike'},
+        attune:{runId:run.runId,element},autoEngage:true});
+      const b=control.step({autoEngage:true});
+      assert.deepEqual(a,b);assert.deepEqual(retry.snapshot(),control.snapshot());
+      for(const e of a)assert.equal(e.eventId,++retryCursor);
+      if(retry.snapshot().status==='defeat')break;
+    }
+    assert.ok(eligibleSkill);
+    assert.ok(retry.snapshot().skills.every(k=>!k.owned));assert.equal(retry.snapshot().element,null);
+    // A no-upgrade retry can die before awakening; verify stale attunement at a
+    // genuinely eligible threshold in a separate legal, upgraded fresh run.
+    const awakening=new BridgeboundRun('awakening-'+seed+'-'+element,seed);
+    let rejected=false;
+    for(let i=0;i<7200;i++){
+      const p=awakening.snapshot(),skill=p.skills.find(k=>k.available&&k.id!=='resonantImpact');
+      const es=awakening.step({purchase:skill?{runId:p.runId,skillId:skill.id}:undefined,
+        attune:{runId:run.runId,element}});
+      assert.ok(!es.some(e=>e.kind==='elementSelected'));
+      if(p.attunementAvailable){
+        assert.equal(awakening.snapshot().element,null);assert.equal(awakening.snapshot().attunementAvailable,true);
+        const valid=awakening.step({attune:{runId:awakening.runId,element}});
+        assert.equal(valid.filter(e=>e.kind==='elementSelected').length,1);
+        rejected=true;break;
+      }
+      if(awakening.snapshot().status==='defeat')break;
+    }
+    assert.ok(rejected);assert.deepEqual(run.snapshot(),final);
+    rows.push({seed,element,status:final.status,tick:final.tick,kills:final.kills,xp,level:final.level,
+      hp:final.player.hp,direct,burn,signature,taken,guard,ward,releases:released.size,cursor,
+      retryCursor,staleSkillRejected:eligibleSkill,staleAttuneRejected:rejected});
+  }
+  assert.ok(rows.some(r=>r.status==='defeat'));
+  console.log('G15_P2_TERMINAL_RECEIPTS',JSON.stringify(rows));
+});
