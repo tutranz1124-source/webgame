@@ -2,7 +2,7 @@ import {createRunHost} from './run-host.mjs';
 import {createRunHud} from './run-hud.mjs';
 import {createRunResult} from './run-result.mjs';
 import {createArenaReview} from './arena-review.mjs';
-import {BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS,BRIDGEBOUND_SKILLS} from '../src/core/bridgebound.ts';
+import {BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS,BRIDGEBOUND_SKILLS,BRIDGEBOUND_ELEMENTS,BRIDGEBOUND_ATTUNEMENT_LEVEL} from '../src/core/bridgebound.ts';
 const $=id=>document.getElementById(id);
 const hud=createRunHud(document,BRIDGEBOUND_V1);
 const result=createRunResult(document,BRIDGEBOUND_V1,BRIDGEBOUND_SKILLS);
@@ -26,6 +26,25 @@ function updateSkills(s){
     if(button.textContent!==label)button.textContent=label;
   }
 }
+const elementCards=new Map();
+for(const element of Object.values(BRIDGEBOUND_ELEMENTS)){
+  const card=document.createElement('article');card.className='skill-card element-card';card.dataset.element=element.id;
+  const title=document.createElement('h3');title.textContent=element.name;
+  const desc=document.createElement('p');desc.textContent=element.description;
+  const button=document.createElement('button');button.type='button';button.disabled=true;button.setAttribute('aria-label','Attune '+element.name);
+  button.addEventListener('click',()=>{const s=host.snapshot();if(s)host.requestAttunement(s.runId,element.id);});
+  card.append(title,desc,button);$('element-options').append(card);elementCards.set(element.id,button);
+}
+function updateElements(s){
+  const pending=host.diagnostics().pendingElement,selected=s?.element??null;
+  $('element-status').textContent=selected?BRIDGEBOUND_ELEMENTS[selected].name+' attuned for this run.':pending?'Attunement queued.':s?.attunementAvailable?'Choose one element for this run.':'Unlocks at level '+BRIDGEBOUND_ATTUNEMENT_LEVEL+'.';
+  for(const e of Object.values(BRIDGEBOUND_ELEMENTS)){
+    const button=elementCards.get(e.id);
+    button.disabled=!s?.attunementAvailable||!!pending;
+    button.textContent=selected===e.id?'Attuned':pending===e.id?'Pending':selected?'Unavailable':'Attune '+e.name;
+  }
+}
+let secondary=0,guardHits=0,wardHits=0;
 let arena=null;
 try{arena=createArenaReview($('arena-review'),BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS);$('arena-status').textContent='Live warrior and crawler combat · actual physical ingress';}
 catch(error){$('arena-status').textContent='WebGL unavailable; authoritative telemetry remains available.';console.warn(error);}
@@ -44,19 +63,22 @@ const host=createRunHost({
     for(const e of events){
       if(e.kind==='contact'&&e.hpDamage>0){if(e.sourceId===0)outgoing++;if(e.targetId===0)incoming++;}
       if(e.kind==='ingress'&&e.state==='active')admitted++;
+      if(e.kind==='elementDamage')secondary+=e.hpDamage;
+      if(e.kind==='contact'&&e.guardMitigation>0)guardHits++;
+      if(e.kind==='contact'&&e.earthMitigation>0)wardHits++;
       if(e.kind==='skillPurchased'){purchases++;$('skill-feedback').textContent=BRIDGEBOUND_SKILLS[e.skillId].name+' learned.';}
     }
   },
   onState(s){
-    arena?.render(s);hud.render(s);result.render(s);updateSkills(s);
+    arena?.render(s);hud.render(s);result.render(s);updateSkills(s);updateElements(s);
     $('start').disabled=!!s;$('pause').disabled=!s||s.status!=='running';$('restart').disabled=!s;
     $('state').textContent=s?s.status+(s.paused?' / paused':''):'Not started';
-    $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,purchases,availableSkillPoints:s.availableSkillPoints,skills:s.skills.map(n=>({id:n.id,owned:n.owned})),cursor:host.diagnostics().cursor,visual:arena?.diagnostics()??null,hud:hud.diagnostics(),result:result.diagnostics()},null,2):'';
+    $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,purchases,element:s.element,attunementAvailable:s.attunementAvailable,secondary,guardHits,wardHits,availableSkillPoints:s.availableSkillPoints,skills:s.skills.map(n=>({id:n.id,owned:n.owned})),cursor:host.diagnostics().cursor,visual:arena?.diagnostics()??null,hud:hud.diagnostics(),result:result.diagnostics()},null,2):'';
   },
   onError(error){$('state').textContent='Simulation stopped: '+error.message;hud.render(host.snapshot());$('pause').disabled=true;}
 });
 function fresh(){
-  clearMovement();outgoing=incoming=admitted=purchases=0;manualPaused=false;$('skill-feedback').textContent='Earn XP through combat to unlock skills.';
+  clearMovement();outgoing=incoming=admitted=purchases=secondary=guardHits=wardHits=0;manualPaused=false;$('skill-feedback').textContent='Earn XP through combat to unlock skills.';
   $('pause').textContent='Pause';$('auto').checked=true;
   host.start(0);
 }
