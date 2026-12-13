@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {BridgeboundRun,BRIDGEBOUND_ELITE as rules} from '../../../src/core/bridgebound.ts';
+import {sampleBridgeboundStoneback as sample} from './animation/bridgebound-stoneback.mjs';
+import {createBridgeboundStoneback} from './bridgebound-stoneback-model.mjs';
+
+test('C19 actual A09/B12 heavy intent drives separate Stoneback geometry',()=>{
+ const phases=new Set(),stats={frames:0,contacts:0,starts:0,bonuses:0,maxArmLengthError:0,maxLegLengthError:0,minY:Infinity,below:0,vertices:0,maxDepth:0,clamps:0};
+ const v=new THREE.Vector3(),box=new THREE.Box3(),scene=new THREE.Scene();
+ for(const seed of [0,1,2])for(const element of ['fire','earth']){
+  const run=new BridgeboundRun('heavy-'+seed+'-'+element,seed,'breach'),control=new BridgeboundRun('heavy-'+seed+'-'+element,seed,'breach');
+  let state=null;const model=createBridgeboundStoneback(THREE);scene.add(model.root);
+  try{
+   for(let i=0;i<18000;i++){
+    const before=run.snapshot(),skill=before.skills.find(k=>k.available);
+    const input={purchase:skill?{runId:before.runId,skillId:skill.id}:undefined,attune:before.attunementAvailable?{runId:before.runId,element}:undefined};
+    const events=run.step(input),s=run.snapshot();assert.deepEqual(events,control.step(input));assert.deepEqual(s,control.snapshot());
+    const a=s.creatures.find(a=>a.species==='stoneback');
+    for(const e of events){if(e.kind==='attackStarted'&&e.attack.definitionId==='stonebackSlam')stats.starts++;if(e.kind==='contact'&&e.sourceId===a?.id&&e.hpDamage>0)stats.contacts++;if(e.kind==='contact'&&e.recoveryBonus>0)stats.bonuses++;}
+    if(a&&s.status==='running'&&a.state==='active'){
+     const q=sample(state,{snapshot:s,actorId:a.id,rules});assert.ok(q);state=q.state;
+     const f=q.frame,unchanged=JSON.stringify(f);assert.ok(model.update(f));model.root.updateMatrixWorld(true);assert.equal(JSON.stringify(f),unchanged);
+     assert.deepEqual(model.root.position.toArray(),[a.position.x,0,a.position.y]);assert.equal(model.root.rotation.y,f.yaw);
+     stats.frames++;phases.add(f.phase);
+     for(const side of [-1,1]){
+      const get=n=>model.root.getObjectByName('stoneback-'+n+'-'+side);
+      for(const [kind,upper,lower] of [['arm',14,14],['leg',10,12]]){
+       const u=model.root.getObjectByName('stoneback-'+kind+'-'+side+'-upper'),l=model.root.getObjectByName('stoneback-'+kind+'-'+side+'-lower');
+       const error=Math.max(Math.abs(u.scale.y-upper),Math.abs(l.scale.y-lower));const key=kind==='arm'?'maxArmLengthError':'maxLegLengthError';stats[key]=Math.max(stats[key],error);assert.ok(error<1e-6);
+      }
+      const foot=model.root.getObjectByName('stoneback-leg-'+side+'-foot');assert.ok(box.setFromObject(foot,true).min.y>=-1e-5);
+     }
+     model.root.traverse(o=>{if(!o.isMesh)return;const p=o.geometry.attributes.position;for(let j=0;j<p.count;j++){v.fromBufferAttribute(p,j).applyMatrix4(o.matrixWorld);assert.ok(v.toArray().every(Number.isFinite));stats.vertices++;stats.minY=Math.min(stats.minY,v.y);if(v.y< -1e-5){stats.below++;stats.maxDepth=Math.max(stats.maxDepth,-v.y);}}});
+     assert.deepEqual(sample(state,{snapshot:s,actorId:a.id,rules}),q);
+    }else{assert.equal(model.update(null),false);assert.equal(model.root.visible,false);state=null;}
+    if(s.status==='defeat')break;
+   }
+  }finally{model.dispose();model.dispose();}assert.equal(scene.children.length,0);
+ }
+ for(const phase of ['windup','contact','followThrough','recovery'])assert.ok(phases.has(phase),phase);
+ assert.ok(stats.contacts>0&&stats.starts>0&&stats.bonuses>0);
+ console.log('G15_C19_STONEBACK '+JSON.stringify({...stats,phases:[...phases]}));
+});
