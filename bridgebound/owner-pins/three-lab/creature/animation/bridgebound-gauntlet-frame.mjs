@@ -3,16 +3,19 @@ import {sampleGauntletPose} from './bridgebound-gauntlet-pose.mjs';
 import {sampleHumanoidPosture,humanoidBodyVector} from './humanoid-posture.mjs';
 import {sampleHumanoidKinematics} from './humanoid-kinematics.mjs';
 import {sampleBridgeboundReaction} from './bridgebound-reactions.mjs';
-export function sampleGauntletWindow(a,tick,w){
+export function sampleGauntletWindow(a,tick,w,earthExtra=0){
  if(!a||a.definitionId!==w.attackId||!['right','left'].includes(a.hand)||
  ![w.windup,w.followThrough,w.duration,a.startTick,a.contactTick,a.endTick,a.id,tick].every(Number.isSafeInteger)||
  w.windup<2||w.followThrough<2||w.duration<=w.windup+w.followThrough||a.id<=0||a.startTick<0||tick<a.startTick||tick>=a.endTick||
  ![a.heading?.x,a.heading?.y].every(Number.isFinite)||Math.abs(Math.hypot(a.heading.x,a.heading.y)-1)>1e-5)return null;
+ const element=a.element??null;
+ if(![null,'fire','earth'].includes(element)||element==='earth'&&(!Number.isSafeInteger(earthExtra)||earthExtra<=0))return null;
+ const extra=element==='earth'?earthExtra:0;
  const legacy=a.windows===undefined;
  const first=a.startTick+w.windup;
  let windowId=0,start=a.startTick,contact=first,hasNext=false;
  if(legacy){
-  if(a.windowId!==undefined||a.doubleStrike===true||a.contactTick!==first||a.endTick!==a.startTick+w.duration)return null;
+  if(element!==null||a.windowId!==undefined||a.doubleStrike===true||a.contactTick!==first||a.endTick!==a.startTick+w.duration)return null;
  }else{
   const all=a.windows;
   if(!Array.isArray(all)||typeof a.doubleStrike!=='boolean'||all.length!==(a.doubleStrike?2:1)||
@@ -22,7 +25,7 @@ export function sampleGauntletWindow(a,tick,w){
    if(second?.windowId!==1||second.hand===all[0].hand||!['left','right'].includes(second.hand)||
      !Number.isSafeInteger(second.tick)||second.tick-nextStart<2||a.endTick<=second.tick+w.followThrough+1)return null;
    if(tick>=nextStart){windowId=1;start=nextStart;contact=second.tick;}else hasNext=true;
-  }else if(a.endTick!==a.startTick+w.duration)return null;
+  }else if(a.endTick!==a.startTick+w.duration+extra)return null;
   if(a.windowId!==windowId||a.hand!==all[windowId].hand||a.contactTick!==contact)return null;
  }
  const expected=tick<contact?'windup':tick===contact?'contact':tick<=contact+w.followThrough?'followThrough':'recovery';
@@ -45,6 +48,21 @@ export function sampleGauntletWindow(a,tick,w){
  }
  return {phase,progress,hand:a.hand,windowId,heading:Math.atan2(a.heading.x,a.heading.y)};
 }
+export function sampleBridgeboundDefense(previous,{player,tick,phase,reduced=false}){
+ // Readiness is charge expiry, not a claim that the next hit was blocked.
+ const guardReady=Number.isSafeInteger(player.guardUntil)&&player.guardUntil>tick;
+ const wardReady=Number.isSafeInteger(player.wardUntil)&&player.wardUntil>tick;
+ const same=previous?.tick===tick;
+ // Paused A04 snapshots suppress guarding/warding flags. Keep the prior
+ // sampled target on the same tick instead of turning a pause into motion.
+ const target=same?previous.target:((phase===null||phase==='recovery')&&(player.guarding===true||player.warding===true)?1:0);
+ const old=previous?.weight??0,dt=previous?Math.max(0,tick-previous.tick):1;
+ const weight=same?old:old+Math.max(-dt/5,Math.min(dt/5,target-old));
+ // Never obscure committed attack endpoints or the opposite-hand transition.
+ const effective=phase===null?weight:phase==='recovery'?weight:0;
+ const k=effective*(reduced?.35:1);
+ return {state:{tick,target,weight},guardReady,wardReady,weight:effective,bodyY:-.4*k,pitch:-.035*k,wristOffsets:[[ -.035*k,.055*k,.025*k],[.035*k,.055*k,.025*k]]};
+}
 export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,anchors,reactionState=null,idleHeading=0,scale=1,reduced=false,speed=0,world=Infinity}={}){
   // Approved A01/A02 V1 read-only adapter. Unknown version/technique is unsupported.
   if(snapshot?.mode!=='bridgebound'||snapshot.version!==1||snapshot.weaponId!=='warGauntlets'||rules?.mode!=='bridgebound'||rules.version!==1||rules.weapon?.attackId!=='gauntletStraight')return null;
@@ -55,11 +73,22 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
   const a=player.attack;
   let phase='guard',progress=0,hand='right',heading=idleHeading,windowId=null;
   if(a){
-    const window=sampleGauntletWindow(a,tick,w);
+    const window=sampleGauntletWindow(a,tick,w,snapshot.elements?.find(e=>e.id==='earth')?.extraRecovery??0);
     if(!window)return null;
     ({phase,progress,hand,heading,windowId}=window);
   }
+  const element=a?(a.element??null):(snapshot.element??null);
+  if(![null,'fire','earth'].includes(element))return null;
+  const reset=previous?.runId!==runId||tick<(previous?.tick??0);
+  const defense=sampleBridgeboundDefense(reset?null:previous?.defense,{player,tick,phase:a?.phase??null,reduced});
   const cue=sampleGauntletPose({phase,progress,hand,reduced});
+  // Attack-locked element and a restrained defense overlay; neither changes
+  // the striking wrist at contact nor implies that mitigation was consumed.
+  const accent=phase==='windup'?Math.sin(Math.PI*progress):phase==='follow-through'?Math.sin(Math.PI*progress):0;
+  if(element==='earth')cue.bodyY-=.35*accent*(reduced?.35:1);
+  if(element==='fire')cue.pitch+=.025*accent*(reduced?.35:1);
+  cue.bodyY+=defense.bodyY;cue.pitch+=defense.pitch;
+  cue.wrists=cue.wrists.map((v,i)=>v.map((n,k)=>n+defense.wristOffsets[i][k]));
   // Existing C render-frame contract supports pitch/roll but not torso yaw.
   // Do not silently rotate the torso or root independently of the sockets.
   const reaction=sampleBridgeboundReaction(reactionState,{runId,tick,actorId:0,heading,reduced,committed:!!a&&a.phase!=='recovery'});
@@ -69,13 +98,12 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
     const delta=humanoidBodyVector(v.map(x=>x*length),posture.body);
     return posture.shoulders[i].map((x,k)=>x+delta[k]);
   });
-  const reset=previous?.runId!==runId||tick<(previous?.tick??0);
   const solved=sampleHumanoidKinematics(reset?null:previous.kinematics,{
     ...posture,x:player.position.x,z:player.position.y,heading,scale,time:tick*rules.tickSeconds,
     world,speed,reduced,paused:snapshot.paused===true,handTargets
   });
-  return {state:{runId,tick,kinematics:solved.state},frame:{
+  return {state:{runId,tick,kinematics:solved.state,defense: defense.state},frame:{
     body:posture.body,heading,arms:solved.pose.arms,legs:solved.pose.legs,unreachable:solved.pose.unreachable,
-    reactionEventId:reaction?.eventId??null,attackId:a?.id??null,windowId,hand:a?.hand??null,phase:a?.phase??null,posePhase:phase,poseProgress:progress
+    element,guardReady:defense.guardReady,wardReady:defense.wardReady,defenseWeight:defense.weight,reactionEventId:reaction?.eventId??null,attackId:a?.id??null,windowId,hand:a?.hand??null,phase:a?.phase??null,posePhase:phase,poseProgress:progress
   }};
 }
