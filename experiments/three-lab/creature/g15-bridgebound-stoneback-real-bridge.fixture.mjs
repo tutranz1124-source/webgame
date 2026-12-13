@@ -11,8 +11,8 @@ import {createBridgeboundStoneBridge} from '../world/bridgebound-stone-bridge.mj
 const EPS=1e-4, bounds=BRIDGEBOUND_V1.bounds;
 const v=new THREE.Vector3(), matrix=new THREE.Matrix4(), world=new THREE.Matrix4();
 const triangle=new THREE.Triangle();
-function bridgeBoxes(scene,quality){
- const bridge=createBridgeboundStoneBridge(THREE,scene,bounds,BRIDGEBOUND_ANCHORS,{quality});
+function bridgeBoxes(scene,quality,holdProfile){
+ const bridge=createBridgeboundStoneBridge(THREE,scene,bounds,BRIDGEBOUND_ANCHORS,{quality,holdProfile});
  scene.updateMatrixWorld(true);
  const boxes=[];
  for(const mesh of bridge.group.children){
@@ -32,8 +32,8 @@ function bridgeBoxes(scene,quality){
  return {bridge,boxes};
 }
 const makeStats=()=>({frames:0,vertices:0,triangleBoxTests:0,framesWithOverlap:0,overlapByPart:{},overlapByMesh:{},maxVertexDepth:0,worst:null,grip:{}});
-function observe(model,f,entry,boxes,stats,quality){
- assert.equal(model.updateIngress(f,entry.edgeZ),true);
+function observe(model,f,entry,boxes,stats,quality,holdProfile){
+ assert.equal(model.updateIngress(f,entry.edgeZ,{holdProfile}),true);
  model.root.updateMatrixWorld(true);
  assert.deepEqual(model.root.position.toArray(),f.root);
  assert.equal(model.root.rotation.y,f.yaw);
@@ -69,9 +69,9 @@ function observe(model,f,entry,boxes,stats,quality){
   if(!mesh.name.endsWith('-fist')||f.visualStage==='land')return;
   // Nearest sampled surface vertex to a real ledge on this anchor, including lip.
   // Zero indicates a sampled point on/in a hold, not successful physical grip.
-  const holds=boxes.filter(b=>b.part==='ledge'&&Math.abs(b.box.getCenter(v).x-entry.landing.x)<EPS&&
+  const holds=boxes.filter(b=>b.part==='ledge'&&Math.abs(Math.abs(b.box.getCenter(v).x-entry.landing.x)-(holdProfile==='stonebackSplit'?12:0))<EPS&&
    Math.abs(v.z-entry.edgeZ)<4);
-  assert.equal(holds.length,4);
+  assert.equal(holds.length,holdProfile==='stonebackSplit'?8:4);
   let gap=Infinity;
   for(const h of holds)for(const p of points)gap=Math.min(gap,h.box.distanceToPoint(p));
   assert.ok(Number.isFinite(gap));
@@ -84,12 +84,12 @@ function observe(model,f,entry,boxes,stats,quality){
 }
 function exercise(kind,drive){
  const scene=new THREE.Scene(),model=createBridgeboundStoneback(THREE);scene.add(model.root);
- const rigs=[],stats={high:makeStats(),low:makeStats()},sideCounts={north:0,south:0},stages=new Set();
+ const rigs=[],stats={high:makeStats(),low:makeStats(),splitHigh:makeStats(),splitLow:makeStats()},sideCounts={north:0,south:0},stages=new Set();
  try{
-  for(const quality of ['high','low'])rigs.push({quality,...bridgeBoxes(scene,quality)});
+  for(const quality of ['high','low'])for(const holdProfile of ['classic','stonebackSplit'])rigs.push({quality,holdProfile,key:holdProfile==='classic'?quality:quality==='high'?'splitHigh':'splitLow',...bridgeBoxes(scene,quality,holdProfile)});
   drive((f,entry)=>{
    sideCounts[entry.side]++;stages.add(f.state);
-   for(const r of rigs)observe(model,f,entry,r.boxes,stats[r.quality],r.quality);
+   for(const r of rigs)observe(model,f,entry,r.boxes,stats[r.key],r.quality,r.holdProfile);
   });
   assert.ok(sideCounts.north>0&&sideCounts.south>0);
   assert.ok(['climb','crest','land'].every(s=>stages.has(s)));
@@ -99,6 +99,12 @@ function exercise(kind,drive){
    assert.ok(s.vertices>0&&s.framesWithOverlap<=s.frames);
    assert.equal(Object.keys(s.grip).length,8);
    for(const g of Object.values(s.grip)){assert.ok(g.samples>0&&g.zero<=g.withinOne&&g.withinOne<=g.samples);g.mean=g.sum/g.samples;}
+  }
+  for(const [a,b] of [['high','splitHigh'],['low','splitLow']]){
+   assert.ok(stats[b].framesWithOverlap<stats[a].framesWithOverlap,'split holds must reduce intersection frames');
+   assert.ok(stats[b].maxVertexDepth<=stats[a].maxVertexDepth,'split holds must not deepen sampled penetration');
+   assert.ok(Object.keys(stats[b].overlapByPart).every(p=>p==='ledge'),'no new wall/deck overlap');
+   for(const [key,g] of Object.entries(stats[b].grip))if(key.includes('/climb/'))assert.ok(g.withinOne>0,'retain some close handhold samples');
   }
   console.log('G15_C_REAL_BRIDGE '+JSON.stringify({kind,sideCounts,stages:[...stages],stats}));
   // No green claim for handhold/clearance: report actual intersections.

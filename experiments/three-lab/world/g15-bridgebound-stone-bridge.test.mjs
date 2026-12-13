@@ -53,3 +53,17 @@ test('G15 actual instanced stone geometry matches visual layout, disposes withou
  }finally{bridge.dispose();bridge.dispose();}
  assert.equal(disposed,11);assert.deepEqual(scene.children,[other]);
 });
+
+test('C experimental split Stoneback ledges preserve default layout, heights and deck',()=>{
+ const classic=bridgeboundStoneLayout(bounds,anchors);
+ for(const quality of ['high','low']){
+  const a=bridgeboundStoneLayout(bounds,anchors,{quality}),b=bridgeboundStoneLayout(bounds,anchors,{quality,holdProfile:'stonebackSplit'});
+  for(const part of ['deck','paving','wall','support'])assert.deepEqual(b.groups[part],a.groups[part]);
+  assert.deepEqual(b.entries,a.entries);assert.equal(b.drawBudget,a.drawBudget);
+  assert.equal(b.groups.ledge.length,a.groups.ledge.length*2);
+  for(const e of b.entries)for(const y of [-11,-24,-37,-2])for(const s of [-1,1])
+   assert.ok(b.groups.ledge.some(r=>r.x===e.x+s*12&&r.y+r.sy/2===y&&r.sz===3));
+ }
+ assert.deepEqual(bridgeboundStoneLayout(bounds,anchors),classic);
+ assert.throws(()=>bridgeboundStoneLayout(bounds,anchors,{holdProfile:'bad'}),RangeError);
+});
