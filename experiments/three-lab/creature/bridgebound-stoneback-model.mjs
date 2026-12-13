@@ -24,11 +24,17 @@ export function createBridgeboundStoneback(THREE){
   // Rigid decoration sockets use the parent's rotation, not its nonuniform mesh scale.
   function attach(o,parent,x,y,z){o.position.set(x,y,z).applyQuaternion(parent.quaternion).add(parent.position);o.quaternion.copy(parent.quaternion);}
   function segment(o,start,end,w){a.set(...start);b.set(...end);d.subVectors(b,a);const length=d.length();o.position.copy(a).addScaledVector(d,.5);o.quaternion.setFromUnitVectors(up,d.multiplyScalar(1/length));o.scale.set(w,length,w);}
-  function update(frame){
+  function update(frame,stance=null){
    if(disposed)throw Error('Stoneback disposed');
    if(!frame||!Array.isArray(frame.root)||frame.root.length!==3||!frame.root.every(Number.isFinite)||Math.abs(frame.root[1])>1e-6||!Number.isFinite(frame.yaw)||!phases.has(frame.phase)||!channels.every(k=>Number.isFinite(frame[k])&&frame[k]>=0&&frame[k]<=1)){root.visible=false;return false;}
    const {brace,armRaise,slamDrive,recoveryExposure,stagger,step}=frame;
    const y=22-3*brace-3*slamDrive-1.5*stagger,z=2*slamDrive+1.2*step-2*stagger;
+   // Optional B18 solved stance targets. Match the exact B12 frame and bound
+   // local offsets before touching any pose. No root or timing authority.
+   if(stance!==null){
+    const same=stance.runId===frame.runId&&stance.actorId===frame.actorId&&stance.tick===frame.tick&&stance.yaw===frame.yaw&&Array.isArray(stance.root)&&stance.root.length===3&&stance.root.every((v,i)=>v===frame.root[i]);
+    if(!same||!Array.isArray(stance.feet)||stance.feet.length!==2||![-1,1].every((s,i)=>{const f=stance.feet[i],t=f?.target;return f?.side===s&&Array.isArray(t)&&t.length===3&&t.every(Number.isFinite)&&t[1]>=2.4-1e-6&&t[1]<=4.6+1e-6&&Math.hypot(t[0]-s*(8+1.5*brace),t[2]+7)<=4.5+1e-6;})){root.visible=false;return false;}
+   }
    root.position.set(...frame.root);root.rotation.set(0,frame.yaw,0);
    torso.position.set(0,y,z);torso.rotation.x=.15+.38*slamDrive+.15*recoveryExposure;
    shell.position.set(0,y+5,z-5);shell.rotation.x=torso.rotation.x;
@@ -43,7 +49,7 @@ export function createBridgeboundStoneback(THREE){
     o.shoulder.position.set(...shoulder);o.joint.position.set(...q.knee);o.fist.position.set(...q.foot);
    }
    for(const o of legs){
-    const s=o.side,hip=[s*6,y-8,z-4],target=[s*(8+1.5*brace),2.4,-7];
+    const s=o.side,hip=[s*6,y-8,z-4],target=stance?stance.feet[s===-1?0:1].target:[s*(8+1.5*brace),2.4,-7];
     const q=solveTwoLink(hip,target,[s*.5,0,1],10,12,1);
     segment(o.upper,hip,q.knee,3.8);segment(o.lower,q.knee,q.foot,3.2);
     o.joint.position.set(...q.knee);o.foot.position.set(...q.foot);
