@@ -40,3 +40,5 @@
 #result-retry{min-height:44px;padding:8px 24px;border:1px solid #9b8053;background:#3b3428;color:#f0debb;border-radius:6px;font:inherit;font-weight:600}
 #result-retry:focus-visible{outline:2px solid #e2ca9c;outline-offset:3px}
 @media(max-width:480px){.run-controls .orbit{max-width:none}.combat-arena{height:clamp(300px,44dvh,430px)}.run-shell h1{margin-bottom:4px}.run-hud{margin:8px 0}.movement-controls .move-pad{max-width:none}}
+
+.element-card[data-element="fire"]{border-color:#a16a48}.element-card[data-element="earth"]{border-color:#858d65}.element-card h3{font-size:1rem}
