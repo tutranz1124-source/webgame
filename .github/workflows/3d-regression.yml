@@ -3,16 +3,7 @@ name: 3D regression gate
 on:
   push:
     branches:
-      - dev/g15-b13-combo-rhythm-review
-      - dev/engine-performance
-      - integration/g03-engine-candidate
-      - integration/g03-creature-candidate
-      - integration/g07-unified
-      - prototype/g02-idle-arena
-  pull_request:
-    branches:
-      - prototype/g02-idle-arena
-      - main
+      - dev/g15-b-warrior-mastery-full-review
   workflow_dispatch:
 
 permissions:
@@ -71,17 +62,17 @@ jobs:
           echo "Expected checkout: $GITHUB_SHA; actual: $actual"
           test "$actual" = "$GITHUB_SHA"
       - name: Verify pinned owner candidate source parity
-        if: github.ref == 'refs/heads/dev/g15-b13-combo-rhythm-review'
+        if: github.ref == 'refs/heads/dev/g15-b-warrior-mastery-full-review'
         shell: bash
         env:
-          B_SOURCE: '77d246495615921d9c0660251297d1234a9d6158207dd60120c5846a731026b1'
+          B_SOURCE: 'dc2f4f03a5268c6cefeb128a80b6fcf15d4745a21561db62ac2a0ce3c0f6d752'
         run: |
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
           test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
-          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)src/core/bridgebound.ts' ':(exclude)src/core/feasibility.ts'
-          test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = '486f2137bff8ab66ea1c07881b12e2b6ef425d013bd5beaa4e0d6b8cac2f4a2d'
+          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml'
+          test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = 'b6447b56f86f0c8461258fd52e17ba774fa17172745d7218eedfdb936641dcba'
           test "$(git rev-parse HEAD:src/core/feasibility.ts)" = '58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a'
-          echo "Exact B source and approved A05/A45 dependency blobs verified"
+          echo "Exact B source and approved A20/A45 dependency blobs verified"
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
@@ -110,9 +101,9 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: TypeScript
         run: npm run typecheck
-      - name: G15 actual A05 combo rhythm and inherited combat presentation
-        if: github.ref == 'refs/heads/dev/g15-b13-combo-rhythm-review'
-        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-elemental-frame.fixture.mjs experiments/three-lab/creature/g15-bridgebound-natural-ingress.fixture.mjs experiments/three-lab/creature/g15-bridgebound-crawler-combat.fixture.mjs experiments/three-lab/creature/g15-bridgebound-death.fixture.mjs experiments/three-lab/creature/g15-bridgebound-signatures.fixture.mjs experiments/three-lab/creature/g15-bridgebound-combo-rhythm.fixture.mjs experiments/three-lab/creature/g15-bridgebound-combo-rhythm.test.mjs
+      - name: G15 actual A20 warrior mastery and inherited combat presentation
+        if: github.ref == 'refs/heads/dev/g15-b-warrior-mastery-full-review'
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-elemental-frame.fixture.mjs experiments/three-lab/creature/g15-bridgebound-natural-ingress.fixture.mjs experiments/three-lab/creature/g15-bridgebound-crawler-combat.fixture.mjs experiments/three-lab/creature/g15-bridgebound-death.fixture.mjs experiments/three-lab/creature/g15-bridgebound-signatures.fixture.mjs experiments/three-lab/creature/g15-bridgebound-combo-rhythm.fixture.mjs experiments/three-lab/creature/g15-bridgebound-combo-rhythm.test.mjs experiments/three-lab/creature/g15-bridgebound-impact-pairs.test.mjs experiments/three-lab/creature/g15-bridgebound-impact-pairs.fixture.mjs experiments/three-lab/creature/g15-bridgebound-mastery-motion.fixture.mjs
       - name: Native gameplay regression
         run: npm test
       - name: Native 3D and engine regression
@@ -158,48 +149,3 @@ jobs:
           fi
           git diff --exit-code -- package.json package-lock.json
 
-      - name: Export approved Pages build
-        if: github.event_name == 'push' && github.ref == 'refs/heads/integration/g07-unified'
-        uses: actions/upload-artifact@v4
-        with:
-          name: g07-pages-dist
-          path: dist/
-          if-no-files-found: error
-          retention-days: 7
-
-  stage-pages:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/integration/g07-unified'
-    needs: native
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: g07-pages-dist
-          path: site
-      - name: Stage tested static build
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OLD_PAGES: '4ec13c892ece66b85927f6d190776b0f26820dd7cf5c8cc0f2d5258eee71e81e'
-        run: |
-          set -eu
-          test -f site/index.html
-          test -f site/experiments/three-lab/creature/preview.html
-          cd site
-          git init --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin refs/heads/gh-pages
-          test "$(git rev-parse FETCH_HEAD)" = "$OLD_PAGES"
-          touch .nojekyll
-          printf 'G07 test build\nSource: %s\nCI run: %s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > VERSION.txt
-          git add -A
-          tree=$(git write-tree)
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          commit=$(printf 'deploy: G07 tested preview %s\n' "$GITHUB_SHA" | git commit-tree "$tree" -p "$OLD_PAGES")
-          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          echo "::add-mask::$auth"
-          git -c "http.extraheader=AUTHORIZATION: basic $auth" push origin "$commit:refs/heads/release/g07-pages-preview"
-          echo "Staged $commit"
