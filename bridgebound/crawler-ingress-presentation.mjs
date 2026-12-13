@@ -4,9 +4,9 @@ import {createBridgeboundCrawler} from '../experiments/three-lab/creature/bridge
 export function createCrawlerIngressPresentation(THREE,scene,layout,sample,{rules=null,reduced=false,activeSampler=null}={}){
  if(typeof sample!=='function'||(activeSampler!==null&&(typeof activeSampler!=='function'||!rules)))throw TypeError('Invalid crawler sampler');
  const entries=new Map(layout.entries.map(e=>[e.index,e])),models=new Map();
- let runId=null,tick=-1,disposed=false,frames=0,admissions=0,activeFrames=0,contactFrames=0,reactionFrames=0,created=0,removed=0;
+ let runId=null,tick=-1,disposed=false,frames=0,admissions=0,activeFrames=0,contactFrames=0,reactionFrames=0,created=0,removed=0,jawFrames=0;
  let visible=new Set();
- function reset(){for(const row of models.values())row.model.dispose();models.clear();runId=null;tick=-1;visible.clear();frames=admissions=activeFrames=contactFrames=reactionFrames=created=removed=0;}
+ function reset(){for(const row of models.values())row.model.dispose();models.clear();runId=null;tick=-1;visible.clear();frames=admissions=activeFrames=contactFrames=reactionFrames=created=removed=jawFrames=0;}
  function update(s,reactionState=null){
    if(disposed)return new Set();
    if(!s){reset();return new Set();}
@@ -23,7 +23,7 @@ export function createCrawlerIngressPresentation(THREE,scene,layout,sample,{rule
          if(!result)throw Error('Unsupported active crawler frame');
          f=result.frame;state=result.state;
          if(row&&row.phase!=='active')admissions++;
-         activeFrames++;
+         activeFrames++;if(f.jawOpen>0)jawFrames++;
          if(f.phase==='contact')contactFrames++;
          if(f.reactionEventId!=null)reactionFrames++;
        }else{
@@ -43,5 +43,5 @@ export function createCrawlerIngressPresentation(THREE,scene,layout,sample,{rule
    return new Set(visible);
  }
  function dispose(){if(disposed)return;reset();disposed=true;}
- return {update,reset,dispose,diagnostics:()=>({frames,admissions,visible:models.size,activeFrames,contactFrames,reactionFrames,created,removed})};
+ return {update,reset,dispose,diagnostics:()=>({frames,admissions,visible:models.size,activeFrames,contactFrames,reactionFrames,created,removed,jawFrames})};
 }
