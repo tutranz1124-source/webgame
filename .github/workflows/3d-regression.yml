@@ -69,11 +69,13 @@ jobs:
         run: |
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
           test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
-          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)src/core/bridgebound.ts' ':(exclude)src/core/feasibility.ts' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-advanced.fixture.mjs'
+          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)src/core/bridgebound.ts' ':(exclude)src/core/feasibility.ts' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-advanced.fixture.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-complete.fixture.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-stance.fixture.mjs'
           test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = 'aecc1b8cea5c3ea72f3a8e8b9faaf754b6d07c9b580590ddd218e3fcf39a4025'
           test "$(git rev-parse HEAD:src/core/feasibility.ts)" = '58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-stoneback-advanced.fixture.mjs)" = '7de08096bd8a566a0a4f19e430ea21ec54e27486b72afd62a5b8ce0e5f51e365'
-          echo "Exact B20 source, A19/A45 dependency blobs and new B fixture verified"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-stoneback-complete.fixture.mjs)" = '9949dfc79d37022636f2dc31e68ead1796eeeed6a6876328d235bf6fcaeb12a8'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-stoneback-stance.fixture.mjs)" = 'af4b3bde7279d1e34010931d4d44779ff876fd27890006027db5812a3c19017e'
+          echo "Exact B20 runtime, A19/A45 dependency blobs and bounded B fixture changes verified"
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
