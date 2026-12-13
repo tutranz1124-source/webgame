@@ -17,3 +17,5 @@ D07: B04 approved A01/A02 contact-window adapter replaces B03 frame only; remain
 D08: B05 scoped native GO recorded in G15B05-GO/G15B06. Exact ingress source bdca311e3006b865a69f0b4a8b78717b14415dbeb31aaa388ffa62404470a3f1 at `bridgebound/owner-pins/three-lab/creature/animation/bridgebound-ingress.mjs`; unchanged IK closure. Active B06 remains review-only until owner approval.
 
 D09: B06 scoped native GO recorded G15B06-GO/G15B07. Exact active frame `04835975a7569e0a27b9718d6ffb6e818b9762145dc0310b203e2e4a0d42aba8` transferred at `bridgebound/owner-pins/three-lab/creature/animation/bridgebound-crawler-frame.mjs`. A03 approved core (XP threshold 120, late cadence, actual interruptions) integrated, B05 ingress retained pending B07 clearance. No C/B source edits.
+
+D11: C13 scoped native GO in G15C14; exact crawler model `5d859bb8a9898fa97b829b31e5ceb908cfd89f23e5995e24554f5513a003ee29` transferred unchanged, C08 anatomy/species-face closure retained. Active foot sole geometry, optional jaw channel remains unused under approved B06. No B07 or C15 candidate imported.
