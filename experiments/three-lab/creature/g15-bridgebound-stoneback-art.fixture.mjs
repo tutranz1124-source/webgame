@@ -12,6 +12,15 @@ test('C19 actual A09/B12 heavy intent drives separate Stoneback geometry',()=>{
   const run=new BridgeboundRun('heavy-'+seed+'-'+element,seed,'breach'),control=new BridgeboundRun('heavy-'+seed+'-'+element,seed,'breach');
   let state=null;const model=createBridgeboundStoneback(THREE);scene.add(model.root);
   try{
+   // Shared material budget and deliberate stone/plate distinction.
+   const materials=new Set(),geometries=new Set();let meshCount=0;
+   model.root.traverse(o=>{if(o.isMesh){meshCount++;materials.add(o.material);geometries.add(o.geometry);}});
+   assert.equal(meshCount,27);assert.equal(materials.size,5);assert.equal(geometries.size,4);
+   for(const [name,color,faceted] of [['torso',0x84917c,true],['carapace',0x50677a,true],['ridge-0',0xd3a35b,true],['arm-1-upper',0x685044,false],['eye-1',0xffce80,false]]){
+    const material=model.root.getObjectByName('stoneback-'+name).material;
+    assert.equal(material.color.getHex(),color);assert.equal(material.flatShading,faceted);
+    assert.equal(material.emissive.getHex(),0);
+   }
    for(let i=0;i<18000;i++){
     const before=run.snapshot(),skill=before.skills.find(k=>k.available);
     const input={purchase:skill?{runId:before.runId,skillId:skill.id}:undefined,attune:before.attunementAvailable?{runId:before.runId,element}:undefined};
@@ -54,6 +63,6 @@ test('C19 actual A09/B12 heavy intent drives separate Stoneback geometry',()=>{
  for(const phase of ['windup','contact','followThrough','recovery'])assert.ok(phases.has(phase),phase);
  assert.ok(stats.contacts>0&&stats.starts>0&&stats.bonuses>0);
  assert.equal(stats.socketChecks,stats.frames*6);
- console.log('G15_C23_STONEBACK '+JSON.stringify({...stats,phases:[...phases]}));
+ console.log('G15_C24_STONEBACK '+JSON.stringify({...stats,phases:[...phases]}));
  assert.equal(stats.below,0,'All sampled Stoneback vertices must remain above the ground plane');
 });
