@@ -33,7 +33,7 @@ export function createCrawlerIngressPresentation(THREE,scene,layout,sample,{rule
        }
        if(!row){const model=createBridgeboundCrawler(THREE,mergeGeometries);scene.add(model.root);row={model,state:null,yaw:0,phase:null};models.set(a.id,row);created++;}
        if(!row.model.update(f))throw Error('Invalid crawler geometry frame');
-       row.state=state;row.yaw=f.yaw;row.phase=a.state;visible.add(a.id);
+       row.state=state;row.frame=f;row.yaw=f.yaw;row.phase=a.state;visible.add(a.id);
      }
    }
    for(const [id,row] of models)if(!visible.has(id)){
@@ -43,5 +43,5 @@ export function createCrawlerIngressPresentation(THREE,scene,layout,sample,{rule
    return new Set(visible);
  }
  function dispose(){if(disposed)return;reset();disposed=true;}
- return {update,reset,dispose,diagnostics:()=>({frames,admissions,visible:models.size,activeFrames,contactFrames,reactionFrames,created,removed,jawFrames})};
+ return {update,reset,dispose,poseRows:()=>[...models].filter(([,row])=>row.phase==='active').map(([actorId,row])=>({actorId,frame:row.frame})),diagnostics:()=>({frames,admissions,visible:models.size,activeFrames,contactFrames,reactionFrames,created,removed,jawFrames})};
 }
