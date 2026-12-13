@@ -18,8 +18,17 @@ try{
  await page.screenshot({path:'artifacts/g15-shell/earned-fire-live.png',fullPage:true});
  await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).visual.elemental.instances>0,{},{timeout:90000});
  await page.screenshot({path:'artifacts/g15-shell/earned-fire-impact.png',fullPage:true});
+ const mastery=page.getByRole('button',{name:'Learn Resonant Impact',exact:true});
+ await mastery.waitFor({state:'visible'});
+ await page.waitForFunction(()=>!document.querySelector('button[aria-label="Learn Resonant Impact"]').disabled,{},{timeout:180000});
+ await mastery.click();
+ await page.waitForFunction(()=>{const t=JSON.parse(document.querySelector('#telemetry').textContent);return t.signature?.unlocked&&t.signatureReleases>0&&t.visual.signature.releases>0;},{},{timeout:90000});
+ const released=await read();assert.ok(released.signatureDamage>0);assert.ok(await page.locator('#signature-hud').isVisible());
+ await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).visual.signature.active>0,{},{timeout:90000});
+ await page.screenshot({path:'artifacts/g15-shell/earned-inferno-fist.png',fullPage:true});
+ console.log('G15_D14_LIVE_SIGNATURE',released.signatureReleases,released.signatureDamage);
  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Restart simulation'}).click();
- const fresh=await read();assert.notEqual(fresh.runId,actual.runId);assert.equal(fresh.element,null);assert.equal(fresh.secondary,0);assert.equal(fresh.visual.warrior.element,null);assert.equal(fresh.visual.elemental.instances,0);
+ const fresh=await read();assert.notEqual(fresh.runId,actual.runId);assert.equal(fresh.element,null);assert.equal(fresh.secondary,0);assert.equal(fresh.signature,null);assert.equal(fresh.signatureReleases,0);assert.equal(fresh.visual.signature.instances,0);assert.equal(fresh.visual.warrior.element,null);assert.equal(fresh.visual.elemental.instances,0);
  await page.getByRole('button',{name:'Pause',exact:true}).click();assert.deepEqual(errors,[]);
  console.log('G15_D12_BROWSER',actual);
 }finally{await browser.close();}
