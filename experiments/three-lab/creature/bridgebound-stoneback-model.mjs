@@ -62,6 +62,36 @@ export function createBridgeboundStoneback(THREE){
    }
    root.visible=true;return true;
   }
-  return {root,update,dispose};
+  // Visual-only ingress uses the approved B19 trajectory. The wall plane
+  // is supplied by the caller; it is never a combat position or hit proxy.
+  function updateIngress(frame,edgeZ){
+   if(disposed)throw Error('Stoneback disposed');
+   const vector=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite),unit=v=>Number.isFinite(v)&&v>=0&&v<=1;
+   const invalid=()=>{root.visible=false;return false;};
+   if(!frame||!['climb','crest','land','retract'].includes(frame.state)||!['climb','crest','land'].includes(frame.visualStage)||!vector(frame.root)||!vector(frame.reservedLanding)||!Number.isFinite(edgeZ)||!Number.isSafeInteger(frame.anchor)||frame.anchor<0||frame.anchor>5||!Number.isSafeInteger(frame.tick)||frame.tick<0||!Number.isSafeInteger(frame.actorId)||frame.actorId<=0||typeof frame.runId!=='string'||!frame.runId||!unit(frame.progress)||!['brace','pull','leftReach','rightReach','kneeLift','pitch'].every(k=>unit(frame[k])))return invalid();
+   const forward=frame.anchor<3?1:-1,yaw=forward===1?0:Math.PI,landing=frame.reservedLanding,r=frame.root,wall=(edgeZ-r[2])*forward;
+   if(frame.yaw!==yaw||r[0]!==landing[0]||landing[1]!==0||(landing[2]-edgeZ)*forward<=0||r[1]<-42-1e-6||r[1]>1e-6||wall>18+1e-6||(r[2]-landing[2])*forward>1e-6||(r[1]<-1e-6&&Math.abs(wall-18)>1e-6))return invalid();
+   if(frame.visualStage==='land'&&r.some((v,i)=>Math.abs(v-landing[i])>1e-6))return invalid();
+   const neutral={runId:frame.runId,actorId:frame.actorId,tick:frame.tick,root:[r[0],0,r[2]],yaw,phase:'idle',brace:frame.brace,armRaise:0,slamDrive:0,recoveryExposure:0,stagger:0,step:0};
+   if(!update(neutral))return invalid();
+   const y=22-3*frame.brace,grip=frame.visualStage==='land'?0:Math.max(0,Math.min(1,wall/18));
+   // Grip targets approach the outside face of the ideal wall; no claim
+   // of actual hold geometry until a bridge mesh/socket is integrated.
+   for(const o of arms){
+    const s=o.side,reach=s===-1?frame.leftReach:frame.rightReach,shoulder=[s*10,y,2];
+    const target=[s*12,7+(Math.max(7,-r[1]-4+2*reach)-7)*grip,9+4.5*grip];
+    const q=solveTwoLink(shoulder,target,[s,.2,-.25],14,14,1);
+    segment(o.upper,shoulder,q.knee,3.5);segment(o.lower,q.knee,q.foot,3.8);
+    o.shoulder.position.set(...shoulder);o.joint.position.set(...q.knee);o.fist.position.set(...q.foot);
+   }
+   for(const o of legs){
+    const s=o.side,hip=[s*6,y-8,-4],lift=s===-1?2*frame.kneeLift:0,target=[s*(8+1.5*frame.brace),2.4+lift,-7+lift];
+    const q=solveTwoLink(hip,target,[s*.5,0,1],10,12,1);
+    segment(o.upper,hip,q.knee,3.8);segment(o.lower,q.knee,q.foot,3.2);
+    o.joint.position.set(...q.knee);o.foot.position.set(...q.foot);
+   }
+   root.position.set(...r);return true;
+  }
+  return {root,update,updateIngress,dispose};
  }catch(e){dispose();throw e;}
 }
