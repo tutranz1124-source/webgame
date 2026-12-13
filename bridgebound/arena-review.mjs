@@ -1,5 +1,6 @@
 // Development-only spatial renderer. No gameplay decisions, no invented climb pose.
 import * as THREE from 'three';
+import {createPairedImpactPresentation} from './paired-impact-presentation.mjs';
 import {createSignaturePresentation} from './signature-presentation.mjs';
 import {createFatalPresentation} from './fatal-presentation.mjs';
 import {createBridgeboundElementalImpacts} from '../experiments/three-lab/creature/bridgebound-elemental-impacts.mjs';
@@ -16,8 +17,8 @@ export function createArenaReview(container,rules,anchors,{activeSampler=sampleB
   const camera=new THREE.PerspectiveCamera(40,1,1,3000);
   const target=new THREE.Vector3(centerX,0,centerZ);
   const resources=[],own=x=>{resources.push(x);return x;};
-  let renderer,observer,stone,warrior,crawlers,elemental,fatal,signature,previous=null,disposed=false,reaction=null,runId=null,contacts=0,latest=null;
-  const actors=new Map(),effects=[];
+  let renderer,observer,stone,warrior,crawlers,elemental,fatal,signature,paired,previous=null,disposed=false,reaction=null,runId=null,contacts=0,latest=null;
+  const actors=new Map();
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   scene.add(new THREE.HemisphereLight(0xdce5ff,0x514236,2.1));
   const key=new THREE.DirectionalLight(0xffe0b5,2.8);key.position.set(centerX-100,180,centerZ+100);key.target.position.copy(target);scene.add(key,key.target);
@@ -28,39 +29,22 @@ export function createArenaReview(container,rules,anchors,{activeSampler=sampleB
   for(const a of anchors){
     const mesh=new THREE.Mesh(markerGeo,anchorMat);mesh.scale.set(3,3,3);mesh.position.set(a.landing.x,0,a.edgeZ);scene.add(mesh);
   }
-  // Bounded reusable impact markers; only B03 accepted HP receipts acquire one.
-  const effectGeo=own(new THREE.RingGeometry(5,7,24));
-  const outMat=own(new THREE.MeshBasicMaterial({color:0xffd493,side:THREE.DoubleSide}));
-  const inMat=own(new THREE.MeshBasicMaterial({color:0xff7766,side:THREE.DoubleSide}));
-  for(let i=0;i<16;i++){
-    const mesh=new THREE.Mesh(effectGeo,outMat);mesh.rotation.x=-Math.PI/2;mesh.visible=false;scene.add(mesh);
-    effects.push({mesh,until:0,eventId:0});
-  }
   function reset(id){
     for(const mesh of actors.values())scene.remove(mesh);
-    actors.clear();for(const e of effects){e.mesh.visible=false;e.until=0;e.eventId=0;}
+    actors.clear();paired?.reset();
     reaction=null;contacts=0;runId=id;previous=null;fatal?.reset(id);signature?.reset();if(elemental)elemental.root.visible=false;warrior?.reset();crawlers?.reset();
   }
   function step(s,events){
     if(disposed)return;
     if(runId!==s.runId)reset(s.runId);
     fatal.step(previous,s,events,[...warrior.poseRows(),...crawlers.poseRows()]);
-    previous=s;signature.update(s,events);
+    previous=s;const releases=signature.update(s,events);paired.update(s,events,releases);
     const next=advanceBridgeboundReactions(reaction,s,events);
     if(!next||next.gap)throw Error('Invalid B03 receipt stream');
     reaction=next.state;
     warrior.step(s,reaction);crawlers.update(s,reaction);
     elemental.root.visible=true;elemental.update(s,events,{reduced});
-    for(const hit of next.accepted){
-      const receipt=events.find(e=>e.eventId===hit.eventId);
-      if(!receipt)throw Error('Missing accepted receipt');
-      contacts++;
-      const slot=effects.find(e=>e.until<=s.tick)??effects.reduce((a,b)=>a.until<=b.until?a:b);
-      slot.eventId=hit.eventId;slot.until=s.tick+12;
-      slot.mesh.position.set(receipt.targetPosition.x,2,receipt.targetPosition.y);
-      slot.mesh.material=hit.targetId===0?inMat:outMat;
-      slot.mesh.visible=true;
-    }
+    contacts+=next.accepted.length;
   }
   function updateActor(id,position,radius,mat){
     let mesh=actors.get(id);
@@ -74,7 +58,7 @@ export function createArenaReview(container,rules,anchors,{activeSampler=sampleB
     if(runId!==s.runId)reset(s.runId);
     elemental.root.visible=true;elemental.update(s,[],{reduced});
     if(!previous)previous=s;
-    signature.update(s,[]);
+    signature.update(s,[]);paired.update(s,[]);
     const visible=new Set();
     warrior.step(s,reaction);
     const rendered=crawlers.update(s,reaction);
@@ -84,11 +68,6 @@ export function createArenaReview(container,rules,anchors,{activeSampler=sampleB
       visible.add(a.id);updateActor(a.id,a.position,rules.crawler.radius,activeMat);
     }
     for(const [id,mesh] of actors)if(!visible.has(id)){scene.remove(mesh);actors.delete(id);}
-    for(const e of effects){
-      e.mesh.visible=e.until>s.tick;
-      const age=12-(e.until-s.tick);
-      e.mesh.scale.setScalar(reduced?1:1+Math.max(0,age)/12);
-    }
     frameCamera(s);
     renderer.render(scene,camera);
   }
@@ -106,12 +85,13 @@ export function createArenaReview(container,rules,anchors,{activeSampler=sampleB
   }
   function dispose(){
     if(disposed)return;disposed=true;observer?.disconnect();renderer?.domElement.remove();
-    signature?.dispose();fatal?.dispose();elemental?.dispose();crawlers?.dispose();warrior?.dispose();stone?.dispose();
+    paired?.dispose();signature?.dispose();fatal?.dispose();elemental?.dispose();crawlers?.dispose();warrior?.dispose();stone?.dispose();
     for(const r of resources.reverse())r.dispose();
     renderer?.dispose();renderer?.forceContextLoss();scene.clear();
   }
   try{
     stone=createBridgeboundStoneBridge(THREE,scene,bounds,anchors,{quality:'high'});
+    paired=createPairedImpactPresentation(THREE,scene,{reduced});
     signature=createSignaturePresentation(THREE,scene,{reduced});
     fatal=createFatalPresentation(THREE,scene,{reduced});
     elemental=createBridgeboundElementalImpacts(THREE,scene);
@@ -122,6 +102,6 @@ export function createArenaReview(container,rules,anchors,{activeSampler=sampleB
     Object.assign(renderer.domElement.style,{width:'100%',height:'100%',display:'block'});
     renderer.domElement.setAttribute('aria-hidden','true');container.append(renderer.domElement);
     observer=new ResizeObserver(resize);observer.observe(container);resize();
-    return {step,render,dispose,needsTerminalFrame:()=>fatal.needsTerminalFrame(),advanceTerminal:seconds=>{if(fatal.advanceTerminal(seconds)){renderer.render(scene,camera);return true;}return false;},diagnostics:()=>({cursor:reaction?.cursor??0,contacts,actorCount:actors.size+crawlers.diagnostics().visible+(warrior.root.visible?1:0),activeMarkers:actors.size,crawlers:crawlers.diagnostics(),bridgeInstances:stone.layout.instanceCount,warrior:warrior.diagnostics(),activeEffects:effects.filter(e=>e.mesh.visible).length,elemental:elemental.root.visible?elemental.stats():null,fatal:fatal.diagnostics(),signature:signature.diagnostics()})};
+    return {step,render,dispose,needsTerminalFrame:()=>fatal.needsTerminalFrame(),advanceTerminal:seconds=>{if(fatal.advanceTerminal(seconds)){renderer.render(scene,camera);return true;}return false;},diagnostics:()=>({cursor:reaction?.cursor??0,contacts,actorCount:actors.size+crawlers.diagnostics().visible+(warrior.root.visible?1:0),activeMarkers:actors.size,crawlers:crawlers.diagnostics(),bridgeInstances:stone.layout.instanceCount,warrior:warrior.diagnostics(),activeEffects:paired.diagnostics().active,paired:paired.diagnostics(),elemental:elemental.root.visible?elemental.stats():null,fatal:fatal.diagnostics(),signature:signature.diagnostics()})};
   }catch(error){dispose();throw error;}
 }
