@@ -48,3 +48,10 @@
 .audio-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.8rem;color:#c9c4bb;margin:8px 0}.audio-controls button{min-height:34px;border:1px solid #625b4f;border-radius:5px;background:#24262b;color:#eee1cb;padding:4px 10px;font:inherit}.audio-controls input{width:clamp(72px,15vw,150px);accent-color:#b5a06a}.audio-controls button[aria-pressed=true]{border-color:#b5a06a}.audio-controls #sound-status{color:#a8a39a;font-size:.72rem}
 
 .build-guide{margin:8px 0;padding:8px 10px;border:1px solid #55504a;border-radius:6px;background:#1d2025;font-size:.79rem;color:#ccc4b5}.guide-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.guide-heading strong{font-size:.76rem;color:#b9b1a3}.build-guide button{border:1px solid #655e50;border-radius:4px;background:#292b30;color:#e1d5be;font:inherit;padding:5px 10px;min-height:32px}.build-guide p{margin:5px 0}#guide-title{font-weight:600;color:#eee0c4}#guide-detail{line-height:1.4}.skill-card[data-suggested=true]{outline:1px solid #b5a06a;outline-offset:1px}.skill-card .skill-condition{font-size:.76rem;color:#b8b1a5}.build-guide [hidden]{display:none}
+
+/* Keep the playable slice clear without crowding the combat viewport. */
+.playtest-scope{margin:0 0 8px;color:#c6b99f;font-size:.78rem;line-height:1.35}
+.run-controls button:disabled{opacity:.55;cursor:not-allowed}
+.run-controls #start:not(:disabled){background:#55452f;border-color:#b5a06a;color:#fff0cf}
+.move-pad button:active{background:#55452f;border-color:#d0ad72}
+@media(max-width:480px){.playtest-scope{font-size:.72rem}.run-controls .orbit{gap:5px}.run-controls button{font-size:.76rem}}

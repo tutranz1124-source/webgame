@@ -6,6 +6,12 @@ import {createRunResult} from './run-result.mjs';
 import {createArenaReview} from './arena-review.mjs';
 import {BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS,BRIDGEBOUND_SKILLS,BRIDGEBOUND_ELEMENTS,BRIDGEBOUND_ATTUNEMENT_LEVEL} from '../src/core/bridgebound.ts';
 const $=id=>document.getElementById(id);
+const packaged=import.meta.env.MODE==='p2-playtest';
+if(packaged){
+  $('armory-return').hidden=true;
+  $('review-edition').textContent='P2 playtest';
+  document.title='BRIDGEBOUND — P2 Gauntlets playtest';
+}
 const sound=createCombatAudio();
 function renderSound(){
   const d=sound.diagnostics(),button=$('sound-toggle');
@@ -113,14 +119,17 @@ function stopTerminal(){
   if(terminalFrame!==null)cancelAnimationFrame(terminalFrame);
   terminalFrame=null;terminalTime=null;
 }
+function terminalAllowed(s){
+  return s?.status==='defeat'&&!s.paused&&!document.hidden&&host.diagnostics().pausedReasons.length===0&&arena?.needsTerminalFrame();
+}
 function scheduleTerminal(s){
-  if(s?.status!=='defeat'||s.paused||!arena?.needsTerminalFrame()||document.hidden){stopTerminal();return;}
+  if(!terminalAllowed(s)){stopTerminal();return;}
   if(terminalFrame===null)terminalFrame=requestAnimationFrame(terminalLoop);
 }
 function terminalLoop(now){
   terminalFrame=null;
   const s=host.snapshot();
-  if(s?.status!=='defeat'||s.paused||document.hidden||!arena?.needsTerminalFrame()){stopTerminal();return;}
+  if(!terminalAllowed(s)){stopTerminal();return;}
   try{
     if(terminalTime!==null&&arena.advanceTerminal((now-terminalTime)/1000)){
       const t=JSON.parse($('telemetry').textContent);
@@ -170,7 +179,7 @@ for(const button of document.querySelectorAll('[data-move]')){
   button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);held.set(e.pointerId,button.dataset.move.split(',').map(Number));movement();});
   for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,e=>{held.delete(e.pointerId);movement();});
 }
-window.addEventListener('keydown',e=>{if(vectors[e.key]&&!/INPUT|BUTTON|TEXTAREA/.test(e.target.tagName)){e.preventDefault();keys.add(e.key);movement();}});
+window.addEventListener('keydown',e=>{if(Object.hasOwn(vectors,e.key)&&!e.target?.isContentEditable&&!/^(INPUT|BUTTON|TEXTAREA|SELECT)$/.test(e.target?.tagName??'')){e.preventDefault();keys.add(e.key);movement();}});
 window.addEventListener('keyup',e=>{if(keys.delete(e.key))movement();});
 window.addEventListener('blur',()=>{clearMovement();host.setPause('blur',true);});
 window.addEventListener('focus',()=>host.setPause('blur',false));
