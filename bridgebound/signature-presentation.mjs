@@ -34,6 +34,7 @@ export function createSignaturePresentation(THREE,scene,{reduced=false}={}){
     m.scale.setScalar(Math.max(.2,r.victimWeight*(h.fatal?4:3)));m.visible=true;
    });
   });
+  return n.released;
  }
  function diagnostics(){return {cursor:state?.cursor??0,readiness,releases,charges,targets,active:slots.filter(x=>x.mesh.visible).length,instances:slots.reduce((n,x)=>n+Number(x.mesh.visible)+x.hits.filter(m=>m.visible).length,0)};}
  function dispose(){if(disposed)return;reset();disposed=true;root.removeFromParent();root.clear();for(const r of resources)r.dispose();}
