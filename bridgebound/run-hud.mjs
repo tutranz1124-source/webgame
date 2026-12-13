@@ -1,4 +1,5 @@
 // D-owned read-only HUD projection. No extra progression or combat calculations.
+import {setProperty} from './render-quality.mjs';
 export function deriveRunHud(s,rules){
  if(!s)return null;
  const threshold=rules.xpPerLevel;
@@ -45,8 +46,8 @@ export function createRunHud(document,rules){
    set('hud-hp',h?h.hp+' / '+h.maxHp:'—');set('hud-level',h?'Level '+h.level:'Level —');set('hud-xp',h?h.levelXp+' / '+h.levelTarget+' XP':'—');
    set('hud-time',h?.time??'—');set('hud-kills',h?.kills??'—');set('hud-active',h?.active??'—');set('hud-ingress',h?.ingress??'—');
    set('hud-feedback',feedback);
-   $('hud-health').max=h?.maxHp??100;$('hud-health').value=h?.hp??0;
-   $('hud-experience').max=h?.levelTarget??1;$('hud-experience').value=h?.levelXp??0;
+   setProperty($('hud-health'),'max',h?.maxHp??100);setProperty($('hud-health'),'value',h?.hp??0);
+   setProperty($('hud-experience'),'max',h?.levelTarget??1);setProperty($('hud-experience'),'value',h?.levelXp??0);
  }
  return {consume,render,diagnostics:()=>latest?{...latest,cursor,feedback}:null};
 }

@@ -99,3 +99,6 @@
   .build-column .skill-card button{font-size:.75rem;line-height:1.25;padding:4px}
   .build-column .result-stats dt{font-size:.72rem}
 }
+
+.render-controls{font-size:.78rem;color:#c9c4bb;border:1px solid #49474c;border-radius:6px;padding:6px 8px;margin:6px 0;background:#1b1e25}
+.render-controls summary{cursor:pointer;min-height:28px}.render-controls select{max-width:100%;min-height:44px;background:#24262b;color:#eee1cb;border:1px solid #625b4f;border-radius:5px;font:inherit}.render-controls p{margin:4px 0}

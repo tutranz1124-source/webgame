@@ -1,3 +1,4 @@
+import {setText,setProperty,setAttributeValue} from './render-quality.mjs';
 import {progressionGuidance} from './progression-guidance.mjs';
 import {createCombatAudio} from './combat-audio.mjs';
 import {createRunHost} from './run-host.mjs';
@@ -15,10 +16,10 @@ if(packaged){
 const sound=createCombatAudio();
 function renderSound(){
   const d=sound.diagnostics(),button=$('sound-toggle');
-  button.setAttribute('aria-pressed',String(d.enabled));
-  button.textContent=d.enabled?'Mute combat sound':'Enable combat sound';
-  $('sound-level').textContent=Math.round(d.volume*100)+'%';
-  $('sound-status').textContent=d.unavailable?'Sound unavailable':d.enabled?(d.contextState==='running'?'Sound on':'Sound suspended'):'Sound off';
+  setAttributeValue(button,'aria-pressed',String(d.enabled));
+  setText(button,d.enabled?'Mute combat sound':'Enable combat sound');
+  setText($('sound-level'),Math.round(d.volume*100)+'%');
+  setText($('sound-status'),d.unavailable?'Sound unavailable':d.enabled?(d.contextState==='running'?'Sound on':'Sound suspended'):'Sound off');
 }
 $('sound-toggle').addEventListener('click',async()=>{
   const pending=sound.setEnabled(!sound.diagnostics().enabled);renderSound();await pending;renderSound();
@@ -40,16 +41,16 @@ for(const skill of Object.values(BRIDGEBOUND_SKILLS)){
   card.append(title,desc,condition,button);$('skill-options').append(card);skillCards.set(skill.id,{card,button,condition});
 }
 function updateSkills(s){
-  $('skill-points').textContent=(s?.availableSkillPoints??0)+' points';
+  setText($('skill-points'),(s?.availableSkillPoints??0)+' points');
   const pending=host.diagnostics().pendingSkill;
   for(const skill of Object.values(BRIDGEBOUND_SKILLS)){
     const node=s?.skills.find(n=>n.id===skill.id),{card,button,condition}=skillCards.get(skill.id);
-    button.disabled=s?.status!=='running'||s.paused||!node?.available||!!pending;
+    setProperty(button,'disabled',s?.status!=='running'||s.paused||!node?.available||!!pending);
     const label=node?.owned?'Learned':pending===skill.id?'Pending':'Learn · '+skill.cost+(skill.cost===1?' point':' points');
     if(button.textContent!==label)button.textContent=label;
     const reason=node?.owned?'Active this run':s?.status==='defeat'?'Run ended':s?.paused?'Resume to learn':pending===skill.id?'Queued':skill.requiredLevel&&(!s?.element||s.level<skill.requiredLevel)?'Requires an element and level '+skill.requiredLevel:(s?.availableSkillPoints??0)<skill.cost?'Need '+skill.cost+' skill '+(skill.cost===1?'point':'points'):node?.available?'Available now':'Not available';
     if(condition.textContent!==reason)condition.textContent=reason;
-    card.dataset.suggested=String(guideVisible&&guide?.skillId===skill.id);
+    setProperty(card.dataset,'suggested',String(guideVisible&&guide?.skillId===skill.id));
   }
 }
 function renderGuide(s){
@@ -62,9 +63,9 @@ function renderGuide(s){
     $('guide-action').hidden=!guide.action;
     $('guide-action').textContent=guide.action==='element-options'?'View elements':'View skills';
   }
-  $('guide-content').hidden=!guideVisible;
-  $('guide-toggle').setAttribute('aria-expanded',String(guideVisible));
-  $('guide-toggle').textContent=guideVisible?'Hide tips':'Show tips';
+  setProperty($('guide-content'),'hidden',!guideVisible);
+  setAttributeValue($('guide-toggle'),'aria-expanded',String(guideVisible));
+  setText($('guide-toggle'),guideVisible?'Hide tips':'Show tips');
 }
 $('guide-toggle').addEventListener('click',()=>{guideVisible=!guideVisible;const s=host.snapshot();renderGuide(s);updateSkills(s);});
 $('guide-action').addEventListener('click',()=>{
@@ -84,26 +85,38 @@ for(const element of Object.values(BRIDGEBOUND_ELEMENTS)){
 }
 function updateElements(s){
   const pending=host.diagnostics().pendingElement,selected=s?.element??null;
-  $('element-status').textContent=selected?BRIDGEBOUND_ELEMENTS[selected].name+' attuned for this run.':pending?'Attunement queued.':s?.attunementAvailable?'Choose one element for this run.':'Unlocks at level '+BRIDGEBOUND_ATTUNEMENT_LEVEL+'.';
+  setText($('element-status'),selected?BRIDGEBOUND_ELEMENTS[selected].name+' attuned for this run.':pending?'Attunement queued.':s?.attunementAvailable?'Choose one element for this run.':'Unlocks at level '+BRIDGEBOUND_ATTUNEMENT_LEVEL+'.');
   for(const e of Object.values(BRIDGEBOUND_ELEMENTS)){
     const button=elementCards.get(e.id);
-    button.disabled=!s?.attunementAvailable||!!pending;
-    button.textContent=selected===e.id?'Attuned':pending===e.id?'Pending':selected?'Unavailable':'Attune '+e.name;
+    setProperty(button,'disabled',!s?.attunementAvailable||!!pending);
+    setText(button,selected===e.id?'Attuned':pending===e.id?'Pending':selected?'Unavailable':'Attune '+e.name);
   }
 }
 let secondary=0,guardHits=0,wardHits=0,signatureDamage=0,signatureReleases=0;
 function updateSignature(s){
-  const v=s?.signature;const panel=$('signature-hud');panel.hidden=!v;
+  const v=s?.signature;const panel=$('signature-hud');setProperty(panel,'hidden',!v);
   if(!v)return;
-  panel.dataset.element=s.element;
-  $('signature-name').textContent=v.name;
-  $('signature-description').textContent=v.description;
-  $('signature-charge').max=v.chargeRequired;$('signature-charge').value=v.charge;
-  $('signature-state').textContent=s.status!=='running'?'Run ended':!v.unlocked?'Learn Resonant Impact · level 5 · 2 points':v.charge===v.chargeRequired?'Ready · next eligible strike':v.charge+' / '+v.chargeRequired;
+  setProperty(panel.dataset,'element',s.element);
+  setText($('signature-name'),v.name);
+  setText($('signature-description'),v.description);
+  setProperty($('signature-charge'),'max',v.chargeRequired);setProperty($('signature-charge'),'value',v.charge);
+  setText($('signature-state'),s.status!=='running'?'Run ended':!v.unlocked?'Learn Resonant Impact · level 5 · 2 points':v.charge===v.chargeRequired?'Ready · next eligible strike':v.charge+' / '+v.chargeRequired);
 }
 let arena=null;
 try{arena=createArenaReview($('arena-review'),BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS);$('arena-status').textContent='Live warrior and crawler combat · actual physical ingress';}
 catch(error){$('arena-status').textContent='WebGL unavailable; authoritative telemetry remains available.';console.warn(error);}
+const qualitySelect=$('render-quality');
+qualitySelect.disabled=!arena;
+qualitySelect.addEventListener('change',()=>{
+  if(!arena)return;
+  arena.setQuality(qualitySelect.value);
+  renderQualityStatus();
+});
+function renderQualityStatus(){
+  const q=arena?.qualityInfo();
+  setText($('render-buffer'),q?q.width+' × '+q.height+' · '+q.pixelRatio+'×':'Unavailable');
+}
+renderQualityStatus();
 const keys=new Set(),held=new Map();
 const vectors={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],a:[-1,0],d:[1,0],w:[0,-1],s:[0,1]};
 function movement(){
@@ -154,8 +167,10 @@ const host=createRunHost({
   },
   onState(s){
     sound.setRun(s);renderSound();arena?.render(s);hud.render(s);result.render(s);renderGuide(s);updateSkills(s);updateElements(s);updateSignature(s);
-    $('start').disabled=!!s;$('pause').disabled=!s||s.status!=='running';$('restart').disabled=!s;
-    $('state').textContent=s?s.status+(s.paused?' / paused':''):'Not started';
+    setProperty($('start'),'disabled',!!s);setProperty($('pause'),'disabled',!s||s.status!=='running');setProperty($('restart'),'disabled',!s);
+    setText($('state'),s?s.status+(s.paused?' / paused':''):'Not started');
+    renderQualityStatus();
+    setText($('dropped-time'),host.diagnostics().droppedSeconds.toFixed(2)+' s');
     $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,purchases,element:s.element,attunementAvailable:s.attunementAvailable,secondary,guardHits,wardHits,signature:s.signature,signatureDamage,signatureReleases,availableSkillPoints:s.availableSkillPoints,skills:s.skills.map(n=>({id:n.id,owned:n.owned})),cursor:host.diagnostics().cursor,guidance:guide,audio:sound.diagnostics(),visual:arena?.diagnostics()??null,hud:hud.diagnostics(),result:result.diagnostics()},null,2):'';
     scheduleTerminal(s);
   },

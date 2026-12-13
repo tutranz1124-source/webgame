@@ -1,5 +1,6 @@
 // Development-only spatial renderer. No gameplay decisions, no invented climb pose.
 import * as THREE from 'three';
+import {renderPixelRatio} from './render-quality.mjs';
 import {createPairedImpactPresentation} from './paired-impact-presentation.mjs';
 import {createSignaturePresentation} from './signature-presentation.mjs';
 import {createFatalPresentation} from './fatal-presentation.mjs';
@@ -19,6 +20,7 @@ export function createArenaReview(container,rules,anchors,{activeSampler=sampleB
   const resources=[],own=x=>{resources.push(x);return x;};
   let renderer,observer,stone,warrior,crawlers,elemental,fatal,signature,paired,previous=null,disposed=false,reaction=null,runId=null,contacts=0,latest=null;
   const actors=new Map();
+  let quality='standard',bufferWidth=0,bufferHeight=0,bufferRatio=0;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   scene.add(new THREE.HemisphereLight(0xdce5ff,0x514236,2.1));
   const key=new THREE.DirectionalLight(0xffe0b5,2.8);key.position.set(centerX-100,180,centerZ+100);key.target.position.copy(target);scene.add(key,key.target);
@@ -79,10 +81,20 @@ export function createArenaReview(container,rules,anchors,{activeSampler=sampleB
   function resize(){
     const rect=container.getBoundingClientRect();if(rect.width<1||rect.height<1)return;
     const aspect=rect.width/rect.height;
-    renderer.setPixelRatio(Math.min(1.5,window.devicePixelRatio||1));renderer.setSize(rect.width,rect.height,false);
+    const ratio=renderPixelRatio(quality,window.devicePixelRatio);
+    if(rect.width!==bufferWidth||rect.height!==bufferHeight||ratio!==bufferRatio){
+      renderer.setPixelRatio(ratio);renderer.setSize(rect.width,rect.height,false);
+      bufferWidth=rect.width;bufferHeight=rect.height;bufferRatio=ratio;
+    }
     camera.aspect=aspect;
-    frameCamera(latest);render(latest);
+    render(latest);
   }
+  function setQuality(value){
+    renderPixelRatio(value,window.devicePixelRatio);
+    if(disposed||value===quality)return;
+    quality=value;resize();
+  }
+  function qualityInfo(){return {quality,pixelRatio:bufferRatio,width:renderer.domElement.width,height:renderer.domElement.height};}
   function dispose(){
     if(disposed)return;disposed=true;observer?.disconnect();renderer?.domElement.remove();
     paired?.dispose();signature?.dispose();fatal?.dispose();elemental?.dispose();crawlers?.dispose();warrior?.dispose();stone?.dispose();
@@ -102,6 +114,6 @@ export function createArenaReview(container,rules,anchors,{activeSampler=sampleB
     Object.assign(renderer.domElement.style,{width:'100%',height:'100%',display:'block'});
     renderer.domElement.setAttribute('aria-hidden','true');container.append(renderer.domElement);
     observer=new ResizeObserver(resize);observer.observe(container);resize();
-    return {step,render,dispose,needsTerminalFrame:()=>fatal.needsTerminalFrame(),advanceTerminal:seconds=>{if(fatal.advanceTerminal(seconds)){renderer.render(scene,camera);return true;}return false;},diagnostics:()=>({cursor:reaction?.cursor??0,contacts,actorCount:actors.size+crawlers.diagnostics().visible+(warrior.root.visible?1:0),activeMarkers:actors.size,crawlers:crawlers.diagnostics(),bridgeInstances:stone.layout.instanceCount,warrior:warrior.diagnostics(),activeEffects:paired.diagnostics().active,paired:paired.diagnostics(),elemental:elemental.root.visible?elemental.stats():null,fatal:fatal.diagnostics(),signature:signature.diagnostics()})};
+    return {step,render,dispose,setQuality,qualityInfo,needsTerminalFrame:()=>fatal.needsTerminalFrame(),advanceTerminal:seconds=>{if(fatal.advanceTerminal(seconds)){renderer.render(scene,camera);return true;}return false;},diagnostics:()=>({cursor:reaction?.cursor??0,contacts,actorCount:actors.size+crawlers.diagnostics().visible+(warrior.root.visible?1:0),activeMarkers:actors.size,crawlers:crawlers.diagnostics(),bridgeInstances:stone.layout.instanceCount,warrior:warrior.diagnostics(),activeEffects:paired.diagnostics().active,paired:paired.diagnostics(),elemental:elemental.root.visible?elemental.stats():null,fatal:fatal.diagnostics(),signature:signature.diagnostics()})};
   }catch(error){dispose();throw error;}
 }
