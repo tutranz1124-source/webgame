@@ -10,12 +10,14 @@ const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use
 try{
  const page=await browser.newPage({viewport:{width:980,height:700},deviceScaleFactor:1}),errors=[];
  page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
- for(const [phase,angle,reduced] of selections){
-  const name=phase+'-'+angle+(reduced?'-reduced':'');
-  await page.goto('http://127.0.0.1:4173/experiments/three-lab/creature/bridgebound-stoneback-gallery.html?'+new URLSearchParams({phase,angle,reduced:reduced?'1':'0'}));
+ const requests=[...selections.map(a=>[...a,false,0]),...selections.map(a=>[...a,true,0]),...Array.from({length:5},(_,i)=>i+1).flatMap(i=>[false,true].map(reduced=>['move','front',reduced,true,i]))];
+ const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+ for(const [phase,angle,reduced,walking,stride] of requests){
+  const name=(walking?'gait-':'')+phase+'-'+angle+(reduced?'-reduced':'')+(stride?'-step'+stride:'');
+  await page.goto('http://127.0.0.1:4173/experiments/three-lab/creature/bridgebound-stoneback-gallery.html?'+new URLSearchParams({phase,angle,reduced:reduced?'1':'0',gait:walking?'1':'0',stride:String(stride)}));
   await page.waitForFunction(()=>document.body.dataset.ready==='true',{},{timeout:60000});assert.deepEqual(errors,[]);
   const row=JSON.parse(await page.locator('body').getAttribute('data-evidence'));
-  assert.equal(row.phase,phase);assert.equal(row.angle,angle);assert.equal(row.reduced,reduced);
+  assert.equal(row.phase,phase);assert.equal(row.angle,angle);assert.equal(row.reduced,reduced);assert.equal(row.walking,walking);assert.equal(row.stride,stride);
   assert.ok(Number.isSafeInteger(row.tick)&&row.tick>=0);assert.ok(Number.isSafeInteger(row.actorId)&&row.actorId>0);
   assert.ok(Number.isFinite(row.yaw)&&Number.isFinite(row.progress)&&row.progress>=0&&row.progress<=1);
   for(const v of [row.root,row.min,row.max])assert.ok(Array.isArray(v)&&v.length===3&&v.every(Number.isFinite));
@@ -27,14 +29,22 @@ try{
   if(phase==='move')assert.equal(row.attackId,null);
   else assert.ok(Number.isSafeInteger(row.attackId)&&row.attackId>0);
   if(phase==='contact')assert.ok(Number.isSafeInteger(row.contactEventId)&&row.contactEventId>0);
+  if(walking){assert.equal(row.feet.length,2);for(const f of row.feet){assert.ok(distance(f.local,f.target)<1e-6);assert.ok(f.minY>=-epsilon);if(f.locked){assert.ok(f.anchor);assert.ok(distance(f.world,f.anchor)<1e-6);}}if(phase==='move'&&stride===0)assert.ok(row.feet.some(f=>f.local[1]>2.4+1e-6));}else assert.equal(row.feet,null);
   const png=await page.locator('canvas').screenshot({path:out+'/'+name+'.png'});
   manifest.push({...row,name,hash:createHash('sha256').update(png).digest('hex')});
  }
  const lookup=name=>{const row=manifest.find(x=>x.name===name);assert.ok(row,name);return row;};
  const match=(a,b)=>{for(const k of ['tick','actorId','attackId','contactEventId','root','yaw','progress'])assert.deepEqual(a[k],b[k],a.name+' / '+b.name+' '+k);};
- assert.equal(manifest.length,12);
- assert.equal(new Set(manifest.filter(x=>!x.reduced).map(x=>x.hash)).size,7);
- for(const phase of phases)match(lookup(phase+'-front'),lookup(phase+'-front-reduced'));
- for(const phase of ['windup','contact']){const front=lookup(phase+'-front'),back=lookup(phase+'-back');match(front,back);assert.deepEqual(front.min,back.min);assert.deepEqual(front.max,back.max);}
- console.log('G15_C22_RENDER '+JSON.stringify(manifest));
+ assert.equal(manifest.length,34);
+ for(const prefix of ['','gait-']){
+  assert.equal(new Set(manifest.filter(x=>x.walking===(prefix==='gait-')&&!x.reduced&&x.stride===0).map(x=>x.hash)).size,7);
+  for(const phase of phases)match(lookup(prefix+phase+'-front'),lookup(prefix+phase+'-front-reduced'));
+  for(const phase of ['windup','contact']){const front=lookup(prefix+phase+'-front'),back=lookup(prefix+phase+'-back');match(front,back);assert.deepEqual(front.min,back.min);assert.deepEqual(front.max,back.max);}
+ }
+ for(const reduced of [false,true]){
+  const suffix=reduced?'-reduced':'',rows=Array.from({length:6},(_,i)=>lookup('gait-move-front'+suffix+(i?'-step'+i:'')));
+  assert.equal(new Set(rows.map(r=>r.hash)).size,6);assert.ok(distance(rows[0].root,rows.at(-1).root)>0);
+  for(let i=0;i<rows.length;i++){assert.equal(rows[i].tick,rows[0].tick+i);assert.deepEqual(rows[i].strideStart,rows[0].strideStart);assert.equal(rows[i].actorId,rows[0].actorId);if(!reduced)match(rows[i],lookup('gait-move-front-reduced'+(i?'-step'+i:'')));}
+ }
+ console.log('G15_C26_RENDER '+JSON.stringify(manifest));
 }finally{await writeFile(out+'/manifest.json',JSON.stringify(manifest,null,2));await browser.close();}
