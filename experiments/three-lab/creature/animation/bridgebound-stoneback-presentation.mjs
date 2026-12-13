@@ -1,4 +1,5 @@
 // G15B20: consolidated Stoneback presentation. A owns combat; C owns rig and clearance.
+import {sampleStonebackVisualTurn} from './bridgebound-stoneback-turn.mjs';
 import {sampleBridgeboundStoneback as activePose} from './bridgebound-stoneback.mjs';
 import {sampleBridgeboundStonebackGait as gaitPose} from './bridgebound-stoneback-gait.mjs';
 import {sampleBridgeboundStonebackStance as stancePose} from './bridgebound-stoneback-stance.mjs';
@@ -48,9 +49,10 @@ export function sampleStonebackHeavyReaction(hit,frame,{reduced=false}={}){
 // Call on every complete authoritative tick, starting at tick zero or tick one.
 // neutralFeet(frame) returns C-owned local neutral foot targets, or omit for raw gait.
 export function advanceBridgeboundStonebackPresentation(previous,before,snapshot,events,
- {eliteRules,ingressRules,anchors,neutralFeet,reduced=false}={}){
+ {eliteRules,ingressRules,anchors,neutralFeet,reduced=false,turnSmoothing=false}={}){
  if(!valid(snapshot)||!Array.isArray(events)||!Array.isArray(anchors)||!eliteRules||!ingressRules)return null;
  const {runId,tick}=snapshot,same=previous?.runId===runId&&previous.tick<=tick;
+ if(typeof turnSmoothing!=='boolean'||same&&Boolean(previous.turnSmoothing)!==turnSmoothing)return null;
  if(same&&previous.tick===tick){
   if(events.some(e=>e?.runId===runId&&e.eventId>previous.cursor))return null;
   return {state:previous,active:previous.active,ingress:previous.ingress,deaths:previous.deaths.map(c=>sampleStonebackHeavyDeath(c,tick-c.tick,{reduced:previous.reduced})),
@@ -110,19 +112,24 @@ export function advanceBridgeboundStonebackPresentation(previous,before,snapshot
   for(const a of snapshot.creatures.filter(a=>a.species==='stoneback')){
    const prior=priorRows.find(r=>r.actorId===a.id);
    if(live(a)){
-    const q=activePose(prior?.poseState,{snapshot,actorId:a.id,rules:eliteRules,reduced});
+    const entry=turnSmoothing&&same&&!gap?previous.ingress.find(p=>p.actorId===a.id):null;
+    const q=activePose(prior?.poseState,{snapshot,actorId:a.id,rules:eliteRules,reduced,...(entry?{idleHeading:entry.yaw}:{})});
     if(!q)continue;
-    const g=gaitPose(prior?.gaitState,q.frame,{reduced});
-    const neutral=g&&typeof neutralFeet==='function'?neutralFeet(q.frame):null;
+    const t=turnSmoothing?sampleStonebackVisualTurn(prior?.turnState,q.frame,{entryYaw:entry?.yaw??null}):null;
+    if(turnSmoothing&&!t)continue;
+    const pose=t?{...q.frame,yaw:t.frame.yaw}:q.frame;
+    const g=gaitPose(prior?.gaitState,pose,{reduced});
+    const neutral=g&&typeof neutralFeet==='function'?neutralFeet(pose):null;
     const stance=neutral?stancePose(prior?.stanceState,g.frame,neutral):null;
-    active.push({actorId:a.id,pose:q.frame,poseState:q.state,gait:g?.frame??null,gaitState:g?.state??null,
-     stance:stance?.frame??null,stanceState:stance?.state??null,reaction:sampleStonebackHeavyReaction(hits.get(a.id),q.frame,{reduced})});
+    active.push({actorId:a.id,pose,poseState:q.state,gait:g?.frame??null,gaitState:g?.state??null,
+     stance:stance?.frame??null,stanceState:stance?.state??null,reaction:sampleStonebackHeavyReaction(hits.get(a.id),pose,{reduced}),
+     ...(t?{authoritativePose:q.frame,turn:t.frame,turnState:t.state}:{})});
    }else{
     const q=ingressPose(snapshot,a.id,anchors[a.anchor],ingressRules,{reduced});if(q)ingress.push(q);
    }
   }
  }
  const deaths=[...(same&&!gap?previous.deaths:[]),...captured].filter(c=>tick-c.tick>=0&&tick-c.tick<84).slice(-4);
- const state={runId,tick,cursor,gap,reduced,active,ingress,deaths,hits:activeActors.length?[...hits.values()].filter(h=>actor(h.actorId)&&tick-h.tick<14):[]};
+ const state={runId,tick,cursor,gap,reduced,active,ingress,deaths,...(turnSmoothing?{turnSmoothing:true}:{}),hits:activeActors.length?[...hits.values()].filter(h=>actor(h.actorId)&&tick-h.tick<14):[]};
  return {state,active,ingress,deaths:deaths.map(c=>sampleStonebackHeavyDeath(c,tick-c.tick,{reduced})),accepted,interruptions,captured,gap};
 }
