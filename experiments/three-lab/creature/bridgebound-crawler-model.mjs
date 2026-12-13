@@ -37,6 +37,21 @@ export function createBridgeboundCrawler(THREE,mergeGeometries){
   pos.needsUpdate=true;coreGeo.computeVertexNormals();coreGeo.computeBoundingBox();coreGeo.computeBoundingSphere();
   const mesh=(g,m,parent,name)=>{const o=new THREE.Mesh(g,m);o.name=name;parent.add(o);return o;};
   const coreMat=own(new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.82}));
+  // C14: a caller-owned fatal presentation channel. It only changes
+  // actor-local materials; no death detection, clock or lifecycle authority.
+  // Alpha hash avoids sorting translucent overlapping body/limb surfaces.
+  const fadeMaterials=[skin,dark,ivory,pupil,coreMat];
+  let lastFade=0;
+  function applyFatalFade(value){
+   const fade=Number.isFinite(value)&&value>=0&&value<=1?value:0;
+   if(fade===lastFade)return;
+   const hashed=fade>0;
+   for(const material of fadeMaterials){
+    if(material.alphaHash!==hashed){material.alphaHash=hashed;material.needsUpdate=true;}
+    material.opacity=1-fade;
+   }
+   lastFade=fade;
+  }
   const profile=anatomyProfile('enemy'),core=mesh(coreGeo,coreMat,body,'crawler-core');core.position.set(0,24,0);core.scale.set(...profile.core);
   const face=facePose('enemy',profile.core,profile.jaw);
   for(const [i,e] of face.eyes.entries()){
@@ -127,6 +142,7 @@ export function createBridgeboundCrawler(THREE,mergeGeometries){
     }
    }
    applyMouth(frame.jawOpen);
+   applyFatalFade(frame.deathFade);
    root.visible=true;return true;
   }
   return {root,update,dispose};
