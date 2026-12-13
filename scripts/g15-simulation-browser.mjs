@@ -8,6 +8,9 @@ try{
  const read=()=>page.locator('#telemetry').textContent().then(JSON.parse);
  await page.waitForTimeout(300);
  assert.equal(await page.locator('#state').textContent(),'Not started');
+ assert.equal(await page.locator('#guide-title').textContent(),'Defend the bridge');
+ await page.locator('#guide-toggle').click();assert.ok(await page.locator('#guide-content').isHidden());
+ await page.locator('#guide-toggle').click();assert.ok(await page.locator('#guide-content').isVisible());
  const sound=page.locator('#sound-toggle');
  assert.equal(await sound.getAttribute('aria-pressed'),'false');
  await sound.click();await page.waitForFunction(()=>document.querySelector('#sound-status').textContent==='Sound on');
@@ -29,7 +32,10 @@ try{
  await page.waitForFunction(()=>{const t=JSON.parse(document.querySelector('#telemetry').textContent);return !t.audio.enabled&&t.audio.active===0&&t.audio.muted>0;},{},{timeout:90000});
  const muted=await read();assert.ok(muted.audio.played>=sounded.audio.played);await page.waitForTimeout(300);assert.equal((await read()).audio.played,muted.audio.played);
  await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).availableSkillPoints>0,{},{timeout:120000});
- const earned=await read();
+ const earned=await read();assert.equal(earned.guidance.stage,'double');assert.equal(earned.purchases,0);
+ assert.ok(await page.getByRole('button',{name:'Learn Iron Guard',exact:true}).isEnabled());
+ await page.locator('#guide-action').click();assert.equal((await read()).purchases,0);
+ assert.equal(await page.getByRole('button',{name:'Learn Double Strike',exact:true}).evaluate(e=>document.activeElement===e),true);
  await page.getByRole('button',{name:'Learn Double Strike',exact:true}).click();
  await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).skills.some(n=>n.id==='doubleStrike'&&n.owned));
  const purchased=await read();assert.equal(purchased.purchases,1);assert.ok(purchased.tick>=earned.tick);
@@ -56,7 +62,7 @@ try{
  page.once('dialog',d=>d.accept());
  await page.getByRole('button',{name:'Restart simulation'}).click();
  const restarted=await read();
- assert.notEqual(restarted.runId,previous.runId);assert.equal(restarted.xp,0);assert.equal(restarted.hp,100);assert.equal(restarted.purchases,0);assert.ok(restarted.skills.every(n=>!n.owned));assert.equal(restarted.audio.played,0);assert.equal(restarted.audio.active,0);assert.equal(restarted.audio.enabled,false);
+ assert.notEqual(restarted.runId,previous.runId);assert.equal(restarted.xp,0);assert.equal(restarted.hp,100);assert.equal(restarted.purchases,0);assert.equal(restarted.guidance.stage,'earn');assert.ok(restarted.skills.every(n=>!n.owned));assert.equal(restarted.audio.played,0);assert.equal(restarted.audio.active,0);assert.equal(restarted.audio.enabled,false);
  assert.ok(restarted.visual&&restarted.visual.contacts===0&&restarted.visual.warrior.contactFrames===0&&restarted.visual.crawlers.admissions===0);
  await page.setViewportSize({width:1280,height:800});
  await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).visual.warrior.frames>15);
