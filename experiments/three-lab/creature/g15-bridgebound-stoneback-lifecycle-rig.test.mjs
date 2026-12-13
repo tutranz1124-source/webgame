@@ -10,7 +10,7 @@ function lengths(m){for(const s of [-1,1])for(const [k,a,b] of [['arm',14,14],['
 const serialize=m=>m.root.children.map(o=>[o.name,o.position.toArray(),o.quaternion.toArray(),o.scale.toArray()]);
 const feet=[{side:-1,target:[-8,2.4,-7]},{side:1,target:[8,2.4,-7]}],stance={runId:frame.runId,actorId:1,tick:100,root:frame.root,yaw:frame.yaw,feet};
 test('C synthetic bounded upper-body reaction preserves root, legs, sockets and reset',()=>{
- const m=createBridgeboundStoneback(THREE);let checked=0;
+ const m=createBridgeboundStoneback(THREE);let checked=0,applied=0;
  try{assert.ok(m.update(frame,stance));const baseline=serialize(m),legs=baseline.filter(o=>o[0].startsWith('stoneback-leg-'));
  for(const phase of ['idle','windup','contact','followThrough','recovery'])for(const sign of [-1,1])for(const weight of [.1,.45,1]){
   const p={...frame,phase,armRaise:phase==='windup'?1:0,slamDrive:phase==='contact'?1:0};
@@ -18,13 +18,14 @@ test('C synthetic bounded upper-body reaction preserves root, legs, sockets and 
   const r={eventId:1,attackId:1,style:'armor',weight,pitch:.08*weight*sign,roll:.06*weight,bodyY:-.55*weight};
   const frozen=JSON.stringify(r);assert.ok(m.updateReaction(p,stance,r));assert.equal(JSON.stringify(r),frozen);assert.deepEqual(m.root.position.toArray(),frame.root);
   assert.deepEqual(serialize(m).filter(o=>o[0].startsWith('stoneback-leg-')),before.filter(o=>o[0].startsWith('stoneback-leg-')));
+  if(JSON.stringify(serialize(m))!==JSON.stringify(before))applied++;
   const head=get(m,'head'),eye=get(m,'eye-1');assert.ok(eye.position.clone().sub(head.position).applyQuaternion(head.quaternion.clone().invert()).distanceTo(new THREE.Vector3(2.4,.7,5))<1e-6);
   checkFloor(m);lengths(m);checked++;
  }
- assert.ok(m.update(frame,stance));assert.deepEqual(serialize(m),baseline);assert.deepEqual(serialize(m).filter(o=>o[0].startsWith('stoneback-leg-')),legs);
+ assert.ok(applied>0,'at least one nonzero accent must apply');assert.ok(m.update(frame,stance));assert.deepEqual(serialize(m),baseline);assert.deepEqual(serialize(m).filter(o=>o[0].startsWith('stoneback-leg-')),legs);
  assert.equal(m.updateReaction(frame,stance,{eventId:1,attackId:1,style:'armor',weight:1,pitch:2,roll:0,bodyY:0}),false);
  assert.equal(m.root.visible,false);assert.ok(m.update(frame,stance));
- }finally{m.dispose();m.dispose();}console.log('G15_C_SYNTHETIC_REACTION '+checked);
+ }finally{m.dispose();m.dispose();}console.log('G15_C_SYNTHETIC_REACTION '+JSON.stringify({checked,applied}));
 });
 test('C synthetic explicit death geometry aligns every vertex and isolates fade',()=>{
  const m=createBridgeboundStoneback(THREE),other=createBridgeboundStoneback(THREE);let checked=0;
