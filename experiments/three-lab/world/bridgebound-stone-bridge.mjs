@@ -3,10 +3,10 @@
 // Gameplay x/y => world x/z. Deck surface y=0. No generated spawn slots.
 const PALETTE=Object.freeze({deck:0x55555a,paving:0x727171,wall:0x42464c,ledge:0x87837b,support:0x343940});
 const finite=Number.isFinite;
-export function bridgeboundStoneLayout(bounds,anchors,{quality='high'}={}){
+export function bridgeboundStoneLayout(bounds,anchors,{quality='high',holdProfile='classic'}={}){
  const {minX,maxX,minZ,maxZ}=bounds??{},w=maxX-minX,d=maxZ-minZ;
  if(![minX,maxX,minZ,maxZ,w,d].every(finite)||w<64||d<64||w>1000||d>1000||Math.max(...[minX,maxX,minZ,maxZ].map(Math.abs))>100000)throw RangeError('Invalid bridge bounds');
- if(!['high','low'].includes(quality)||!Array.isArray(anchors)||anchors.length<1||anchors.length>12)throw RangeError('Invalid bridge art options');
+ if(!['classic','stonebackSplit'].includes(holdProfile)||!['high','low'].includes(quality)||!Array.isArray(anchors)||anchors.length<1||anchors.length>12)throw RangeError('Invalid bridge art options');
  const ids=new Set(),entries=anchors.map(a=>{
   const sign=a?.side==='north'?-1:a?.side==='south'?1:0;
   const x=a?.landing?.x,z=a?.landing?.y,edge=sign<0?minZ:maxZ;
@@ -33,8 +33,15 @@ export function bridgeboundStoneLayout(bounds,anchors,{quality='high'}={}){
   add('wall',cx,-24,edge-sign*4,w,40,8);
   for(const y of [-8,-21,-34])add('wall',cx,y,edge-sign*1.5,w,2,3);
   for(const e of entries.filter(a=>a.outward===sign)){
-   for(const [x,y,z] of e.grips)add('ledge',x,y-1,z,24,2,3);
-   add('ledge',e.x,-3,edge+sign*1.5,26,2,3);
+   if(holdProfile==='stonebackSplit'){
+    // Paired outboard holds leave a central channel for the brow and torso.
+    // Same heights/depth, art-only; classic remains the shipped default.
+    for(const [x,y,z] of e.grips)for(const s of [-1,1])add('ledge',x+s*12,y-1,z,7,2,3);
+    for(const s of [-1,1])add('ledge',e.x+s*12,-3,edge+sign*1.5,8,2,3);
+   }else{
+    for(const [x,y,z] of e.grips)add('ledge',x,y-1,z,24,2,3);
+    add('ledge',e.x,-3,edge+sign*1.5,26,2,3);
+   }
   }
  }
  // Segmented underside arch silhouette: piers and corbelled steps, all

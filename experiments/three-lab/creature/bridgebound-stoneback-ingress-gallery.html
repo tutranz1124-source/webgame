@@ -3,7 +3,10 @@ import * as THREE from 'three';
 import {BridgeboundRun,BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS} from '../../../src/core/bridgebound.ts';
 import {sampleBridgeboundStonebackIngress as sample} from './animation/bridgebound-stoneback-ingress.mjs';
 import {createBridgeboundStoneback} from './bridgebound-stoneback-model.mjs';
+import {createBridgeboundStoneBridge} from '../world/bridgebound-stone-bridge.mjs';
 const q=new URLSearchParams(location.search),stage=q.get('stage')??'climb',threshold=Number(q.get('progress')??'.5'),reduced=q.get('reduced')==='1',side=q.get('side')??'north';
+const actual=q.get('actual')==='1',holdProfile=q.get('holdProfile')??'classic';
+if(!['classic','stonebackSplit'].includes(holdProfile)||!actual&&holdProfile!=='classic')throw Error('Invalid hold profile');
 if(!['north','south'].includes(side)||!['climb','crest','land'].includes(stage)||!Number.isFinite(threshold)||threshold<0||threshold>=1)throw Error('Invalid review selection');
 const seed=side==='south'?1:0,run=new BridgeboundRun('ingress-'+seed+'-earth',seed,'breach');let frame=null,entry=null;
 for(let i=0;i<24000;i++){
@@ -17,18 +20,18 @@ for(let i=0;i<24000;i++){
 }
 if(!frame)throw Error('Natural requested ingress missing');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x171d25);
-const model=createBridgeboundStoneback(THREE);scene.add(model.root);if(!model.updateIngress(frame,entry.edgeZ))throw Error('Ingress rig rejected actual intent');scene.updateMatrixWorld(true);
+const model=createBridgeboundStoneback(THREE);scene.add(model.root);if(!model.updateIngress(frame,entry.edgeZ,{holdProfile}))throw Error('Ingress rig rejected actual intent');scene.updateMatrixWorld(true);
 const forward=entry.side==='north'?1:-1,edge=entry.edgeZ,x=frame.root[0],v=new THREE.Vector3();let vertices=0,penetrations=0,maxDepth=0;
 model.root.traverse(o=>{if(!o.isMesh)return;const p=o.geometry.attributes.position;for(let j=0;j<p.count;j++){v.fromBufferAttribute(p,j).applyMatrix4(o.matrixWorld);if(!v.toArray().every(Number.isFinite))throw Error('Nonfinite vertex');vertices++;const inward=(v.z-edge)*forward;if(v.y< -1e-5&&inward>1e-5){penetrations++;maxDepth=Math.max(maxDepth,Math.min(-v.y,inward));}}});
 const bounds=new THREE.Box3().setFromObject(model.root,true);
 // Diagnostic solid bridge face: not the production bridge or real handholds.
-const geo=new THREE.BoxGeometry(130,60,120),mat=new THREE.MeshStandardMaterial({color:0x777e87,roughness:.95}),deck=new THREE.Mesh(geo,mat);deck.position.set(x,-30,edge+forward*60);scene.add(deck);
+const geo=new THREE.BoxGeometry(130,60,120),mat=new THREE.MeshStandardMaterial({color:0x777e87,roughness:.95}),deck=new THREE.Mesh(geo,mat);deck.position.set(x,-30,edge+forward*60);const bridge=actual?createBridgeboundStoneBridge(THREE,scene,BRIDGEBOUND_V1.bounds,BRIDGEBOUND_ANCHORS,{holdProfile}):null;if(!actual)scene.add(deck);
 const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);document.body.append(renderer.domElement);
 const camera=new THREE.PerspectiveCamera(39,980/700,1,1400);camera.position.set(x+85,38,edge-forward*135);camera.lookAt(x,-3,edge);
 scene.add(new THREE.HemisphereLight(0xd2ddeb,0x807770,2));const key=new THREE.DirectionalLight(0xffe0b5,2.5);key.position.set(x+60,100,edge-forward*80);scene.add(key);
 const fill=new THREE.DirectionalLight(0x9bbddd,1.4);fill.position.set(x-80,50,edge-forward*60);scene.add(fill);
 renderer.render(scene,camera);
-document.querySelector('#label').textContent='Stoneback actual '+stage+' · tick '+frame.tick+' · ideal bridge face'+(reduced?' · reduced':'');
-document.body.dataset.evidence=JSON.stringify({stage,threshold,reduced,tick:frame.tick,actorId:frame.actorId,anchor:frame.anchor,root:frame.root,yaw:frame.yaw,landing:frame.reservedLanding,progress:frame.progress,edge,side:entry.side,min:bounds.min.toArray(),max:bounds.max.toArray(),vertices,penetrations,maxDepth,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles});
-document.body.dataset.ready='true';window.addEventListener('pagehide',()=>{model.dispose();geo.dispose();mat.dispose();renderer.dispose();},{once:true});
+document.querySelector('#label').textContent='Stoneback actual '+stage+' · tick '+frame.tick+(actual?' · real '+holdProfile:' · ideal bridge face')+(reduced?' · reduced':'');
+document.body.dataset.evidence=JSON.stringify({stage,threshold,reduced,actual,holdProfile,tick:frame.tick,actorId:frame.actorId,anchor:frame.anchor,root:frame.root,yaw:frame.yaw,landing:frame.reservedLanding,progress:frame.progress,edge,side:entry.side,min:bounds.min.toArray(),max:bounds.max.toArray(),vertices,penetrations,maxDepth,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles});
+document.body.dataset.ready='true';window.addEventListener('pagehide',()=>{model.dispose();bridge?.dispose();geo.dispose();mat.dispose();renderer.dispose();},{once:true});
 </script></body></html>
