@@ -202,6 +202,7 @@ export class BridgeboundRun {
   private siegeIssued=0;
   private siegeDropped=0;
   private nextEliteTick=BRIDGEBOUND_ELITE.startTick as number;
+  private eliteIssued=0;
   private lastEnemyStartTick:number|null=null;
   private attackGrant:number|null=null;
   readonly encounterProfile:BridgeboundEncounterProfile;
@@ -231,7 +232,7 @@ export class BridgeboundRun {
     this.runId=runId;this.seed=seed;this.encounterProfile=encounterProfile;this.counterStyle=counterStyle;
     this.anchorCursor=((seed%6)+6)%6;
   }
-  setPaused(paused:boolean):void { this.paused=paused; }
+  setPaused(paused:boolean):void { if(!this.defeated)this.paused=paused; }
   private availablePoints():number {
     return Math.floor(this.xp/R.xpPerLevel)-[...this.skills].reduce((sum,id)=>sum+BRIDGEBOUND_SKILLS[id].cost,0);
   }
@@ -313,11 +314,14 @@ export class BridgeboundRun {
     if(this.encounterProfile==='breach'&&this.tick>=this.nextEliteTick&&!this.actors.some(a=>a.species==='stoneback')){
       if(this.actors.length===0){
         const actorId=this.nextActor++;
+        // Alternate the preferred center landing by issued elite, starting from seed parity.
+        // Actual reservation still obeys clearance and may use a different legal anchor.
+        const preferredAnchor=1+3*((((this.seed%2)+2)%2+this.eliteIssued++)%2);
         this.nextEliteTick=this.tick+BRIDGEBOUND_ELITE.interval;
         this.nextSpawnTick=this.tick+BRIDGEBOUND_ELITE.breatherTicks;
         const a:Actor={id:actorId,species:'stoneback',hp:BRIDGEBOUND_ELITE.hp,position:{x:600,y:600},
           state:'queued',stageTick:this.tick,queuedTick:this.tick,anchor:null,attempts:0,attack:null,
-          staggerUntil:0,staggerUsed:false,burn:null,preferredAnchor:1,siegeOrderId:null,role:'elite',flankSign:1,readySince:null};
+          staggerUntil:0,staggerUsed:false,burn:null,preferredAnchor,siegeOrderId:null,role:'elite',flankSign:preferredAnchor>=3?-1:1,readySince:null};
         this.actors.push(a);this.emit({kind:'eliteBreach',actorId,species:'stoneback',nextEligibleTick:this.nextEliteTick});this.ingress(a,'queued');
         return;
       }
@@ -571,7 +575,8 @@ export class BridgeboundRun {
       this.counterCooldownUntil=this.tick+BRIDGEBOUND_SKILLS.counterPunch.cooldownTicks;
       this.emit({kind:'counterPrimed',originEventId:contactEventId,expiresTick:this.counterUntil,cooldownUntil:this.counterCooldownUntil});
     }
-    if(earthMitigation&&this.skills.has('resonantImpact'))this.chargeSignature('earth',contactEventId);
+    // Preserve fatal mitigation receipts, but never prime a defeated hero.
+    if(earthMitigation&&result!=='fatal'&&this.skills.has('resonantImpact'))this.chargeSignature('earth',contactEventId);
     if(sourceId===0&&damage>0){
       if(this.skills.has('ironGuard'))this.guardUntil=this.tick+BRIDGEBOUND_SKILLS.ironGuard.chargeTicks;
       if(a.element==='earth')this.wardUntil=this.tick+BRIDGEBOUND_ELEMENTS.earth.wardTicks;
