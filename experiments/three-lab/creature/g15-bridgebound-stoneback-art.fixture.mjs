@@ -6,7 +6,7 @@ import {sampleBridgeboundStoneback as sample} from './animation/bridgebound-ston
 import {createBridgeboundStoneback} from './bridgebound-stoneback-model.mjs';
 
 test('C19 actual A09/B12 heavy intent drives separate Stoneback geometry',()=>{
- const phases=new Set(),stats={frames:0,contacts:0,starts:0,bonuses:0,maxArmLengthError:0,maxLegLengthError:0,minY:Infinity,below:0,vertices:0,maxDepth:0,belowByMesh:{},maxTargetError:0};
+ const phases=new Set(),stats={frames:0,contacts:0,starts:0,bonuses:0,maxArmLengthError:0,maxLegLengthError:0,minY:Infinity,below:0,vertices:0,maxDepth:0,belowByMesh:{},maxTargetError:0,maxSocketPositionError:0,maxSocketRotationError:0,socketChecks:0};
  const v=new THREE.Vector3(),box=new THREE.Box3(),scene=new THREE.Scene();
  for(const seed of [0,1,2])for(const element of ['fire','earth']){
   const run=new BridgeboundRun('heavy-'+seed+'-'+element,seed,'breach'),control=new BridgeboundRun('heavy-'+seed+'-'+element,seed,'breach');
@@ -23,6 +23,15 @@ test('C19 actual A09/B12 heavy intent drives separate Stoneback geometry',()=>{
      const f=q.frame,unchanged=JSON.stringify(f);assert.ok(model.update(f));model.root.updateMatrixWorld(true);assert.equal(JSON.stringify(f),unchanged);
      assert.deepEqual(model.root.position.toArray(),[a.position.x,0,a.position.y]);assert.equal(model.root.rotation.y,f.yaw);
      stats.frames++;phases.add(f.phase);
+     // Invert the owner's rigid rotation and translation, not mesh scale.
+     // Every actual frame must preserve socket offsets and orientation.
+     for(const [owner,name,offset] of [['head','brow',[0,2,2.8]],['head','eye--1',[-2.4,.7,5]],['head','eye-1',[2.4,.7,5]],['carapace','ridge--1',[-5,7,-1]],['carapace','ridge-0',[0,7,-1]],['carapace','ridge-1',[5,7,-1]]]){
+      const p=model.root.getObjectByName('stoneback-'+owner),o=model.root.getObjectByName('stoneback-'+name);assert.ok(p&&o,name);
+      const local=o.position.clone().sub(p.position).applyQuaternion(p.quaternion.clone().invert());
+      const error=local.distanceTo(new THREE.Vector3(...offset)),rotationError=1-Math.min(1,Math.abs(o.quaternion.dot(p.quaternion)));
+      stats.maxSocketPositionError=Math.max(stats.maxSocketPositionError,error);stats.maxSocketRotationError=Math.max(stats.maxSocketRotationError,rotationError);stats.socketChecks++;
+      assert.ok(error<1e-6,name+' socket translation');assert.ok(rotationError<1e-12,name+' socket rotation');
+     }
      for(const side of [-1,1]){
       const {brace,armRaise,slamDrive,stagger,step}=f,z=2*slamDrive+1.2*step-2*stagger;
       const expectedArm=new THREE.Vector3(side*(12-3*slamDrive),7+24*armRaise-3*slamDrive,z+9+10*slamDrive-3*armRaise),expectedFoot=new THREE.Vector3(side*(8+1.5*brace),2.4,-7);
@@ -44,6 +53,7 @@ test('C19 actual A09/B12 heavy intent drives separate Stoneback geometry',()=>{
  }
  for(const phase of ['windup','contact','followThrough','recovery'])assert.ok(phases.has(phase),phase);
  assert.ok(stats.contacts>0&&stats.starts>0&&stats.bonuses>0);
- console.log('G15_C21_STONEBACK '+JSON.stringify({...stats,phases:[...phases]}));
+ assert.equal(stats.socketChecks,stats.frames*6);
+ console.log('G15_C23_STONEBACK '+JSON.stringify({...stats,phases:[...phases]}));
  assert.equal(stats.below,0,'All sampled Stoneback vertices must remain above the ground plane');
 });
