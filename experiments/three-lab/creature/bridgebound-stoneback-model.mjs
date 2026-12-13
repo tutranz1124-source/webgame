@@ -15,6 +15,9 @@ export function createBridgeboundStoneback(THREE){
   const edge=own(new THREE.MeshStandardMaterial({color:0xd3a35b,roughness:.72,metalness:.1,flatShading:true}));
   const flesh=own(new THREE.MeshStandardMaterial({color:0x685044,roughness:.94}));
   const eye=own(new THREE.MeshStandardMaterial({color:0xffce80,roughness:.6}));
+  // All materials are per instance, shared only by this actor's meshes.
+  const materials=[stone,plate,edge,flesh,eye];
+  function opacity(value){for(const mat of materials){const transparent=value<1;if(mat.transparent!==transparent){mat.transparent=transparent;mat.needsUpdate=true;}mat.opacity=value;mat.depthWrite=!transparent;}}
   const rock=own(new THREE.IcosahedronGeometry(1,1)),ball=own(new THREE.SphereGeometry(1,12,8)),rod=own(new THREE.CylinderGeometry(.8,1,1,10));
   // Segment +Y is distal (ankle). Keep the upper calf bulk, taper the ankle
   // radius to 2.08 at a solved foot center of 2.4 above the floor.
@@ -41,7 +44,7 @@ export function createBridgeboundStoneback(THREE){
     const same=stance.runId===frame.runId&&stance.actorId===frame.actorId&&stance.tick===frame.tick&&stance.yaw===frame.yaw&&Array.isArray(stance.root)&&stance.root.length===3&&stance.root.every((v,i)=>v===frame.root[i]);
     if(!same||!Array.isArray(stance.feet)||stance.feet.length!==2||![-1,1].every((s,i)=>{const f=stance.feet[i],t=f?.target;return f?.side===s&&Array.isArray(t)&&t.length===3&&t.every(Number.isFinite)&&t[1]>=2.4-1e-6&&t[1]<=4.6+1e-6&&Math.hypot(t[0]-s*(8+1.5*brace),t[2]+7)<=4.5+1e-6;})){root.visible=false;return false;}
    }
-   root.position.set(...frame.root);root.rotation.set(0,frame.yaw,0);
+   opacity(1);for(const o of root.children)o.quaternion.identity();root.position.set(...frame.root);root.rotation.set(0,frame.yaw,0);
    torso.position.set(0,y,z);torso.rotation.x=.15+.38*slamDrive+.15*recoveryExposure;
    shell.position.set(0,y+5,z-5);shell.rotation.x=torso.rotation.x;
    head.position.set(0,y+2-2*slamDrive,z+9);head.rotation.x=.2*slamDrive;
@@ -92,6 +95,49 @@ export function createBridgeboundStoneback(THREE){
    }
    root.position.set(...r);return true;
   }
-  return {root,update,updateIngress,dispose};
+  // C-only application of bounded presentation metadata. This does not
+  // select receipts, infer death, advance a clock, or authorize B20 transfer.
+  const finiteUnit=v=>Number.isFinite(v)&&v>=0&&v<=1;
+  const finiteBound=(v,limit)=>Number.isFinite(v)&&Math.abs(v)<=limit+1e-9;
+  const positiveId=v=>Number.isSafeInteger(v)&&v>0;
+  const accentPivot=new THREE.Vector3(),delta=new THREE.Vector3(),rotation=new THREE.Quaternion(),euler=new THREE.Euler(),bounds=new THREE.Box3();
+  function updateReaction(frame,stance,reaction){
+   if(!update(frame,stance))return false;
+   if(reaction==null)return true;
+   const invalid=()=>{root.visible=false;return false;};
+   if(frame.phase==='stagger'||!positiveId(reaction.eventId)||!positiveId(reaction.attackId)||!['armor','recovery'].includes(reaction.style)||!finiteUnit(reaction.weight)||!finiteBound(reaction.pitch,.11*reaction.weight)||!finiteBound(reaction.roll,.11*reaction.weight)||!Number.isFinite(reaction.bodyY)||reaction.bodyY>0||reaction.bodyY<-.55*reaction.weight-1e-9)return invalid();
+   // Rigid upper-body accent: upper limb endpoints and socket offsets
+   // rotate together; pelvis, leg geometry, stance anchors and root stay fixed.
+   accentPivot.set(0,torso.position.y,torso.position.z);
+   rotation.setFromEuler(euler.set(reaction.pitch,0,reaction.roll));
+   for(const o of root.children){
+    if(o.name.startsWith('stoneback-leg-'))continue;
+    delta.copy(o.position).sub(accentPivot).applyQuaternion(rotation);
+    o.position.copy(accentPivot).add(delta);o.position.y+=reaction.bodyY;o.quaternion.premultiply(rotation);
+   }
+   root.updateMatrixWorld(true);
+   // Do not apply an accent that would break floor clearance. Restore the
+   // exact underlying pose, rather than move the root or retime an attack.
+   if(bounds.setFromObject(root,true).min.y< -1e-5){update(frame,stance);return true;}
+   return true;
+  }
+  function updateDeath(death){
+   if(disposed)throw Error('Stoneback disposed');
+   const invalid=()=>{root.visible=false;return false;},p=death?.pose;
+   if(!death||!p||typeof death.runId!=='string'||!death.runId||p.runId!==death.runId||p.actorId!==death.actorId||!positiveId(death.actorId)||!positiveId(death.eventId)||!positiveId(death.terminalEventId)||death.terminalEventId<=death.eventId||!['contact','elementDamage','signatureDamage'].includes(death.cause)||!Number.isFinite(death.position?.x)||!Number.isFinite(death.position?.y)||death.yaw!==p.yaw||p.phase!=='idle'||p.attackId!==null||death.groundAlign!==true||!finiteUnit(death.deathFade)||!finiteBound(death.tilt?.pitch,1.35)||!finiteBound(death.tilt?.roll,1.35)||Math.hypot(death.tilt.pitch,death.tilt.roll)>1.35+1e-9||typeof death.visible!=='boolean'||typeof death.finished!=='boolean'||death.visible===death.finished||death.finished!==(death.deathFade===1))return invalid();
+   const r=[death.position.x,0,death.position.y];if(!Array.isArray(p.root)||p.root.length!==3||!p.root.every((v,i)=>v===r[i]))return invalid();
+   if(death.finished){opacity(1);root.visible=false;return true;}
+   const stance=death.feet==null?null:{runId:p.runId,actorId:p.actorId,tick:p.tick,yaw:p.yaw,root:r,feet:death.feet};
+   if(!update(p,stance))return invalid();
+   // Compose local tilt AFTER authoritative yaw. Keep horizontal location;
+   // ground-align the rotated corpse using precise transformed mesh bounds.
+   rotation.setFromEuler(euler.set(death.tilt.pitch,0,death.tilt.roll));
+   root.quaternion.multiply(rotation);
+   root.updateMatrixWorld(true);
+   const low=bounds.setFromObject(root,true).min.y;if(!Number.isFinite(low))return invalid();
+   root.position.y-=low;root.updateMatrixWorld(true);opacity(1-death.deathFade);
+   return true;
+  }
+  return {root,update,updateIngress,updateReaction,updateDeath,dispose};
  }catch(e){dispose();throw e;}
 }
