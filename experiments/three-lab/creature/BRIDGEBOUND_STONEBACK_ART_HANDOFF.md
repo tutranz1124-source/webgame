@@ -10,3 +10,6 @@ Scope: C-owned model, material, IK and diagnostic galleries. No core or host cha
 - C28 adds 10 actual ingress screenshots with fixed camera and diagnostic bridge block. All new acceptance gates must complete before transfer; no aesthetic, integrated host or hardware performance certification.
 - B20 complete reaction/fatal lifecycle requires owner approval and actual C/D body reaction, corpse alignment, material fading, bounds, disposal and browser verification. Do not substitute crawler death, invent receipts or fabricate visual success.
 - P2 hero/crawler playtest is independent and remains release priority. Do not delay P2 for the experimental elite.
+
+## Advanced cross-pin candidate
+C29 completed 46 real WebGL captures on A09. This candidate uses the approved A19 core only in the review overlay. Native fixtures now require both natural ingress sides and classify consecutive foot displacement by phase, root travel, yaw delta and local target delta. Ingress gallery captures both sides (20), plus the retained 36 active captures. This is a compatibility review, not a new rig or new combat feature. Retain exact B12/B17/B18/B19; B20 lifecycle integration remains blocked until explicit owner transfer approval. Foot displacement classification is diagnostic, not an arbitrary motion threshold. No actual production bridge handhold or human playtest claim.
