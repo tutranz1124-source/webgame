@@ -21,6 +21,8 @@ export function createBridgeboundStoneback(THREE){
   const arms=[-1,1].map(side=>({side,upper:mesh(rod,flesh,'arm-'+side+'-upper',[1,1,1]),lower:mesh(rod,stone,'arm-'+side+'-lower',[1,1,1]),joint:mesh(ball,stone,'arm-'+side+'-joint',[3.3,3.3,3.3]),shoulder:mesh(rock,plate,'arm-'+side+'-shoulder',[4.5,5.1,4.8]),fist:mesh(rock,plate,'arm-'+side+'-fist',[4.3,3.5,4.5])}));
   const legs=[-1,1].map(side=>({side,upper:mesh(rod,flesh,'leg-'+side+'-upper',[1,1,1]),lower:mesh(shinRod,stone,'leg-'+side+'-lower',[1,1,1]),joint:mesh(ball,stone,'leg-'+side+'-joint',[2.7,2.7,2.7]),foot:mesh(rock,plate,'leg-'+side+'-foot',[4.2,2.4,5.1])}));
   const up=new THREE.Vector3(0,1,0),a=new THREE.Vector3(),b=new THREE.Vector3(),d=new THREE.Vector3();
+  // Rigid decoration sockets use the parent's rotation, not its nonuniform mesh scale.
+  function attach(o,parent,x,y,z){o.position.set(x,y,z).applyQuaternion(parent.quaternion).add(parent.position);o.quaternion.copy(parent.quaternion);}
   function segment(o,start,end,w){a.set(...start);b.set(...end);d.subVectors(b,a);const length=d.length();o.position.copy(a).addScaledVector(d,.5);o.quaternion.setFromUnitVectors(up,d.multiplyScalar(1/length));o.scale.set(w,length,w);}
   function update(frame){
    if(disposed)throw Error('Stoneback disposed');
@@ -31,9 +33,9 @@ export function createBridgeboundStoneback(THREE){
    torso.position.set(0,y,z);torso.rotation.x=.15+.38*slamDrive+.15*recoveryExposure;
    shell.position.set(0,y+5,z-5);shell.rotation.x=torso.rotation.x;
    head.position.set(0,y+2-2*slamDrive,z+9);head.rotation.x=.2*slamDrive;
-   brow.position.set(0,head.position.y+2,head.position.z+2.8);
-   for(let i=0;i<2;i++)eyes[i].position.set((i?1:-1)*2.4,head.position.y+.7,head.position.z+5);
-   for(let i=0;i<3;i++)ridges[i].position.set((i-1)*5,y+12,z-6);
+   attach(brow,head,0,2,2.8);
+   for(let i=0;i<2;i++)attach(eyes[i],head,(i?1:-1)*2.4,.7,5);
+   for(let i=0;i<3;i++)attach(ridges[i],shell,(i-1)*5,7,-1);
    for(const o of arms){
     const s=o.side,shoulder=[s*10,y,z+2],target=[s*(12-3*slamDrive),7+24*armRaise-3*slamDrive,z+9+10*slamDrive-3*armRaise];
     const q=solveTwoLink(shoulder,target,[s,.2,-.25],14,14,1);
