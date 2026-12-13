@@ -14,7 +14,7 @@ try{
  await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).availableSkillPoints>0,{},{timeout:120000});
  await page.getByRole('button',{name:'Learn Double Strike',exact:true}).click();
  await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).attunementAvailable,{},{timeout:240000});
- const earned=await read();assert.ok(earned.xp>=360);assert.equal(earned.element,null);
+ const earned=await read();assert.equal(earned.guidance.stage,'attune');assert.ok(earned.xp>=360);assert.equal(earned.element,null);
  if(!isFire){
   await page.getByRole('button',{name:'Learn Iron Guard',exact:true}).click();
   await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).skills.some(k=>k.id==='ironGuard'&&k.owned));
@@ -28,6 +28,7 @@ try{
  const mastery=page.getByRole('button',{name:'Learn Resonant Impact',exact:true});
  await mastery.waitFor({state:'visible'});
  await page.waitForFunction(()=>!document.querySelector('button[aria-label="Learn Resonant Impact"]').disabled,{},{timeout:180000});
+ assert.equal((await read()).guidance.stage,'mastery');
  await mastery.click();
  await page.waitForFunction(()=>{const t=JSON.parse(document.querySelector('#telemetry').textContent);return t.signature?.unlocked&&t.signatureReleases>0&&t.visual.signature.releases>0;},{},{timeout:90000});
  const released=await read();assert.ok(released.signatureDamage>0);assert.ok(await page.locator('#signature-hud').isVisible());
