@@ -1,0 +1,50 @@
+// C19 Stoneback heavy art candidate; B12 supplies dimensionless pose intent.
+// Ground-plane root and yaw are authoritative. No clock, damage, ingress or death inference.
+import {solveTwoLink} from '../ik.mjs';
+const channels=['brace','armRaise','slamDrive','recoveryExposure','stagger','step'];
+const phases=new Set(['idle','move','waiting','windup','contact','followThrough','recovery','stagger']);
+export function createBridgeboundStoneback(THREE){
+ const root=new THREE.Group(),owned=[];root.name='bridgebound-stoneback';root.visible=false;let disposed=false;
+ const own=r=>(owned.push(r),r);
+ function dispose(){if(disposed)return;disposed=true;root.removeFromParent();root.clear();for(const r of owned)r.dispose();}
+ try{
+  const stone=own(new THREE.MeshStandardMaterial({color:0x59635c,roughness:.88})),plate=own(new THREE.MeshStandardMaterial({color:0x343e44,roughness:.76})),edge=own(new THREE.MeshStandardMaterial({color:0x9a865d,roughness:.72})),flesh=own(new THREE.MeshStandardMaterial({color:0x53463c,roughness:.88})),eye=own(new THREE.MeshStandardMaterial({color:0xd7a460,roughness:.6}));
+  const rock=own(new THREE.IcosahedronGeometry(1,1)),ball=own(new THREE.SphereGeometry(1,12,8)),rod=own(new THREE.CylinderGeometry(.8,1,1,10));
+  const mesh=(g,m,name,scale)=>{const o=new THREE.Mesh(g,m);o.name='stoneback-'+name;o.scale.set(...scale);root.add(o);return o;};
+  const torso=mesh(rock,stone,'torso',[11,10,9]),shell=mesh(rock,plate,'carapace',[12,9,9.5]),head=mesh(rock,stone,'head',[5.6,4.5,5.8]);
+  const brow=mesh(rock,plate,'brow',[5.8,2.1,3.8]);
+  const eyes=[-1,1].map(i=>mesh(ball,eye,'eye-'+i,[.85,.55,.55]));
+  const ridges=[-1,0,1].map(i=>mesh(rock,edge,'ridge-'+i,[2.3,2.5,3.8]));
+  const arms=[-1,1].map(side=>({side,upper:mesh(rod,flesh,'arm-'+side+'-upper',[1,1,1]),lower:mesh(rod,stone,'arm-'+side+'-lower',[1,1,1]),joint:mesh(ball,stone,'arm-'+side+'-joint',[3.3,3.3,3.3]),shoulder:mesh(rock,plate,'arm-'+side+'-shoulder',[4.5,5.1,4.8]),fist:mesh(rock,plate,'arm-'+side+'-fist',[4.3,3.5,4.5])}));
+  const legs=[-1,1].map(side=>({side,upper:mesh(rod,flesh,'leg-'+side+'-upper',[1,1,1]),lower:mesh(rod,stone,'leg-'+side+'-lower',[1,1,1]),joint:mesh(ball,stone,'leg-'+side+'-joint',[2.7,2.7,2.7]),foot:mesh(rock,plate,'leg-'+side+'-foot',[4.2,2.4,5.1])}));
+  const up=new THREE.Vector3(0,1,0),a=new THREE.Vector3(),b=new THREE.Vector3(),d=new THREE.Vector3();
+  function segment(o,start,end,w){a.set(...start);b.set(...end);d.subVectors(b,a);const length=d.length();o.position.copy(a).addScaledVector(d,.5);o.quaternion.setFromUnitVectors(up,d.multiplyScalar(1/length));o.scale.set(w,length,w);}
+  function update(frame){
+   if(disposed)throw Error('Stoneback disposed');
+   if(!frame||!Array.isArray(frame.root)||frame.root.length!==3||!frame.root.every(Number.isFinite)||Math.abs(frame.root[1])>1e-6||!Number.isFinite(frame.yaw)||!phases.has(frame.phase)||!channels.every(k=>Number.isFinite(frame[k])&&frame[k]>=0&&frame[k]<=1)){root.visible=false;return false;}
+   const {brace,armRaise,slamDrive,recoveryExposure,stagger,step}=frame;
+   const y=22-3*brace-3*slamDrive-1.5*stagger,z=2*slamDrive+1.2*step-2*stagger;
+   root.position.set(...frame.root);root.rotation.set(0,frame.yaw,0);
+   torso.position.set(0,y,z);torso.rotation.x=.15+.38*slamDrive+.15*recoveryExposure;
+   shell.position.set(0,y+5,z-5);shell.rotation.x=torso.rotation.x;
+   head.position.set(0,y+2-2*slamDrive,z+9);head.rotation.x=.2*slamDrive;
+   brow.position.set(0,head.position.y+2,head.position.z+2.8);
+   for(let i=0;i<2;i++)eyes[i].position.set((i?1:-1)*2.4,head.position.y+.7,head.position.z+5);
+   for(let i=0;i<3;i++)ridges[i].position.set((i-1)*5,y+12,z-6);
+   for(const o of arms){
+    const s=o.side,shoulder=[s*10,y,z+2],target=[s*(12-3*slamDrive),7+24*armRaise-3*slamDrive,z+9+10*slamDrive-3*armRaise];
+    const q=solveTwoLink(shoulder,target,[s,.2,-.25],14,14,1);
+    segment(o.upper,shoulder,q.knee,3.5);segment(o.lower,q.knee,q.foot,3.8);
+    o.shoulder.position.set(...shoulder);o.joint.position.set(...q.knee);o.fist.position.set(...q.foot);
+   }
+   for(const o of legs){
+    const s=o.side,hip=[s*6,y-8,z-4],target=[s*(8+1.5*brace),2.4,-7];
+    const q=solveTwoLink(hip,target,[s*.5,0,1],10,12,1);
+    segment(o.upper,hip,q.knee,3.8);segment(o.lower,q.knee,q.foot,3.2);
+    o.joint.position.set(...q.knee);o.foot.position.set(...q.foot);
+   }
+   root.visible=true;return true;
+  }
+  return {root,update,dispose};
+ }catch(e){dispose();throw e;}
+}
