@@ -55,6 +55,9 @@ export const BRIDGEBOUND_SKILLS = Object.freeze({
   ironGuard:Object.freeze({id:'ironGuard',name:'Iron Guard',branch:'mastery',cost:1,
     description:'Land a punch to ready one guard charge for 4 seconds. The next stationary melee hit consumes it and reduces damage by 3.',
     mitigation:3,chargeTicks:240}),
+  counterPunch:Object.freeze({id:'counterPunch',name:'Counter Punch',branch:'mastery',cost:1,prerequisite:'ironGuard',
+    description:'After Iron Guard absorbs a real melee hit, prime your next newly committed punch for up to 8 extra damage. Four-second charge, six-second cooldown.',
+    bonusDamage:8,chargeTicks:240,cooldownTicks:360}),
   resonantImpact:Object.freeze({id:'resonantImpact',name:'Resonant Impact',branch:'element',cost:2,
     description:'Unlock your attuned element’s melee signature at level 5.',requiredLevel:5,requiresElement:true})
 } as const);
@@ -82,7 +85,7 @@ type Point = Readonly<Vec>;
 export type BridgeboundIngress = 'queued'|'climb'|'crest'|'land'|'retract'|'active';
 export type BridgeboundPhase = 'windup'|'contact'|'followThrough'|'recovery';
 type Attack = { id:number; definitionId:'gauntletStraight'|'crawlerBite'|'stonebackSlam'; targetId:number;
-  startTick:number; heading:Vec; hand:Hand; doubleStrike:boolean; element:BridgeboundElementId|null; resonant:boolean };
+  startTick:number; heading:Vec; hand:Hand; doubleStrike:boolean; element:BridgeboundElementId|null; resonant:boolean; counterOriginEventId:number|null };
 type Actor = { id:number; species:BridgeboundSpecies; hp:number; position:Vec; state:BridgeboundIngress;
   stageTick:number; queuedTick:number; anchor:number|null; attempts:number; attack:Attack|null;
   staggerUntil:number; staggerUsed:boolean; burn:Burn|null; preferredAnchor:number|null; siegeOrderId:number|null; role:BridgeboundCreatureRole; flankSign:-1|1; readySince:number|null };
@@ -99,8 +102,10 @@ export type BridgeboundEvent = Readonly<{
   { kind:'attackStarted'; sourceId:number; attack:BridgeboundAttackView } |
   { kind:'contact'; attackId:number; windowId:0|1; hand:Hand; definitionId:Attack['definitionId'];
     sourceId:number; targetId:number; sourcePosition:Point; targetPosition:Point;
-    direction:Point; result:'miss'|'hit'|'fatal'; hpDamage:number; mitigatedDamage:number; guardMitigation:number; earthMitigation:number; recoveryBonus:number; targetHp:number; element:BridgeboundElementId|null } |
+    direction:Point; result:'miss'|'hit'|'fatal'; hpDamage:number; mitigatedDamage:number; guardMitigation:number; earthMitigation:number; recoveryBonus:number; counterBonus:number; counterOriginEventId:number|null; targetHp:number; element:BridgeboundElementId|null } |
   { kind:'attackInterrupted'; actorId:number; attackId:number; causedByEventId:number; untilTick:number } |
+  { kind:'counterPrimed'; originEventId:number; expiresTick:number; cooldownUntil:number } |
+  { kind:'counterConsumed'; originEventId:number; contactEventId:number; attackId:number; hpDamage:number } |
   { kind:'skillPurchased'; skillId:BridgeboundSkillId; cost:number; availableSkillPoints:number } |
   { kind:'elementSelected'; element:BridgeboundElementId } |
   { kind:'burnApplied'; actorId:number; attackId:number; originEventId:number; nextTick:number; remaining:number } |
@@ -203,6 +208,9 @@ export class BridgeboundRun {
   private guarding=false;
   private stationary=true;
   private guardUntil=0;
+  private counterOriginEventId:number|null=null;
+  private counterUntil=0;
+  private counterCooldownUntil=0;
   private wardUntil=0;
   private element:BridgeboundElementId|null=null;
   private signatureCharge=0;
@@ -224,6 +232,7 @@ export class BridgeboundRun {
   }
   private skillAvailable(id:BridgeboundSkillId):boolean {
     return !this.paused&&!this.defeated&&!this.skills.has(id)&&this.availablePoints()>=BRIDGEBOUND_SKILLS[id].cost&&
+      (id!=='counterPunch'||this.skills.has('ironGuard'))&&
       (id!=='resonantImpact'||(this.element!==null&&1+Math.floor(this.xp/R.xpPerLevel)>=BRIDGEBOUND_SKILLS.resonantImpact.requiredLevel));
   }
   private purchase(command:BridgeboundInput['purchase']):void {
@@ -252,6 +261,8 @@ export class BridgeboundRun {
         motif:this.siegeIssued?bridgeboundSiegeOrder(this.seed,this.siegeIssued-1).motif:null}, xp:this.xp, kills:this.kills, aborted:this.aborted,
       level:1+Math.floor(this.xp/R.xpPerLevel), earnedSkillPoints:Math.floor(this.xp/R.xpPerLevel),
       availableSkillPoints:this.availablePoints(),
+      counter:{unlocked:this.skills.has('counterPunch'),ready:!this.paused&&!this.defeated&&this.counterOriginEventId!==null&&this.tick<this.counterUntil,
+        originEventId:this.counterOriginEventId,expiresTick:this.counterUntil,cooldownUntil:this.counterCooldownUntil},
       signature:this.element?{...BRIDGEBOUND_SIGNATURES[this.element],unlocked:this.skills.has('resonantImpact'),charge:this.signatureCharge}:null,
       element:this.element,attunementAvailable:this.canAttune(),attunementLevel:BRIDGEBOUND_ATTUNEMENT_LEVEL,
       elements:Object.values(BRIDGEBOUND_ELEMENTS).map(e=>({...e,selected:this.element===e.id,available:this.canAttune()})),
@@ -269,6 +280,7 @@ export class BridgeboundRun {
     this.events=[];
     if(this.paused||this.defeated)return [];
     this.tick++;
+    if(this.counterOriginEventId!==null&&this.tick>=this.counterUntil){this.counterOriginEventId=null;this.counterUntil=0;}
     this.purchase(input.purchase);
     this.attune(input.attune);
     const previous=copy(this.hero.position);
@@ -375,7 +387,8 @@ export class BridgeboundRun {
     if(hand&&!doubleStrike)this.nextHand=opposite(hand) as 'left'|'right';
     // Two hands in a combo leave the same lead hand for the next full cycle.
     const a:Attack={id:this.nextAttack++,definitionId:sourceId===0?'gauntletStraight':this.actors.find(b=>b.id===sourceId)?.species==='stoneback'?'stonebackSlam':'crawlerBite',
-      targetId,startTick:this.tick,heading:heading(from,to),hand,doubleStrike,element:sourceId===0?this.element:null,resonant:sourceId===0&&this.skills.has('resonantImpact')};
+      targetId,startTick:this.tick,heading:heading(from,to),hand,doubleStrike,element:sourceId===0?this.element:null,resonant:sourceId===0&&this.skills.has('resonantImpact'),
+      counterOriginEventId:sourceId===0&&this.tick<this.counterUntil?this.counterOriginEventId:null};
     this.emit({kind:'attackStarted',sourceId,attack:attackView(a,this.tick)});
     return a;
   }
@@ -529,13 +542,25 @@ export class BridgeboundRun {
     if(guardMitigation){this.guardUntil=0;this.guarding=false;}
     if(earthMitigation)this.wardUntil=0;
     const recoveryBonus=hit&&sourceId===0&&this.actors.some(b=>b.id===a.targetId&&b.species==='stoneback'&&b.attack&&this.tick<attackEnd(b.attack)&&attackView(b.attack,this.tick).phase==='recovery')?BRIDGEBOUND_ELITE.recoveryBonus:0;
-    const damage=hit&&target?Math.min(target.hp,w.damage-mitigatedDamage+recoveryBonus):0;
+    const counterEligible=hit&&sourceId===0&&a.counterOriginEventId!==null&&a.counterOriginEventId===this.counterOriginEventId&&this.tick<this.counterUntil;
+    const baseDamage=hit&&target?Math.min(target.hp,w.damage-mitigatedDamage+recoveryBonus):0;
+    const counterBonus=counterEligible&&target?Math.min(target.hp-baseDamage,BRIDGEBOUND_SKILLS.counterPunch.bonusDamage):0;
+    const damage=baseDamage+counterBonus;
     if(target)target.hp-=damage;
     const result=damage===0?'miss':target?.hp===0?'fatal':'hit';
     this.emit({kind:'contact',attackId:a.id,windowId:w.windowId,hand:w.hand,definitionId:a.definitionId,sourceId,
       targetId:a.targetId,sourcePosition:copy(p),targetPosition:copy(q),direction:h,
-      result,hpDamage:damage,mitigatedDamage,guardMitigation,earthMitigation,recoveryBonus,targetHp:target?.hp??0,element:a.element});
+      result,hpDamage:damage,mitigatedDamage,guardMitigation,earthMitigation,recoveryBonus,counterBonus,counterOriginEventId:counterEligible?a.counterOriginEventId:null,targetHp:target?.hp??0,element:a.element});
     const contactEventId=this.nextEvent-1;
+    if(counterEligible&&counterBonus>0&&a.counterOriginEventId!==null){
+      this.emit({kind:'counterConsumed',originEventId:a.counterOriginEventId,contactEventId,attackId:a.id,hpDamage:counterBonus});
+      this.counterOriginEventId=null;this.counterUntil=0;
+    }
+    if(guardMitigation>0&&damage>0&&target&&target.hp>0&&this.skills.has('counterPunch')&&this.tick>=this.counterCooldownUntil){
+      this.counterOriginEventId=contactEventId;this.counterUntil=this.tick+BRIDGEBOUND_SKILLS.counterPunch.chargeTicks;
+      this.counterCooldownUntil=this.tick+BRIDGEBOUND_SKILLS.counterPunch.cooldownTicks;
+      this.emit({kind:'counterPrimed',originEventId:contactEventId,expiresTick:this.counterUntil,cooldownUntil:this.counterCooldownUntil});
+    }
     if(earthMitigation&&this.skills.has('resonantImpact'))this.chargeSignature('earth',contactEventId);
     if(sourceId===0&&damage>0){
       if(this.skills.has('ironGuard'))this.guardUntil=this.tick+BRIDGEBOUND_SKILLS.ironGuard.chargeTicks;
@@ -564,7 +589,7 @@ export class BridgeboundRun {
       return;
     }
     if(a.targetId===0){
-      this.defeated=true;this.guarding=false;this.guardUntil=0;this.wardUntil=0;this.signatureCharge=0;this.hero.attack=null;for(const b of this.actors){b.attack=null;b.burn=null;b.readySince=null;}
+      this.defeated=true;this.guarding=false;this.guardUntil=0;this.wardUntil=0;this.signatureCharge=0;this.counterOriginEventId=null;this.counterUntil=0;this.counterCooldownUntil=0;this.hero.attack=null;for(const b of this.actors){b.attack=null;b.burn=null;b.readySince=null;}
       this.emit({kind:'defeat'});return;
     }
     this.killCreature(a.targetId,a.id,contactEventId);

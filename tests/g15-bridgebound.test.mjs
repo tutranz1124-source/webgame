@@ -187,7 +187,7 @@ test('matched natural 300s opening probes preserve earned XP, bounded ingress an
     let firstPoint=null,purchases=0,damage=0,interrupts=0,guarded=0,contacts=0,comboContacts=0;
     for(let i=0;i<18000;i++){
       const before=run.snapshot();
-      const next=before.skills.find(s=>s.id===first&&!s.owned)??before.skills.find(s=>!s.owned);
+      const next=before.skills.find(s=>s.id===first&&!s.owned)??before.skills.find(s=>s.id!=='counterPunch'&&!s.owned);
       const es=run.step({autoEngage,purchase:next&&next.available?{runId:before.runId,skillId:next.id}:undefined});
       const s=run.snapshot();
       if(firstPoint===null&&s.earnedSkillPoints>0)firstPoint=s.tick;
@@ -221,7 +221,7 @@ test('earned Fire/Earth attunement is exclusive, run-scoped and never spends ski
     assert.ok(!run.step({attune:command}).some(e=>e.kind==='elementSelected'));
     const events=[];
     for(let i=0;i<18000&&!run.snapshot().attunementAvailable;i++){
-      const s=run.snapshot(),skill=s.skills.find(k=>k.available&&k.id!=='resonantImpact');
+      const s=run.snapshot(),skill=s.skills.find(k=>k.id!=='counterPunch'&&k.available&&k.id!=='resonantImpact');
       events.push(...run.step({purchase:skill?{runId:s.runId,skillId:skill.id}:undefined}));
     }
     const before=run.snapshot();
@@ -240,7 +240,7 @@ test('earned Fire/Earth attunement is exclusive, run-scoped and never spends ski
 test('natural Fire burns are finite, traceable and cannot duplicate earned kills',()=>{
   const run=new BridgeboundRun('fire',0),events=[];
   for(let i=0;i<18000;i++){
-    const s=run.snapshot(),skill=s.skills.find(k=>k.available&&k.id!=='resonantImpact');
+    const s=run.snapshot(),skill=s.skills.find(k=>k.id!=='counterPunch'&&k.available&&k.id!=='resonantImpact');
     events.push(...run.step({purchase:skill?{runId:s.runId,skillId:skill.id}:undefined,
       attune:s.attunementAvailable?{runId:s.runId,element:'fire'}:undefined}));
     if(run.snapshot().status==='defeat')break;
@@ -265,7 +265,7 @@ test('natural Fire burns are finite, traceable and cannot duplicate earned kills
 test('Earth trades recovery time for one contact-earned ward, never elemental damage',()=>{
   const run=new BridgeboundRun('earth',1),events=[];
   for(let i=0;i<18000;i++){
-    const s=run.snapshot(),skill=s.skills.find(k=>k.available&&k.id!=='resonantImpact');
+    const s=run.snapshot(),skill=s.skills.find(k=>k.id!=='counterPunch'&&k.available&&k.id!=='resonantImpact');
     events.push(...run.step({purchase:skill?{runId:s.runId,skillId:skill.id}:undefined,
       attune:s.attunementAvailable?{runId:s.runId,element:'earth'}:undefined}));
     if(run.snapshot().status==='defeat')break;
@@ -284,7 +284,7 @@ test('Fire can earn a kill from a delayed burn when a real follow-up misses',()=
   const run=new BridgeboundRun('burn-kill',0),events=[];
   let retreat=null,retreatUntil=0;
   for(let i=0;i<18000;i++){
-    const s=run.snapshot(),skill=s.skills.find(k=>k.available&&k.id!=='resonantImpact');
+    const s=run.snapshot(),skill=s.skills.find(k=>k.id!=='counterPunch'&&k.available&&k.id!=='resonantImpact');
     const es=run.step({purchase:skill?{runId:s.runId,skillId:skill.id}:undefined,
       attune:s.attunementAvailable?{runId:s.runId,element:'fire'}:undefined,
       movement:s.tick<retreatUntil?retreat:undefined,autoEngage:s.tick>=retreatUntil});
@@ -311,7 +311,7 @@ test('earned resonance unlock and bounded contact-driven signature matrix',()=>{
     assert.ok(!run.step({purchase:{runId:run.runId,skillId:'resonantImpact'}}).some(e=>e.kind==='skillPurchased'));
     for(let i=1;i<18000;i++){
       const before=run.snapshot();
-      const skill=before.skills.find(k=>k.available&&(resonance||k.id!=='resonantImpact'));
+      const skill=before.skills.find(k=>k.id!=='counterPunch'&&k.available&&(resonance||k.id!=='resonantImpact'));
       const es=run.step({purchase:skill?{runId:before.runId,skillId:skill.id}:undefined,
         attune:element&&before.attunementAvailable?{runId:before.runId,element}:undefined});
       events.push(...es);
@@ -369,7 +369,7 @@ test('earned resonance unlock and bounded contact-driven signature matrix',()=>{
 test('siege profile preserves verified opening and bounded deterministic order budget',()=>{
   const steady=new BridgeboundRun('same',1),siege=new BridgeboundRun('same',1,'siege');
   for(let i=0;i<7200;i++){
-    const s=steady.snapshot(),skill=s.skills.find(k=>k.available&&k.id!=='resonantImpact');
+    const s=steady.snapshot(),skill=s.skills.find(k=>k.id!=='counterPunch'&&k.available&&k.id!=='resonantImpact');
     const input={purchase:skill?{runId:s.runId,skillId:skill.id}:undefined};
     assert.deepEqual(steady.step(input),siege.step(input));
     const a=steady.snapshot(),b=siege.snapshot();
@@ -384,7 +384,7 @@ test('siege motifs preserve ingress budgets, real overlap and elemental receipt 
     const run=new BridgeboundRun('siege-'+seed+'-'+element+'-'+resonance,seed,'siege');
     const events=[],orders=[],admitted=new Set();let maxActive=0,maxClimbing=0,incoming=0,overlapTicks=0;
     for(let i=0;i<18000;i++){
-      const s=run.snapshot(),skill=s.skills.find(k=>k.available&&(resonance||k.id!=='resonantImpact'));
+      const s=run.snapshot(),skill=s.skills.find(k=>k.id!=='counterPunch'&&k.available&&(resonance||k.id!=='resonantImpact'));
       const es=run.step({purchase:skill?{runId:s.runId,skillId:skill.id}:undefined,
         attune:element&&s.attunementAvailable?{runId:s.runId,element}:undefined});
       events.push(...es);
@@ -451,7 +451,7 @@ test('formation profile uses real flanking paths and bounded active-body clearan
     let prior=run.snapshot(),damage=0,flankSteps=0,minGap=Infinity,overlapFrames=0,multi=0,seismic=0;
     const roles=new Set(),events=[];
     for(let i=0;i<18000;i++){
-      const skill=prior.skills.find(k=>k.available);
+      const skill=prior.skills.find(k=>k.id!=='counterPunch'&&k.available);
       const es=run.step({purchase:skill?{runId:prior.runId,skillId:skill.id}:undefined,
         attune:element&&prior.attunementAvailable?{runId:prior.runId,element}:undefined});
       events.push(...es);
@@ -505,7 +505,7 @@ test('formation profile uses real flanking paths and bounded active-body clearan
 test('coordinated profile preserves formation opening and grants fair bounded real attack opportunities',()=>{
   const control=new BridgeboundRun('opening',1,'formation'),candidate=new BridgeboundRun('opening',1,'coordinated');
   for(let i=0;i<7200;i++){
-    const p=control.snapshot(),skill=p.skills.find(k=>k.available);
+    const p=control.snapshot(),skill=p.skills.find(k=>k.id!=='counterPunch'&&k.available);
     const input={purchase:skill?{runId:p.runId,skillId:skill.id}:undefined};
     assert.deepEqual(control.step(input),candidate.step(input));
     assert.deepEqual(control.snapshot().player,candidate.snapshot().player);
@@ -517,7 +517,7 @@ test('coordinated profile preserves formation opening and grants fair bounded re
     const events=[];let lastStart=null,maxWindups=0,maxWait=0,waited=0,waitingFrames=0,damage=0,multi=0,seismic=0;
     let previous=run.snapshot();
     for(let i=0;i<18000;i++){
-      const skill=previous.skills.find(k=>k.available);
+      const skill=previous.skills.find(k=>k.id!=='counterPunch'&&k.available);
       const es=run.step({autoEngage:!stationary||previous.tick<7200,purchase:skill?{runId:previous.runId,skillId:skill.id}:undefined,
         attune:element&&previous.attunementAvailable?{runId:previous.runId,element}:undefined});
       events.push(...es);
@@ -568,7 +568,7 @@ test('coordinated profile preserves formation opening and grants fair bounded re
 test('elite breach uses earned encounters and distinct heavy attack receipts',()=>{
   const control=new BridgeboundRun('same',0,'coordinated'),candidate=new BridgeboundRun('same',0,'breach');
   for(let i=0;i<14400;i++){
-    const p=control.snapshot(),skill=p.skills.find(k=>k.available);
+    const p=control.snapshot(),skill=p.skills.find(k=>k.id!=='counterPunch'&&k.available);
     const input={purchase:skill?{runId:p.runId,skillId:skill.id}:undefined,attune:p.attunementAvailable?{runId:p.runId,element:'earth'}:undefined};
     assert.deepEqual(control.step(input),candidate.step(input));
     assert.deepEqual(control.snapshot().player,candidate.snapshot().player);
@@ -580,7 +580,7 @@ test('elite breach uses earned encounters and distinct heavy attack receipts',()
     const run=new BridgeboundRun('breach-'+seed+'-'+element,seed,'breach');
     const events=[];let previous=run.snapshot(),damage=0,eliteFrames=0,maxConcurrent=0;
     for(let i=0;i<18000;i++){
-      const skill=previous.skills.find(k=>k.available);
+      const skill=previous.skills.find(k=>k.id!=='counterPunch'&&k.available);
       const es=run.step({purchase:skill?{runId:previous.runId,skillId:skill.id}:undefined,
         attune:previous.attunementAvailable?{runId:previous.runId,element}:undefined});
       events.push(...es);
@@ -624,4 +624,57 @@ test('elite breach uses earned encounters and distinct heavy attack receipts',()
       eliteKills:kills.filter(k=>ids.has(k.actorId)).length,eliteAttacks:starts.length,eliteHits:hits.filter(h=>h.hpDamage>0).length,bonus:bonus.length,maxConcurrent});
   }
   console.log('G15_ELITE_MATRIX',JSON.stringify(rows));
+});
+
+test('Counter Punch requires earned Iron Guard and actual surviving guard receipts',()=>{
+  const rows=[];let consumedTotal=0;
+  for(const seed of [0,1,2])for(const element of ['fire','earth'])for(const counter of [false,true]){
+    const run=new BridgeboundRun('counter-'+seed+'-'+element+'-'+counter,seed,'breach'),events=[];
+    let p=run.snapshot(),spent=0,incoming=0;
+    assert.ok(!run.step({purchase:{runId:p.runId,skillId:'counterPunch'}}).some(e=>e.kind==='skillPurchased'));
+    for(let i=1;i<18000;i++){
+      p=run.snapshot();
+      const skill=p.skills.find(k=>k.available&&k.id==='doubleStrike')??p.skills.find(k=>k.available&&k.id==='ironGuard')??
+        p.skills.find(k=>k.available&&k.id==='resonantImpact')??p.skills.find(k=>counter&&k.available&&k.id==='counterPunch');
+      const es=run.step({purchase:skill?{runId:p.runId,skillId:skill.id}:undefined,
+        attune:p.attunementAvailable?{runId:p.runId,element}:undefined});
+      events.push(...es);
+      for(const e of es){
+        if(e.kind==='skillPurchased'){
+          spent+=e.cost;
+          if(e.skillId==='counterPunch'){assert.ok(p.skills.find(k=>k.id==='ironGuard').owned);assert.equal(e.cost,1);}
+        }
+        if(e.kind==='contact'&&e.targetId===0)incoming+=e.hpDamage;
+      }
+      p=run.snapshot();assert.equal(p.availableSkillPoints,p.earnedSkillPoints-spent);assert.equal(p.player.hp,R.player.hp-incoming);
+      if(p.status==='defeat')break;
+    }
+    const index=new Map(events.map(e=>[e.eventId,e])),starts=new Map(events.filter(e=>e.kind==='attackStarted').map(e=>[e.attack.id,e]));
+    const primes=events.filter(e=>e.kind==='counterPrimed'),uses=events.filter(e=>e.kind==='counterConsumed');
+    const purchase=events.find(e=>e.kind==='skillPurchased'&&e.skillId==='counterPunch');
+    if(counter)assert.ok(purchase);else {assert.equal(primes.length,0);assert.equal(uses.length,0);}
+    let last=-Infinity;
+    for(const e of primes){
+      const c=index.get(e.originEventId);
+      assert.ok(purchase&&purchase.tick<=e.tick);assert.equal(c.kind,'contact');assert.equal(c.targetId,0);
+      assert.ok(c.guardMitigation>0&&c.hpDamage>0&&c.targetHp>0);
+      assert.equal(e.tick,c.tick);assert.equal(e.expiresTick,e.tick+240);assert.equal(e.cooldownUntil,e.tick+360);
+      assert.ok(e.tick-last>=360);last=e.tick;
+    }
+    assert.equal(new Set(uses.map(e=>e.originEventId)).size,uses.length);
+    for(const e of uses){
+      const prime=primes.find(x=>x.originEventId===e.originEventId),c=index.get(e.contactEventId),start=starts.get(e.attackId);
+      assert.ok(prime&&c&&start);assert.ok(start.eventId>prime.eventId);assert.ok(e.tick<prime.expiresTick);
+      assert.equal(start.attack.counterOriginEventId,e.originEventId);
+      assert.equal(c.kind,'contact');assert.equal(c.sourceId,0);assert.equal(c.attackId,e.attackId);assert.equal(c.counterOriginEventId,e.originEventId);
+      assert.equal(c.counterBonus,e.hpDamage);assert.ok(e.hpDamage>0&&e.hpDamage<=8&&c.hpDamage>=e.hpDamage);
+    }
+    assert.equal(events.filter(e=>e.kind==='contact'&&e.counterBonus>0).length,uses.length);
+    const kills=events.filter(e=>e.kind==='kill');
+    assert.equal(p.xp,kills.reduce((n,e)=>n+e.xp,0));assert.equal(new Set(kills.map(e=>e.actorId)).size,kills.length);
+    consumedTotal+=uses.length;
+    rows.push({seed,element,counter,seconds:p.tick/60,hp:p.player.hp,kills:p.kills,primes:primes.length,uses:uses.length,bonus:uses.reduce((n,e)=>n+e.hpDamage,0)});
+  }
+  assert.ok(consumedTotal>0,'natural earned counter must actually add HP damage');
+  console.log('G15_COUNTER_MATRIX',JSON.stringify(rows));
 });
