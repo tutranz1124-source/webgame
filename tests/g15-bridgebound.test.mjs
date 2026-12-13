@@ -365,3 +365,80 @@ test('earned resonance unlock and bounded contact-driven signature matrix',()=>{
   }
   console.log('G15_SIGNATURE_MATRIX',JSON.stringify(rows));
 });
+
+test('P2 earned opening milestones and first skill choice are measurable on the integrated A05 contract',()=>{
+  const rows=[];
+  const policies={
+    doubleFirst:['doubleStrike','ironGuard','resonantImpact'],
+    guardFirst:['ironGuard','doubleStrike','resonantImpact'],
+    doubleBank:['doubleStrike','resonantImpact','ironGuard'],
+    bankForSignature:['resonantImpact','doubleStrike','ironGuard']
+  };
+  for(const seed of [0,1,2])for(const element of ['fire','earth'])for(const [policy,order] of Object.entries(policies)){
+    // No forced XP, timer advance, purchases, invulnerability or modified encounters.
+    const run=new BridgeboundRun('p2-pacing-'+seed+'-'+element,seed);
+    const first={},purchases={},checkpoints={},owned=[],killed=new Set(),active=new Set();
+    let spent=0,xp=0,incoming=0,guard=0,ward=0,pressure=0,contacts=0,lastKill=0,maxKillGap=0;
+    for(let i=0;i<10800;i++){
+      const p=run.snapshot(),next=order.find(id=>!p.skills.find(k=>k.id===id).owned);
+      const skill=p.skills.find(k=>k.id===next&&k.available);
+      const es=run.step({purchase:skill?{runId:p.runId,skillId:skill.id}:undefined,
+        attune:p.attunementAvailable?{runId:p.runId,element}:undefined});
+      const q=run.snapshot();
+      if(p.earnedSkillPoints===0&&q.earnedSkillPoints>0)first.point=q.tick;
+      if(q.attunementAvailable)first.awakening??=q.tick;
+      for(const e of es){
+        if(e.kind==='ingress'&&e.state==='climb')first.climb??=e.tick;
+        if(e.kind==='ingress'&&e.state==='active'){
+          assert.ok(!active.has(e.actorId));active.add(e.actorId);first.active??=e.tick;
+        }
+        if(e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0){
+          assert.ok(active.has(e.targetId)&&!killed.has(e.targetId));first.hit??=e.tick;contacts++;
+          if(e.windowId===1)first.followup??=e.tick;
+        }
+        if(e.kind==='contact'&&e.targetId===0){
+          incoming+=e.hpDamage;guard+=e.guardMitigation;ward+=e.earthMitigation;
+          if(e.guardMitigation)first.guard??=e.tick;
+          if(e.earthMitigation)first.ward??=e.tick;
+        }
+        if(e.kind==='skillPurchased'){
+          assert.equal(e.skillId,order[owned.length]);assert.ok(skill&&p.availableSkillPoints>=e.cost);
+          owned.push(e.skillId);spent+=e.cost;purchases[e.skillId]=e.tick;
+        }
+        if(e.kind==='kill'){
+          assert.ok(active.has(e.actorId)&&!killed.has(e.actorId));
+          killed.add(e.actorId);xp+=e.xp;first.kill??=e.tick;
+          maxKillGap=Math.max(maxKillGap,e.tick-lastKill);lastKill=e.tick;
+        }
+        if(e.kind==='elementSelected'){assert.ok(p.attunementAvailable);first.element=e.tick;}
+        if(e.kind==='elementDamage')first.burn??=e.tick;
+        if(e.kind==='signatureCharged')first.charge??=e.tick;
+        if(e.kind==='signatureReleased')first.release??=e.tick;
+      }
+      pressure+=q.creatures.filter(a=>a.targetable).length;
+      assert.equal(q.xp,xp);assert.equal(q.kills,killed.size);
+      assert.equal(q.player.hp,R.player.hp-incoming);
+      assert.equal(q.availableSkillPoints,q.earnedSkillPoints-spent);
+      if([3600,7200,10800].includes(q.tick))checkpoints[q.tick]={hp:q.player.hp,kills:q.kills,pressure,contacts,guard,ward};
+      if(q.status==='defeat')break;
+    }
+    const q=run.snapshot();
+    assert.ok(first.climb<first.active&&first.active<=first.hit&&first.hit<first.kill&&first.kill<first.point);
+    assert.ok(checkpoints[3600]);
+    if(first.followup!==undefined)assert.ok(purchases.doubleStrike<=first.followup);
+    if(first.guard!==undefined)assert.ok(purchases.ironGuard<=first.guard);
+    if(first.element!==undefined)assert.ok(first.awakening<first.element);
+    if(first.release!==undefined)assert.ok(first.element<=purchases.resonantImpact&&purchases.resonantImpact<=first.charge&&first.charge<first.release);
+    if(element==='earth')assert.equal(first.burn,undefined);
+    else assert.equal(first.ward,undefined);
+    // Compare actual outcomes; do not freeze balance preferences as test requirements.
+    rows.push({seed,element,policy,tick:q.tick,status:q.status,hp:q.player.hp,kills:q.kills,
+      spent,first,purchases,maxKillGap,checkpoints});
+  }
+  assert.equal(rows.length,24);
+  for(const seed of [0,1,2]){
+    const matched=rows.filter(r=>r.seed===seed);
+    for(const key of ['climb','active','hit','kill','point'])assert.equal(new Set(matched.map(r=>r.first[key])).size,1);
+  }
+  console.log('G15_P2_OPENING_PACE',JSON.stringify(rows));
+});
