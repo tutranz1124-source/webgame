@@ -1,8 +1,8 @@
 // D-owned run result. Only authoritative snapshot and ordered receipts; no rewards or simulation writes.
 export function createRunResult(document,rules,skills){
  const $=id=>document.getElementById(id);
- let runId=null,cursor=0,dealt=0,taken=0,blocked=0,defeat=false,final=null;
- function reset(id){runId=id;cursor=dealt=taken=blocked=0;defeat=false;final=null;}
+ let runId=null,cursor=0,dealt=0,taken=0,blocked=0,secondary=0,defeat=false,final=null;
+ function reset(id){runId=id;cursor=dealt=taken=blocked=secondary=0;defeat=false;final=null;}
  function consume(s,events){
    if(s.runId!==runId)reset(s.runId);
    for(const e of events){
@@ -13,11 +13,12 @@ export function createRunResult(document,rules,skills){
        if(e.sourceId===0&&e.targetId!==0)dealt+=e.hpDamage;
        if(e.targetId===0){taken+=e.hpDamage;blocked+=e.mitigatedDamage;}
      }
+     if(e.kind==='elementDamage'&&e.sourceId===0)secondary+=e.hpDamage;
      if(e.kind==='defeat')defeat=true;
    }
    if(defeat&&s.status==='defeat'&&!final){
      const seconds=Math.floor(s.tick*rules.tickSeconds+1e-7);
-     final=Object.freeze({runId,tick:s.tick,cursor,time:String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0'),kills:s.kills,level:s.level,xp:s.xp,dealt,taken,blocked,skills:Object.freeze(s.skills.filter(n=>n.owned).map(n=>skills[n.id]?.name??n.id))});
+     final=Object.freeze({runId,tick:s.tick,cursor,time:String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0'),kills:s.kills,level:s.level,xp:s.xp,dealt,taken,blocked,secondary,element:s.element??null,skills:Object.freeze(s.skills.filter(n=>n.owned).map(n=>skills[n.id]?.name??n.id))});
    }
  }
  function render(s){
@@ -25,7 +26,8 @@ export function createRunResult(document,rules,skills){
    const panel=$('run-result'),show=!!final&&s?.status==='defeat';
    panel.hidden=!show;
    if(!show)return;
-   for(const key of ['time','kills','level','xp','dealt','taken','blocked'])$('result-'+key).textContent=String(final[key]);
+   for(const key of ['time','kills','level','xp','dealt','taken','blocked','secondary'])$('result-'+key).textContent=String(final[key]);
+   $('result-element').textContent=final.element==='fire'?'Fire':final.element==='earth'?'Earth':'Neutral';
    $('result-skills').textContent=final.skills.join(', ')||'None';
  }
  return Object.freeze({consume,render,diagnostics:()=>final});
