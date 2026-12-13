@@ -1,3 +1,4 @@
+import {progressionGuidance} from './progression-guidance.mjs';
 import {createCombatAudio} from './combat-audio.mjs';
 import {createRunHost} from './run-host.mjs';
 import {createRunHud} from './run-hud.mjs';
@@ -21,6 +22,7 @@ renderSound();
 const hud=createRunHud(document,BRIDGEBOUND_V1);
 const result=createRunResult(document,BRIDGEBOUND_V1,BRIDGEBOUND_SKILLS);
 let outgoing=0,incoming=0,admitted=0,manualPaused=false,purchases=0;
+let guideVisible=true,guide=null,guideKey='';
 const skillCards=new Map();
 for(const skill of Object.values(BRIDGEBOUND_SKILLS)){
   const card=document.createElement('article');card.className='skill-card';
@@ -28,18 +30,43 @@ for(const skill of Object.values(BRIDGEBOUND_SKILLS)){
   const desc=document.createElement('p');desc.textContent=skill.description;
   const button=document.createElement('button');button.type='button';button.disabled=true;button.textContent='Learn '+skill.name;button.setAttribute('aria-label','Learn '+skill.name);
   button.addEventListener('click',()=>{const s=host.snapshot();if(s&&host.requestPurchase(s.runId,skill.id))$('skill-feedback').textContent='Request queued for next simulation tick.';});
-  card.append(title,desc,button);$('skill-options').append(card);skillCards.set(skill.id,button);
+  const condition=document.createElement('p');condition.className='skill-condition';
+  card.append(title,desc,condition,button);$('skill-options').append(card);skillCards.set(skill.id,{card,button,condition});
 }
 function updateSkills(s){
   $('skill-points').textContent=(s?.availableSkillPoints??0)+' points';
   const pending=host.diagnostics().pendingSkill;
   for(const skill of Object.values(BRIDGEBOUND_SKILLS)){
-    const node=s?.skills.find(n=>n.id===skill.id),button=skillCards.get(skill.id);
+    const node=s?.skills.find(n=>n.id===skill.id),{card,button,condition}=skillCards.get(skill.id);
     button.disabled=s?.status!=='running'||s.paused||!node?.available||!!pending;
     const label=node?.owned?'Learned':pending===skill.id?'Pending':'Learn · '+skill.cost+(skill.cost===1?' point':' points');
     if(button.textContent!==label)button.textContent=label;
+    const reason=node?.owned?'Active this run':s?.status==='defeat'?'Run ended':s?.paused?'Resume to learn':pending===skill.id?'Queued':skill.requiredLevel&&(!s?.element||s.level<skill.requiredLevel)?'Requires an element and level '+skill.requiredLevel:(s?.availableSkillPoints??0)<skill.cost?'Need '+skill.cost+' skill '+(skill.cost===1?'point':'points'):node?.available?'Available now':'Not available';
+    if(condition.textContent!==reason)condition.textContent=reason;
+    card.dataset.suggested=String(guideVisible&&guide?.skillId===skill.id);
   }
 }
+function renderGuide(s){
+  const pending=host.diagnostics();
+  guide=progressionGuidance(s,{pendingSkill:pending.pendingSkill,pendingElement:pending.pendingElement});
+  const key=JSON.stringify(guide);
+  if(key!==guideKey){
+    guideKey=key;
+    $('guide-title').textContent=guide.title;$('guide-detail').textContent=guide.detail;
+    $('guide-action').hidden=!guide.action;
+    $('guide-action').textContent=guide.action==='element-options'?'View elements':'View skills';
+  }
+  $('guide-content').hidden=!guideVisible;
+  $('guide-toggle').setAttribute('aria-expanded',String(guideVisible));
+  $('guide-toggle').textContent=guideVisible?'Hide tips':'Show tips';
+}
+$('guide-toggle').addEventListener('click',()=>{guideVisible=!guideVisible;const s=host.snapshot();renderGuide(s);updateSkills(s);});
+$('guide-action').addEventListener('click',()=>{
+  if(!guideVisible||!guide?.action)return;
+  const target=guide.skillId?skillCards.get(guide.skillId)?.button:$(guide.action);
+  target?.scrollIntoView({block:'center',behavior:'instant'});
+  if(guide.skillId&&!target?.disabled)target?.focus({preventScroll:true});
+});
 const elementCards=new Map();
 for(const element of Object.values(BRIDGEBOUND_ELEMENTS)){
   const card=document.createElement('article');card.className='skill-card element-card';card.dataset.element=element.id;
@@ -117,10 +144,10 @@ const host=createRunHost({
     }
   },
   onState(s){
-    sound.setRun(s);renderSound();arena?.render(s);hud.render(s);result.render(s);updateSkills(s);updateElements(s);updateSignature(s);
+    sound.setRun(s);renderSound();arena?.render(s);hud.render(s);result.render(s);renderGuide(s);updateSkills(s);updateElements(s);updateSignature(s);
     $('start').disabled=!!s;$('pause').disabled=!s||s.status!=='running';$('restart').disabled=!s;
     $('state').textContent=s?s.status+(s.paused?' / paused':''):'Not started';
-    $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,purchases,element:s.element,attunementAvailable:s.attunementAvailable,secondary,guardHits,wardHits,signature:s.signature,signatureDamage,signatureReleases,availableSkillPoints:s.availableSkillPoints,skills:s.skills.map(n=>({id:n.id,owned:n.owned})),cursor:host.diagnostics().cursor,audio:sound.diagnostics(),visual:arena?.diagnostics()??null,hud:hud.diagnostics(),result:result.diagnostics()},null,2):'';
+    $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,purchases,element:s.element,attunementAvailable:s.attunementAvailable,secondary,guardHits,wardHits,signature:s.signature,signatureDamage,signatureReleases,availableSkillPoints:s.availableSkillPoints,skills:s.skills.map(n=>({id:n.id,owned:n.owned})),cursor:host.diagnostics().cursor,guidance:guide,audio:sound.diagnostics(),visual:arena?.diagnostics()??null,hud:hud.diagnostics(),result:result.diagnostics()},null,2):'';
     scheduleTerminal(s);
   },
   onError(error){stopTerminal();sound.setRun(null);renderSound();$('state').textContent='Simulation stopped: '+error.message;hud.render(host.snapshot());$('pause').disabled=true;}
@@ -130,6 +157,7 @@ function fresh(){
   $('pause').textContent='Pause';$('auto').checked=true;
   host.start(0);
 }
+renderGuide(null);updateSkills(null);updateElements(null);
 $('start').onclick=fresh;
 $('restart').onclick=()=>{if(confirm('Discard this diagnostic run and restart?')){host.end();fresh();}};
 $('result-retry').onclick=()=>{if(result.diagnostics()?.runId===host.snapshot()?.runId&&host.snapshot()?.status==='defeat'){host.end();fresh();}};
