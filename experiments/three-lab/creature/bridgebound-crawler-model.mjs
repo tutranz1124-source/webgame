@@ -3,7 +3,8 @@
 // Parent must be an identity world-space scene/group; frame rows are WORLD
 // coordinates with scale already applied. Convert exactly once to root local.
 import {anatomyProfile,minimalEnemyPoint} from '../anatomy.mjs';
-import {facePose,createSpeciesTeeth} from './species-face.mjs';
+import {facePose,createSpeciesTeeth,toothLayout} from './species-face.mjs';
+const activePhases=new Set(['idle','move','windup','contact','followThrough','recovery','stagger']);
 const valid=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
 const rows=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(r=>r&&[r.root,r.joint,r.end].every(valid));
 export function createBridgeboundCrawler(THREE,mergeGeometries){
@@ -16,6 +17,10 @@ export function createBridgeboundCrawler(THREE,mergeGeometries){
   // Contact-local +Y points back toward the joint; the tip stays at the
   // solved endpoint, with no sphere centered beyond the contact.
   const pad=own(new THREE.SphereGeometry(1,12,8));pad.translate(0,1,0);
+  // Grounded combat feet use a low, rounded sole in world-up orientation.
+  // The center of its flat sole is the solved endpoint; ingress hands/feet
+  // retain the original joint-oriented grip pad exactly.
+  const sole=own(new THREE.LatheGeometry([[0,0],[.66,0],[.9,.18],[.86,.42],[.55,.72],[0,.92]].map(([x,y])=>new THREE.Vector2(x,y)),12));
   // Lower segments terminate at a tapered point instead of a tilted end
   // disk penetrating the deck. The solved segment centerline is unchanged.
   const distal=own(new THREE.LatheGeometry([[0,-.5],[1,-.5],[.88,-.18],[.70,.12],[.42,.36],[0,.5]].map(([x,y])=>new THREE.Vector2(x,y)),8));
@@ -40,7 +45,50 @@ export function createBridgeboundCrawler(THREE,mergeGeometries){
    const p=mesh(ball,pupil,body,'crawler-pupil-'+i);p.position.set(e.center[0],e.center[1],e.center[2]+e.radius*.48);p.scale.set(e.radius*.35,e.radius*.52,e.radius*.18);
   }
   const jaw=mesh(ball,dark,body,'crawler-jaw');jaw.position.set(...face.jaw.center);jaw.scale.set(...face.jaw.scale);
-  mesh(teeth,ivory,jaw,'crawler-teeth');
+  const neutralTeeth=mesh(teeth,ivory,jaw,'crawler-teeth');
+  // C12: optional normalized pose channel. Timing belongs to the caller.
+  // Preserve exact C08 neutral mesh and avoid allocating split rows until
+  // a caller explicitly requests an open mouth. No phase inference.
+  let articulated=null;
+  function toothRow(sign){
+   const parts=[];
+   try{
+    for(const t of toothLayout('enemy').filter(t=>Math.sign(t.position[1])===sign)){
+     const g=new THREE.ConeGeometry(t.radius,t.height,5);parts.push(g);
+     g.rotateZ(t.rotationZ);g.translate(...t.position);
+    }
+    const merged=mergeGeometries(parts);
+    if(!merged)throw Error('Crawler tooth row merge failed');
+    return merged;
+   }finally{for(const g of parts)g.dispose();}
+  }
+  function mouthRig(){
+   if(articulated)return articulated;
+   const group=new THREE.Group(),hinge=new THREE.Group();
+   group.name='crawler-articulated-mouth';hinge.name='crawler-lower-hinge';
+   let upperGeo=null,lowerGeo=null;
+   try{
+    upperGeo=toothRow(1);lowerGeo=toothRow(-1);
+    group.position.set(...face.jaw.center);group.scale.set(...face.jaw.scale);
+    mesh(upperGeo,ivory,group,'crawler-upper-teeth');
+    hinge.position.set(0,-.18,-.25);group.add(hinge);
+    mesh(lowerGeo,ivory,hinge,'crawler-lower-teeth').position.copy(hinge.position).negate();
+    body.add(group);owned.push(upperGeo,lowerGeo);
+    articulated={group,hinge};return articulated;
+   }catch(error){group.removeFromParent();upperGeo?.dispose();lowerGeo?.dispose();throw error;}
+  }
+  function applyMouth(value){
+   const open=Number.isFinite(value)&&value>=0&&value<=1?value:0;
+   if(open===0){
+    neutralTeeth.visible=true;if(articulated)articulated.group.visible=false;
+    jaw.position.set(...face.jaw.center);jaw.scale.set(...face.jaw.scale);return;
+   }
+   const rig=mouthRig();neutralTeeth.visible=false;rig.group.visible=true;
+   rig.hinge.rotation.x=.55*open;
+   // Expand the dark aperture downward, leaving its upper rim stationary.
+   jaw.position.set(face.jaw.center[0],face.jaw.center[1]-.48*open*face.jaw.scale[1],face.jaw.center[2]);
+   jaw.scale.set(face.jaw.scale[0],face.jaw.scale[1]*(1+.48*open),face.jaw.scale[2]);
+  }
   const limbs=(count,arm)=>Array.from({length:count},(_,i)=>{
    const name='crawler-'+(arm?'arm':'leg')+'-'+i;
    const upper=mesh(rod,skin,root,name+'-upper'),lower=mesh(distal,skin,root,name+'-lower'),joint=mesh(ball,skin,root,name+'-joint'),end=mesh(pad,skin,root,name+'-end');
@@ -58,6 +106,7 @@ export function createBridgeboundCrawler(THREE,mergeGeometries){
    root.position.set(...frame.root);root.rotation.set(0,frame.yaw,0);root.scale.setScalar(frame.scale);body.rotation.set(frame.pitch,0,0);
    const [x,y,z]=frame.root,c=Math.cos(frame.yaw),s=Math.sin(frame.yaw),k=frame.scale;
    const local=v=>{const dx=v[0]-x,dz=v[2]-z;return [(c*dx-s*dz)/k,(v[1]-y)/k,(s*dx+c*dz)/k];};
+   const active=frame.state===undefined&&activePhases.has(frame.phase)&&Math.abs(y)<1e-5;
    // End pads extend toward the joint, not past the solved contact along
    // that axis. Oblique contact and other limb/body intersections remain
    // subject to actual stone clearance review.
@@ -67,9 +116,17 @@ export function createBridgeboundCrawler(THREE,mergeGeometries){
     o.joint.position.set(...mid);o.joint.scale.setScalar(arm?2.1:1.7);
     o.end.position.set(...end);d.set(...mid).sub(a.set(...end));
     o.end.visible=d.lengthSq()>1e-12;
-    if(o.end.visible)o.end.quaternion.setFromUnitVectors(up,d.normalize());
-    o.end.scale.set(arm?.85:.60,arm?1.10:.80,arm?.78:.55);
+    const groundFoot=active&&!arm;
+    o.end.geometry=groundFoot?sole:pad;
+    if(groundFoot){
+     // Mesh is root-local; root rotates only about world Y.
+     o.end.quaternion.identity();o.end.scale.set(.60,.80,.55);
+    }else{
+     if(o.end.visible)o.end.quaternion.setFromUnitVectors(up,d.normalize());
+     o.end.scale.set(arm?.85:.60,arm?1.10:.80,arm?.78:.55);
+    }
    }
+   applyMouth(frame.jawOpen);
    root.visible=true;return true;
   }
   return {root,update,dispose};
