@@ -12,7 +12,12 @@ export function sampleGauntletWindow(a,tick,w,earthExtra=0){
  if(![null,'fire','earth'].includes(element)||element==='earth'&&(!Number.isSafeInteger(earthExtra)||earthExtra<=0))return null;
  const extra=element==='earth'?earthExtra:0;
  const legacy=a.windows===undefined;
- const first=a.startTick+w.windup;
+ // A13 locks the tempo adjustment on attack creation. Read that value;
+ // never derive it from a primed HUD, the current charge or visual time.
+ const lead=a.counterLeadTicks===undefined?0:a.counterLeadTicks;
+ if(!Number.isSafeInteger(lead)||lead<0||w.windup-lead<2||
+   (lead>0&&(legacy||!Number.isSafeInteger(a.counterOriginEventId)||a.counterOriginEventId<=0)))return null;
+ const first=a.startTick+w.windup-lead;
  let windowId=0,start=a.startTick,contact=first,hasNext=false;
  if(legacy){
   if(element!==null||a.windowId!==undefined||a.doubleStrike===true||a.contactTick!==first||a.endTick!==a.startTick+w.duration)return null;
@@ -25,7 +30,7 @@ export function sampleGauntletWindow(a,tick,w,earthExtra=0){
    if(second?.windowId!==1||second.hand===all[0].hand||!['left','right'].includes(second.hand)||
      !Number.isSafeInteger(second.tick)||second.tick-nextStart<2||a.endTick<=second.tick+w.followThrough+1)return null;
    if(tick>=nextStart){windowId=1;start=nextStart;contact=second.tick;}else hasNext=true;
-  }else if(a.endTick!==a.startTick+w.duration+extra)return null;
+  }else if(a.endTick!==a.startTick+w.duration+extra-lead)return null;
   if(a.windowId!==windowId||a.hand!==all[windowId].hand||a.contactTick!==contact)return null;
  }
  const expected=tick<contact?'windup':tick===contact?'contact':tick<=contact+w.followThrough?'followThrough':'recovery';
@@ -73,6 +78,7 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
   const a=player.attack;
   let phase='guard',progress=0,hand='right',heading=idleHeading,windowId=null;
   if(a){
+    if((a.counterLeadTicks??0)>0&&snapshot.counter?.style!=='riposte')return null;
     const window=sampleGauntletWindow(a,tick,w,snapshot.elements?.find(e=>e.id==='earth')?.extraRecovery??0);
     if(!window)return null;
     ({phase,progress,hand,heading,windowId}=window);
@@ -105,6 +111,6 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
   });
   return {state:{runId,tick,kinematics:solved.state,defense: defense.state},frame:{
     body:posture.body,heading,arms:solved.pose.arms,legs:solved.pose.legs,unreachable:solved.pose.unreachable,
-    element,guardReady:defense.guardReady,wardReady:defense.wardReady,defenseWeight:defense.weight,reactionEventId:reaction?.eventId??null,attackId:a?.id??null,windowId,hand:a?.hand??null,phase:a?.phase??null,posePhase:phase,poseProgress:progress,poseVariant
+    element,guardReady:defense.guardReady,wardReady:defense.wardReady,defenseWeight:defense.weight,reactionEventId:reaction?.eventId??null,attackId:a?.id??null,windowId,hand:a?.hand??null,phase:a?.phase??null,posePhase:phase,poseProgress:progress,poseVariant,counterLeadTicks:a?.counterLeadTicks??0
   }};
 }
