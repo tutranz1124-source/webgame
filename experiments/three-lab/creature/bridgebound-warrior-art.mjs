@@ -2,7 +2,7 @@
 // Wrist-local origin is the existing IK endpoint; +Y cuff toward elbow,
 // -Y knuckle direction, +Z dorsal plate. Side -1 left, +1 right.
 // No gameplay IDs, rank inference, attachment timing or collision authority.
-const COLORS=Object.freeze({iron:0x35414c,steel:0x8494a2,edge:0xa8b8c5,leather:0x26282b,brass:0x9b8053,visor:0x12191f});
+const COLORS=Object.freeze({iron:0x526575,steel:0xb2c4d0,edge:0xd5e0e5,leather:0x40372f,brass:0xc49a59,visor:0x182229});
 const TIERS=Object.freeze(['initiate','adept','master']);
 export const BRIDGEBOUND_ART_VERSION=2;
 export const WAR_GAUNTLET_ART=Object.freeze({wrist:[0,0,0],cuffAxis:[0,1,0],strikeAxis:[0,-1,0],maxRadius:1.6,previewScale:5});
@@ -62,7 +62,7 @@ export function createWarGauntletGeometry(THREE,mergeGeometries,{side=1,tier='in
 // Head and torso are in the existing normalized mesh space. These closed
 // equipment shells replace visible organic surfaces, not anatomical joints.
 export function createWarriorArmorGeometry(THREE,mergeGeometries,part,{tier='initiate'}={}){
- check(tier);const trim=tier==='initiate'?COLORS.steel:COLORS.brass;
+ check(tier);const trim=tier==='initiate'?COLORS.edge:COLORS.brass;
  let rows;
  if(part==='helmet')rows=[
   silhouette(block([0,.05,0],[1.82,1.92,1.72],.22,COLORS.iron),helm),
@@ -106,5 +106,5 @@ export function createWarriorArmorGeometry(THREE,mergeGeometries,part,{tier='ini
  return make(THREE,mergeGeometries,rows);
 }
 export function createBridgeboundEquipmentMaterial(THREE){
- return new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,metalness:.56,roughness:.58});
+ return new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,metalness:.43,roughness:.48});
 }
