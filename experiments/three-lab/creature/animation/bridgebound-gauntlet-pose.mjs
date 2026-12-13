@@ -3,8 +3,8 @@ export function sampleGauntletPose(input={}) {
   // Presentation-local phase labels, NOT the gameplay event schema.
   // Right/+X, left/-X, up/+Y, forward/+Z; wrists relative to shoulders,
   // normalized by actual total arm length. Feet and actor root are untouched.
-  const {phase='guard',progress=0,hand='right',reduced=false,terminal=false}=input;
-  if (!['guard','windup','contact','follow-through','recovery'].includes(phase) ||
+  const {phase='guard',progress=0,hand='right',reduced=false,terminal=false,variant='standard'}=input;
+  if (!['standard','followup'].includes(variant) || !['guard','windup','contact','follow-through','recovery'].includes(phase) ||
       !['right','left'].includes(hand) || !Number.isFinite(progress) || progress<0 || progress>1)
     throw new RangeError('Invalid Gauntlet pose sample');
   if(terminal) return null; // Death owner supplies entire pose.
@@ -15,7 +15,13 @@ export function sampleGauntletPose(input={}) {
     {strike:[-.30,-.25,.66],guard:[.12,-.22,.52],body:[.075,-.12,.06,-.8]},
   ];
   const edge={guard:[0,0],windup:[0,1],contact:[1,2],'follow-through':[2,3],recovery:[3,0]}[phase];
-  const u=progress*progress*(3-2*progress);
+  // The earned opposite-hand follow-up uses a late acceleration and
+  // quicker recoil. Sample the same authored path with a different rhythm;
+  // do not shift contact, alter endpoint geometry or imply greater damage.
+  const p=variant==='followup'?(phase==='windup'?Math.pow(progress,.8):
+    phase==='contact'?Math.pow(progress,1.65):
+    phase==='follow-through'?Math.pow(progress,.72):progress):progress;
+  const u=p*p*(3-2*p);
   const mix=(a,b)=>a.map((v,i)=>v+(b[i]-v)*u);
   const a=keys[edge[0]],b=keys[edge[1]];
   const s=mix(a.strike,b.strike),g=mix(a.guard,b.guard),v=mix(a.body,b.body);
