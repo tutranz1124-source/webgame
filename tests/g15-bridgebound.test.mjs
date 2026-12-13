@@ -442,3 +442,79 @@ test('P2 earned opening milestones and first skill choice are measurable on the 
   }
   console.log('G15_P2_OPENING_PACE',JSON.stringify(rows));
 });
+
+test('P2 first skill defense diagnostic separates mitigation from prevented attack opportunities',()=>{
+  const rows=[];
+  for(const seed of [0,1,2])for(const first of ['doubleStrike','ironGuard']){
+    const run=new BridgeboundRun('first-skill-defense-'+seed,seed);
+    const starts=new Map(),events=new Map(),interrupted=new Set(),killed=new Set();
+    let purchase=null,preDamage=0,postDamage=0,raw=0,guarded=0,mitigation=0,
+      unready=0,moving=0,enemyStarts=0,interrupts=0,positive=0,postKills=0,spent=0,xp=0;
+    const phases={};
+    for(let i=0;i<3600;i++){
+      const p=run.snapshot(),skill=p.skills.find(k=>k.id===first&&k.available);
+      const es=run.step({purchase:skill?{runId:p.runId,skillId:skill.id}:undefined});
+      const q=run.snapshot();
+      for(const e of es){
+        events.set(e.eventId,e);
+        if(e.kind==='skillPurchased'){
+          assert.equal(purchase,null);assert.equal(e.skillId,first);assert.equal(e.cost,1);
+          purchase=e.tick;spent+=e.cost;
+        }
+        if(e.kind==='attackStarted'){
+          assert.ok(!starts.has(e.attack.id));starts.set(e.attack.id,e);
+          if(e.sourceId!==0&&purchase!==null)enemyStarts++;
+        }
+        if(e.kind==='attackInterrupted'){
+          const a=starts.get(e.attackId),cause=events.get(e.causedByEventId);
+          assert.ok(a&&a.sourceId===e.actorId&&cause&&cause.kind==='contact'&&cause.sourceId===0&&cause.hpDamage>0);
+          assert.ok(e.tick<a.attack.windows[0].tick);
+          assert.ok(!interrupted.has(e.attackId));interrupted.add(e.attackId);
+          if(purchase!==null)interrupts++;
+        }
+        if(e.kind==='kill'){
+          assert.ok(!killed.has(e.actorId));killed.add(e.actorId);xp+=e.xp;
+          if(purchase!==null)postKills++;
+        }
+        if(e.kind==='contact'&&e.targetId===0&&e.hpDamage>0){
+          const a=starts.get(e.attackId);assert.ok(a&&a.sourceId===e.sourceId);
+          assert.equal(e.tick,a.attack.windows[e.windowId].tick);
+          assert.ok(!interrupted.has(e.attackId));
+          assert.equal(e.hpDamage+e.mitigatedDamage,a.attack.windows[e.windowId].damage);
+          assert.equal(e.earthMitigation,0);
+          if(purchase===null){assert.equal(e.guardMitigation,0);preDamage+=e.hpDamage;continue;}
+          postDamage+=e.hpDamage;raw+=e.hpDamage+e.mitigatedDamage;
+          mitigation+=e.guardMitigation;positive++;
+          const changed=p.player.position.x!==q.player.position.x||p.player.position.y!==q.player.position.y;
+          if(e.guardMitigation){
+            assert.equal(first,'ironGuard');assert.equal(e.guardMitigation,3);assert.equal(changed,false);
+            guarded++;
+          }else if(changed)moving++;
+          else unready++;
+          const phase=q.player.attack?.phase??'idle';phases[phase]=(phases[phase]??0)+1;
+        }
+      }
+      assert.equal(q.player.hp,R.player.hp-preDamage-postDamage);
+      assert.equal(q.xp,xp);assert.equal(q.kills,killed.size);
+      assert.equal(q.availableSkillPoints,q.earnedSkillPoints-spent);
+      assert.equal(q.status,'running');
+    }
+    const q=run.snapshot();
+    assert.ok(purchase!==null);assert.equal(positive,guarded+moving+unready);
+    assert.equal(raw,postDamage+mitigation);
+    if(first==='doubleStrike')assert.equal(mitigation,0);
+    // Fixed-trajectory accounting bound, NOT a simulated alternative mechanic:
+    // even if every received post-purchase hit got the current three-point guard,
+    // the existing incoming contacts would remain.
+    const bestSameTrajectoryHp=q.player.hp+3*positive-mitigation;
+    rows.push({seed,first,purchase,hp:q.player.hp,preDamage,postDamage,raw,positive,guarded,
+      unready,moving,mitigation,enemyStarts,interrupts,postKills,phases,bestSameTrajectoryHp});
+  }
+  assert.equal(rows.length,6);
+  for(const seed of [0,1,2]){
+    const a=rows.find(r=>r.seed===seed&&r.first==='doubleStrike');
+    const b=rows.find(r=>r.seed===seed&&r.first==='ironGuard');
+    assert.equal(a.purchase,b.purchase);assert.equal(a.preDamage,b.preDamage);
+  }
+  console.log('G15_P2_GUARD_OPPORTUNITY',JSON.stringify(rows));
+});
