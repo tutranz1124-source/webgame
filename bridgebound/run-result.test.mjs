@@ -60,6 +60,12 @@ for(const [seed,element] of [[1,'fire'],[0,'earth']])test('actual '+element+' up
  else {assert.equal(r.secondary,0);assert.ok(r.ward>0);}
  for(const key of ['totalDamage','guard','ward','secondary','signatureDamage','signatureReleases'])assert.equal(nodes.get('result-'+key).textContent,String(r[key]));
  assert.equal(receipts.filter(e=>e.kind==='defeat').length,1);
+ const fatal=receipts.find(e=>e.kind==='contact'&&e.targetId===0&&e.result==='fatal');assert.ok(fatal);
+ assert.ok(!receipts.some(e=>e.kind==='signatureCharged'&&e.originEventId===fatal.eventId));
+ for(const reason of ['blur','hidden','manual']){
+   h.setPause(reason,true);assert.deepEqual(h.snapshot(),terminal);assert.equal(result.diagnostics(),r);
+   assert.equal(h.advance(R.tickSeconds),0);h.setPause(reason,false);assert.deepEqual(h.snapshot(),terminal);
+ }
  for(let i=0;i<300;i++)assert.equal(h.advance(R.tickSeconds),0);
  assert.equal(result.diagnostics(),r);assert.deepEqual(h.snapshot(),terminal);
  h.end();const fresh=h.start(seed,{scheduleFrames:false});

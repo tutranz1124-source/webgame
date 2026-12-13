@@ -152,7 +152,7 @@ export class BridgeboundRun {
     this.runId=runId;
     this.anchorCursor=((seed%6)+6)%6;
   }
-  setPaused(paused:boolean):void { this.paused=paused; }
+  setPaused(paused:boolean):void { if(!this.defeated)this.paused=paused; }
   private availablePoints():number {
     return Math.floor(this.xp/R.xpPerLevel)-[...this.skills].reduce((sum,id)=>sum+BRIDGEBOUND_SKILLS[id].cost,0);
   }
@@ -390,7 +390,8 @@ export class BridgeboundRun {
       targetId:a.targetId,sourcePosition:copy(p),targetPosition:copy(q),direction:h,
       result,hpDamage:damage,mitigatedDamage,guardMitigation,earthMitigation,targetHp:target?.hp??0,element:a.element});
     const contactEventId=this.nextEvent-1;
-    if(earthMitigation&&this.skills.has('resonantImpact'))this.chargeSignature('earth',contactEventId);
+    // A fatal guarded contact is still a real mitigation receipt, but a dead hero cannot prime a new signature.
+    if(earthMitigation&&result!=='fatal'&&this.skills.has('resonantImpact'))this.chargeSignature('earth',contactEventId);
     if(sourceId===0&&damage>0){
       if(this.skills.has('ironGuard'))this.guardUntil=this.tick+BRIDGEBOUND_SKILLS.ironGuard.chargeTicks;
       if(a.element==='earth')this.wardUntil=this.tick+BRIDGEBOUND_ELEMENTS.earth.wardTicks;

@@ -365,3 +365,329 @@ test('earned resonance unlock and bounded contact-driven signature matrix',()=>{
   }
   console.log('G15_SIGNATURE_MATRIX',JSON.stringify(rows));
 });
+
+test('P2 earned opening milestones and first skill choice are measurable on the integrated A05 contract',()=>{
+  const rows=[];
+  const policies={
+    doubleFirst:['doubleStrike','ironGuard','resonantImpact'],
+    guardFirst:['ironGuard','doubleStrike','resonantImpact'],
+    doubleBank:['doubleStrike','resonantImpact','ironGuard'],
+    bankForSignature:['resonantImpact','doubleStrike','ironGuard']
+  };
+  for(const seed of [0,1,2])for(const element of ['fire','earth'])for(const [policy,order] of Object.entries(policies)){
+    // No forced XP, timer advance, purchases, invulnerability or modified encounters.
+    const run=new BridgeboundRun('p2-pacing-'+seed+'-'+element,seed);
+    const first={},purchases={},checkpoints={},owned=[],killed=new Set(),active=new Set();
+    let spent=0,xp=0,incoming=0,guard=0,ward=0,pressure=0,contacts=0,lastKill=0,maxKillGap=0;
+    for(let i=0;i<10800;i++){
+      const p=run.snapshot(),next=order.find(id=>!p.skills.find(k=>k.id===id).owned);
+      const skill=p.skills.find(k=>k.id===next&&k.available);
+      const es=run.step({purchase:skill?{runId:p.runId,skillId:skill.id}:undefined,
+        attune:p.attunementAvailable?{runId:p.runId,element}:undefined});
+      const q=run.snapshot();
+      if(p.earnedSkillPoints===0&&q.earnedSkillPoints>0)first.point=q.tick;
+      if(q.attunementAvailable)first.awakening??=q.tick;
+      for(const e of es){
+        if(e.kind==='ingress'&&e.state==='climb')first.climb??=e.tick;
+        if(e.kind==='ingress'&&e.state==='active'){
+          assert.ok(!active.has(e.actorId));active.add(e.actorId);first.active??=e.tick;
+        }
+        if(e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0){
+          assert.ok(active.has(e.targetId)&&!killed.has(e.targetId));first.hit??=e.tick;contacts++;
+          if(e.windowId===1)first.followup??=e.tick;
+        }
+        if(e.kind==='contact'&&e.targetId===0){
+          incoming+=e.hpDamage;guard+=e.guardMitigation;ward+=e.earthMitigation;
+          if(e.guardMitigation)first.guard??=e.tick;
+          if(e.earthMitigation)first.ward??=e.tick;
+        }
+        if(e.kind==='skillPurchased'){
+          assert.equal(e.skillId,order[owned.length]);assert.ok(skill&&p.availableSkillPoints>=e.cost);
+          owned.push(e.skillId);spent+=e.cost;purchases[e.skillId]=e.tick;
+        }
+        if(e.kind==='kill'){
+          assert.ok(active.has(e.actorId)&&!killed.has(e.actorId));
+          killed.add(e.actorId);xp+=e.xp;first.kill??=e.tick;
+          maxKillGap=Math.max(maxKillGap,e.tick-lastKill);lastKill=e.tick;
+        }
+        if(e.kind==='elementSelected'){assert.ok(p.attunementAvailable);first.element=e.tick;}
+        if(e.kind==='elementDamage')first.burn??=e.tick;
+        if(e.kind==='signatureCharged')first.charge??=e.tick;
+        if(e.kind==='signatureReleased')first.release??=e.tick;
+      }
+      pressure+=q.creatures.filter(a=>a.targetable).length;
+      assert.equal(q.xp,xp);assert.equal(q.kills,killed.size);
+      assert.equal(q.player.hp,R.player.hp-incoming);
+      assert.equal(q.availableSkillPoints,q.earnedSkillPoints-spent);
+      if([3600,7200,10800].includes(q.tick))checkpoints[q.tick]={hp:q.player.hp,kills:q.kills,pressure,contacts,guard,ward};
+      if(q.status==='defeat')break;
+    }
+    const q=run.snapshot();
+    assert.ok(first.climb<first.active&&first.active<=first.hit&&first.hit<first.kill&&first.kill<first.point);
+    assert.ok(checkpoints[3600]);
+    if(first.followup!==undefined)assert.ok(purchases.doubleStrike<=first.followup);
+    if(first.guard!==undefined)assert.ok(purchases.ironGuard<=first.guard);
+    if(first.element!==undefined)assert.ok(first.awakening<first.element);
+    if(first.release!==undefined)assert.ok(first.element<=purchases.resonantImpact&&purchases.resonantImpact<=first.charge&&first.charge<first.release);
+    if(element==='earth')assert.equal(first.burn,undefined);
+    else assert.equal(first.ward,undefined);
+    // Compare actual outcomes; do not freeze balance preferences as test requirements.
+    rows.push({seed,element,policy,tick:q.tick,status:q.status,hp:q.player.hp,kills:q.kills,
+      spent,first,purchases,maxKillGap,checkpoints});
+  }
+  assert.equal(rows.length,24);
+  for(const seed of [0,1,2]){
+    const matched=rows.filter(r=>r.seed===seed);
+    for(const key of ['climb','active','hit','kill','point'])assert.equal(new Set(matched.map(r=>r.first[key])).size,1);
+  }
+  console.log('G15_P2_OPENING_PACE',JSON.stringify(rows));
+});
+
+test('P2 first skill defense diagnostic separates mitigation from prevented attack opportunities',()=>{
+  const rows=[];
+  for(const seed of [0,1,2])for(const first of ['doubleStrike','ironGuard']){
+    const run=new BridgeboundRun('first-skill-defense-'+seed,seed);
+    const starts=new Map(),events=new Map(),interrupted=new Set(),killed=new Set();
+    let purchase=null,preDamage=0,postDamage=0,raw=0,guarded=0,mitigation=0,
+      unready=0,moving=0,enemyStarts=0,interrupts=0,positive=0,postKills=0,spent=0,xp=0;
+    const phases={};
+    for(let i=0;i<3600;i++){
+      const p=run.snapshot(),skill=p.skills.find(k=>k.id===first&&k.available);
+      const es=run.step({purchase:skill?{runId:p.runId,skillId:skill.id}:undefined});
+      const q=run.snapshot();
+      for(const e of es){
+        events.set(e.eventId,e);
+        if(e.kind==='skillPurchased'){
+          assert.equal(purchase,null);assert.equal(e.skillId,first);assert.equal(e.cost,1);
+          purchase=e.tick;spent+=e.cost;
+        }
+        if(e.kind==='attackStarted'){
+          assert.ok(!starts.has(e.attack.id));starts.set(e.attack.id,e);
+          if(e.sourceId!==0&&purchase!==null)enemyStarts++;
+        }
+        if(e.kind==='attackInterrupted'){
+          const a=starts.get(e.attackId),cause=events.get(e.causedByEventId);
+          assert.ok(a&&a.sourceId===e.actorId&&cause&&cause.kind==='contact'&&cause.sourceId===0&&cause.hpDamage>0);
+          assert.ok(e.tick<a.attack.windows[0].tick);
+          assert.ok(!interrupted.has(e.attackId));interrupted.add(e.attackId);
+          if(purchase!==null)interrupts++;
+        }
+        if(e.kind==='kill'){
+          assert.ok(!killed.has(e.actorId));killed.add(e.actorId);xp+=e.xp;
+          if(purchase!==null)postKills++;
+        }
+        if(e.kind==='contact'&&e.targetId===0&&e.hpDamage>0){
+          const a=starts.get(e.attackId);assert.ok(a&&a.sourceId===e.sourceId);
+          assert.equal(e.tick,a.attack.windows[e.windowId].tick);
+          assert.ok(!interrupted.has(e.attackId));
+          assert.equal(e.hpDamage+e.mitigatedDamage,a.attack.windows[e.windowId].damage);
+          assert.equal(e.earthMitigation,0);
+          if(purchase===null){assert.equal(e.guardMitigation,0);preDamage+=e.hpDamage;continue;}
+          postDamage+=e.hpDamage;raw+=e.hpDamage+e.mitigatedDamage;
+          mitigation+=e.guardMitigation;positive++;
+          const changed=p.player.position.x!==q.player.position.x||p.player.position.y!==q.player.position.y;
+          if(e.guardMitigation){
+            assert.equal(first,'ironGuard');assert.equal(e.guardMitigation,3);assert.equal(changed,false);
+            guarded++;
+          }else if(changed)moving++;
+          else unready++;
+          const phase=q.player.attack?.phase??'idle';phases[phase]=(phases[phase]??0)+1;
+        }
+      }
+      assert.equal(q.player.hp,R.player.hp-preDamage-postDamage);
+      assert.equal(q.xp,xp);assert.equal(q.kills,killed.size);
+      assert.equal(q.availableSkillPoints,q.earnedSkillPoints-spent);
+      assert.equal(q.status,'running');
+    }
+    const q=run.snapshot();
+    assert.ok(purchase!==null);assert.equal(positive,guarded+moving+unready);
+    assert.equal(raw,postDamage+mitigation);
+    if(first==='doubleStrike')assert.equal(mitigation,0);
+    // Fixed-trajectory accounting bound, NOT a simulated alternative mechanic:
+    // even if every received post-purchase hit got the current three-point guard,
+    // the existing incoming contacts would remain.
+    const bestSameTrajectoryHp=q.player.hp+3*positive-mitigation;
+    rows.push({seed,first,purchase,hp:q.player.hp,preDamage,postDamage,raw,positive,guarded,
+      unready,moving,mitigation,enemyStarts,interrupts,postKills,phases,bestSameTrajectoryHp});
+  }
+  assert.equal(rows.length,6);
+  for(const seed of [0,1,2]){
+    const a=rows.find(r=>r.seed===seed&&r.first==='doubleStrike');
+    const b=rows.find(r=>r.seed===seed&&r.first==='ironGuard');
+    assert.equal(a.purchase,b.purchase);assert.equal(a.preDamage,b.preDamage);
+  }
+  console.log('G15_P2_GUARD_OPPORTUNITY',JSON.stringify(rows));
+});
+
+test('P2 complete run receipts conserve damage and progression through defeat and fresh retry',()=>{
+  const rows=[];
+  for(const seed of [0,1,2])for(const element of ['fire','earth']){
+    const run=new BridgeboundRun('terminal-'+seed+'-'+element,seed);
+    const events=new Map(),hp=new Map(),killed=new Set(),purchased=new Set(),released=new Set();
+    let cursor=0,direct=0,burn=0,signature=0,taken=0,guard=0,ward=0,xp=0,spent=0,defeats=0;
+    for(let i=0;i<36000;i++){
+      const p=run.snapshot(),skill=p.skills.find(k=>k.available);
+      const es=run.step({purchase:skill?{runId:p.runId,skillId:skill.id}:undefined,
+        attune:p.attunementAvailable?{runId:p.runId,element}:undefined,autoEngage:p.tick<10800});
+      const q=run.snapshot();
+      for(const e of es){
+        assert.equal(e.runId,p.runId);assert.equal(e.tick,q.tick);assert.equal(e.eventId,++cursor);
+        events.set(e.eventId,e);
+        if(e.kind==='ingress'&&e.state==='active'){
+          assert.ok(!hp.has(e.actorId));hp.set(e.actorId,R.crawler.hp);
+        }
+        if(e.kind==='contact'&&e.targetId===0){
+          taken+=e.hpDamage;guard+=e.guardMitigation;ward+=e.earthMitigation;
+          assert.equal(e.mitigatedDamage,e.guardMitigation+e.earthMitigation);
+          assert.equal(e.targetHp,R.player.hp-taken);
+        }
+        if(e.kind==='signatureReleased'){
+          assert.ok(!released.has(e.eventId));released.add(e.eventId);
+          const origin=events.get(e.originEventId);
+          assert.ok(origin&&origin.kind==='contact'&&origin.sourceId===0&&origin.hpDamage>0);
+        }
+        if((e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0)||e.kind==='elementDamage'||e.kind==='signatureDamage'){
+          const id=e.kind==='contact'?e.targetId:e.actorId;
+          assert.ok(hp.has(id)&&!killed.has(id));
+          const before=hp.get(id);assert.ok(e.hpDamage>0&&e.hpDamage<=before);
+          hp.set(id,before-e.hpDamage);assert.equal(e.targetHp,hp.get(id));
+          assert.equal(e.result,hp.get(id)===0?'fatal':'hit');
+          if(e.kind==='contact')direct+=e.hpDamage;
+          else if(e.kind==='elementDamage')burn+=e.hpDamage;
+          else {signature+=e.hpDamage;assert.ok(released.has(e.releaseEventId));}
+        }
+        if(e.kind==='kill'){
+          assert.ok(!killed.has(e.actorId));assert.equal(hp.get(e.actorId),0);
+          const cause=events.get(e.causeEventId);
+          assert.ok(cause&&cause.result==='fatal'&&cause.tick===e.tick);
+          assert.equal(cause.kind==='contact'?cause.targetId:cause.actorId,e.actorId);
+          killed.add(e.actorId);xp+=e.xp;
+        }
+        if(e.kind==='skillPurchased'){
+          assert.ok(!purchased.has(e.skillId));purchased.add(e.skillId);spent+=e.cost;
+        }
+        if(e.kind==='defeat'){
+          defeats++;assert.equal(taken,R.player.hp);assert.equal(e,es.at(-1));
+          const fatal=es.find(c=>c.kind==='contact'&&c.targetId===0&&c.result==='fatal');
+          assert.ok(fatal);assert.ok(!es.some(c=>c.kind==='signatureCharged'&&c.originEventId===fatal.eventId));
+        }
+      }
+      assert.equal(q.xp,xp);assert.equal(q.kills,killed.size);assert.equal(q.player.hp,R.player.hp-taken);
+      assert.equal(q.level,1+Math.floor(xp/R.xpPerLevel));
+      assert.equal(q.availableSkillPoints,q.earnedSkillPoints-spent);
+      assert.equal(direct+burn+signature,killed.size*R.crawler.hp+
+        q.creatures.filter(a=>a.targetable).reduce((n,a)=>n+R.crawler.hp-a.hp,0));
+      for(const a of q.creatures.filter(a=>a.targetable))assert.equal(a.hp,hp.get(a.id));
+      if(q.status==='defeat')break;
+    }
+    const final=run.snapshot();
+    assert.equal(final.element,element);assert.equal(purchased.size,3);assert.ok(released.size>0);
+    assert.equal(defeats,final.status==='defeat'?1:0);
+    if(final.status==='defeat'){
+      assert.equal(final.player.hp,0);assert.equal(final.player.attack,null);
+      assert.equal(final.player.guarding,false);assert.equal(final.player.warding,false);
+      assert.equal(final.signature.charge,0);
+      assert.ok(final.creatures.every(a=>a.attack===null&&a.burn===null));
+      assert.ok(final.skills.every(k=>!k.available));assert.equal(final.attunementAvailable,false);
+      for(let i=0;i<300;i++){
+        run.setPaused(i%2===0);
+        assert.deepEqual(run.step({purchase:{runId:run.runId,skillId:'doubleStrike'},
+          attune:{runId:run.runId,element},movement:{x:1,y:0}}),[]);
+        assert.deepEqual(run.snapshot(),final);
+      }
+    }else assert.equal(final.tick,36000);
+    // Restart uses a new run identity, never the prior instance or accumulated progress.
+    const retry=new BridgeboundRun('retry-'+seed+'-'+element,seed),control=new BridgeboundRun(retry.runId,seed);
+    const initial=retry.snapshot();
+    assert.equal(initial.tick,0);assert.equal(initial.xp,0);assert.equal(initial.kills,0);
+    assert.equal(initial.player.hp,R.player.hp);assert.equal(initial.element,null);assert.equal(initial.signature,null);
+    assert.ok(initial.skills.every(k=>!k.owned));assert.equal(initial.availableSkillPoints,0);
+    let retryCursor=0,eligibleSkill=false;
+    for(let i=0;i<5400;i++){
+      const before=retry.snapshot();
+      eligibleSkill||=before.skills.some(k=>k.id==='doubleStrike'&&k.available);
+      // Send the old identity even when the new run genuinely becomes eligible.
+      const a=retry.step({purchase:{runId:run.runId,skillId:'doubleStrike'},
+        attune:{runId:run.runId,element},autoEngage:true});
+      const b=control.step({autoEngage:true});
+      assert.deepEqual(a,b);assert.deepEqual(retry.snapshot(),control.snapshot());
+      for(const e of a)assert.equal(e.eventId,++retryCursor);
+      if(retry.snapshot().status==='defeat')break;
+    }
+    assert.ok(eligibleSkill);
+    assert.ok(retry.snapshot().skills.every(k=>!k.owned));assert.equal(retry.snapshot().element,null);
+    // A no-upgrade retry can die before awakening; verify stale attunement at a
+    // genuinely eligible threshold in a separate legal, upgraded fresh run.
+    const awakening=new BridgeboundRun('awakening-'+seed+'-'+element,seed);
+    let rejected=false;
+    for(let i=0;i<7200;i++){
+      const p=awakening.snapshot(),skill=p.skills.find(k=>k.available&&k.id!=='resonantImpact');
+      const es=awakening.step({purchase:skill?{runId:p.runId,skillId:skill.id}:undefined,
+        attune:{runId:run.runId,element}});
+      assert.ok(!es.some(e=>e.kind==='elementSelected'));
+      if(p.attunementAvailable){
+        assert.equal(awakening.snapshot().element,null);assert.equal(awakening.snapshot().attunementAvailable,true);
+        const valid=awakening.step({attune:{runId:awakening.runId,element}});
+        assert.equal(valid.filter(e=>e.kind==='elementSelected').length,1);
+        rejected=true;break;
+      }
+      if(awakening.snapshot().status==='defeat')break;
+    }
+    assert.ok(rejected);assert.deepEqual(run.snapshot(),final);
+    rows.push({seed,element,status:final.status,tick:final.tick,kills:final.kills,xp,level:final.level,
+      hp:final.player.hp,direct,burn,signature,taken,guard,ward,releases:released.size,cursor,
+      retryCursor,staleSkillRejected:eligibleSkill,staleAttuneRejected:rejected});
+  }
+  assert.ok(rows.some(r=>r.status==='defeat'));
+  console.log('G15_P2_TERMINAL_RECEIPTS',JSON.stringify(rows));
+});
+
+test('P2 earned elemental chapter is deterministic across real pause, manual override and resume',()=>{
+  const rows=[];
+  for(const seed of [0,1,2])for(const element of ['fire','earth']){
+    const run=new BridgeboundRun('p2-chapter-'+seed+'-'+element,seed),control=new BridgeboundRun(run.runId,seed);
+    let pausedOnCharge=false,manualUntil=0,manual=null,manualTicks=0,firstRelease=null,cursor=0,chargedAt=null;
+    const owned=new Set();
+    for(let i=0;i<18000;i++){
+      const before=run.snapshot();
+      const skill=before.skills.find(k=>k.available);
+      const input={purchase:skill?{runId:run.runId,skillId:skill.id}:undefined,
+        attune:before.attunementAvailable?{runId:run.runId,element}:undefined,
+        movement:before.tick<manualUntil?manual:undefined,autoEngage:before.tick>=manualUntil};
+      const a=run.step(input),b=control.step(input);
+      assert.deepEqual(a,b);assert.deepEqual(run.snapshot(),control.snapshot());
+      for(const e of a){
+        assert.equal(e.eventId,++cursor);
+        if(e.kind==='skillPurchased')owned.add(e.skillId);
+        if(e.kind==='signatureReleased')firstRelease??=e.tick;
+      }
+      const q=run.snapshot();
+      if(!pausedOnCharge&&q.signature?.unlocked&&q.signature.charge===q.signature.chargeRequired){
+        chargedAt=q.tick;run.setPaused(true);const frozen=run.snapshot();
+        assert.equal(frozen.signature.charge,q.signature.charge);
+        for(let p=0;p<180;p++){
+          assert.deepEqual(run.step({movement:{x:1,y:0},purchase:{runId:run.runId,skillId:'doubleStrike'},
+            attune:{runId:run.runId,element:element==='fire'?'earth':'fire'}}),[]);
+          assert.deepEqual(run.snapshot(),frozen);
+        }
+        run.setPaused(false);assert.deepEqual(run.snapshot(),control.snapshot());
+        pausedOnCharge=true;
+      }
+      if(firstRelease!==null&&manual===null){
+        manual={x:q.player.position.x>600?-1:1,y:0};manualUntil=q.tick+60;
+      }
+      if(input.movement){
+        manualTicks++;
+        assert.ok(Math.hypot(q.player.position.x-before.player.position.x,q.player.position.y-before.player.position.y)<=R.player.speed*R.tickSeconds+1e-8);
+        assert.ok(q.player.position.x>=R.bounds.minX+R.player.radius&&q.player.position.x<=R.bounds.maxX-R.player.radius);
+        assert.ok(q.player.position.y>=R.bounds.minZ+R.player.radius&&q.player.position.y<=R.bounds.maxZ-R.player.radius);
+      }
+      if(q.status==='defeat')break;
+    }
+    const q=run.snapshot();
+    assert.ok(pausedOnCharge&&firstRelease!==null&&chargedAt<firstRelease);
+    assert.equal(manualTicks,60);assert.equal(owned.size,3);assert.equal(q.element,element);
+    rows.push({seed,element,tick:q.tick,status:q.status,hp:q.player.hp,kills:q.kills,chargedAt,firstRelease,manualTicks,cursor});
+  }
+  console.log('G15_P2_CHAPTER_REPLAY',JSON.stringify(rows));
+});

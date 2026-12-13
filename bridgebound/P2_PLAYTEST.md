@@ -1,5 +1,5 @@
-# P2 Gauntlets playtest — D20 full-batch acceptance
-Status: review candidate, not a release or human playtest result. Exact base D19 43ad00823fec704c66a8071b6f223d05850c2383484d0b6605dc6382a34e4008. Use this branch's actual source and CI; no test bypass or public deployment.
+# P2 Gauntlets playtest — integrated A18 full-batch candidate
+Status: review candidate, not a release or human playtest result. Exact D21 base c7316f8159f3ac0569e70cf97940c8f3c634ce4c5967ffee6a51d994d6518b67; approved A18 core and tests transferred as unchanged owner blobs. A18 prevents postfatal signature charge and freezes defeated gameplay snapshots even through pause/focus transitions. Use this branch's actual source and CI; no test bypass or public deployment.
  
 ## Run locally
 With the lockfile's dependencies and Node 22.16: `npm ci`, `npm run dev -- --port 4174 --strictPort`, open http://127.0.0.1:4174/bridgebound/simulation-review.html. The diagnostic route is deliberately excluded from production. Use desktop and portrait (390 x 844), normal and reduced motion, sound off/on. No modified HP, XP, seed or time injection. Stop on WebGL failure, UI exception, incorrect receipt or misleading stats.

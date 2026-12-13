@@ -9,8 +9,18 @@ try{
  assert.equal(await page.locator('#run-result').isVisible(),false);
  await page.getByRole('button',{name:'Start simulation',exact:true}).click();
  await page.getByLabel('Automatic engagement').uncheck();
- await page.waitForFunction(()=>{const el=document.querySelector('#telemetry');return el.textContent&&JSON.parse(el.textContent).result!==null;},{},{timeout:240000});
+ // Freeze immediately after the natural defeat receipt, in the same browser poll.
+ // A18 leaves terminal gameplay immutable; D21 separately suspends cosmetic time.
+ await page.waitForFunction(()=>{
+   const el=document.querySelector('#telemetry');if(!el.textContent)return false;
+   const t=JSON.parse(el.textContent);if(!t.result)return false;
+   window.dispatchEvent(new Event('blur'));return true;
+ },{},{timeout:240000});
  const terminal=await read(),r=terminal.result;
+ assert.ok(terminal.visual.fatal.needsTerminalFrame,'natural terminal pose still animating at blur');
+ await page.waitForTimeout(500);
+ assert.deepEqual(await read(),terminal,'synthetic blur freezes terminal presentation and result');
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
  assert.equal(terminal.hp,0);assert.equal(r.runId,terminal.runId);assert.equal(r.tick,terminal.tick);
  assert.equal(r.cursor,terminal.cursor);assert.equal(r.kills,terminal.kills);assert.equal(r.xp,terminal.xp);assert.ok(r.taken>0);assert.equal(r.totalDamage,r.dealt+r.secondary+r.signatureDamage);assert.equal(r.blocked,r.guard+r.ward);
  assert.ok(await page.locator('#run-result').isVisible());
