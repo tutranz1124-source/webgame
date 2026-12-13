@@ -28,10 +28,10 @@ function verify(model,f,edge,stats){
  if(f.visualStage==='land'&&f.progress===1){const neutral={runId:f.runId,actorId:f.actorId,tick:f.tick,root:f.root,yaw:f.yaw,phase:'idle',brace:0,armRaise:0,slamDrive:0,recoveryExposure:0,stagger:0,step:0};const p=model.root.children.map(o=>[o.position.toArray(),o.quaternion.toArray(),o.scale.toArray()]);assert.ok(model.update(neutral));assert.deepEqual(model.root.children.map(o=>[o.position.toArray(),o.quaternion.toArray(),o.scale.toArray()]),p);}
 }
 test('C27 natural ingress rig preserves A09 and clears ideal deck/wall',()=>{
- const stats=counters(),sides=new Set();let admitted=0;
+ const stats=counters(),sides=new Set(),bySide={north:0,south:0};let admitted=0;
  for(const seed of [0,1,2])for(const element of ['fire','earth']){
   const run=new BridgeboundRun('ingress-'+seed+'-'+element,seed,'breach'),control=new BridgeboundRun('ingress-'+seed+'-'+element,seed,'breach'),model=createBridgeboundStoneback(THREE),lowModel=createBridgeboundStoneback(THREE);
-  try{for(let i=0;i<18000;i++){
+  try{for(let i=0;i<24000;i++){
    const b=run.snapshot(),skill=b.skills.find(k=>k.available),input={purchase:skill?{runId:b.runId,skillId:skill.id}:undefined,attune:b.attunementAvailable?{runId:b.runId,element}:undefined};
    const events=run.step(input),s=run.snapshot();assert.deepEqual(events,control.step(input));assert.deepEqual(s,control.snapshot());
    const a=s.creatures.find(a=>a.species==='stoneback');
@@ -39,12 +39,12 @@ test('C27 natural ingress rig preserves A09 and clears ideal deck/wall',()=>{
    if(a&&['climb','crest','land','retract'].includes(a.state)&&s.status==='running'){
     const entry=BRIDGEBOUND_ANCHORS[a.anchor],f=sample(s,a.id,entry,BRIDGEBOUND_V1.ingress),low=sample(s,a.id,entry,BRIDGEBOUND_V1.ingress,{reduced:true});assert.ok(f&&low);assert.deepEqual(f.root,low.root);sides.add(entry.side);
     assert.equal(a.targetable,false);assert.equal(a.attack,null);for(const e of events)if(e.kind==='contact')assert.ok(e.sourceId!==a.id&&e.targetId!==a.id);
-    verify(model,f,entry.edgeZ,stats);verify(lowModel,low,entry.edgeZ,stats);
+    verify(model,f,entry.edgeZ,stats);verify(lowModel,low,entry.edgeZ,stats);bySide[entry.side]+=2;
    }else{model.update(null);lowModel.update(null);}
    if(s.status==='defeat')break;
   }}finally{model.dispose();lowModel.dispose();}
  }
- assert.ok(stats.climb>0&&stats.crest>0&&stats.land>0&&admitted>0);console.log('G15_C27_INGRESS_NATURAL '+JSON.stringify({...stats,admitted,sides:[...sides]}));assert.equal(stats.penetrations,0,'ideal wall/deck penetration');
+ assert.ok(stats.climb>0&&stats.crest>0&&stats.land>0&&admitted>0);assert.ok(bySide.north>0&&bySide.south>0,'advanced encounter must exercise both sides naturally');console.log('G15_C_ADVANCED_INGRESS '+JSON.stringify({...stats,admitted,bySide,sides:[...sides]}));assert.equal(stats.penetrations,0,'ideal wall/deck penetration');
 });
 test('C27 synthetic both sides and retract, landing parity, invalid inputs',()=>{
  const stats=counters(),model=createBridgeboundStoneback(THREE);
