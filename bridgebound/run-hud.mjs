@@ -28,6 +28,9 @@ export function createRunHud(document,rules){
          break;
        case 'elementSelected':feedback=e.element==='fire'?'Fire attuned.':'Earth attuned.';break;
        case 'elementDamage':feedback='Burn · '+e.hpDamage+' damage';break;
+       case 'signatureCharged':feedback='Signature charge · '+e.charge+' / '+e.chargeRequired;break;
+       case 'signatureReleased':feedback=e.element==='fire'?'Inferno Fist released.':'Seismic Fist released.';break;
+       case 'signatureDamage':feedback=(e.element==='fire'?'Inferno Fist':'Seismic Fist')+' · '+e.hpDamage+' damage';break;
        case 'attackInterrupted':feedback='Crawler windup interrupted.';break;
        case 'kill':feedback='Creature defeated · +'+e.xp+' XP';break;
        case 'defeat':feedback='Defeated. Restart to begin a new run.';break;
