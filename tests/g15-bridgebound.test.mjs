@@ -678,3 +678,82 @@ test('Counter Punch requires earned Iron Guard and actual surviving guard receip
   assert.ok(consumedTotal>0,'natural earned counter must actually add HP damage');
   console.log('G15_COUNTER_MATRIX',JSON.stringify(rows));
 });
+
+test('earned Counter Punch survives pause and misses, expires exactly, and can re-prime after cooldown',()=>{
+  const rows=[];
+  for(const seed of [0,1,2]){
+    const run=new BridgeboundRun('counter-lifecycle-'+seed,seed,'breach');
+    let prime=null,nextPrime=null,dir=0,locked=new Set(),misses=0,consumed=0,expired=false;
+    for(let i=0;i<18000;i++){
+      const p=run.snapshot();
+      const skill=p.skills.find(k=>k.available&&k.id==='doubleStrike')??
+        p.skills.find(k=>k.available&&k.id==='ironGuard')??
+        p.skills.find(k=>k.available&&k.id==='counterPunch');
+      let movement;
+      // Real manual movement only: keep moving between the legal deck ends.
+      // No XP grants, private state writes, forced contacts or clock jumps.
+      if(prime&&p.tick<prime.expiresTick){
+        if(!dir)dir=p.player.position.x>600?-1:1;
+        if(p.player.position.x>=815)dir=-1;
+        if(p.player.position.x<=385)dir=1;
+        movement={x:dir,y:0};
+        assert.equal(p.counter.ready,true);
+        assert.equal(p.counter.originEventId,prime.originEventId);
+      }
+      const es=run.step({purchase:skill?{runId:p.runId,skillId:skill.id}:undefined,
+        attune:p.attunementAvailable?{runId:p.runId,element:'earth'}:undefined,
+        movement,autoEngage:!movement});
+      for(const e of es){
+        if(e.kind==='counterPrimed'){
+          if(!prime){
+            prime=e;
+            const beforePause=run.snapshot();
+            assert.equal(beforePause.counter.ready,true);
+            run.setPaused(true);
+            for(let n=0;n<300;n++)assert.deepEqual(run.step({movement:{x:1,y:0}}),[]);
+            const paused=run.snapshot();
+            assert.equal(paused.tick,beforePause.tick);
+            assert.equal(paused.counter.ready,false);
+            assert.equal(paused.counter.originEventId,prime.originEventId);
+            assert.equal(paused.counter.expiresTick,prime.expiresTick);
+            run.setPaused(false);
+            assert.deepEqual(run.snapshot(),beforePause);
+          }else if(!nextPrime){
+            assert.ok(expired);
+            assert.ok(e.tick>=prime.cooldownUntil);
+            assert.notEqual(e.originEventId,prime.originEventId);
+            nextPrime=e;
+          }
+        }
+        if(!prime)continue;
+        if(e.kind==='attackStarted'&&e.sourceId===0&&e.attack.counterOriginEventId===prime.originEventId){
+          assert.ok(e.tick<prime.expiresTick);
+          locked.add(e.attack.id);
+        }
+        if(e.kind==='contact'&&e.sourceId===0&&locked.has(e.attackId)){
+          assert.equal(e.counterBonus,0);
+          if(e.result==='miss')misses++;
+        }
+        if(e.kind==='counterConsumed'){
+          assert.notEqual(e.originEventId,prime.originEventId,'expired charge must never be spent');
+          if(nextPrime&&e.originEventId===nextPrime.originEventId)consumed++;
+        }
+      }
+      const after=run.snapshot();
+      if(prime&&after.tick===prime.expiresTick){
+        assert.equal(after.counter.ready,false);
+        assert.equal(after.counter.originEventId,null);
+        assert.equal(after.counter.expiresTick,0);
+        assert.equal(after.counter.cooldownUntil,prime.cooldownUntil);
+        expired=true;
+      }
+      if(consumed||after.status==='defeat')break;
+    }
+    assert.ok(prime&&expired&&nextPrime,'natural guard, expiration and re-prime required');
+    assert.ok(locked.size>0&&misses>0,'actual committed counter must miss during retreat');
+    assert.equal(consumed,1);
+    rows.push({seed,prime:prime.tick,expires:prime.expiresTick,misses,
+      nextPrime:nextPrime.tick,consumedAt:run.snapshot().tick,hp:run.snapshot().player.hp});
+  }
+  console.log('G15_COUNTER_LIFECYCLE',JSON.stringify(rows));
+});
