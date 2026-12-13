@@ -843,3 +843,110 @@ test('matched earned mastery policies measure enemy pressure and heavy recovery 
   }
   console.log('G15_MASTERY_POLICY_MATRIX',JSON.stringify(rows));
 });
+
+test('opt-in riposte locks faster windows once per genuine guard charge',()=>{
+  assert.throws(()=>new BridgeboundRun('invalid',0,'steady','unknown'));
+  const rows=[];
+  for(const seed of [0,1,2])for(const element of ['fire','earth'])for(const style of ['classic','riposte']){
+    const run=new BridgeboundRun('riposte-'+seed+'-'+element,seed,'breach',style);
+    const primes=new Map(),starts=new Map(),accelerated=new Set(),spentOrigins=new Set();
+    let pressure=0,bonus=0,incoming=0,tempoHits=0,spent=0,xp=0;
+    for(let i=0;i<18000;i++){
+      const p=run.snapshot(),order=['doubleStrike','ironGuard','counterPunch'];
+      const next=order.find(id=>!p.skills.find(k=>k.id===id).owned);
+      const skill=p.skills.find(k=>k.id===next&&k.available);
+      const es=run.step({purchase:skill?{runId:p.runId,skillId:skill.id}:undefined,
+        attune:p.attunementAvailable?{runId:p.runId,element}:undefined});
+      for(const e of es){
+        if(e.kind==='skillPurchased')spent+=e.cost;
+        if(e.kind==='kill')xp+=e.xp;
+        if(e.kind==='counterPrimed'){
+          const guard=es.find(c=>c.eventId===e.originEventId);
+          assert.ok(guard&&guard.kind==='contact'&&guard.guardMitigation>0&&guard.targetHp>0);
+          primes.set(e.originEventId,e);
+        }
+        if(e.kind==='attackStarted'){
+          const a=e.attack;starts.set(a.id,a);
+          if(e.sourceId!==0){assert.equal(a.counterLeadTicks,0);continue;}
+          const lead=a.counterLeadTicks;
+          assert.ok(lead===0||lead===6);
+          assert.equal(a.windows[0].tick,a.startTick+18-lead);
+          assert.equal(a.windows[0].damage,20);
+          if(a.doubleStrike){
+            assert.equal(a.windows[1].tick,a.startTick+42-lead);
+            assert.equal(a.windows[1].damage,16);
+          }
+          assert.equal(a.endTick,a.startTick+(a.doubleStrike?84:60)+(a.element==='earth'?11:0)-lead);
+          if(lead){
+            assert.equal(style,'riposte');
+            const prime=primes.get(a.counterOriginEventId);
+            assert.ok(prime&&prime.tick<=e.tick&&e.tick<prime.expiresTick);
+            assert.ok(!accelerated.has(prime.originEventId));
+            accelerated.add(prime.originEventId);
+          }
+        }
+        if(e.kind==='contact'){
+          const a=starts.get(e.attackId);assert.ok(a);
+          assert.equal(e.tick,a.windows[e.windowId].tick);
+          if(e.targetId===0)incoming+=e.hpDamage;
+          if(e.sourceId===0){bonus+=e.counterBonus;if(a.counterLeadTicks&&e.hpDamage>0)tempoHits++;}
+        }
+        if(e.kind==='counterConsumed'){
+          assert.ok(primes.has(e.originEventId)&&!spentOrigins.has(e.originEventId));
+          spentOrigins.add(e.originEventId);
+          assert.ok(e.hpDamage>0&&e.hpDamage<=8);
+        }
+      }
+      const q=run.snapshot();
+      pressure+=q.creatures.filter(a=>a.targetable).length;
+      assert.equal(q.xp,xp);assert.equal(q.player.hp,R.player.hp-incoming);
+      assert.equal(q.availableSkillPoints,q.earnedSkillPoints-spent);
+      assert.equal(q.counter.style,style);
+      if(q.status==='defeat')break;
+    }
+    const q=run.snapshot();
+    if(style==='riposte')assert.ok(accelerated.size>0&&tempoHits>0);
+    else assert.equal(accelerated.size,0);
+    rows.push({seed,element,style,tick:q.tick,hp:q.player.hp,kills:q.kills,pressure,bonus,
+      accelerated:accelerated.size,tempoHits});
+  }
+  // Real manual retreat: first window can land faster, second can miss.
+  // Neither the miss nor the follow-up can grant another tempo commitment.
+  const run=new BridgeboundRun('riposte-miss',0,'breach','riposte');
+  let prime=null,dir=0,accelerated=0,misses=0,locked=null,finished=false,uses=0;
+  for(let i=0;i<18000;i++){
+    const p=run.snapshot(),order=['doubleStrike','ironGuard','counterPunch'];
+    const next=order.find(id=>!p.skills.find(k=>k.id===id).owned);
+    const skill=p.skills.find(k=>k.id===next&&k.available);
+    let movement;
+    if(prime){
+      if(!dir)dir=p.player.position.x>600?-1:1;
+      if(p.player.position.x>=815)dir=-1;
+      if(p.player.position.x<=385)dir=1;
+      movement={x:dir,y:0};
+    }
+    const es=run.step({purchase:skill?{runId:p.runId,skillId:skill.id}:undefined,
+      attune:p.attunementAvailable?{runId:p.runId,element:'earth'}:undefined,movement,autoEngage:!movement});
+    for(const e of es){
+      if(e.kind==='counterPrimed'&&!prime){
+        prime=e;assert.equal(run.snapshot().counter.tempoAvailable,true);
+      }
+      if(!prime)continue;
+      if(e.kind==='attackStarted'&&e.sourceId===0&&e.attack.counterOriginEventId===prime.originEventId&&e.attack.counterLeadTicks){
+        accelerated++;locked=e.attack.id;
+        assert.equal(run.snapshot().counter.tempoAvailable,false);
+      }
+      if(e.kind==='contact'&&e.sourceId===0&&e.attackId===locked&&e.result==='miss'){
+        misses++;assert.equal(e.counterBonus,0);
+      }
+      if(e.kind==='counterConsumed'&&e.originEventId===prime.originEventId)uses++;
+    }
+    const q=run.snapshot();
+    if(prime&&q.tick===prime.expiresTick){
+      assert.equal(q.counter.ready,false);assert.equal(q.counter.tempoAvailable,false);finished=true;break;
+    }
+    if(q.status==='defeat')break;
+  }
+  assert.ok(finished&&misses>0);assert.equal(accelerated,1);assert.equal(uses,1);
+  console.log('G15_RIPOSTE_MATRIX',JSON.stringify(rows));
+});
