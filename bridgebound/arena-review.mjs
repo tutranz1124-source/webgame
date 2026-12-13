@@ -1,5 +1,6 @@
 // Development-only spatial renderer. No gameplay decisions, no invented climb pose.
 import * as THREE from 'three';
+import {bridgeboundCameraFrame} from './combat-camera.mjs';
 import {createBridgeboundStoneBridge} from '../experiments/three-lab/world/bridgebound-stone-bridge.mjs';
 import {createCrawlerIngressPresentation} from './crawler-ingress-presentation.mjs';
 import {sampleBridgeboundCrawler} from './owner-pins/three-lab/creature/animation/bridgebound-crawler-frame.mjs';
@@ -8,7 +9,6 @@ import {createWarriorPresentation} from './warrior-presentation.mjs';
 import {advanceBridgeboundReactions} from '../experiments/three-lab/creature/animation/bridgebound-reactions.mjs';
 export function createArenaReview(container,rules,anchors,{activeSampler=sampleBridgeboundCrawler}={}){
   const bounds=rules.bounds,centerX=(bounds.minX+bounds.maxX)/2,centerZ=(bounds.minZ+bounds.maxZ)/2;
-  const width=bounds.maxX-bounds.minX,depth=bounds.maxZ-bounds.minZ;
   const scene=new THREE.Scene();scene.background=new THREE.Color(0x12151b);
   const camera=new THREE.PerspectiveCamera(40,1,1,3000);
   const target=new THREE.Vector3(centerX,0,centerZ);
@@ -84,13 +84,8 @@ export function createArenaReview(container,rules,anchors,{activeSampler=sampleB
     renderer.render(scene,camera);
   }
   function frameCamera(s){
-    const aspect=camera.aspect;
-    // Follow the hero at a readable scale; frame the full deck when idle.
-    target.set(s?s.player.position.x:centerX,s?20:-12,s?s.player.position.y:centerZ);
-    const half=Math.min(THREE.MathUtils.degToRad(20),Math.atan(Math.tan(THREE.MathUtils.degToRad(20))*aspect));
-    const span=s?Math.hypot(150,100):Math.hypot(width,depth)*.58;
-    const distance=span/Math.sin(half);
-    camera.position.copy(target).add(new THREE.Vector3(0,.70,.714).normalize().multiplyScalar(distance));
+    const frame=bridgeboundCameraFrame(s,bounds,camera.aspect);
+    target.set(...frame.target);camera.position.set(...frame.position);
     camera.lookAt(target);camera.updateProjectionMatrix();
   }
   function resize(){
