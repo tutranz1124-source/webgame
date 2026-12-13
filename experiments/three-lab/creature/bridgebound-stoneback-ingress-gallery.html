@@ -3,13 +3,13 @@ import * as THREE from 'three';
 import {BridgeboundRun,BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS} from '../../../src/core/bridgebound.ts';
 import {sampleBridgeboundStonebackIngress as sample} from './animation/bridgebound-stoneback-ingress.mjs';
 import {createBridgeboundStoneback} from './bridgebound-stoneback-model.mjs';
-const q=new URLSearchParams(location.search),stage=q.get('stage')??'climb',threshold=Number(q.get('progress')??'.5'),reduced=q.get('reduced')==='1';
-if(!['climb','crest','land'].includes(stage)||!Number.isFinite(threshold)||threshold<0||threshold>=1)throw Error('Invalid review selection');
-const run=new BridgeboundRun('ingress-0-earth',0,'breach');let frame=null,entry=null;
-for(let i=0;i<18000;i++){
+const q=new URLSearchParams(location.search),stage=q.get('stage')??'climb',threshold=Number(q.get('progress')??'.5'),reduced=q.get('reduced')==='1',side=q.get('side')??'north';
+if(!['north','south'].includes(side)||!['climb','crest','land'].includes(stage)||!Number.isFinite(threshold)||threshold<0||threshold>=1)throw Error('Invalid review selection');
+const seed=side==='south'?1:0,run=new BridgeboundRun('ingress-'+seed+'-earth',seed,'breach');let frame=null,entry=null;
+for(let i=0;i<24000;i++){
  const b=run.snapshot(),skill=b.skills.find(k=>k.available),events=run.step({purchase:skill?{runId:b.runId,skillId:skill.id}:undefined,attune:b.attunementAvailable?{runId:b.runId,element:'earth'}:undefined}),s=run.snapshot(),a=s.creatures.find(a=>a.species==='stoneback');
  if(a?.state===stage&&s.status==='running'){
-  const e=BRIDGEBOUND_ANCHORS[a.anchor],f=sample(s,a.id,e,BRIDGEBOUND_V1.ingress,{reduced});
+  const e=BRIDGEBOUND_ANCHORS[a.anchor];if(e.side!==side)continue;const f=sample(s,a.id,e,BRIDGEBOUND_V1.ingress,{reduced});
   if(!f||a.targetable||a.attack!==null||events.some(ev=>ev.kind==='contact'&&(ev.sourceId===a.id||ev.targetId===a.id)))throw Error('Invalid actual ingress');
   if(f.progress>=threshold){frame=f;entry=e;break;}
  }
