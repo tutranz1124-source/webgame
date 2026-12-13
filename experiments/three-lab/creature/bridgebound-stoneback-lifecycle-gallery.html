@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Stoneback actual lifecycle review</title><style>body{margin:0;background:#171d25;color:#eee;font:14px system-ui}canvas{display:block}#label{position:absolute;top:12px;left:16px;pointer-events:none}</style></head><body><div id="label"></div><script type="module">
+import * as THREE from 'three';
+import {replayStonebackLifecycle} from './bridgebound-stoneback-lifecycle-replay.mjs';
+import {createBridgeboundStoneback} from './bridgebound-stoneback-model.mjs';
+const reduced=new URLSearchParams(location.search).get('reduced')==='1',rows=new Map(),ages=[0,12,27,54,69,83];
+let deathId=null,deathTick=null,finished=false;
+replayStonebackLifecycle(0,'earth',reduced,({snapshot:s,out})=>{
+ if(!rows.has('reaction'))for(const r of out.active)if(r.reaction?.weight>0){rows.set('reaction',{kind:'reaction',tick:s.tick,actorId:r.actorId,eventId:r.reaction.eventId,root:r.pose.root,yaw:r.pose.yaw,row:r});break;}
+ if(deathId===null&&out.captured.length){deathId=out.captured[0].actorId;deathTick=s.tick;}
+ for(const d of out.deaths)if(d.actorId===deathId&&ages.includes(s.tick-deathTick))rows.set('death-'+(s.tick-deathTick),{kind:'death',tick:s.tick,actorId:d.actorId,eventId:d.eventId,terminalEventId:d.terminalEventId,root:[d.position.x,0,d.position.y],yaw:d.yaw,row:d});
+ if(deathId!==null&&s.tick-deathTick>=84){finished=!out.deaths.some(d=>d.actorId===deathId);}
+ if(finished&&rows.has('reaction'))return false;
+});
+if(rows.size!==ages.length+1||!finished)throw Error('Missing natural reaction or complete death sequence');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x171d25);
+const model=createBridgeboundStoneback(THREE);scene.add(model.root);
+const floorGeo=new THREE.PlaneGeometry(220,220),floorMat=new THREE.MeshStandardMaterial({color:0x89898b,roughness:.94}),floor=new THREE.Mesh(floorGeo,floorMat);floor.rotation.x=-Math.PI/2;scene.add(floor);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(37,980/700,1,1400);
+scene.add(new THREE.HemisphereLight(0xd2ddeb,0x807770,2));const key=new THREE.DirectionalLight(0xffe0b5,2.5),fill=new THREE.DirectionalLight(0x9bbddd,1.4);scene.add(key,fill);
+window.drawLifecycle=name=>{
+ const x=rows.get(name);if(!x)throw Error('Unknown capture');
+ const ok=x.kind==='reaction'?model.updateReaction(x.row.pose,x.row.stance,x.row.reaction):model.updateDeath(x.row);
+ if(!ok||!model.root.visible)throw Error('Model rejected actual intent');
+ const [px,,pz]=x.root;floor.position.set(px,0,pz);const yaw=x.yaw+.65,distance=130;
+ camera.position.set(px+Math.sin(yaw)*distance,75,pz+Math.cos(yaw)*distance);camera.lookAt(px,16,pz);
+ key.position.set(px+60,100,pz+80);fill.position.set(px-80,50,pz-60);
+ scene.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(model.root,true);
+ renderer.render(scene,camera);
+ document.querySelector('#label').textContent='Stoneback · actual '+name+' · tick '+x.tick+(reduced?' · reduced':'');
+ return {name,kind:x.kind,tick:x.tick,actorId:x.actorId,eventId:x.eventId,terminalEventId:x.terminalEventId??null,root:x.root,yaw:x.yaw,reduced,fade:x.row.deathFade??0,min:b.min.toArray(),max:b.max.toArray(),drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+};
+window.drawLifecycle('reaction');document.body.dataset.ready='true';
+window.addEventListener('pagehide',()=>{model.dispose();floorGeo.dispose();floorMat.dispose();renderer.dispose();},{once:true});
+</script></body></html>
