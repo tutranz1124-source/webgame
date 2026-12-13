@@ -9,7 +9,7 @@ test('complete natural heavy lifecycle preserves real ingress, attack, reaction 
  for(const seed of [0,1,2])for(const element of ['fire','earth']){
   const id='complete-'+seed+'-'+element,run=new BridgeboundRun(id,seed,'breach'),control=new BridgeboundRun(id,seed,'breach');
   let state=null,last=null;
-  for(let i=0;i<18000;i++){
+  for(let i=0;i<24000;i++){
    const before=run.snapshot(),skill=before.skills.find(k=>k.available);
    const input={purchase:skill?{runId:id,skillId:skill.id}:undefined,attune:before.attunementAvailable?{runId:id,element}:undefined};
    const events=run.step(input),s=run.snapshot();assert.deepEqual(events,control.step(input));assert.deepEqual(s,control.snapshot());
