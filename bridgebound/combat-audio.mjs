@@ -18,8 +18,8 @@ export function contactSound(e){
 }
 // Deterministic mono noise/oscillation envelopes, peak-bounded, attack/release ramp.
 export function synthCombatSound(kind,sampleRate){
- const p=presets[kind];
- if(!p||!Number.isFinite(sampleRate)||sampleRate<8000||sampleRate>192000)throw RangeError('Invalid audio preset');
+ const p=Object.hasOwn(presets,kind)?presets[kind]:null;
+ if(!p||!Number.isInteger(sampleRate)||sampleRate<8000||sampleRate>192000)throw RangeError('Invalid audio preset');
  const [duration,start,end,noiseMix,level]=p,count=Math.ceil(duration*sampleRate);
  const samples=new Float32Array(count);let phase=0,noiseState=0x6d2b79f5,low=0;
  for(let i=0;i<count;i++){
@@ -33,6 +33,8 @@ export function synthCombatSound(kind,sampleRate){
    const envelope=Math.min(1,t/.004)*Math.min(1,(duration-t)/.018)*Math.exp(-5*u);
    samples[i]=Math.max(-.5,Math.min(.5,level*envelope*((1-noiseMix)*tone+noiseMix*(.55*low+.45*noise))));
  }
+ // Canonical positive-zero endpoints avoid signed-zero ambiguity and a final sample discontinuity.
+ samples[0]=0;samples[count-1]=0;
  return samples;
 }
 export function createCombatAudio({createContext=()=>new (globalThis.AudioContext??globalThis.webkitAudioContext)()}={}){
