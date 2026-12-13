@@ -3,7 +3,7 @@ name: 3D regression gate
 on:
   push:
     branches:
-      - dev/g15-b12-stoneback-review
+      - dev/g15-c19-stoneback-art-review
       - dev/engine-performance
       - integration/g03-engine-candidate
       - integration/g03-creature-candidate
@@ -71,16 +71,18 @@ jobs:
           echo "Expected checkout: $GITHUB_SHA; actual: $actual"
           test "$actual" = "$GITHUB_SHA"
       - name: Verify pinned owner candidate source parity
-        if: github.ref == 'refs/heads/dev/g15-b12-stoneback-review'
+        if: github.ref == 'refs/heads/dev/g15-c19-stoneback-art-review'
         shell: bash
         env:
           B_SOURCE: 'a036b5e8f04d8c60293a9efaadc17f0cca5a3f099c25fdab3106033424558e6b'
         run: |
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
           test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
-          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)src/core/bridgebound.ts' ':(exclude)src/core/feasibility.ts'
+          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)src/core/bridgebound.ts' ':(exclude)src/core/feasibility.ts' ':(exclude)experiments/three-lab/creature/bridgebound-stoneback-model.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-art.fixture.mjs'
           test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = '709c4ecf31d9d0fa6ed3f78ce9b922ed20c57960de41ba5407b2ff30e2b17cf1'
           test "$(git rev-parse HEAD:src/core/feasibility.ts)" = '58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-stoneback-model.mjs)" = '98d0abbeff585274d5e0796ce139a9d15ea222af5f8971d3df4291ee4d8ab355'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-stoneback-art.fixture.mjs)" = 'd8861978fc6a01c0634deee457f940c000b985d2d1b19d342c2195644e04efa5'
           echo "Exact B source and approved A09/A45 dependency blobs verified"
       - uses: actions/setup-node@v4
         with:
@@ -111,8 +113,8 @@ jobs:
       - name: TypeScript
         run: npm run typecheck
       - name: G15 actual A09 Stoneback and inherited combat presentation
-        if: github.ref == 'refs/heads/dev/g15-b12-stoneback-review'
-        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-elemental-frame.fixture.mjs experiments/three-lab/creature/g15-bridgebound-natural-ingress.fixture.mjs experiments/three-lab/creature/g15-bridgebound-crawler-combat.fixture.mjs experiments/three-lab/creature/g15-bridgebound-death.fixture.mjs experiments/three-lab/creature/g15-bridgebound-signatures.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback.fixture.mjs
+        if: github.ref == 'refs/heads/dev/g15-c19-stoneback-art-review'
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-elemental-frame.fixture.mjs experiments/three-lab/creature/g15-bridgebound-natural-ingress.fixture.mjs experiments/three-lab/creature/g15-bridgebound-crawler-combat.fixture.mjs experiments/three-lab/creature/g15-bridgebound-death.fixture.mjs experiments/three-lab/creature/g15-bridgebound-signatures.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-art.fixture.mjs
       - name: Native gameplay regression
         run: npm test
       - name: Native 3D and engine regression
