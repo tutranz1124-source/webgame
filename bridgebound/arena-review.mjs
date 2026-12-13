@@ -12,7 +12,7 @@ import {sampleBridgeboundCrawler} from './owner-pins/three-lab/creature/animatio
 import {sampleBridgeboundIngress} from './owner-pins/three-lab/creature/animation/bridgebound-ingress.mjs';
 import {createWarriorPresentation} from './warrior-presentation.mjs';
 import {advanceBridgeboundReactions} from '../experiments/three-lab/creature/animation/bridgebound-reactions.mjs';
-export function createArenaReview(container,rules,anchors,{activeSampler=sampleBridgeboundCrawler}={}){
+export function createArenaReview(container,rules,anchors,{activeSampler=sampleBridgeboundCrawler,onResize=()=>{}}={}){
   const bounds=rules.bounds,centerX=(bounds.minX+bounds.maxX)/2,centerZ=(bounds.minZ+bounds.maxZ)/2;
   const scene=new THREE.Scene();scene.background=new THREE.Color(0x12151b);
   const camera=new THREE.PerspectiveCamera(40,1,1,3000);
@@ -79,15 +79,17 @@ export function createArenaReview(container,rules,anchors,{activeSampler=sampleB
     camera.lookAt(target);camera.updateProjectionMatrix();
   }
   function resize(){
-    const rect=container.getBoundingClientRect();if(rect.width<1||rect.height<1)return;
-    const aspect=rect.width/rect.height;
+    // Canvas fills the content area, not the arena's border box.
+    const width=container.clientWidth,height=container.clientHeight;
+    if(width<1||height<1)return;
+    const aspect=width/height;
     const ratio=renderPixelRatio(quality,window.devicePixelRatio);
-    if(rect.width!==bufferWidth||rect.height!==bufferHeight||ratio!==bufferRatio){
-      renderer.setPixelRatio(ratio);renderer.setSize(rect.width,rect.height,false);
-      bufferWidth=rect.width;bufferHeight=rect.height;bufferRatio=ratio;
+    if(width!==bufferWidth||height!==bufferHeight||ratio!==bufferRatio){
+      renderer.setPixelRatio(ratio);renderer.setSize(width,height,false);
+      bufferWidth=width;bufferHeight=height;bufferRatio=ratio;
     }
     camera.aspect=aspect;
-    render(latest);
+    render(latest);onResize(qualityInfo());
   }
   function setQuality(value){
     renderPixelRatio(value,window.devicePixelRatio);

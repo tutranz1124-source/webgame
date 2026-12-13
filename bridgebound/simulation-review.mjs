@@ -103,7 +103,7 @@ function updateSignature(s){
   setText($('signature-state'),s.status!=='running'?'Run ended':!v.unlocked?'Learn Resonant Impact · level 5 · 2 points':v.charge===v.chargeRequired?'Ready · next eligible strike':v.charge+' / '+v.chargeRequired);
 }
 let arena=null;
-try{arena=createArenaReview($('arena-review'),BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS);$('arena-status').textContent='Live warrior and crawler combat · actual physical ingress';}
+try{arena=createArenaReview($('arena-review'),BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS,{onResize:q=>setText($('render-buffer'),q.width+' × '+q.height+' · '+q.pixelRatio+'×')});$('arena-status').textContent='Live warrior and crawler combat · actual physical ingress';}
 catch(error){$('arena-status').textContent='WebGL unavailable; authoritative telemetry remains available.';console.warn(error);}
 const qualitySelect=$('render-quality');
 qualitySelect.disabled=!arena;

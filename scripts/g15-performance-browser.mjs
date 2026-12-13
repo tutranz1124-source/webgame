@@ -18,9 +18,18 @@ try{
      await page.locator('.render-controls summary').click();
      assert.equal(await page.locator('#render-quality').inputValue(),'standard');
      await page.locator('#render-quality').selectOption(mode);
-     const buffer=await page.locator('#arena-review canvas').evaluate(c=>({w:c.width,h:c.height,cssW:c.clientWidth,cssH:c.clientHeight}));
      const ratio=mode==='light'?1:1.5;
-     assert.ok(Math.abs(buffer.w-buffer.cssW*ratio)<=2&&Math.abs(buffer.h-buffer.cssH*ratio)<=2);
+     const readBuffer=()=>page.locator('#arena-review canvas').evaluate(c=>({w:c.width,h:c.height,cssW:c.clientWidth,cssH:c.clientHeight,dpr:devicePixelRatio}));
+     // ResizeObserver and layout changes may finish after the select event.
+     try{
+       await page.waitForFunction(r=>{
+         const c=document.querySelector('#arena-review canvas');
+         return c&&c.clientWidth>0&&c.clientHeight>0&&Math.abs(c.width-c.clientWidth*r)<=1&&Math.abs(c.height-c.clientHeight*r)<=1;
+       },ratio,{timeout:10000});
+     }catch(e){console.error('G15_P2_BUFFER_MISMATCH',mode,await readBuffer());throw e;}
+     const buffer=await readBuffer();
+     assert.equal(buffer.dpr,2);
+     assert.ok(Math.abs(buffer.w-buffer.cssW*ratio)<=1&&Math.abs(buffer.h-buffer.cssH*ratio)<=1,JSON.stringify({mode,ratio,buffer}));
      await page.locator('.render-controls summary').click();
      await page.getByRole('button',{name:'Start simulation',exact:true}).click();
      await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).tick>=120,{},{timeout:90000});
@@ -42,7 +51,9 @@ try{
      await page.getByRole('button',{name:'Pause',exact:true}).click();
      const before=JSON.parse(await page.locator('#telemetry').textContent());
      await page.locator('.render-controls summary').click();
-     await page.locator('#render-quality').selectOption(mode==='light'?'standard':'light');
+     const switched=mode==='light'?'standard':'light',switchedRatio=switched==='light'?1:1.5;
+     await page.locator('#render-quality').selectOption(switched);
+     await page.waitForFunction(r=>{const c=document.querySelector('#arena-review canvas');return c&&Math.abs(c.width-c.clientWidth*r)<=1&&Math.abs(c.height-c.clientHeight*r)<=1;},switchedRatio,{timeout:10000});
      const after=JSON.parse(await page.locator('#telemetry').textContent());
      assert.deepEqual(after,before);assert.deepEqual(errors,[]);
      rows.push({mode,buffer,...result});
