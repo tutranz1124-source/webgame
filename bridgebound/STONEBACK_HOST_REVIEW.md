@@ -1,0 +1,6 @@
+# Isolated D Stoneback view-host review
+This branch descends from the exact B20 A09 native review, not the accepted P2 runtime. B20 owner explicitly permits this isolated receipt-linked host review. No C model imported; the factory in the native test is a resource-lifecycle test double, NOT a rendered rig. No visual/death/grip/bridge clearance acceptance.
+
+Call step(snapshot, completeEvents) from tick zero and then every authoritative tick. The adapter joins B's complete presentation result, maintains one view per actor ID, transitions ingress/active/death without allocating another view for the same actor, removes absent/expired views, rejects gaps, clears on reset/dispose. C's eventual factory must explicitly return true from active/ingress/death after applying the approved corresponding frame, or fail closed. The caller must give terminal seconds only when visible and focused; the adapter ages actual captures independently of gameplay. No authority to change root, yaw, timing, damage or XP.
+
+Remaining: approved A19/B lifecycle compatibility; actual C reaction/death geometry and real bridge clearance; approved C factory integration; natural WebGL capture and human review. P2 stays unchanged.
