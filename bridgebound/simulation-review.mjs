@@ -57,6 +57,28 @@ function movement(){
   host.setMovement(x,y);
 }
 function clearMovement(){keys.clear();held.clear();movement();}
+// Terminal visuals own a bounded presentation-only RAF. No call to host.advance.
+let terminalFrame=null,terminalTime=null;
+function stopTerminal(){
+  if(terminalFrame!==null)cancelAnimationFrame(terminalFrame);
+  terminalFrame=null;terminalTime=null;
+}
+function scheduleTerminal(s){
+  if(s?.status!=='defeat'||s.paused||!arena?.needsTerminalFrame()||document.hidden){stopTerminal();return;}
+  if(terminalFrame===null)terminalFrame=requestAnimationFrame(terminalLoop);
+}
+function terminalLoop(now){
+  terminalFrame=null;
+  const s=host.snapshot();
+  if(s?.status!=='defeat'||s.paused||document.hidden||!arena?.needsTerminalFrame()){stopTerminal();return;}
+  try{
+    if(terminalTime!==null&&arena.advanceTerminal((now-terminalTime)/1000)){
+      const t=JSON.parse($('telemetry').textContent);
+      if(t.runId===s.runId&&t.tick===s.tick){t.visual=arena.diagnostics();$('telemetry').textContent=JSON.stringify(t,null,2);}
+    }
+    terminalTime=now;scheduleTerminal(s);
+  }catch(error){stopTerminal();$('arena-status').textContent='Terminal presentation stopped: '+error.message;console.error(error);}
+}
 const host=createRunHost({
   onStep(s,events){
     arena?.step(s,events);hud.consume(s,events);result.consume(s,events);
@@ -74,8 +96,9 @@ const host=createRunHost({
     $('start').disabled=!!s;$('pause').disabled=!s||s.status!=='running';$('restart').disabled=!s;
     $('state').textContent=s?s.status+(s.paused?' / paused':''):'Not started';
     $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,purchases,element:s.element,attunementAvailable:s.attunementAvailable,secondary,guardHits,wardHits,availableSkillPoints:s.availableSkillPoints,skills:s.skills.map(n=>({id:n.id,owned:n.owned})),cursor:host.diagnostics().cursor,visual:arena?.diagnostics()??null,hud:hud.diagnostics(),result:result.diagnostics()},null,2):'';
+    scheduleTerminal(s);
   },
-  onError(error){$('state').textContent='Simulation stopped: '+error.message;hud.render(host.snapshot());$('pause').disabled=true;}
+  onError(error){stopTerminal();$('state').textContent='Simulation stopped: '+error.message;hud.render(host.snapshot());$('pause').disabled=true;}
 });
 function fresh(){
   clearMovement();outgoing=incoming=admitted=purchases=secondary=guardHits=wardHits=0;manualPaused=false;$('skill-feedback').textContent='Earn XP through combat to unlock skills.';
@@ -99,5 +122,5 @@ window.addEventListener('keyup',e=>{if(keys.delete(e.key))movement();});
 window.addEventListener('blur',()=>{clearMovement();host.setPause('blur',true);});
 window.addEventListener('focus',()=>host.setPause('blur',false));
 document.addEventListener('visibilitychange',()=>{clearMovement();host.setPause('hidden',document.hidden);});
-window.addEventListener('pagehide',event=>{clearMovement();host.setPause('hidden',true);if(!event.persisted){arena?.dispose();arena=null;host.dispose();}});
+window.addEventListener('pagehide',event=>{clearMovement();host.setPause('hidden',true);if(!event.persisted){stopTerminal();arena?.dispose();arena=null;host.dispose();}});
 window.addEventListener('pageshow',()=>host.setPause('hidden',document.hidden));
