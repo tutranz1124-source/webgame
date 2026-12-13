@@ -24,7 +24,7 @@ const scene=new THREE.Scene();scene.background=new THREE.Color(0x171d25);
 const model=createBridgeboundStoneback(THREE);scene.add(model.root);if(!model.update(frame))throw Error('Model rejected intent');scene.updateMatrixWorld(true);
 const bounds=new THREE.Box3().setFromObject(model.root,true),center=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3());
 const floorGeo=new THREE.PlaneGeometry(220,220),floorMat=new THREE.MeshStandardMaterial({color:0x89898b,roughness:.94}),floor=new THREE.Mesh(floorGeo,floorMat);
-floor.rotation.x=-Math.PI/2;floor.position.set(frame.root[0],-.05,frame.root[2]);scene.add(floor);
+floor.rotation.x=-Math.PI/2;floor.position.set(frame.root[0],0,frame.root[2]);scene.add(floor);
 const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);document.body.append(renderer.domElement);
 const camera=new THREE.PerspectiveCamera(37,980/700,1,1400),yaw=frame.yaw+.65+(angle==='back'?Math.PI:0),distance=Math.max(115,size.length()*1.8);
 camera.position.set(center.x+Math.sin(yaw)*distance,center.y+distance*.42,center.z+Math.cos(yaw)*distance);camera.lookAt(center);
@@ -32,6 +32,6 @@ const [x,y,z]=frame.root;scene.add(new THREE.HemisphereLight(0xd2ddeb,0x807770,2
 const fill=new THREE.DirectionalLight(0x9bbddd,1.4);fill.position.set(x-80,50,z-60);scene.add(fill);
 renderer.render(scene,camera);
 document.querySelector('#label').textContent='Stoneback · actual '+phase+' · tick '+chosen.tick+(reduced?' · reduced':'');
-document.body.dataset.evidence=JSON.stringify({...chosen,phase,angle,reduced,min:bounds.min.toArray(),max:bounds.max.toArray(),drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles});
+document.body.dataset.evidence=JSON.stringify({...chosen,phase,angle,reduced,floorY:floor.position.y,min:bounds.min.toArray(),max:bounds.max.toArray(),drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles});
 document.body.dataset.ready='true';window.addEventListener('pagehide',()=>{model.dispose();floorGeo.dispose();floorMat.dispose();renderer.dispose();},{once:true});
 </script></body></html>
