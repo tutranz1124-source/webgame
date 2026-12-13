@@ -3,7 +3,7 @@ name: 3D regression gate
 on:
   push:
     branches:
-      - dev/g15-b-advanced-lifecycle-review
+      - dev/g15-b-motion-quality-full-review
   workflow_dispatch:
 
 permissions:
@@ -62,14 +62,14 @@ jobs:
           echo "Expected checkout: $GITHUB_SHA; actual: $actual"
           test "$actual" = "$GITHUB_SHA"
       - name: Verify pinned owner candidate source parity
-        if: github.ref == 'refs/heads/dev/g15-b-advanced-lifecycle-review'
+        if: github.ref == 'refs/heads/dev/g15-b-motion-quality-full-review'
         shell: bash
         env:
-          B_SOURCE: '6ff3ce2c278e418281075e27bdb2a509456dc558e2736f2a176d3e2e9fe63bf8'
+          B_SOURCE: '494704fc421f5cb4af52a8865ff4c89a47d2af514dd60d351e1bfad0060af1f3'
         run: |
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
           test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
-          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)src/core/bridgebound.ts' ':(exclude)src/core/feasibility.ts' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-advanced.fixture.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-complete.fixture.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-stance.fixture.mjs'
+          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml'
           test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = 'aecc1b8cea5c3ea72f3a8e8b9faaf754b6d07c9b580590ddd218e3fcf39a4025'
           test "$(git rev-parse HEAD:src/core/feasibility.ts)" = '58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-stoneback-advanced.fixture.mjs)" = '7de08096bd8a566a0a4f19e430ea21ec54e27486b72afd62a5b8ce0e5f51e365'
@@ -104,9 +104,9 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: TypeScript
         run: npm run typecheck
-      - name: G15 actual A19 complete Stoneback lifecycle and inherited combat presentation
-        if: github.ref == 'refs/heads/dev/g15-b-advanced-lifecycle-review'
-        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-elemental-frame.fixture.mjs experiments/three-lab/creature/g15-bridgebound-natural-ingress.fixture.mjs experiments/three-lab/creature/g15-bridgebound-crawler-combat.fixture.mjs experiments/three-lab/creature/g15-bridgebound-death.fixture.mjs experiments/three-lab/creature/g15-bridgebound-signatures.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-ingress.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-ingress.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-gait.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-gait.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-stance.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-stance.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-complete.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-complete.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-advanced.fixture.mjs
+      - name: G15 actual A19 complete Stoneback motion quality and inherited combat presentation
+        if: github.ref == 'refs/heads/dev/g15-b-motion-quality-full-review'
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-elemental-frame.fixture.mjs experiments/three-lab/creature/g15-bridgebound-natural-ingress.fixture.mjs experiments/three-lab/creature/g15-bridgebound-crawler-combat.fixture.mjs experiments/three-lab/creature/g15-bridgebound-death.fixture.mjs experiments/three-lab/creature/g15-bridgebound-signatures.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-ingress.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-ingress.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-gait.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-gait.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-stance.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-stance.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-complete.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-complete.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-advanced.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-turn.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-turn.fixture.mjs
       - name: Native gameplay regression
         run: npm test
       - name: Native 3D and engine regression
