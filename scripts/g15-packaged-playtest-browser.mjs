@@ -50,8 +50,19 @@ try{
  for(const [name,width,height] of [['compact',320,640],['portrait',390,844],['desktop',1280,800]]){
    await page.setViewportSize({width,height});
    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-   const layout=await page.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,arena:document.querySelector('#arena-review').getBoundingClientRect().height}));
-   assert.ok(layout.scroll<=layout.width&&layout.arena>=300,name);
+   const layout=await page.evaluate(()=>{
+     const box=s=>{const r=document.querySelector(s).getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
+     const ids=[...document.querySelectorAll('[id]')].map(e=>e.id);
+     return {width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,arena:box('#arena-review'),combat:box('.combat-column'),build:box('.build-column'),move:box('.movement-controls'),guide:box('.build-guide'),duplicates:ids.length-new Set(ids).size,
+       choiceButtons:[...document.querySelectorAll('.skill-card button')].map(e=>({width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height,scroll:e.scrollWidth,client:e.clientWidth}))};
+   });
+   assert.ok(layout.scroll<=layout.width&&layout.arena.height>=300,name);
+   assert.equal(layout.duplicates,0);
+   assert.ok(layout.move.top>=layout.arena.bottom,name+' controls below combat');
+   assert.ok(layout.choiceButtons.length===5&&layout.choiceButtons.every(b=>b.width>0&&b.height>=44&&b.scroll<=b.client+1),name+' all choices reachable');
+   if(width>=980)assert.ok(layout.build.left>=layout.combat.right&&Math.abs(layout.build.top-layout.combat.top)<20,name+' side-by-side combat and build');
+   else assert.ok(layout.build.top>=layout.combat.bottom&&layout.guide.top>=layout.move.bottom,name+' reading order');
+   console.log('G15_P2_LAYOUT',name,JSON.stringify(layout));
    await page.screenshot({path:out+'/packaged-'+name+'.png',fullPage:true});
  }
  assert.deepEqual(await page.evaluate(()=>[Object.entries(localStorage),Object.entries(sessionStorage)]),[[['p2-sentinel','keep']],[['p2-sentinel','keep']]]);

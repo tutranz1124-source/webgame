@@ -18,3 +18,6 @@ From the exact candidate, run `npm ci` then `npx vite build --config vite.p2-pla
 
 ## Acceptance
 Native, built browser, live WebGL gates must all pass on the exact review candidate. Human feedback is a separate gate; no invented subjective GO. P2 only: Gauntlets, Fire/Earth, crawler. Stoneback, riposte, other weapons, production promotion and save migration remain out of scope. Main/Pages must not be modified. Report unresolved visual issues, blocked gates and exact SHA before integration.
+
+## Combat-first layout review
+Desktop widths from 980px use a separate build column alongside the live combat viewport. Narrow screens keep combat and movement first, then guidance and skills; 360–979px show compact paired cards, below 360px cards stack. All choices retain their original controls and descriptions. Confirm that the desktop panel remains usable at short heights, the mobile viewport does not overflow, and the build column does not obscure combat. The camera, lighting, actor geometry and authoritative state are unchanged; visual asset redesign belongs to C.

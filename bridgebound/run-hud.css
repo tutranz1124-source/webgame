@@ -55,3 +55,47 @@
 .run-controls #start:not(:disabled){background:#55452f;border-color:#b5a06a;color:#fff0cf}
 .move-pad button:active{background:#55452f;border-color:#d0ad72}
 @media(max-width:480px){.playtest-scope{font-size:.72rem}.run-controls .orbit{gap:5px}.run-controls button{font-size:.76rem}}
+
+/* Combat-first P2 workspace. Preserve DOM reading order, all choices and existing IDs. */
+.run-layout,.combat-column,.build-column{min-width:0}
+.run-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start}
+.combat-column .run-hud{margin:0 0 8px}
+.run-controls{margin-bottom:10px}
+.combat-arena{background:#101722;border-color:#5b5448;border-bottom-left-radius:0;border-bottom-right-radius:0}
+.combat-feedback{border:1px solid #5b5448;border-top:0;border-radius:0 0 8px 8px;min-height:34px}
+.build-column .build-guide{margin:0 0 8px}
+.build-column .skill-tray{margin-top:8px}
+.build-column .skill-options{grid-template-columns:minmax(0,1fr)}
+.build-column .skill-card{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;padding:8px 10px;background:#1b1e25}
+.build-column .skill-card p{margin:2px 0;line-height:1.35}
+.build-column .skill-card[data-suggested=true]{outline-offset:0;background:#29271f}
+.build-column .skill-card button{min-height:44px;font-size:.85rem}
+.build-column .skill-tray-head h2{font-size:.96rem}
+.build-column .result-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.build-column .run-result{margin:8px 0;padding:12px}
+#arena-status{min-height:1.2em}
+.movement-controls label{min-height:36px;display:flex;align-items:center;gap:6px}
+.audio-controls button,.build-guide button{min-height:44px}
+@media(min-width:980px){
+  .run-shell{width:min(1360px,100%)}
+  .run-layout{grid-template-columns:minmax(0,1fr) minmax(300px,360px);gap:16px}
+  .combat-arena{height:clamp(330px,54dvh,560px)}
+  .combat-column{position:sticky;top:8px}
+}
+@media(max-height:700px){.combat-column{position:static}}
+@media(max-width:979px){.build-column .skill-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:359px){.build-column .skill-options{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){
+  .run-layout{gap:6px}
+  .run-controls{margin-bottom:7px}
+  .movement-controls{margin:4px 0;gap:4px}
+  .movement-controls label{min-height:30px}
+  .audio-controls{margin:4px 0;gap:5px}
+  .build-column .skill-tray{padding:8px}
+  .build-column .skill-options{gap:6px;margin:6px 0}
+  .build-column .skill-card{padding:7px;gap:2px}
+  .build-column .skill-card h3{font-size:.86rem}
+  .build-column .skill-card p{font-size:.72rem}
+  .build-column .skill-card button{font-size:.75rem;line-height:1.25;padding:4px}
+  .build-column .result-stats dt{font-size:.72rem}
+}
