@@ -757,3 +757,89 @@ test('earned Counter Punch survives pause and misses, expires exactly, and can r
   }
   console.log('G15_COUNTER_LIFECYCLE',JSON.stringify(rows));
 });
+
+test('matched earned mastery policies measure enemy pressure and heavy recovery opportunity',()=>{
+  // Strict priority means points are banked for a more expensive next node.
+  // These are comparisons, not claims of equal cost or a final balance target.
+  const policies={
+    bank:[],counterOnly:['counterPunch'],resonanceOnly:['resonantImpact'],
+    counterFirst:['counterPunch','resonantImpact'],resonanceFirst:['resonantImpact','counterPunch']
+  };
+  const rows=[];
+  for(const seed of [0,1,2])for(const element of ['fire','earth'])for(const [policy,extra] of Object.entries(policies)){
+    const run=new BridgeboundRun('mastery-'+seed+'-'+element,seed,'breach');
+    const order=['doubleStrike','ironGuard',...extra],purchased=[],purchaseTicks={};
+    const actors=new Map(),killed=new Set();
+    let pressureTicks=0,killLifetimeTicks=0,killCombatTicks=0,contactCount=0,
+      enemyStarts=0,bonus=0,signature=0,mitigated=0,incoming=0,spent=0,earnedXp=0,elite=null;
+    for(let i=0;i<18000;i++){
+      const p=run.snapshot(),next=order.find(id=>!p.skills.find(k=>k.id===id).owned);
+      const skill=p.skills.find(k=>k.id===next&&k.available);
+      const es=run.step({purchase:skill?{runId:p.runId,skillId:skill.id}:undefined,
+        attune:p.attunementAvailable?{runId:p.runId,element}:undefined});
+      const q=run.snapshot();
+      for(const e of es){
+        if(e.kind==='skillPurchased'){
+          assert.equal(e.skillId,order[purchased.length]);
+          assert.ok(skill&&skill.cost<=p.availableSkillPoints);
+          purchased.push(e.skillId);purchaseTicks[e.skillId]=e.tick;spent+=e.cost;
+        }
+        if(e.kind==='ingress'&&e.state==='active'){
+          assert.ok(!actors.has(e.actorId));
+          const a=q.creatures.find(a=>a.id===e.actorId);
+          assert.ok(a&&a.targetable);
+          actors.set(e.actorId,{species:a.species,admit:e.tick,first:null,contacts:0,bonus:0,recovery:0});
+        }
+        if(e.kind==='attackStarted'&&e.sourceId!==0)enemyStarts++;
+        if(e.kind==='contact'&&e.targetId===0){mitigated+=e.mitigatedDamage;incoming+=e.hpDamage;}
+        if(e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0){
+          const a=actors.get(e.targetId);assert.ok(a&&!killed.has(e.targetId));
+          a.first??=e.tick;a.contacts++;a.bonus+=e.counterBonus;a.recovery+=e.recoveryBonus;
+          bonus+=e.counterBonus;contactCount++;
+        }
+        if(e.kind==='signatureDamage'||e.kind==='elementDamage'){
+          const a=actors.get(e.actorId);assert.ok(a&&!killed.has(e.actorId));
+          a.first??=e.tick;if(e.kind==='signatureDamage')signature+=e.hpDamage;
+        }
+        if(e.kind==='kill'){
+          const a=actors.get(e.actorId);assert.ok(a&&a.first!==null&&!killed.has(e.actorId));
+          killed.add(e.actorId);earnedXp+=e.xp;
+          const lifetime=e.tick-a.admit,combat=e.tick-a.first;
+          assert.ok(lifetime>=combat&&combat>=0);
+          killLifetimeTicks+=lifetime;killCombatTicks+=combat;
+          if(a.species==='stoneback'){
+            assert.equal(elite,null);
+            elite={lifetime,combat,contacts:a.contacts,counterBonus:a.bonus,recoveryBonus:a.recovery};
+          }
+        }
+      }
+      // End-of-tick targetable actor count integrated over actual simulation time.
+      pressureTicks+=q.creatures.filter(a=>a.targetable).length;
+      assert.equal(q.xp,earnedXp);assert.equal(q.kills,killed.size);
+      assert.equal(q.availableSkillPoints,q.earnedSkillPoints-spent);
+      assert.equal(q.player.hp,R.player.hp-incoming);
+      if(q.status==='defeat')break;
+    }
+    const q=run.snapshot();
+    assert.deepEqual(purchased,order);
+    assert.ok(elite&&killed.size>0&&pressureTicks>0);
+    assert.equal(pressureTicks,killLifetimeTicks+[...actors].filter(([id])=>!killed.has(id))
+      .reduce((n,[,a])=>n+q.tick-a.admit+1,0));
+    if(!extra.includes('counterPunch'))assert.equal(bonus,0);
+    if(!extra.includes('resonantImpact'))assert.equal(signature,0);
+    rows.push({seed,element,policy,tick:q.tick,hp:q.player.hp,kills:q.kills,spent,
+      purchaseTicks,pressureTicks,killCombatTicks,contactCount,enemyStarts,bonus,signature,mitigated,elite});
+  }
+  assert.equal(rows.length,30);
+  // Guard the comparison design, not a specific tuning outcome.
+  for(const seed of [0,1,2])for(const element of ['fire','earth']){
+    const matched=rows.filter(r=>r.seed===seed&&r.element===element);
+    assert.equal(new Set(matched.map(r=>r.purchaseTicks.doubleStrike)).size,1);
+    assert.equal(new Set(matched.map(r=>r.purchaseTicks.ironGuard)).size,1);
+    const c=matched.find(r=>r.policy==='counterFirst'),e=matched.find(r=>r.policy==='resonanceFirst');
+    assert.equal(c.spent,e.spent);
+    assert.ok(c.purchaseTicks.counterPunch<e.purchaseTicks.counterPunch);
+    assert.ok(e.purchaseTicks.resonantImpact<c.purchaseTicks.resonantImpact);
+  }
+  console.log('G15_MASTERY_POLICY_MATRIX',JSON.stringify(rows));
+});
