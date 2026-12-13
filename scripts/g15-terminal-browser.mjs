@@ -12,10 +12,10 @@ try{
  await page.waitForFunction(()=>{const el=document.querySelector('#telemetry');return el.textContent&&JSON.parse(el.textContent).result!==null;},{},{timeout:240000});
  const terminal=await read(),r=terminal.result;
  assert.equal(terminal.hp,0);assert.equal(r.runId,terminal.runId);assert.equal(r.tick,terminal.tick);
- assert.equal(r.cursor,terminal.cursor);assert.equal(r.kills,terminal.kills);assert.equal(r.xp,terminal.xp);assert.ok(r.taken>0);
+ assert.equal(r.cursor,terminal.cursor);assert.equal(r.kills,terminal.kills);assert.equal(r.xp,terminal.xp);assert.ok(r.taken>0);assert.equal(r.totalDamage,r.dealt+r.secondary+r.signatureDamage);assert.equal(r.blocked,r.guard+r.ward);
  assert.ok(await page.locator('#run-result').isVisible());
  assert.equal(await page.locator('#result-time').textContent(),r.time);
- for(const k of ['kills','level','xp','dealt','taken','blocked'])assert.equal(await page.locator('#result-'+k).textContent(),String(r[k]));
+ for(const k of ['kills','level','xp','dealt','totalDamage','taken','blocked','guard','ward','secondary','signatureDamage','signatureReleases'])assert.equal(await page.locator('#result-'+k).textContent(),String(r[k]));
  assert.ok(await page.getByRole('button',{name:'Pause',exact:true}).isDisabled());
  assert.equal(await page.locator('.skill-card button:not(:disabled)').count(),0);
  assert.equal(terminal.visual.fatal.heroCaptured,1);
