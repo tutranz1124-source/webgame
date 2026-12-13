@@ -25,3 +25,5 @@ D12 exact transfers: A04 core `761ade390018b5be0ad4fb4b5fb2eab925a8434d3872b8564
 D13: B10 exact fatal capture/sample `06be27dfa879b8f89bec4eb86aa6249f8a15904ff5618930582437afce79621f` and C14 exact crawler model `d92eb5b6b8163951e5063241ff553649833c0ecf12efa6e03f1ebf3ffe8fde25` approved scoped native, transferred unchanged. C15 palette deliberately separate.
 
 D14: exact A05 core `486f2137bff8ab66ea1c07881b12e2b6ef425d013bd5beaa4e0d6b8cac2f4a2d`, tests `e00aa8ef9f0c723719684b19e81f2d31fb63ac3accbb0bd70a6110efd6ca81b6`, B11 signatures `29ab77a93682e8848c2695e3511d4201ce3472947da7912ad4b539336591fe43`. No A09/B12 elite or B13 combo transfer.
+
+D15: C18 approved warrior art `18ffefa9e9091aa346e43f454514167b8fb54b94fcfbe9ac5aea22e3fccae9fe`, C15 approved crawler art `1052861925c07455e0267729688924e07fa354380c62c5d87d04f6dbdfe12cd5`, B13 paired pose/frame `02208d2594720ed510f685139824d902a3a495d9d927907d99e8b7de4e5f229b` / `a11367d1fd42635c140ed61d474cf8d28373ab5511a897a979d1c55886e4ecad`. Exact bytes, no A05 combat changes. C17 HOLD superseded by C18; B14 pending, not transferred.
