@@ -49,6 +49,7 @@ try{
  assert.ok(frame.samples===30&&Number.isFinite(frame.p95)&&frame.p95>=0);
  for(const [name,width,height] of [['compact',320,640],['portrait',390,844],['desktop',1280,800]]){
    await page.setViewportSize({width,height});
+   await page.evaluate(()=>window.scrollTo(0,0));
    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
    const layout=await page.evaluate(()=>{
      const box=s=>{const r=document.querySelector(s).getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
