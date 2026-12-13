@@ -13,7 +13,7 @@ try{
    const arena=createArenaReview(container,R,BRIDGEBOUND_ANCHORS);
    const run=new BridgeboundRun('actual-active-review',0),captures=[],counts={climb:0,admission:0,punch:0,bite:0,stagger:0};
    const has=name=>captures.some(c=>c.name===name);
-   const save=(name,s)=>{arena.render(s);const d=arena.diagnostics();captures.push({name,tick:s.tick,diag:d,png:container.querySelector('canvas').toDataURL('image/png')});};
+   const save=(name,s,events)=>{arena.render(s);const d=arena.diagnostics();captures.push({name,tick:s.tick,diag:d,contacts:events.filter(e=>e.kind==='contact'&&e.hpDamage>0).map(e=>({eventId:e.eventId,sourceId:e.sourceId,targetId:e.targetId})),png:container.querySelector('canvas').toDataURL('image/png')});};
    try{
     arena.render(run.snapshot());
     for(let i=0;i<3600;i++){
@@ -24,12 +24,12 @@ try{
       const bite=events.some(e=>e.kind==='contact'&&e.targetId===0&&e.hpDamage>0);
       const stagger=events.some(e=>e.kind==='attackInterrupted');
       for(const [name,yes] of Object.entries({climb,admission,punch,bite,stagger}))if(yes)counts[name]++;
-      if(climb&&!has('climb'))save('climb',s);
-      if(admission&&!has('admission'))save('admission',s);
+      if(climb&&!has('climb'))save('climb',s,events);
+      if(admission&&!has('admission'))save('admission',s,events);
       // Prefer a noninterrupting punch, then capture a separate actual stagger.
-      if(punch&&!stagger&&!has('punch'))save('punch',s);
-      if(bite&&!has('bite'))save('bite',s);
-      if(stagger&&!has('stagger'))save('stagger',s);
+      if(punch&&!stagger&&!has('punch'))save('punch',s,events);
+      if(bite&&!has('bite'))save('bite',s,events);
+      if(stagger&&!has('stagger'))save('stagger',s,events);
       if(captures.length===5)break;
     }
     return {captures,counts};
@@ -44,6 +44,11 @@ try{
  assert.ok(captures.find(c=>c.name==='admission').diag.crawlers.admissions>0);
  assert.ok(captures.find(c=>c.name==='punch').diag.crawlers.reactionFrames>0);
  assert.ok(captures.find(c=>c.name==='bite').diag.crawlers.contactFrames>0);
+ for(const name of ['punch','bite','stagger']){
+  const c=captures.find(c=>c.name===name),p=c.diag.paired;
+  assert.ok(p.instances>0&&p.instances<=32&&p.cursor===c.diag.cursor);
+  assert.ok(p.rows.some(r=>r.source&&r.target&&r.age===0&&c.contacts.some(e=>e.eventId===r.eventId&&e.sourceId===r.sourceId&&e.targetId===r.targetId)));
+ }
  assert.equal(new Set(captures.map(c=>c.png)).size,5);
  console.log('G15_D09_REAL_ACTIVE_BROWSER',captures.map(({png,...c})=>c));
 }finally{await browser.close();}
