@@ -8,7 +8,13 @@ export function createBridgeboundStoneback(THREE){
  const own=r=>(owned.push(r),r);
  function dispose(){if(disposed)return;disposed=true;root.removeFromParent();root.clear();for(const r of owned)r.dispose();}
  try{
-  const stone=own(new THREE.MeshStandardMaterial({color:0x59635c,roughness:.88})),plate=own(new THREE.MeshStandardMaterial({color:0x343e44,roughness:.76})),edge=own(new THREE.MeshStandardMaterial({color:0x9a865d,roughness:.72})),flesh=own(new THREE.MeshStandardMaterial({color:0x53463c,roughness:.88})),eye=own(new THREE.MeshStandardMaterial({color:0xd7a460,roughness:.6}));
+  // Original mineral/forged-metal palette. Faceted surfaces use existing
+  // geometry; shared materials retain the original per-actor resource budget.
+  const stone=own(new THREE.MeshStandardMaterial({color:0x84917c,roughness:.93,flatShading:true}));
+  const plate=own(new THREE.MeshStandardMaterial({color:0x50677a,roughness:.63,metalness:.18,flatShading:true}));
+  const edge=own(new THREE.MeshStandardMaterial({color:0xd3a35b,roughness:.72,metalness:.1,flatShading:true}));
+  const flesh=own(new THREE.MeshStandardMaterial({color:0x685044,roughness:.94}));
+  const eye=own(new THREE.MeshStandardMaterial({color:0xffce80,roughness:.6}));
   const rock=own(new THREE.IcosahedronGeometry(1,1)),ball=own(new THREE.SphereGeometry(1,12,8)),rod=own(new THREE.CylinderGeometry(.8,1,1,10));
   // Segment +Y is distal (ankle). Keep the upper calf bulk, taper the ankle
   // radius to 2.08 at a solved foot center of 2.4 above the floor.
