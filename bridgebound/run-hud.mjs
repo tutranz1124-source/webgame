@@ -23,9 +23,11 @@ export function createRunHud(document,rules){
      switch(e.kind){
        case 'contact':
          if(e.result==='miss')feedback=e.sourceId===0?'Strike missed.':'Crawler attack missed.';
-         else if(e.targetId===0)feedback='Damage received: '+e.hpDamage+(e.mitigatedDamage>0?' · '+e.mitigatedDamage+' blocked':'');
+         else if(e.targetId===0)feedback='Damage received: '+e.hpDamage+(e.mitigatedDamage>0?' · '+e.mitigatedDamage+' blocked'+(e.earthMitigation>0?' · Earth ward':'')+(e.guardMitigation>0?' · Iron Guard':''):'');
          else if(e.sourceId===0)feedback=(e.windowId===1?'Follow-up':'Strike')+' · '+e.hpDamage+' damage';
          break;
+       case 'elementSelected':feedback=e.element==='fire'?'Fire attuned.':'Earth attuned.';break;
+       case 'elementDamage':feedback='Burn · '+e.hpDamage+' damage';break;
        case 'attackInterrupted':feedback='Crawler windup interrupted.';break;
        case 'kill':feedback='Creature defeated · +'+e.xp+' XP';break;
        case 'defeat':feedback='Defeated. Restart to begin a new run.';break;
