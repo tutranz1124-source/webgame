@@ -8,13 +8,13 @@ import {sampleBridgeboundStonebackGait as gait} from './animation/bridgebound-st
 import {sampleBridgeboundStonebackStance as stance} from './animation/bridgebound-stoneback-stance.mjs';
 
 test('C25 actual B17/B18 gait targets drive articulated Stoneback geometry',()=>{
- const phases=new Set(),stats={frames:0,contacts:0,starts:0,bonuses:0,maxArmLengthError:0,maxLegLengthError:0,minY:Infinity,below:0,vertices:0,maxDepth:0,belowByMesh:{},maxTargetError:0,maxSocketPositionError:0,maxSocketRotationError:0,socketChecks:0,liftedFeet:0,lockedFeet:0,maxAnchorError:0,reducedFrames:0,maxFootStep:0,consecutiveLocks:0,maxLockedDrift:0};
+ const phases=new Set(),stats={frames:0,contacts:0,starts:0,bonuses:0,maxArmLengthError:0,maxLegLengthError:0,minY:Infinity,below:0,vertices:0,maxDepth:0,belowByMesh:{},maxTargetError:0,maxSocketPositionError:0,maxSocketRotationError:0,socketChecks:0,liftedFeet:0,lockedFeet:0,maxAnchorError:0,reducedFrames:0,maxFootStep:0,consecutiveLocks:0,maxLockedDrift:0,stepByPhase:{},maxStepDetail:null,largeSteps:[]};
  const v=new THREE.Vector3(),box=new THREE.Box3(),scene=new THREE.Scene();
  for(const seed of [0,1,2])for(const element of ['fire','earth'])for(const reduced of [false,true]){
   const run=new BridgeboundRun('heavy-'+seed+'-'+element,seed,'breach'),control=new BridgeboundRun('heavy-'+seed+'-'+element,seed,'breach');
   let state=null,gaitState=null,stanceState=null,priorFeet=null;const model=createBridgeboundStoneback(THREE);scene.add(model.root);
   try{
-   for(let i=0;i<18000;i++){
+   for(let i=0;i<24000;i++){
     const before=run.snapshot(),skill=before.skills.find(k=>k.available);
     const input={purchase:skill?{runId:before.runId,skillId:skill.id}:undefined,attune:before.attunementAvailable?{runId:before.runId,element}:undefined};
     const events=run.step(input),s=run.snapshot();assert.deepEqual(events,control.step(input));assert.deepEqual(s,control.snapshot());
@@ -52,8 +52,11 @@ test('C25 actual B17/B18 gait targets drive articulated Stoneback geometry',()=>
       const foot=model.root.getObjectByName('stoneback-leg-'+side+'-foot'),sf=st.frame.feet[side===-1?0:1];assert.ok(box.setFromObject(foot,true).min.y>=-1e-5);
       if(sf.target[1]>2.4+1e-6)stats.liftedFeet++;
       const world=foot.getWorldPosition(new THREE.Vector3()),index=side===-1?0:1,prior=priorFeet?.[index];
-      if(prior?.actorId===f.actorId&&prior.tick+1===f.tick){const step=world.distanceTo(prior.world);stats.maxFootStep=Math.max(stats.maxFootStep,step);if(sf.locked&&prior.locked&&JSON.stringify(sf.anchor)===JSON.stringify(prior.anchor)){stats.consecutiveLocks++;stats.maxLockedDrift=Math.max(stats.maxLockedDrift,step);assert.ok(step<1e-6,'consecutive locked foot drift');}}
-      currentFeet.push({actorId:f.actorId,tick:f.tick,world,locked:sf.locked,anchor:sf.anchor});
+      if(prior?.actorId===f.actorId&&prior.tick+1===f.tick){const step=world.distanceTo(prior.world);const phaseKey=prior.phase+'->'+f.phase,localDelta=new THREE.Vector3(...sf.target).distanceTo(prior.local),rootDelta=new THREE.Vector3(...f.root).distanceTo(prior.root),yawDelta=Math.abs(Math.atan2(Math.sin(f.yaw-prior.yaw),Math.cos(f.yaw-prior.yaw)));
+       const detail={seed,element,reduced,actorId:f.actorId,tick:f.tick,side,phaseKey,step,localDelta,rootDelta,yawDelta,wasLocked:prior.locked,locked:sf.locked,released:sf.released};
+       const bucket=stats.stepByPhase[phaseKey]??{count:0,max:0,maxYaw:0,maxLocal:0,maxRoot:0};bucket.count++;bucket.max=Math.max(bucket.max,step);bucket.maxYaw=Math.max(bucket.maxYaw,yawDelta);bucket.maxLocal=Math.max(bucket.maxLocal,localDelta);bucket.maxRoot=Math.max(bucket.maxRoot,rootDelta);stats.stepByPhase[phaseKey]=bucket;
+       if(step>stats.maxFootStep){stats.maxFootStep=step;stats.maxStepDetail=detail;}if(step>4){stats.largeSteps.push(detail);stats.largeSteps.sort((a,b)=>b.step-a.step);stats.largeSteps.length=Math.min(12,stats.largeSteps.length);}if(sf.locked&&prior.locked&&JSON.stringify(sf.anchor)===JSON.stringify(prior.anchor)){stats.consecutiveLocks++;stats.maxLockedDrift=Math.max(stats.maxLockedDrift,step);assert.ok(step<1e-6,'consecutive locked foot drift');}}
+      currentFeet.push({actorId:f.actorId,tick:f.tick,world,phase:f.phase,yaw:f.yaw,root:new THREE.Vector3(...f.root),local:new THREE.Vector3(...sf.target),locked:sf.locked,anchor:sf.anchor});
       if(sf.locked){stats.lockedFeet++;const error=world.distanceTo(new THREE.Vector3(...sf.anchor));stats.maxAnchorError=Math.max(stats.maxAnchorError,error);assert.ok(error<1e-6,'locked foot must reach world anchor');}
      }
      priorFeet=currentFeet;
@@ -67,7 +70,7 @@ test('C25 actual B17/B18 gait targets drive articulated Stoneback geometry',()=>
  for(const phase of ['windup','contact','followThrough','recovery'])assert.ok(phases.has(phase),phase);
  assert.ok(stats.contacts>0&&stats.starts>0&&stats.bonuses>0);
  assert.equal(stats.socketChecks,stats.frames*6);assert.ok(stats.liftedFeet>0&&stats.lockedFeet>0&&stats.reducedFrames>0&&stats.consecutiveLocks>0);
- console.log('G15_C26_STONEBACK '+JSON.stringify({...stats,phases:[...phases]}));
+ console.log('G15_C_ADVANCED_GAIT '+JSON.stringify({...stats,phases:[...phases]}));
  assert.equal(stats.below,0,'All sampled Stoneback vertices must remain above the ground plane');
 });
 
