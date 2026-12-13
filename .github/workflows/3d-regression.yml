@@ -3,7 +3,7 @@ name: 3D regression gate
 on:
   push:
     branches:
-      - dev/g15-c29-stoneback-batch-corrective-review
+      - dev/g15-c-advanced-art-full-review
       - dev/engine-performance
       - integration/g03-engine-candidate
       - integration/g03-creature-candidate
@@ -71,7 +71,7 @@ jobs:
           echo "Expected checkout: $GITHUB_SHA; actual: $actual"
           test "$actual" = "$GITHUB_SHA"
       - name: Verify pinned owner candidate source parity
-        if: github.ref == 'refs/heads/dev/g15-c29-stoneback-batch-corrective-review'
+        if: github.ref == 'refs/heads/dev/g15-c-advanced-art-full-review'
         shell: bash
         env:
           B_SOURCE: 'a036b5e8f04d8c60293a9efaadc17f0cca5a3f099c25fdab3106033424558e6b'
@@ -79,21 +79,21 @@ jobs:
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
           test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
           git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)src/core/bridgebound.ts' ':(exclude)src/core/feasibility.ts' ':(exclude)experiments/three-lab/creature/bridgebound-stoneback-model.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-art.fixture.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-stoneback-gallery.html' ':(exclude)scripts/g15-stoneback-capture.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-gait-rig.fixture.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-ingress-rig.fixture.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-stoneback-ingress-gallery.html' ':(exclude)scripts/g15-stoneback-ingress-capture.mjs' ':(exclude)experiments/three-lab/creature/BRIDGEBOUND_STONEBACK_ART_HANDOFF.md' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-ingress.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-gait.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-stance.mjs'
-          test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = '709c4ecf31d9d0fa6ed3f78ce9b922ed20c57960de41ba5407b2ff30e2b17cf1'
+          test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = 'aecc1b8cea5c3ea72f3a8e8b9faaf754b6d07c9b580590ddd218e3fcf39a4025'
           test "$(git rev-parse HEAD:src/core/feasibility.ts)" = '58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-stoneback-model.mjs)" = '7e28257e65dd9ad8fe8961e568346f5cca529f129cf7524725b02ad9b66ffc8f'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-stoneback-art.fixture.mjs)" = 'e4a77228e97e53e757cb7af9ea4c10914e360e7293b36ca46a3abdb75e3050ae'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-stoneback-gallery.html)" = '404db6aa1675be179a28916cfdcae0ad010fb9ec3227a8c36a016f69c30ae902'
           test "$(git rev-parse HEAD:scripts/g15-stoneback-capture.mjs)" = '8fb0b1cecd7a9fcf84784a6468c65fe634c323190f28e77f856a8e2868573444'
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-stoneback-gait-rig.fixture.mjs)" = '56919671efc2ba42fee25963e313d6b3bcf1533df60d84ec1786caf68c6f7736'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-stoneback-gait-rig.fixture.mjs)" = 'f3800f12ace240f623d4271f7c18e89ed5dbe553e429c7cad0b2c66f3550b9cf'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-stoneback-gait.mjs)" = '4bcdd604d0242df092f074c6f47cf4a455a780c4c1901dacba4305df9bff5992'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-stoneback-stance.mjs)" = 'eb86654cbdb75bd70abb9637e4977cbe762df9cbc6bb6bdfb0a2af99ff7e68c0'
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-stoneback-ingress-rig.fixture.mjs)" = '8bd62d43e709c9d3a7a89d761d3bb0b92947aa97ee59028746a94219238fd134'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-stoneback-ingress-rig.fixture.mjs)" = '6073e78547933e3ca3a7207a6ab878e70b9f524fc2e0c398bcbaa1e734a2a78e'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-stoneback-ingress.mjs)" = '3bbfc8337b52a578c9a10fb375e20455bf2691ba4277130d321b968215ec0b94'
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-stoneback-ingress-gallery.html)" = 'db820b6fdb37500974c31bb94b3378bd975a0da8967275834918eecf9b997df4'
-          test "$(git rev-parse HEAD:scripts/g15-stoneback-ingress-capture.mjs)" = '3fb75620bbfec1ffe375d74edd7a96c56929c42c28dafbce1801c479c061b9e3'
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/BRIDGEBOUND_STONEBACK_ART_HANDOFF.md)" = '4416611595143792fb41288ec615d8cf42e63bb76af661401ed97190f384ac3f'
-          echo "Exact B source and approved A09/A45 dependency blobs verified"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-stoneback-ingress-gallery.html)" = '7131218bf565c09300766de15dde31643f89d7baf7ea71a9e76015a0b41e80f0'
+          test "$(git rev-parse HEAD:scripts/g15-stoneback-ingress-capture.mjs)" = '0e68408bdd90d3a8489cda92be7ccacf00283db8f8ee534cbd6b8f6a38e6a69f'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/BRIDGEBOUND_STONEBACK_ART_HANDOFF.md)" = '2507c7f62925ebfbddd07c1db8cec413632949154cf420b6629285c99793b26d'
+          echo "Exact B source and approved A19/A45 dependency blobs verified"
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
@@ -122,8 +122,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: TypeScript
         run: npm run typecheck
-      - name: G15 actual A09 Stoneback and inherited combat presentation
-        if: github.ref == 'refs/heads/dev/g15-c29-stoneback-batch-corrective-review'
+      - name: G15 actual A19 Stoneback and inherited combat presentation
+        if: github.ref == 'refs/heads/dev/g15-c-advanced-art-full-review'
         run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-elemental-frame.fixture.mjs experiments/three-lab/creature/g15-bridgebound-natural-ingress.fixture.mjs experiments/three-lab/creature/g15-bridgebound-crawler-combat.fixture.mjs experiments/three-lab/creature/g15-bridgebound-death.fixture.mjs experiments/three-lab/creature/g15-bridgebound-signatures.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-art.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-gait-rig.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-ingress-rig.fixture.mjs
       - name: Native gameplay regression
         run: npm test
@@ -145,13 +145,13 @@ jobs:
           node --experimental-strip-types scripts/balance-probe.mjs 180 experimental-ecosystem > preview/ecosystem-b.json
           cmp preview/ecosystem-a.json preview/ecosystem-b.json
       - name: Install browser
-        if: github.ref == 'refs/heads/dev/g15-c29-stoneback-batch-corrective-review' || github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
+        if: github.ref == 'refs/heads/dev/g15-c-advanced-art-full-review' || github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
         run: npm exec -- playwright install --with-deps chromium
       - name: Browser acceptance
         if: github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
         run: npm run test:browser
       - name: Actual Stoneback WebGL captures
-        if: github.ref == 'refs/heads/dev/g15-c29-stoneback-batch-corrective-review'
+        if: github.ref == 'refs/heads/dev/g15-c-advanced-art-full-review'
         shell: bash
         run: |
           npm run dev -- --port 4173 --strictPort > /tmp/g15-stoneback-vite.log 2>&1 &
