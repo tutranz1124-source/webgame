@@ -15,12 +15,14 @@ test('original synthesized samples are deterministic, finite, short and peak bou
  const kinds=['punch','followup','bite','guard','ward','guardWard','infernoFist','seismicFist','defeat'];
  const rows=kinds.map(k=>synthCombatSound(k,48000));
  for(const [i,row] of rows.entries()){
-  assert.ok(row.length<=18000&&row.length>0);assert.equal(row[0],0);
+  assert.ok(row.length<=18000&&row.length>0);assert.equal(row[0],0);assert.equal(row.at(-1),0);
   assert.ok(row.every(x=>Number.isFinite(x)&&Math.abs(x)<=.5));assert.ok(row.some(x=>Math.abs(x)>.01));
   assert.deepEqual(row,synthCombatSound(kinds[i],48000));
  }
  assert.equal(new Set(rows.map(r=>Array.from(r.slice(0,256)).join(','))).size,9);
  assert.throws(()=>synthCombatSound('unknown',48000),RangeError);
+ assert.throws(()=>synthCombatSound('constructor',48000),RangeError);
+ assert.throws(()=>synthCombatSound('punch',48000.5),RangeError);
  assert.throws(()=>synthCombatSound('punch',Infinity),RangeError);
 });
 for(const element of ['fire','earth'])test('actual earned '+element+' audio routing, control parity, mute and lifecycle',async()=>{
