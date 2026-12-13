@@ -24,3 +24,19 @@
 .result-stats div{min-width:0;border-bottom:1px solid #484039;padding:0 0 8px}
 .result-stats dt{font-size:.75rem;color:#bdb3a5}.result-stats dd{margin:3px 0 0;color:#f0e4cf;font-weight:600;font-variant-numeric:tabular-nums}
 @media(min-width:720px){.result-stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* Keep combat above movement and debug controls, especially in portrait. */
+.run-shell{padding-inline:clamp(10px,2vw,24px)}
+.run-shell .return{min-height:36px;font-size:.85rem}
+.run-controls{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.run-controls #state{margin:0;font-size:.8rem;text-transform:capitalize;color:#d6c9b7}
+.run-controls .orbit{flex:1 1 240px;max-width:440px}
+.run-controls button{font-size:.82rem;padding:4px}
+.combat-arena{height:clamp(330px,60vh,600px);border:1px solid #49474c;border-radius:8px;overflow:hidden}
+.movement-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.85rem;margin:8px 0}
+.move-pad{grid-template-columns:repeat(4,minmax(0,1fr));flex:1 1 220px;max-width:380px}
+.move-pad button{font-size:.8rem}
+#arena-status{margin:4px 0;font-size:.73rem}
+#result-retry{min-height:44px;padding:8px 24px;border:1px solid #9b8053;background:#3b3428;color:#f0debb;border-radius:6px;font:inherit;font-weight:600}
+#result-retry:focus-visible{outline:2px solid #e2ca9c;outline-offset:3px}
+@media(max-width:480px){.run-controls .orbit{max-width:none}.combat-arena{height:clamp(300px,44dvh,430px)}.run-shell h1{margin-bottom:4px}.run-hud{margin:8px 0}.movement-controls .move-pad{max-width:none}}
