@@ -1056,3 +1056,116 @@ test('matched stationary pressure comparison uses earned counter styles and real
   assert.equal(rows.length,12);
   console.log('G15_RIPOSTE_PRESSURE',JSON.stringify(rows));
 });
+
+test('advanced encounter batch: alternating elite ingress and actual terminal receipt integrity',()=>{
+  const rows=[],sides=new Set();let repeated=0,terminal=0;
+  for(const seed of [0,1,2])for(const element of ['fire','earth']){
+    const run=new BridgeboundRun('full-elite-'+seed+'-'+element,seed,'breach','classic');
+    const elites=new Map(),active=new Map(),starts=new Map(),events=new Map(),killed=new Set();
+    let cursor=0,xp=0,incoming=0,spent=0,direct=0,secondary=0,mitigation=0,
+      ordinal=0,eliteHits=0,eliteKills=0,defeats=0,eliteContacts=0;
+    for(let i=0;i<54000;i++){
+      const p=run.snapshot(),order=['doubleStrike','ironGuard','resonantImpact','counterPunch'];
+      const next=order.find(id=>!p.skills.find(k=>k.id===id).owned),skill=p.skills.find(k=>k.id===next&&k.available);
+      const es=run.step({purchase:skill?{runId:p.runId,skillId:skill.id}:undefined,
+        attune:p.attunementAvailable?{runId:p.runId,element}:undefined});
+      const q=run.snapshot();
+      for(const e of es){
+        assert.equal(e.runId,p.runId);assert.equal(e.eventId,++cursor);assert.equal(e.tick,q.tick);
+        events.set(e.eventId,e);
+        if(e.kind==='eliteBreach'){
+          const a=q.creatures.find(a=>a.id===e.actorId);
+          assert.ok(a&&a.species==='stoneback'&&!a.targetable);
+          const preferred=1+3*((seed%2+ordinal++)%2);
+          assert.equal(a.preferredAnchor,preferred);assert.equal(e.nextEligibleTick,e.tick+BRIDGEBOUND_ELITE.interval);
+          elites.set(e.actorId,{preferred,issued:e.tick,climb:null,admitted:null,killed:false});
+        }
+        if(e.kind==='ingress'&&e.state==='climb'&&elites.has(e.actorId)){
+          assert.ok(Number.isInteger(e.anchor)&&e.anchor>=0&&e.anchor<6);
+          elites.get(e.actorId).climb=e.anchor;
+        }
+        if(e.kind==='ingress'&&e.state==='active'){
+          assert.ok(!active.has(e.actorId));active.set(e.actorId,e.tick);
+          if(elites.has(e.actorId)){
+            const a=elites.get(e.actorId);assert.equal(e.anchor,a.climb);
+            assert.ok(a.climb!==null&&e.tick>a.issued);a.admitted=e.tick;
+            sides.add(BRIDGEBOUND_ANCHORS[e.anchor].side);
+          }
+        }
+        if(e.kind==='attackStarted'){
+          starts.set(e.attack.id,e);
+          if(elites.has(e.sourceId)){
+            assert.ok(active.has(e.sourceId)&&e.tick>active.get(e.sourceId));
+            assert.equal(e.attack.definitionId,'stonebackSlam');
+            assert.equal(e.attack.contactTick-e.tick,BRIDGEBOUND_ELITE.windup);
+          }
+        }
+        if(e.kind==='contact'){
+          const start=starts.get(e.attackId);assert.ok(start);
+          assert.equal(e.tick,start.attack.windows[e.windowId].tick);
+          if(e.sourceId===0&&e.hpDamage>0){
+            assert.ok(active.has(e.targetId)&&!killed.has(e.targetId));direct+=e.hpDamage;
+            if(elites.has(e.targetId))eliteHits++;
+          }
+          if(e.targetId===0){
+            assert.ok(active.has(e.sourceId)&&!killed.has(e.sourceId));
+            incoming+=e.hpDamage;mitigation+=e.mitigatedDamage;
+            if(elites.has(e.sourceId)&&e.hpDamage>0)eliteContacts++;
+            if(e.result==='fatal'){
+              assert.ok(!es.some(c=>c.kind==='signatureCharged'&&c.originEventId===e.eventId));
+              assert.ok(!es.some(c=>c.kind==='counterPrimed'&&c.originEventId===e.eventId));
+            }
+          }
+        }
+        if(e.kind==='elementDamage'||e.kind==='signatureDamage'){
+          assert.ok(active.has(e.actorId)&&!killed.has(e.actorId));secondary+=e.hpDamage;
+        }
+        if(e.kind==='kill'){
+          assert.ok(active.has(e.actorId)&&!killed.has(e.actorId));
+          const cause=events.get(e.causeEventId);assert.ok(cause&&cause.result==='fatal');
+          assert.equal(cause.kind==='contact'?cause.targetId:cause.actorId,e.actorId);
+          assert.equal(e.xp,elites.has(e.actorId)?BRIDGEBOUND_ELITE.xp:R.crawler.xp);
+          if(elites.has(e.actorId)){eliteKills++;elites.get(e.actorId).killed=true;}
+          killed.add(e.actorId);xp+=e.xp;
+        }
+        if(e.kind==='skillPurchased')spent+=e.cost;
+        if(e.kind==='defeat'){defeats++;assert.equal(e,es.at(-1));}
+      }
+      assert.equal(q.player.hp,R.player.hp-incoming);assert.equal(q.xp,xp);
+      assert.equal(q.kills,killed.size);assert.equal(q.availableSkillPoints,q.earnedSkillPoints-spent);
+      assert.ok(q.creatures.length<=R.ingress.maxActors);
+      assert.ok(q.creatures.filter(a=>a.species==='stoneback').length<=1);
+      assert.equal(q.siege.issued,q.siege.accepted+q.siege.dropped);
+      if(q.status==='defeat')break;
+    }
+    const final=run.snapshot();
+    assert.ok(elites.size>0&&eliteHits>0&&eliteKills>0);
+    assert.equal(defeats,final.status==='defeat'?1:0);
+    if(elites.size>1)repeated++;
+    if(final.status==='defeat'){
+      terminal++;
+      assert.equal(final.player.hp,0);assert.equal(final.player.attack,null);
+      assert.equal(final.signature.charge,0);assert.equal(final.counter.ready,false);
+      assert.equal(final.counter.originEventId,null);assert.equal(final.counter.tempoAvailable,false);
+      assert.ok(final.creatures.every(a=>a.attack===null&&a.burn===null&&a.readySince===null));
+      for(let j=0;j<120;j++){
+        run.setPaused(j%2===0);
+        assert.deepEqual(run.step({movement:{x:1,y:0},purchase:{runId:run.runId,skillId:'counterPunch'}}),[]);
+        assert.deepEqual(run.snapshot(),final);
+      }
+    }else assert.equal(final.tick,54000);
+    const retry=new BridgeboundRun('retry-'+run.runId,seed,'breach','classic');
+    const fresh=retry.snapshot();
+    assert.equal(fresh.tick,0);assert.equal(fresh.xp,0);assert.equal(fresh.player.hp,R.player.hp);
+    assert.equal(fresh.element,null);assert.equal(fresh.counter.originEventId,null);
+    assert.ok(fresh.skills.every(k=>!k.owned));assert.equal(fresh.creatures.length,0);
+    const receipts=retry.step({purchase:{runId:run.runId,skillId:'counterPunch'},attune:{runId:run.runId,element}});
+    assert.ok(receipts.length>0);assert.equal(receipts[0].eventId,1);
+    assert.ok(receipts.every(e=>e.runId===retry.runId&&e.kind!=='skillPurchased'&&e.kind!=='elementSelected'));
+    rows.push({seed,element,status:final.status,tick:final.tick,hp:final.player.hp,kills:final.kills,xp,
+      direct,secondary,incoming,mitigation,eliteHits,eliteContacts,eliteKills,elites:[...elites.values()]});
+  }
+  assert.ok(repeated>0&&terminal>0);
+  assert.deepEqual([...sides].sort(),['north','south']);
+  console.log('G15_ADVANCED_COMPLETE_BATCH',JSON.stringify(rows));
+});
