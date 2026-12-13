@@ -1,15 +1,17 @@
 // D host adapter: A owns coordinates/time, B owns pose, C owns model.
+import {createBridgeboundGauntletAttunement} from '../experiments/three-lab/creature/bridgebound-gauntlet-attunement.mjs';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createBridgeboundWarrior,BRIDGEBOUND_WARRIOR_JOINTS,bridgeboundWarriorAnchors} from '../experiments/three-lab/creature/bridgebound-warrior-model.mjs';
 import {sampleBridgeboundGauntletFrame} from './owner-pins/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs';
 export function createWarriorPresentation(THREE,scene,rules,{reduced=false}={}){
   const model=createBridgeboundWarrior(THREE,mergeGeometries),root=model.root;
+  const attunement=createBridgeboundGauntletAttunement(THREE,mergeGeometries,root);
   const anchors=bridgeboundWarriorAnchors(),joints=BRIDGEBOUND_WARRIOR_JOINTS;
   scene.add(root);root.scale.setScalar(1);
   let pose=null,prior=null,runId=null,tick=-1,frames=0,contactFrames=0,reactionFrames=0,secondWindows=0,disposed=false;
   function reset(){
     pose=null;prior=null;runId=null;tick=-1;frames=contactFrames=reactionFrames=secondWindows=0;
-    model.update(null);
+    attunement.setElement(null);model.update(null);
   }
   function step(snapshot,reactionState){
     if(disposed)return;
@@ -23,14 +25,14 @@ export function createWarriorPresentation(THREE,scene,rules,{reduced=false}={}){
     root.position.set(p.x,0,p.y);prior={...p};
     if(!next){
       if(snapshot.status==='running')throw Error('Unsupported warrior frame');
-      pose=null;model.update(null);return;
+      pose=null;attunement.setElement(null);model.update(null);return;
     }
     root.rotation.y=next.frame.heading;
     if(!model.update(next.frame))throw Error('Invalid warrior art frame');
-    pose=next;frames++;
+    attunement.setElement(next.frame.element??null);pose=next;frames++;
     if(next.frame.phase==='contact'){contactFrames++;if(next.frame.windowId===1)secondWindows++;}
     if(next.frame.reactionEventId!==null)reactionFrames++;
   }
-  function dispose(){if(disposed)return;disposed=true;model.dispose();}
-  return {root,step,reset,dispose,diagnostics:()=>({frames,contactFrames,reactionFrames,secondWindows,windowId:pose?.frame.windowId??null,visible:root.visible,tick,attackId:pose?.frame.attackId??null,reactionEventId:pose?.frame.reactionEventId??null})};
+  function dispose(){if(disposed)return;disposed=true;attunement.dispose();model.dispose();}
+  return {root,step,reset,dispose,diagnostics:()=>({frames,contactFrames,reactionFrames,secondWindows,element:attunement.element,guardReady:pose?.frame.guardReady??false,wardReady:pose?.frame.wardReady??false,defenseWeight:pose?.frame.defenseWeight??0,windowId:pose?.frame.windowId??null,visible:root.visible,tick,attackId:pose?.frame.attackId??null,reactionEventId:pose?.frame.reactionEventId??null})};
 }
