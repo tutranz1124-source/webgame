@@ -44,7 +44,7 @@ export function createBridgeboundStoneback(THREE){
     const same=stance.runId===frame.runId&&stance.actorId===frame.actorId&&stance.tick===frame.tick&&stance.yaw===frame.yaw&&Array.isArray(stance.root)&&stance.root.length===3&&stance.root.every((v,i)=>v===frame.root[i]);
     if(!same||!Array.isArray(stance.feet)||stance.feet.length!==2||![-1,1].every((s,i)=>{const f=stance.feet[i],t=f?.target;return f?.side===s&&Array.isArray(t)&&t.length===3&&t.every(Number.isFinite)&&t[1]>=2.4-1e-6&&t[1]<=4.6+1e-6&&Math.hypot(t[0]-s*(8+1.5*brace),t[2]+7)<=4.5+1e-6;})){root.visible=false;return false;}
    }
-   opacity(1);root.position.set(...frame.root);root.rotation.set(0,frame.yaw,0);
+   opacity(1);for(const o of root.children)o.quaternion.identity();root.position.set(...frame.root);root.rotation.set(0,frame.yaw,0);
    torso.position.set(0,y,z);torso.rotation.x=.15+.38*slamDrive+.15*recoveryExposure;
    shell.position.set(0,y+5,z-5);shell.rotation.x=torso.rotation.x;
    head.position.set(0,y+2-2*slamDrive,z+9);head.rotation.x=.2*slamDrive;
