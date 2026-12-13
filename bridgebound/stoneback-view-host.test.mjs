@@ -13,12 +13,14 @@ function fixture(){
  }});
  return {host,live,counts};
 }
-test('actual A09/B20 tick stream drives bounded view allocation, transition, replay and cleanup',()=>{
+test('actual A19/B20 tick stream drives bounded view allocation, transition, replay and cleanup',()=>{
  const sums={active:0,ingress:0,death:0,reaction:0,created:0,disposed:0,captured:0};
+ const admittedSides={north:0,south:0};
  for(const seed of [0,1,2])for(const element of ['fire','earth']){
   const id='d-heavy-'+seed+'-'+element,run=new BridgeboundRun(id,seed,'breach'),control=new BridgeboundRun(id,seed,'breach'),{host,live,counts}=fixture();
   host.step(run.snapshot(),[]);
-  for(let i=0;i<18000;i++){
+  const ingressSides=new Map(),admitted=new Set();
+  for(let i=0;i<24000;i++){
    const before=run.snapshot(),skill=before.skills.find(k=>k.available);
    const input={purchase:skill?{runId:id,skillId:skill.id}:undefined,attune:before.attunementAvailable?{runId:id,element}:undefined};
    const events=run.step(input),s=run.snapshot();
@@ -29,7 +31,17 @@ test('actual A09/B20 tick stream drives bounded view allocation, transition, rep
    assert.deepEqual(new Set(live.keys()),expected);
    assert.ok(live.size<=s.creatures.filter(x=>x.species==='stoneback').length+4);
    for(const row of r.active)assert.equal(live.get(row.actorId).kind,'active');
-   for(const row of r.ingress)assert.equal(live.get(row.actorId).kind,'ingress');
+   for(const row of r.ingress){
+    assert.equal(live.get(row.actorId).kind,'ingress');
+    const actor=s.creatures.find(a=>a.id===row.actorId);
+    assert.ok(actor&&actor.state!=='active'&&!actor.targetable);
+    const side=BRIDGEBOUND_ANCHORS[actor.anchor].edgeZ<600?'north':'south';
+    ingressSides.set(row.actorId,side);
+   }
+   for(const row of r.active)if(!admitted.has(row.actorId)){
+    const side=ingressSides.get(row.actorId);assert.ok(side,'actual ingress before admission');
+    admitted.add(row.actorId);admittedSides[side]++;
+   }
    for(const row of r.deaths.filter(x=>x.visible))assert.equal(live.get(row.actorId).kind,'death');
    const beforeReplay={...counts};host.step(s,events);assert.deepEqual(counts,beforeReplay);
    if(s.status==='defeat'){
@@ -44,7 +56,8 @@ test('actual A09/B20 tick stream drives bounded view allocation, transition, rep
   for(const k of Object.keys(counts))sums[k]+=counts[k];
  }
  for(const k of ['active','ingress','death','reaction','captured'])assert.ok(sums[k]>0,k);
- assert.equal(sums.created,sums.disposed);console.log('G15_D_STONEBACK_HOST',JSON.stringify(sums));
+ assert.equal(sums.created,sums.disposed);assert.ok(admittedSides.north>0&&admittedSides.south>0);
+ console.log('G15_D_STONEBACK_HOST_A19',JSON.stringify({...sums,admittedSides}));
 });
 test('gap fails closed, reset starts fresh, terminal time cannot advance a running core',()=>{
  const {host,counts}=fixture(),run=new BridgeboundRun('gap',0,'breach');host.step(run.snapshot(),[]);

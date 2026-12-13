@@ -9,7 +9,7 @@ test('actual A09 gait stance anchors with C21 neutral target and leg-length enve
  for(const seed of [0,1,2])for(const element of ['fire','earth']){
   const run=new BridgeboundRun('stance-'+seed+'-'+element,seed,'breach'),control=new BridgeboundRun('stance-'+seed+'-'+element,seed,'breach');
   let aState=null,gState=null,sState=null;
-  for(let i=0;i<18000;i++){
+  for(let i=0;i<24000;i++){
    const b=run.snapshot(),skill=b.skills.find(k=>k.available);
    const input={purchase:skill?{runId:b.runId,skillId:skill.id}:undefined,attune:b.attunementAvailable?{runId:b.runId,element}:undefined};
    const es=run.step(input),s=run.snapshot();assert.deepEqual(es,control.step(input));assert.deepEqual(s,control.snapshot());
