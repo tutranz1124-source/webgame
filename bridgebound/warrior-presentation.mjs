@@ -34,5 +34,5 @@ export function createWarriorPresentation(THREE,scene,rules,{reduced=false}={}){
     if(next.frame.reactionEventId!==null)reactionFrames++;
   }
   function dispose(){if(disposed)return;disposed=true;attunement.dispose();model.dispose();}
-  return {root,step,reset,dispose,diagnostics:()=>({frames,contactFrames,reactionFrames,secondWindows,element:attunement.element,guardReady:pose?.frame.guardReady??false,wardReady:pose?.frame.wardReady??false,defenseWeight:pose?.frame.defenseWeight??0,windowId:pose?.frame.windowId??null,visible:root.visible,tick,attackId:pose?.frame.attackId??null,reactionEventId:pose?.frame.reactionEventId??null})};
+  return {root,step,reset,dispose,poseRows:()=>pose?[{actorId:0,frame:pose.frame}]:[],diagnostics:()=>({frames,contactFrames,reactionFrames,secondWindows,element:attunement.element,guardReady:pose?.frame.guardReady??false,wardReady:pose?.frame.wardReady??false,defenseWeight:pose?.frame.defenseWeight??0,windowId:pose?.frame.windowId??null,visible:root.visible,tick,attackId:pose?.frame.attackId??null,reactionEventId:pose?.frame.reactionEventId??null})};
 }
