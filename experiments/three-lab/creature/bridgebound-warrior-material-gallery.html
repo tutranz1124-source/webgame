@@ -1,0 +1,37 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Warrior material review</title><style>body{margin:0;background:#151921}canvas{display:block}</style></head><body><script type="module">
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {BridgeboundRun,BRIDGEBOUND_V1 as rules} from '../../../src/core/bridgebound.ts';
+import {sampleBridgeboundGauntletFrame} from './animation/bridgebound-gauntlet-frame.mjs';
+import {advanceBridgeboundReactions} from './animation/bridgebound-reactions.mjs';
+import {createBridgeboundWarrior,bridgeboundWarriorAnchors,BRIDGEBOUND_WARRIOR_JOINTS as joints} from './bridgebound-warrior-model.mjs';
+import {createBridgeboundEquipmentBank} from './bridgebound-equipment-bank.mjs';
+const q=new URLSearchParams(location.search),variant=q.get('variant')??'candidate',phase=q.get('phase')??'contact',angle=q.get('angle')??'front';
+if(!['candidate','baseline'].includes(variant)||!['move','windup','contact'].includes(phase)||!['front','back'].includes(angle))throw Error('bad review selection');
+const factory=variant==='baseline'?(await import('./bridgebound-equipment-baseline.mjs')).createBridgeboundEquipmentBank:createBridgeboundEquipmentBank;
+const bank=factory(THREE,mergeGeometries),warrior=createBridgeboundWarrior(THREE,mergeGeometries,{equipmentBank:bank}),scene=new THREE.Scene();scene.add(warrior.root);
+const run=new BridgeboundRun('c05-natural',0),anchors=bridgeboundWarriorAnchors();let rx=null,pose=null,prior=null,chosen=null;
+for(let i=0;i<3600;i++){
+ const events=run.step(),s=run.snapshot(),p=s.player.position,speed=prior?Math.hypot(p.x-prior.x,p.y-prior.y):0;
+ rx=advanceBridgeboundReactions(rx,s,events).state;
+ pose=sampleBridgeboundGauntletFrame(pose?.state,{snapshot:s,rules,joints,anchors,reactionState:rx,scale:1,speed:Math.min(5,speed),idleHeading:pose?.frame.heading??0});
+ if(!pose)break;
+ const f=pose.frame;
+ if(phase==='move'&&speed>0&&f.attackId===null||phase==='windup'&&f.phase==='windup'||phase==='contact'&&events.some(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0)){
+  warrior.root.position.set(p.x,0,p.y);warrior.root.rotation.y=f.heading;if(!warrior.update(f))throw Error('pose rejected');
+  chosen={tick:s.tick,root:[p.x,0,p.y],heading:f.heading,attackId:f.attackId};break;
+ }
+ prior=p;
+}
+if(!chosen)throw Error('actual pose not found');
+scene.background=new THREE.Color(0x171d25);
+const floorGeo=new THREE.PlaneGeometry(200,200),floorMat=new THREE.MeshStandardMaterial({color:0x89898b,roughness:.94}),floor=new THREE.Mesh(floorGeo,floorMat);
+const [x,y,z]=chosen.root;floor.rotation.x=-Math.PI/2;floor.position.set(x,-.05,z);scene.add(floor);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(37,980/700,1,1000),yaw=chosen.heading+.55+(angle==='back'?Math.PI:0);
+camera.position.set(x+Math.sin(yaw)*120,72,z+Math.cos(yaw)*120);camera.lookAt(x,21,z);
+scene.add(new THREE.HemisphereLight(0xd2ddeb,0x807770,2));const key=new THREE.DirectionalLight(0xffe0b5,2.5);key.position.set(x+60,100,z+80);scene.add(key);
+const fill=new THREE.DirectionalLight(0x9bbddd,1.4);fill.position.set(x-80,50,z-60);scene.add(fill);
+renderer.render(scene,camera);document.body.dataset.evidence=JSON.stringify({variant,phase,angle,...chosen});document.body.dataset.ready='true';
+window.addEventListener('pagehide',()=>{warrior.dispose();bank.dispose();floorGeo.dispose();floorMat.dispose();renderer.dispose();},{once:true});
+</script></body></html>
