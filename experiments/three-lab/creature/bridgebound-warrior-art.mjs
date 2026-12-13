@@ -10,8 +10,10 @@ function check(tier){if(!TIERS.includes(tier))throw new RangeError('Invalid visu
 function block(center,size,bevel,color){return {center,size,bevel,color};}
 const silhouette=(row,outline)=>({...row,outline});
 // Counterclockwise convex contours; no self intersections or concave bevels.
-const helm=[[-.56,-1],[.56,-1],[.9,-.48],[1,.35],[.65,1],[-.65,1],[-1,.35],[-.9,-.48]];
-const cuirass=[[-.55,-1],[.55,-1],[.78,-.35],[1,.55],[.70,1],[-.70,1],[-1,.55],[-.78,-.35]];
+// C17: crown/chin taper, chest waist taper, and rounded shoulder shells.
+const helm=[[-.32,-1],[.32,-1],[.72,-.78],[.94,-.32],[1,.32],[.82,.72],[.46,1],[-.46,1],[-.82,.72],[-1,.32],[-.94,-.32],[-.72,-.78]];
+const cuirass=[[-.46,-1],[.46,-1],[.70,-.55],[.94,.05],[1,.48],[.84,.82],[.60,1],[-.60,1],[-.84,.82],[-1,.48],[-.94,.05],[-.70,-.55]];
+const shoulderShell=[[-.72,-1],[.72,-1],[1,-.35],[.94,.30],[.66,.78],[.30,1],[-.30,1],[-.66,.78],[-.94,.30],[-1,-.35]];
 const plate=[[-.65,-1],[.65,-1],[1,-.25],[.78,.8],[.45,1],[-.45,1],[-.78,.8],[-1,-.25]];
 // Chamfered polygon faces, actual beveled edges; no emissive material.
 // Merged non-indexed geometry permits hard panel normals and one draw per part.
@@ -65,17 +67,17 @@ export function createWarriorArmorGeometry(THREE,mergeGeometries,part,{tier='ini
  check(tier);const trim=tier==='initiate'?COLORS.edge:COLORS.brass;
  let rows;
  if(part==='helmet')rows=[
-  silhouette(block([0,.05,0],[1.82,1.92,1.72],.22,COLORS.iron),helm),
+  silhouette(block([0,.05,0],[1.74,1.86,1.72],.22,COLORS.iron),helm),
   block([0,.12,.78],[1.59,.28,.23],.10,COLORS.visor),
-  block([0,.40,.80],[1.59,.24,.26],.10,COLORS.steel),
-  silhouette(block([0,-.30,.80],[1.48,.62,.28],.10,COLORS.steel),helm),
+  silhouette(block([0,.40,.80],[1.55,.24,.26],.08,COLORS.steel),shoulderShell),
+  silhouette(block([0,-.30,.80],[1.42,.60,.28],.10,COLORS.steel),helm),
   block([0,-.06,.95],[.16,.55,.11],.04,trim),
   ...[-1,1].map(s=>block([s*.72,-.34,.51],[.31,.55,.60],.12,COLORS.iron)),
  ];
  else if(part==='chest')rows=[
-  silhouette(block([0,.12,0],[1.84,1.58,1.52],.20,COLORS.iron),cuirass),
-  silhouette(block([0,.29,.73],[1.72,.82,.34],.12,COLORS.steel),cuirass),
-  silhouette(block([0,.12,-.76],[1.62,1.36,.24],.10,COLORS.iron),cuirass),
+  silhouette(block([0,.12,0],[1.78,1.54,1.52],.20,COLORS.iron),cuirass),
+  silhouette(block([0,.29,.73],[1.66,.80,.34],.12,COLORS.steel),cuirass),
+  silhouette(block([0,.12,-.76],[1.58,1.32,.24],.10,COLORS.iron),cuirass),
   ...[-1,1].map(s=>({...block([s*.37,.32,-.91],[.62,.24,.12],.045,trim),tilt:s*.28})),
   block([0,-.30,-.81],[.24,.72,.14],.05,COLORS.steel),
   ...(tier==='master'?[silhouette(block([0,.34,-.94],[.48,.60,.13],.05,COLORS.brass),plate)]:[]),
@@ -85,8 +87,8 @@ export function createWarriorArmorGeometry(THREE,mergeGeometries,part,{tier='ini
   block([0,-.78,.41],[1.12,.20,.75],.08,COLORS.leather),
  ];
  else if(part==='pauldron')rows=[
-  silhouette(block([0,0,0],[1.74,1.58,1.67],.22,COLORS.iron),plate),
-  block([0,.48,.04],[1.86,.56,1.62],.21,COLORS.steel),
+  silhouette(block([0,0,0],[1.68,1.54,1.67],.22,COLORS.iron),shoulderShell),
+  silhouette(block([0,.48,.04],[1.80,.54,1.62],.18,COLORS.steel),shoulderShell),
   block([0,-.30,.72],[1.34,.40,.28],.12,trim),
  ];
  else if(part==='boot')rows=[
