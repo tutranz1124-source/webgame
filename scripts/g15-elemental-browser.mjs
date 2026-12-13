@@ -28,7 +28,13 @@ try{
  const mastery=page.getByRole('button',{name:'Learn Resonant Impact',exact:true});
  await mastery.waitFor({state:'visible'});
  await page.waitForFunction(()=>!document.querySelector('button[aria-label="Learn Resonant Impact"]').disabled,{},{timeout:180000});
- assert.equal((await read()).guidance.stage,'mastery');
+ // Fire deliberately banks points without Iron Guard; guidance is optional,
+ // so its recommendation remains Guard while mastery is legally available.
+ const beforeMastery=await read();
+ assert.equal(beforeMastery.guidance.stage,isFire?'guard':'mastery');
+ assert.equal(beforeMastery.skills.find(k=>k.id==='ironGuard').owned,!isFire);
+ assert.equal(beforeMastery.guidance.skillId,isFire?'ironGuard':'resonantImpact');
+ assert.ok(await mastery.isEnabled());
  await mastery.click();
  await page.waitForFunction(()=>{const t=JSON.parse(document.querySelector('#telemetry').textContent);return t.signature?.unlocked&&t.signatureReleases>0&&t.visual.signature.releases>0;},{},{timeout:90000});
  const released=await read();assert.ok(released.signatureDamage>0);assert.ok(await page.locator('#signature-hud').isVisible());
