@@ -1,0 +1,94 @@
+// Original procedural combat SFX. No music, external assets, network or core authority.
+import {advanceBridgeboundSignatures} from './owner-pins/three-lab/creature/animation/bridgebound-signatures.mjs';
+const MAX_VOICES=4;
+const presets=Object.freeze({
+ punch:[.15,115,48,.30,.48],followup:[.19,145,41,.39,.50],bite:[.18,92,38,.55,.40],
+ guard:[.16,430,100,.24,.36],ward:[.23,260,56,.44,.42],guardWard:[.25,340,48,.42,.44],
+ infernoFist:[.32,170,36,.70,.44],seismicFist:[.36,85,26,.48,.50],defeat:[.32,100,31,.20,.42]
+});
+export function contactSound(e){
+ if(e?.kind!=='contact'||!['hit','fatal'].includes(e.result)||!Number.isFinite(e.hpDamage)||e.hpDamage<=0)return null;
+ if(e.sourceId===0&&e.targetId>0&&e.definitionId==='gauntletStraight')return e.windowId===1?'followup':e.windowId===0?'punch':null;
+ if(e.targetId===0&&e.sourceId>0&&e.definitionId==='crawlerBite'){
+   if(e.result==='fatal')return 'defeat';
+   const g=e.guardMitigation>0,w=e.earthMitigation>0;
+   return g&&w?'guardWard':w?'ward':g?'guard':'bite';
+ }
+ return null;
+}
+// Deterministic mono noise/oscillation envelopes, peak-bounded, attack/release ramp.
+export function synthCombatSound(kind,sampleRate){
+ const p=presets[kind];
+ if(!p||!Number.isFinite(sampleRate)||sampleRate<8000||sampleRate>192000)throw RangeError('Invalid audio preset');
+ const [duration,start,end,noiseMix,level]=p,count=Math.ceil(duration*sampleRate);
+ const samples=new Float32Array(count);let phase=0,noiseState=0x6d2b79f5,low=0;
+ for(let i=0;i<count;i++){
+   const t=i/sampleRate,u=t/duration,frequency=end+(start-end)*Math.exp(-7*u);
+   phase+=2*Math.PI*frequency/sampleRate;
+   noiseState^=noiseState<<13;noiseState^=noiseState>>>17;noiseState^=noiseState<<5;
+   const noise=(noiseState>>>0)/2147483648-1;
+   low+=.14*(noise-low);
+   const metal=kind==='guard'||kind==='guardWard';
+   const tone=.72*Math.sin(phase)+.28*Math.sin(phase*(metal?2.71:1.5));
+   const envelope=Math.min(1,t/.004)*Math.min(1,(duration-t)/.018)*Math.exp(-5*u);
+   samples[i]=Math.max(-.5,Math.min(.5,level*envelope*((1-noiseMix)*tone+noiseMix*(.55*low+.45*noise))));
+ }
+ return samples;
+}
+export function createCombatAudio({createContext=()=>new (globalThis.AudioContext??globalThis.webkitAudioContext)()}={}){
+ let context=null,master=null,enabled=false,volume=.5,disposed=false,unavailable=false,runId=null,signature=null,cursor=0,played=0,dropped=0,muted=0,paused=false;
+ const buffers=new Map(),voices=new Set(),counts={};
+ function stop(){for(const v of [...voices]){voices.delete(v);v.onended=null;try{v.stop();}catch{}try{v.disconnect();}catch{}}}
+ function setGain(){if(master&&context)master.gain.setValueAtTime(enabled&&!paused?volume*.35:0,context.currentTime);}
+ function reset(id=null){stop();runId=id;signature=null;cursor=played=dropped=muted=0;for(const k of Object.keys(counts))delete counts[k];}
+ function failure(){enabled=false;unavailable=true;stop();try{setGain();}catch{}}
+ function setVolume(v){if(!Number.isFinite(v))return;volume=Math.max(0,Math.min(1,v));if(volume===0)stop();try{setGain();}catch{failure();}}
+ // Call only from explicit user gesture. No promise rejection escapes into gameplay.
+ async function setEnabled(value){
+   if(disposed)return false;
+   enabled=!!value;
+   if(!enabled){stop();try{setGain();}catch{failure();}return false;}
+   try{
+     if(!context){context=createContext();master=context.createGain();master.connect(context.destination);}
+     setGain();await context.resume();
+     if(disposed||!enabled)return false;
+     unavailable=context.state!=='running';if(unavailable){enabled=false;setGain();}return enabled;
+   }catch{failure();return false;}
+ }
+ function setRun(s){
+   if(disposed)return;
+   if((s?.runId??null)!==runId)reset(s?.runId??null);
+   const next=!!s?.paused||!s;
+   if(next!==paused){paused=next;if(paused)stop();try{setGain();}catch{failure();}}
+ }
+ function play(kind){
+   if(!enabled||paused||volume===0||context?.state!=='running'){muted++;return;}
+   if(voices.size>=MAX_VOICES){dropped++;return;}
+   let v=null;
+   try{
+     if(!buffers.has(kind)){const pcm=synthCombatSound(kind,context.sampleRate),buffer=context.createBuffer(1,pcm.length,context.sampleRate);buffer.getChannelData(0).set(pcm);buffers.set(kind,buffer);}
+     v=context.createBufferSource();v.buffer=buffers.get(kind);v.connect(master);voices.add(v);
+     v.onended=()=>{voices.delete(v);try{v.disconnect();}catch{}};
+     v.start();played++;counts[kind]=(counts[kind]??0)+1;
+   }catch{if(v){voices.delete(v);try{v.disconnect();}catch{}}failure();}
+ }
+ function consume(s,events){
+   if(disposed||!s||!Array.isArray(events))return;
+   setRun(s);
+   const n=advanceBridgeboundSignatures(signature,s,events);
+   if(!n||n.gap){signature=n?.state??null;cursor=signature?.cursor??cursor;stop();return;}
+   signature=n.state;
+   const fresh=events.filter(e=>e.runId===runId&&e.tick===s.tick&&e.eventId>cursor);
+   cursor=n.state.cursor;
+   // A signature replaces its originating ordinary hit sound, not a second fake hit.
+   const origins=new Set(n.released.map(r=>r.originEventId));
+   const cues=fresh.filter(e=>!origins.has(e.eventId)).map(contactSound).filter(Boolean);
+   for(const r of n.released)cues.push(r.signature);
+   // Priority for distinct signature/defense cues if a multi-step frame exhausts voices.
+   cues.sort((a,b)=>(priority(b)-priority(a)));for(const k of cues)play(k);
+ }
+ function priority(k){return ['infernoFist','seismicFist','defeat'].includes(k)?3:['ward','guard','guardWard'].includes(k)?2:1;}
+ function dispose(){if(disposed)return;disposed=true;enabled=false;stop();buffers.clear();try{master?.disconnect();}catch{}try{context?.close()?.catch(()=>{});}catch{}}
+ function diagnostics(){return {enabled,volume,unavailable,contextState:context?.state??'none',cursor,played,dropped,muted,active:voices.size,counts:{...counts}};}
+ return {setEnabled,setVolume,setRun,consume,dispose,diagnostics};
+}
