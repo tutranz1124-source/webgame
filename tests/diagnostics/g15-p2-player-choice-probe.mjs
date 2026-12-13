@@ -6,6 +6,8 @@ import {BridgeboundRun, BRIDGEBOUND_V1 as R} from '../../src/core/bridgebound.ts
 // Delayed policies simulate attention latency, not automatic in-game purchases.
 const policies = [
   {id:'idle-neutral', order:[], element:null, delay:0},
+  {id:'double-only', order:['doubleStrike'], element:null, delay:0},
+  {id:'guard-only', order:['ironGuard'], element:null, delay:0},
   {id:'neutral-skills', order:['doubleStrike','ironGuard'], element:null, delay:0},
   {id:'fire-attune-only', order:[], element:'fire', delay:0},
   {id:'earth-attune-only', order:[], element:'earth', delay:0},
