@@ -10,13 +10,16 @@ export function createBridgeboundStoneback(THREE){
  try{
   const stone=own(new THREE.MeshStandardMaterial({color:0x59635c,roughness:.88})),plate=own(new THREE.MeshStandardMaterial({color:0x343e44,roughness:.76})),edge=own(new THREE.MeshStandardMaterial({color:0x9a865d,roughness:.72})),flesh=own(new THREE.MeshStandardMaterial({color:0x53463c,roughness:.88})),eye=own(new THREE.MeshStandardMaterial({color:0xd7a460,roughness:.6}));
   const rock=own(new THREE.IcosahedronGeometry(1,1)),ball=own(new THREE.SphereGeometry(1,12,8)),rod=own(new THREE.CylinderGeometry(.8,1,1,10));
+  // Segment +Y is distal (ankle). Keep the upper calf bulk, taper the ankle
+  // radius to 2.08 at a solved foot center of 2.4 above the floor.
+  const shinRod=own(new THREE.CylinderGeometry(.65,1,1,10));
   const mesh=(g,m,name,scale)=>{const o=new THREE.Mesh(g,m);o.name='stoneback-'+name;o.scale.set(...scale);root.add(o);return o;};
   const torso=mesh(rock,stone,'torso',[11,10,9]),shell=mesh(rock,plate,'carapace',[12,9,9.5]),head=mesh(rock,stone,'head',[5.6,4.5,5.8]);
   const brow=mesh(rock,plate,'brow',[5.8,2.1,3.8]);
   const eyes=[-1,1].map(i=>mesh(ball,eye,'eye-'+i,[.85,.55,.55]));
   const ridges=[-1,0,1].map(i=>mesh(rock,edge,'ridge-'+i,[2.3,2.5,3.8]));
   const arms=[-1,1].map(side=>({side,upper:mesh(rod,flesh,'arm-'+side+'-upper',[1,1,1]),lower:mesh(rod,stone,'arm-'+side+'-lower',[1,1,1]),joint:mesh(ball,stone,'arm-'+side+'-joint',[3.3,3.3,3.3]),shoulder:mesh(rock,plate,'arm-'+side+'-shoulder',[4.5,5.1,4.8]),fist:mesh(rock,plate,'arm-'+side+'-fist',[4.3,3.5,4.5])}));
-  const legs=[-1,1].map(side=>({side,upper:mesh(rod,flesh,'leg-'+side+'-upper',[1,1,1]),lower:mesh(rod,stone,'leg-'+side+'-lower',[1,1,1]),joint:mesh(ball,stone,'leg-'+side+'-joint',[2.7,2.7,2.7]),foot:mesh(rock,plate,'leg-'+side+'-foot',[4.2,2.4,5.1])}));
+  const legs=[-1,1].map(side=>({side,upper:mesh(rod,flesh,'leg-'+side+'-upper',[1,1,1]),lower:mesh(shinRod,stone,'leg-'+side+'-lower',[1,1,1]),joint:mesh(ball,stone,'leg-'+side+'-joint',[2.7,2.7,2.7]),foot:mesh(rock,plate,'leg-'+side+'-foot',[4.2,2.4,5.1])}));
   const up=new THREE.Vector3(0,1,0),a=new THREE.Vector3(),b=new THREE.Vector3(),d=new THREE.Vector3();
   function segment(o,start,end,w){a.set(...start);b.set(...end);d.subVectors(b,a);const length=d.length();o.position.copy(a).addScaledVector(d,.5);o.quaternion.setFromUnitVectors(up,d.multiplyScalar(1/length));o.scale.set(w,length,w);}
   function update(frame){
