@@ -950,3 +950,109 @@ test('opt-in riposte locks faster windows once per genuine guard charge',()=>{
   assert.ok(finished&&misses>0);assert.equal(accelerated,1);assert.equal(uses,1);
   console.log('G15_RIPOSTE_MATRIX',JSON.stringify(rows));
 });
+
+test('riposte completely missed commitments do not consume damage or regrant tempo',()=>{
+  const rows=[];
+  for(const seed of [0,1,2])for(const element of ['fire','earth']){
+    const run=new BridgeboundRun('riposte-full-miss-'+seed+'-'+element,seed,'breach','riposte');
+    const primes=new Map();let locked=null,misses=0,finished=false,retry=null,uses=0,retained=false;
+    for(let i=0;i<18000;i++){
+      const p=run.snapshot(),order=['doubleStrike','ironGuard','counterPunch'];
+      const next=order.find(id=>!p.skills.find(k=>k.id===id).owned);
+      const skill=p.skills.find(k=>k.id===next&&k.available);
+      let movement;
+      // Retreat only after actual accelerated commitment, away from its target.
+      if(locked&&!finished){
+        const target=p.creatures.find(a=>a.id===locked.targetId);
+        if(target){
+          const x=p.player.position.x-target.position.x,y=p.player.position.y-target.position.y,d=Math.hypot(x,y)||1;
+          movement={x:x/d,y:y/d};
+        }else movement={x:-locked.heading.x,y:-locked.heading.y};
+      }
+      const es=run.step({purchase:skill?{runId:p.runId,skillId:skill.id}:undefined,
+        attune:p.attunementAvailable?{runId:p.runId,element}:undefined,movement,autoEngage:!movement});
+      for(const e of es){
+        if(e.kind==='counterPrimed')primes.set(e.originEventId,e);
+        if(e.kind==='attackStarted'&&e.sourceId===0&&e.attack.counterLeadTicks&&!locked){
+          locked=e.attack;assert.ok(primes.has(locked.counterOriginEventId));
+        }
+        if(!locked)continue;
+        if(e.kind==='attackStarted'&&e.sourceId===0&&e.attack.counterOriginEventId===locked.counterOriginEventId&&e.attack.id!==locked.id){
+          assert.equal(e.attack.counterLeadTicks,0);retry??=e.attack.id;
+        }
+        if(e.kind==='contact'&&e.sourceId===0&&e.attackId===locked.id){
+          assert.equal(e.result,'miss');assert.equal(e.hpDamage,0);assert.equal(e.counterBonus,0);misses++;
+        }
+        if(e.kind==='counterConsumed'&&e.originEventId===locked.counterOriginEventId){
+          assert.ok(finished&&retry!==null);uses++;
+        }
+      }
+      const q=run.snapshot();
+      if(locked&&!finished){
+        const prime=primes.get(locked.counterOriginEventId);
+        if(q.tick<prime.expiresTick){
+          assert.equal(q.counter.originEventId,locked.counterOriginEventId);
+          assert.equal(q.counter.ready,true);assert.equal(q.counter.tempoAvailable,false);
+          if(misses===locked.windows.length)retained=true;
+        }else assert.notEqual(q.counter.originEventId,locked.counterOriginEventId);
+        if(q.tick>=locked.endTick){
+          assert.equal(misses,locked.windows.length);assert.equal(uses,0);finished=true;
+        }
+      }
+      if(locked&&finished&&(uses||q.tick>=primes.get(locked.counterOriginEventId).expiresTick)){
+        if(!uses)assert.notEqual(q.counter.originEventId,locked.counterOriginEventId);
+        break;
+      }
+      if(q.status==='defeat')break;
+    }
+    assert.ok(locked&&finished);assert.equal(misses,2);assert.ok(uses<=1);
+    rows.push({seed,element,start:locked.startTick,misses,retained,retry:retry!==null,uses});
+  }
+  assert.ok(rows.some(r=>r.retained));
+  console.log('G15_RIPOSTE_FULL_MISS',JSON.stringify(rows));
+});
+
+test('matched stationary pressure comparison uses earned counter styles and real attack contention',()=>{
+  const rows=[];
+  for(const seed of [0,1,2])for(const element of ['fire','earth'])for(const style of ['classic','riposte']){
+    const run=new BridgeboundRun('pressure-'+seed+'-'+element,seed,'coordinated',style);
+    let overlap=0,overlapDamage=0,pressure=0,incoming=0,bonus=0,primed=0,accelerated=0,wait=0,xp=0,spent=0,common=null;
+    const origins=new Set();
+    for(let i=0;i<18000;i++){
+      const p=run.snapshot(),order=['doubleStrike','ironGuard','counterPunch'];
+      const next=order.find(id=>!p.skills.find(k=>k.id===id).owned);
+      const skill=p.skills.find(k=>k.id===next&&k.available);
+      const beforeCount=p.creatures.filter(a=>a.targetable).length;
+      const es=run.step({purchase:skill?{runId:p.runId,skillId:skill.id}:undefined,
+        attune:p.attunementAvailable?{runId:p.runId,element}:undefined,autoEngage:p.tick<7200});
+      const q=run.snapshot(),count=q.creatures.filter(a=>a.targetable).length;
+      pressure+=count;if(count>=2)overlap++;
+      for(const e of es){
+        if(e.kind==='kill')xp+=e.xp;
+        if(e.kind==='skillPurchased')spent+=e.cost;
+        if(e.kind==='contact'){
+          if(e.targetId===0){incoming+=e.hpDamage;if(beforeCount>=2)overlapDamage+=e.hpDamage;}
+          bonus+=e.counterBonus;
+        }
+        if(e.kind==='counterPrimed')primed++;
+        if(e.kind==='attackStarted'&&e.attack.counterLeadTicks){
+          assert.equal(style,'riposte');assert.equal(e.sourceId,0);
+          assert.ok(!origins.has(e.attack.counterOriginEventId));
+          origins.add(e.attack.counterOriginEventId);accelerated++;
+        }
+        if(e.kind==='attackOpportunity'&&e.waitedTicks>0)wait++;
+      }
+      assert.equal(q.xp,xp);assert.equal(q.player.hp,R.player.hp-incoming);
+      assert.equal(q.availableSkillPoints,q.earnedSkillPoints-spent);
+      if(q.tick===9000)common={hp:q.player.hp,kills:q.kills,pressure,overlap,overlapDamage};
+      if(q.status==='defeat')break;
+    }
+    const q=run.snapshot();
+    assert.ok(common&&overlap>0&&wait>0&&primed>0);
+    assert.ok(accelerated<=primed);assert.ok(overlapDamage<=incoming);
+    if(style==='riposte')assert.ok(accelerated>0);else assert.equal(accelerated,0);
+    rows.push({seed,element,style,tick:q.tick,hp:q.player.hp,kills:q.kills,pressure,overlap,overlapDamage,bonus,primed,accelerated,wait,common});
+  }
+  assert.equal(rows.length,12);
+  console.log('G15_RIPOSTE_PRESSURE',JSON.stringify(rows));
+});
