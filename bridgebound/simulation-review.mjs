@@ -1,9 +1,23 @@
+import {createCombatAudio} from './combat-audio.mjs';
 import {createRunHost} from './run-host.mjs';
 import {createRunHud} from './run-hud.mjs';
 import {createRunResult} from './run-result.mjs';
 import {createArenaReview} from './arena-review.mjs';
 import {BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS,BRIDGEBOUND_SKILLS,BRIDGEBOUND_ELEMENTS,BRIDGEBOUND_ATTUNEMENT_LEVEL} from '../src/core/bridgebound.ts';
 const $=id=>document.getElementById(id);
+const sound=createCombatAudio();
+function renderSound(){
+  const d=sound.diagnostics(),button=$('sound-toggle');
+  button.setAttribute('aria-pressed',String(d.enabled));
+  button.textContent=d.enabled?'Mute combat sound':'Enable combat sound';
+  $('sound-level').textContent=Math.round(d.volume*100)+'%';
+  $('sound-status').textContent=d.unavailable?'Sound unavailable':d.enabled?(d.contextState==='running'?'Sound on':'Sound suspended'):'Sound off';
+}
+$('sound-toggle').addEventListener('click',async()=>{
+  const pending=sound.setEnabled(!sound.diagnostics().enabled);renderSound();await pending;renderSound();
+});
+$('sound-volume').addEventListener('input',()=>{sound.setVolume(Number($('sound-volume').value)/100);renderSound();});
+renderSound();
 const hud=createRunHud(document,BRIDGEBOUND_V1);
 const result=createRunResult(document,BRIDGEBOUND_V1,BRIDGEBOUND_SKILLS);
 let outgoing=0,incoming=0,admitted=0,manualPaused=false,purchases=0;
@@ -90,7 +104,7 @@ function terminalLoop(now){
 }
 const host=createRunHost({
   onStep(s,events){
-    arena?.step(s,events);hud.consume(s,events);result.consume(s,events);
+    sound.consume(s,events);arena?.step(s,events);hud.consume(s,events);result.consume(s,events);
     for(const e of events){
       if(e.kind==='contact'&&e.hpDamage>0){if(e.sourceId===0)outgoing++;if(e.targetId===0)incoming++;}
       if(e.kind==='ingress'&&e.state==='active')admitted++;
@@ -103,13 +117,13 @@ const host=createRunHost({
     }
   },
   onState(s){
-    arena?.render(s);hud.render(s);result.render(s);updateSkills(s);updateElements(s);updateSignature(s);
+    sound.setRun(s);renderSound();arena?.render(s);hud.render(s);result.render(s);updateSkills(s);updateElements(s);updateSignature(s);
     $('start').disabled=!!s;$('pause').disabled=!s||s.status!=='running';$('restart').disabled=!s;
     $('state').textContent=s?s.status+(s.paused?' / paused':''):'Not started';
-    $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,purchases,element:s.element,attunementAvailable:s.attunementAvailable,secondary,guardHits,wardHits,signature:s.signature,signatureDamage,signatureReleases,availableSkillPoints:s.availableSkillPoints,skills:s.skills.map(n=>({id:n.id,owned:n.owned})),cursor:host.diagnostics().cursor,visual:arena?.diagnostics()??null,hud:hud.diagnostics(),result:result.diagnostics()},null,2):'';
+    $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,purchases,element:s.element,attunementAvailable:s.attunementAvailable,secondary,guardHits,wardHits,signature:s.signature,signatureDamage,signatureReleases,availableSkillPoints:s.availableSkillPoints,skills:s.skills.map(n=>({id:n.id,owned:n.owned})),cursor:host.diagnostics().cursor,audio:sound.diagnostics(),visual:arena?.diagnostics()??null,hud:hud.diagnostics(),result:result.diagnostics()},null,2):'';
     scheduleTerminal(s);
   },
-  onError(error){stopTerminal();$('state').textContent='Simulation stopped: '+error.message;hud.render(host.snapshot());$('pause').disabled=true;}
+  onError(error){stopTerminal();sound.setRun(null);renderSound();$('state').textContent='Simulation stopped: '+error.message;hud.render(host.snapshot());$('pause').disabled=true;}
 });
 function fresh(){
   clearMovement();outgoing=incoming=admitted=purchases=secondary=guardHits=wardHits=signatureDamage=signatureReleases=0;manualPaused=false;$('skill-feedback').textContent='Earn XP through combat to unlock skills.';
@@ -133,5 +147,5 @@ window.addEventListener('keyup',e=>{if(keys.delete(e.key))movement();});
 window.addEventListener('blur',()=>{clearMovement();host.setPause('blur',true);});
 window.addEventListener('focus',()=>host.setPause('blur',false));
 document.addEventListener('visibilitychange',()=>{clearMovement();host.setPause('hidden',document.hidden);});
-window.addEventListener('pagehide',event=>{clearMovement();host.setPause('hidden',true);if(!event.persisted){stopTerminal();arena?.dispose();arena=null;host.dispose();}});
+window.addEventListener('pagehide',event=>{clearMovement();host.setPause('hidden',true);if(!event.persisted){stopTerminal();sound.dispose();arena?.dispose();arena=null;host.dispose();}});
 window.addEventListener('pageshow',()=>host.setPause('hidden',document.hidden));
