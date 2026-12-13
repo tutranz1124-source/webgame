@@ -22,7 +22,7 @@ function updateSkills(s){
   for(const skill of Object.values(BRIDGEBOUND_SKILLS)){
     const node=s?.skills.find(n=>n.id===skill.id),button=skillCards.get(skill.id);
     button.disabled=s?.status!=='running'||s.paused||!node?.available||!!pending;
-    const label=node?.owned?'Learned':pending===skill.id?'Pending':'Learn · '+skill.cost+' point';
+    const label=node?.owned?'Learned':pending===skill.id?'Pending':'Learn · '+skill.cost+(skill.cost===1?' point':' points');
     if(button.textContent!==label)button.textContent=label;
   }
 }
@@ -44,7 +44,16 @@ function updateElements(s){
     button.textContent=selected===e.id?'Attuned':pending===e.id?'Pending':selected?'Unavailable':'Attune '+e.name;
   }
 }
-let secondary=0,guardHits=0,wardHits=0;
+let secondary=0,guardHits=0,wardHits=0,signatureDamage=0,signatureReleases=0;
+function updateSignature(s){
+  const v=s?.signature;const panel=$('signature-hud');panel.hidden=!v;
+  if(!v)return;
+  panel.dataset.element=s.element;
+  $('signature-name').textContent=v.name;
+  $('signature-description').textContent=v.description;
+  $('signature-charge').max=v.chargeRequired;$('signature-charge').value=v.charge;
+  $('signature-state').textContent=s.status!=='running'?'Run ended':!v.unlocked?'Learn Resonant Impact · level 5 · 2 points':v.charge===v.chargeRequired?'Ready · next eligible strike':v.charge+' / '+v.chargeRequired;
+}
 let arena=null;
 try{arena=createArenaReview($('arena-review'),BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS);$('arena-status').textContent='Live warrior and crawler combat · actual physical ingress';}
 catch(error){$('arena-status').textContent='WebGL unavailable; authoritative telemetry remains available.';console.warn(error);}
@@ -86,22 +95,24 @@ const host=createRunHost({
       if(e.kind==='contact'&&e.hpDamage>0){if(e.sourceId===0)outgoing++;if(e.targetId===0)incoming++;}
       if(e.kind==='ingress'&&e.state==='active')admitted++;
       if(e.kind==='elementDamage')secondary+=e.hpDamage;
+      if(e.kind==='signatureDamage')signatureDamage+=e.hpDamage;
+      if(e.kind==='signatureReleased')signatureReleases++;
       if(e.kind==='contact'&&e.guardMitigation>0)guardHits++;
       if(e.kind==='contact'&&e.earthMitigation>0)wardHits++;
       if(e.kind==='skillPurchased'){purchases++;$('skill-feedback').textContent=BRIDGEBOUND_SKILLS[e.skillId].name+' learned.';}
     }
   },
   onState(s){
-    arena?.render(s);hud.render(s);result.render(s);updateSkills(s);updateElements(s);
+    arena?.render(s);hud.render(s);result.render(s);updateSkills(s);updateElements(s);updateSignature(s);
     $('start').disabled=!!s;$('pause').disabled=!s||s.status!=='running';$('restart').disabled=!s;
     $('state').textContent=s?s.status+(s.paused?' / paused':''):'Not started';
-    $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,purchases,element:s.element,attunementAvailable:s.attunementAvailable,secondary,guardHits,wardHits,availableSkillPoints:s.availableSkillPoints,skills:s.skills.map(n=>({id:n.id,owned:n.owned})),cursor:host.diagnostics().cursor,visual:arena?.diagnostics()??null,hud:hud.diagnostics(),result:result.diagnostics()},null,2):'';
+    $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,purchases,element:s.element,attunementAvailable:s.attunementAvailable,secondary,guardHits,wardHits,signature:s.signature,signatureDamage,signatureReleases,availableSkillPoints:s.availableSkillPoints,skills:s.skills.map(n=>({id:n.id,owned:n.owned})),cursor:host.diagnostics().cursor,visual:arena?.diagnostics()??null,hud:hud.diagnostics(),result:result.diagnostics()},null,2):'';
     scheduleTerminal(s);
   },
   onError(error){stopTerminal();$('state').textContent='Simulation stopped: '+error.message;hud.render(host.snapshot());$('pause').disabled=true;}
 });
 function fresh(){
-  clearMovement();outgoing=incoming=admitted=purchases=secondary=guardHits=wardHits=0;manualPaused=false;$('skill-feedback').textContent='Earn XP through combat to unlock skills.';
+  clearMovement();outgoing=incoming=admitted=purchases=secondary=guardHits=wardHits=signatureDamage=signatureReleases=0;manualPaused=false;$('skill-feedback').textContent='Earn XP through combat to unlock skills.';
   $('pause').textContent='Pause';$('auto').checked=true;
   host.start(0);
 }
