@@ -156,8 +156,24 @@ function createScaleContactAssist(root){
   if(points.length)arms.push({side,bone,weapon,points,world:points.map(()=>new Vector3()),original:new Quaternion(),changed:false});
  }
  if(!arms.length)return null;
+ // A smaller rig loses radial reach as well as lateral alignment. Select an
+ // upper-only torso pivot from the actual bone hierarchy, never hips/root.
+ const ancestor=(parent,node)=>{for(let n=node;n;n=n.parent)if(n===parent)return true;return false;};
+ let torso=null;const bones=[];root.traverse(o=>{if(o.isBone)bones.push(o);});
+ for(const name of ['spine','chest']){
+  const bone=bones.find(o=>clean(o.name)===name);
+  if(bone&&arms.every(a=>ancestor(bone,a.bone))&&!bones.some(o=>/^(upperleg|lowerleg|foot|toe|toes|toebase)[lr]$/.test(clean(o.name))&&ancestor(bone,o))){
+   torso={bone,original:new Quaternion(),changed:false};break;
+  }
+ }
+ const leanAxis=new Vector3(),leanPivot=new Vector3(),leanTarget=new Vector3(),leanQ=new Quaternion(),bestLean=new Quaternion();
+ function rotateWorld(a,rotation){
+  a.bone.parent.getWorldQuaternion(parentQ);
+  localQ.copy(parentQ).invert().multiply(rotation).multiply(parentQ);
+  a.original.copy(a.bone.quaternion);a.bone.quaternion.premultiply(localQ);a.changed=true;
+ }
  let anchor=null;
- function restore(){for(const a of arms)if(a.changed){a.bone.quaternion.copy(a.original);a.changed=false;}}
+ function restore(){for(const a of [...arms,...(torso?[torso]:[])])if(a.changed){a.bone.quaternion.copy(a.original);a.changed=false;}}
  function clear(){restore();anchor=null;}
  function apply(frame,plan){
   const attack=frame.hero.attack;if(!attack||plan.mode!=='attack'){anchor=null;return null;}
@@ -168,11 +184,29 @@ function createScaleContactAssist(root){
   if(receipt)anchor={key,position:receipt.targetPosition};
   const p=anchor?.key===key&&offset>=0?anchor.position:frame.actors.find(a=>a.id===attack.targetId&&a.state==='active')?.position;
   if(!p||![p.x,p.y].every(Number.isFinite))return null;
-  const hand=receipt?.hand??window.hand??null,limit=.18*smooth(1-Math.abs(offset)/6);
+  const hand=receipt?.hand??window.hand??null,pulse=smooth(1-Math.abs(offset)/6),limit=.18*pulse;
   parent.updateWorldMatrix(true,false);root.updateMatrixWorld(true);
-  const selected=[];
-  for(const a of arms){
-   if((hand==='left'||hand==='right')&&a.side!==hand)continue;
+  const selected=[],eligible=arms.filter(a=>(hand!=='left'&&hand!=='right')||a.side===hand);
+  // Lean forward through the upper torso rather than extending a weapon or
+  // translating an actor. Gauntlets already passed the previous arm-only
+  // gate; keep that exact path. Evaluate the same actual vertex proxy before
+  // committing a small lean, so an off-axis strike is not forced forward.
+  if(torso&&eligible.length&&frame.weaponId!=='warGauntlets'){
+   torso.bone.getWorldPosition(leanPivot);leanTarget.set(p.x-leanPivot.x,0,p.y-leanPivot.z);
+   const horizontal=leanTarget.length();
+   if(horizontal>1e-6){
+    leanAxis.set(leanTarget.z/horizontal,0,-leanTarget.x/horizontal);
+    for(const a of eligible)for(let i=0;i<a.points.length;i++)a.world[i].copy(a.points[i]).applyMatrix4(a.weapon.matrixWorld).sub(leanPivot);
+    const leanError=rotation=>{let e=Infinity;for(const a of eligible)for(const point of a.world){v.copy(point).applyQuaternion(rotation);e=Math.min(e,(v.x-leanTarget.x)**2+(v.z-leanTarget.z)**2);}return e;};
+    const baseline=leanError(identity);let error=baseline,angle=0;
+    for(const fraction of [.25,.5,.75,1]){
+     const candidate=.16*pulse*fraction;leanQ.setFromAxisAngle(leanAxis,candidate);
+     const e=leanError(leanQ);if(e<error-1e-6){error=e;angle=candidate;bestLean.copy(leanQ);}
+    }
+    if(angle>0){rotateWorld(torso,bestLean);root.updateMatrixWorld(true);selected.push({side:'torso',angle,before:Math.sqrt(baseline),after:Math.sqrt(error)});}
+   }
+  }
+  for(const a of eligible){
    a.bone.getWorldPosition(pivot);target.set(p.x-pivot.x,0,p.y-pivot.z);
    const distance=target.length();if(distance<1e-6)continue;
    for(let i=0;i<a.points.length;i++)a.world[i].copy(a.points[i]).applyMatrix4(a.weapon.matrixWorld).sub(pivot);
@@ -192,9 +226,7 @@ function createScaleContactAssist(root){
    if(bestAngle===0)continue;
    // Convert world rotation to parent-local delta, preserving the authored
    // bone length, elbow/wrist local transforms and socket attachment.
-   a.bone.parent.getWorldQuaternion(parentQ);
-   localQ.copy(parentQ).invert().multiply(bestQ).multiply(parentQ);
-   a.original.copy(a.bone.quaternion);a.bone.quaternion.premultiply(localQ);a.changed=true;
+   rotateWorld(a,bestQ);
    selected.push({side:a.side,angle:bestAngle,before:Math.sqrt(baseline),after:Math.sqrt(bestError)});
   }
   if(selected.length)root.updateMatrixWorld(true);
