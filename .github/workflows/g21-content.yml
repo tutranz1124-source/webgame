@@ -1,7 +1,7 @@
 name: G21 content progression validation (no deployment)
 on:
   push:
-    branches: [dev/g21-content-progression]
+    branches: [dev/g21-content-progression, dev/g21-weapon-evolution]
     paths:
       - 'bridgebound/**'
       - 'scripts/g18-user-feel-browser.mjs'
@@ -45,7 +45,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - name: G20 compatibility and G21 progression/host regressions
-        run: node --experimental-strip-types --test bridgebound/g18-impact-vfx.test.mjs bridgebound/g18-render-scale.test.mjs bridgebound/combat-audio.test.mjs bridgebound/g18-local-impact-bank.test.mjs bridgebound/g19-damage-readout.test.mjs bridgebound/g20-knight-runtime.test.mjs bridgebound/g20-combat-runtime.test.mjs bridgebound/g20-recovery.test.mjs bridgebound/g21-content.test.mjs
+        run: node --experimental-strip-types --test bridgebound/g18-impact-vfx.test.mjs bridgebound/g18-render-scale.test.mjs bridgebound/combat-audio.test.mjs bridgebound/g18-local-impact-bank.test.mjs bridgebound/g19-damage-readout.test.mjs bridgebound/g20-knight-runtime.test.mjs bridgebound/g20-combat-runtime.test.mjs bridgebound/g20-recovery.test.mjs bridgebound/g21-content.test.mjs bridgebound/g21-evolution.test.mjs
       - run: node --experimental-strip-types scripts/g18-user-feel-core.mjs
       - id: candidate_build
         run: npx vite build --config vite.g18.config.mjs
@@ -57,7 +57,7 @@ jobs:
       - name: G20 browser compatibility
         run: node scripts/g18-user-feel-browser.mjs --g20
       - name: G21 browser progression, touch and restart
-        run: node scripts/g18-user-feel-browser.mjs --g21
+        run: node scripts/g18-user-feel-browser.mjs --g21 --evolution
       - uses: actions/upload-artifact@v4
         if: ${{ success() && steps.candidate_build.outcome == 'success' }}
         with:
