@@ -9,7 +9,7 @@ export function advanceBridgeboundImpactPairs(previous,snapshot,events=[]){
  !integer(snapshot.tick)||!Array.isArray(snapshot.creatures)||!Array.isArray(events)||
  !['running','defeat','victory'].includes(snapshot.status))return null;
  const g=renaissanceContract(snapshot),victory=snapshot.status==='victory';
- if(snapshot.g16!==undefined&&!g||victory&&(!g||snapshot.finale?.state!=='cleared'||snapshot.finale.actorId!==null||!(snapshot.player?.hp>0)))return null;
+ if(snapshot.g16!==undefined&&!g||victory&&(!g||snapshot.finale?.state!=='cleared'||!integer(snapshot.finale.actorId)||snapshot.finale.actorId===0||!(snapshot.player?.hp>0)))return null;
  const {runId,tick}=snapshot,same=previous?.runId===runId&&previous.tick<=tick;
  let cursor=same?previous.cursor:0,gap=same?tick-previous.tick>1:tick>1;
  const batch=[];
@@ -27,7 +27,7 @@ export function advanceBridgeboundImpactPairs(previous,snapshot,events=[]){
  if(victory&&!(same&&previous.tick===tick&&previous.victory===true&&batch.length===0)){
   const wins=batch.filter(e=>e.kind==='victory'),win=wins[0];
   const cause=win&&batch.find(e=>e.eventId===win.causeEventId&&e.eventId<win.eventId);
-  if(wins.length!==1||!integer(win.actorId)||win.actorId===0||!cause||cause.sourceId!==0||cause.result!=='fatal'||cause.targetHp!==0||!(cause.hpDamage>0)||
+  if(wins.length!==1||win.actorId!==snapshot.finale.actorId||!cause||cause.sourceId!==0||cause.result!=='fatal'||cause.targetHp!==0||!(cause.hpDamage>0)||
    !(cause.kind==='contact'?cause.targetId===win.actorId:['bleedDamage','elementDamage','signatureDamage'].includes(cause.kind)&&cause.actorId===win.actorId))return null;
  }
  for(const e of batch){
