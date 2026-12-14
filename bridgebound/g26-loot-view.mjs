@@ -15,7 +15,7 @@ export function createLootView(document,send){
   equip.checked=x.autoEquip;salvage.checked=x.autoSalvage;equip.disabled=salvage.disabled=craft.disabled=!interactive;
   by('loot-craft').disabled=!interactive||x.materials<x.craftCost;
   text(by('loot-craft'),'Craft · '+x.craftCost+' materials');
-  text(by('loot-equipped'),x.slots.map(slot=>{const item=x.items.find(i=>i.id===slot.id);return slot.slot+': '+(item?item.name+' +'+item.rank+' ('+item.stat+' +'+item.value+')':'—');}).join('\n'));
+  text(by('loot-equipped'),x.slots.map(slot=>{const item=x.items.find(i=>i.id===slot.id);return slot.slot+': '+(item?item.name+' +'+item.rank+' ('+item.stat+' +'+item.value+(item.affixInfo?' · '+item.affixInfo.name+' '+item.affixInfo.stat+' +'+item.affixInfo.value:'')+')':'—');}).join('\n'));
   for(const [id,row] of rows)if(!x.items.some(i=>i.id===id)){row.node.remove();rows.delete(id);}
   for(const item of x.items){
    let row=rows.get(item.id);
@@ -26,7 +26,7 @@ export function createLootView(document,send){
     row={node,label,...buttons};rows.set(item.id,row);
    }
    row.label.style.color=colors[item.rarity]??colors[0];
-   text(row.label,item.name+' +'+item.rank+' · '+item.stat+' +'+item.value+' · S'+item.stage);
+   text(row.label,item.name+' +'+item.rank+' · '+item.stat+' +'+item.value+' · S'+item.stage+(item.affixInfo?' · '+item.affixInfo.name+' '+item.affixInfo.stat+' +'+item.affixInfo.value:''));
    text(row.equip,item.equipped?'Equipped':'Equip');text(row.upgrade,'Upgrade '+item.upgradeCost);text(row.salvage,'Salvage +'+item.salvageValue);
    row.equip.disabled=!interactive||item.equipped;row.upgrade.disabled=!interactive||!item.canUpgrade;row.salvage.disabled=!interactive||item.equipped;
   }
