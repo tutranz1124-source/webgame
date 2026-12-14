@@ -40,8 +40,12 @@ jobs:
               if len(roots) != 1 or not next(iter(roots)).endswith(ref):
                   raise ValueError("unexpected archive root")
               root = next(iter(roots))
-              license_path = root + "/LICENSE.txt"
-              license_bytes = z.read(license_path)
+              print("Archive inventory:", json.dumps(names))
+              license_url = f"https://raw.githubusercontent.com/{repo}/{ref}/LICENSE.txt"
+              with urllib.request.urlopen(license_url, timeout=30) as response:
+                  license_bytes = response.read(65537)
+              if len(license_bytes) > 65536:
+                  raise ValueError("license exceeds limit")
               license_text = license_bytes.decode("utf-8-sig")
               if "CC0" not in license_text or "Kay Lousberg" not in license_text or "creativecommons.org/publicdomain/zero/1.0" not in license_text:
                   raise ValueError("license evidence not verified")
@@ -84,6 +88,7 @@ jobs:
               "archiveSha256": sha(archive),
               "sourcePath": model_path.removeprefix(root + "/"),
               "license": "CC0-1.0",
+              "licenseSource": license_url,
               "licenseSha256": sha(license_bytes),
               "originalSha256": sha(data),
               "outputSha256": sha(data),
