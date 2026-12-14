@@ -21,7 +21,7 @@ test('workshop spends earned gold, increases prices, and skill costs enforce pre
  p.command({runId:'r',skill:'power'},99,noop);assert.equal(p.skillRank('power'),1);assert.equal(p.spentPoints(),1);
  p.command({runId:'r',skill:'precision'},1,noop);assert.equal(p.skillRank('precision'),0);
  p.command({runId:'r',skill:'precision'},99,noop);assert.equal(p.skillRank('precision'),1);assert.equal(p.spentPoints(),3);
- assert.equal(Object.keys(IDLE_SKILLS).length,24);
+ assert.equal(Object.keys(IDLE_SKILLS).length,36);
 });
 test('stage quota, boss gate and failed attempts preserve farming resources',()=>{
  const p=new IdleProgression(100),ev=[];let id=0,t=0;
