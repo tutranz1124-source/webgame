@@ -1,0 +1,37 @@
+name: G18 A presentation contract acceptance
+on:
+  push:
+    branches: ['dev/g18-a-presentation-contract-review']
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a64e9e0937c08ab811afc94ca2d3eded2b4eebc57b7c48c1fac6bf1caf56ceef
+          fetch-depth: 0
+      - name: Exact source and frozen gameplay
+        run: |
+          test "$(git rev-parse HEAD)" = "a64e9e0937c08ab811afc94ca2d3eded2b4eebc57b7c48c1fac6bf1caf56ceef"
+          git diff --exit-code b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970 HEAD -- src/core/bridgebound.ts src/core/bridgebound-g16.ts src/core/feasibility.ts src/core/bridgebound-weapon-roster.ts src/core/bridgebound-weapon-skills.ts
+          git diff --name-only b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970 HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Locked dependencies
+        run: npm ci
+      - name: G17 and G18 native acceptance
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test tests/g17-open-crossing.test.mjs tests/g18-a-presentation-contract.test.mjs | tee g18-a-results.txt
+      - name: Typecheck
+        run: npm run typecheck
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g18-a-native-contract-evidence
+          path: g18-a-results.txt
+          retention-days: 7
