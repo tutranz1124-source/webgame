@@ -24,7 +24,7 @@ for(let i=0;i<clips.length;i++)for(let j=0;j<2;j++){
 let presented=0,firstFrame=null,lastIndex=-1,lastClip=null,failed=null;
 function draw(section,index){
  for(const v of views){
-  const row=v.clip[section][index],data=row[v.j?'candidate':'baseline'],hero=data.hero;
+  const row=v.clip[section][index];if(!row)throw Error('missing recorded frame '+v.clip.id+'/'+section+'/'+index);const data=row[v.j?'candidate':'baseline'],hero=data.hero;
   if(!v.rig.update(hero).ok)throw Error('hero render rejected '+v.clip.id+'/'+row.tick);
   const live=new Set();
   for(const f of data.enemies){
@@ -46,7 +46,7 @@ window.g17Start=()=>{
  firstFrame=start;
  function next(now){
   try{
-   const elapsed=(now-start)/1000,n=Math.min(firstCount+earnedCount-1,Math.floor(elapsed*60)),section=n<firstCount?'first':'earned',index=section==='first'?n:n-firstCount;
+   const elapsed=Math.max(0,(now-start)/1000),n=Math.min(firstCount+earnedCount-1,Math.floor(elapsed*60)),section=n<firstCount?'first':'earned',index=section==='first'?n:n-firstCount;
    if(lastIndex!==index||lastClip!==section)draw(section,index);
    document.getElementById('time').textContent=section.toUpperCase()+' · tick '+clips[0][section][index].tick+' · '+elapsed.toFixed(1)+' s';
    if(elapsed<total)requestAnimationFrame(next);
