@@ -5,14 +5,14 @@ export function createCrawlerIngressPresentation(THREE,scene,layout,sample,{rule
  if(typeof sample!=='function'||(activeSampler!==null&&(typeof activeSampler!=='function'||!rules)))throw TypeError('Invalid crawler sampler');
  const entries=new Map(layout.entries.map(e=>[e.index,e])),models=new Map();
  let runId=null,tick=-1,disposed=false,frames=0,admissions=0,activeFrames=0,contactFrames=0,reactionFrames=0,created=0,removed=0,jawFrames=0;
- let visible=new Set();
+ const visible=new Set();
  function reset(){for(const row of models.values())row.model.dispose();models.clear();runId=null;tick=-1;visible.clear();frames=admissions=activeFrames=contactFrames=reactionFrames=created=removed=jawFrames=0;}
  function update(s,reactionState=null){
    if(disposed)return new Set();
    if(!s){reset();return new Set();}
    if(s.runId!==runId||s.tick<tick){reset();runId=s.runId;}
    if(s.tick===tick)return new Set(visible);
-   tick=s.tick;visible=new Set();
+   tick=s.tick;visible.clear();
    if(s.status==='running'){
      for(const a of s.creatures){
        if(a.state==='queued')continue;

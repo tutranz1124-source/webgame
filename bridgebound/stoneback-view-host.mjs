@@ -3,10 +3,10 @@
 // Inject the approved B functions and a C-compatible view factory; no game mutation.
 export function createStonebackViewHost({advance,sampleDeath,createView,options}){
  if(typeof advance!=='function'||typeof sampleDeath!=='function'||typeof createView!=='function'||!options)throw TypeError('Invalid Stoneback dependencies');
- const views=new Map();
+ const views=new Map(),rows=new Map();
  let state=null,previous=null,disposed=false,faulted=false,terminalAge=0,created=0,removed=0,peak=0;
  function release(id){const v=views.get(id);if(!v)return;views.delete(id);removed++;v.dispose();}
- function clear(){for(const id of [...views.keys()])release(id);}
+ function clear(){for(const id of views.keys())release(id);}
  function reset(){
   clear();state=null;previous=null;terminalAge=0;faulted=false;created=removed=peak=0;
  }
@@ -22,19 +22,23 @@ export function createStonebackViewHost({advance,sampleDeath,createView,options}
   return v;
  }
  function project(active,ingress,deaths){
-  const rows=new Map();
+  // Scratch index is private to one synchronous projection; clear even on
+  // rejected poses so no old frame or actor survives a fault/reset.
+  rows.clear();
   function add(id,kind,row){
    if(!Number.isSafeInteger(id)||id<=0||rows.has(id))throw Error('Invalid or duplicate Stoneback actor');
    rows.set(id,{kind,row});
   }
-  for(const r of active)add(r.actorId,'active',r);
-  for(const r of ingress)add(r.actorId,'ingress',r);
-  for(const r of deaths)if(r?.visible)add(r.actorId,'death',r);
-  // Evict before allocation, so the resource bound is not exceeded even on transitions.
-  for(const id of [...views.keys()])if(!rows.has(id))release(id);
-  for(const [id,{kind,row}] of rows){
-   if(requireView(id)[kind](row)!==true)throw Error('Rejected Stoneback '+kind+' view');
-  }
+  try{
+   for(const r of active)add(r.actorId,'active',r);
+   for(const r of ingress)add(r.actorId,'ingress',r);
+   for(const r of deaths)if(r?.visible)add(r.actorId,'death',r);
+   // Evict before allocation, so the resource bound is not exceeded even on transitions.
+   for(const id of views.keys())if(!rows.has(id))release(id);
+   for(const [id,{kind,row}] of rows){
+    if(requireView(id)[kind](row)!==true)throw Error('Rejected Stoneback '+kind+' view');
+   }
+  }finally{rows.clear();}
  }
  function fail(error){faulted=true;clear();throw error;}
  function step(snapshot,events){

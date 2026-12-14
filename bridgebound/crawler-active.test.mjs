@@ -16,7 +16,9 @@ test('same actual crawler mesh from physical ingress through active reciprocal c
    const events=run.step(),s=run.snapshot();assert.deepEqual(events,control.step());assert.deepEqual(s,control.snapshot());
    const next=advanceBridgeboundReactions(reactions,s,events);assert.equal(next.gap,false);reactions=next.state;
    const ids=view.update(s,reactions),diag=view.diagnostics();
-   assert.deepEqual(view.update(s,reactions),ids);assert.deepEqual(view.diagnostics(),diag);
+   const replay=view.update(s,reactions);assert.deepEqual(replay,ids);assert.deepEqual(view.diagnostics(),diag);
+   // Returned sets are defensive snapshots; internal reuse must not alias callers.
+   replay.clear();assert.deepEqual(view.update(s,reactions),ids);
    assert.equal(diag.created-diag.removed,diag.visible);assert.ok(diag.visible<=R.ingress.maxCommitted);
    if(i===0){firstModel=scene.children.find(o=>o.name==='bridgebound-crawler');assert.ok(firstModel);}
    for(const e of events){

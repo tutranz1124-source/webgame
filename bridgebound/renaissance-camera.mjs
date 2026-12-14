@@ -11,11 +11,20 @@ export function renaissanceCamera(previous,s,aspect,fallback){
  const same=previous&&previous.runId===s?.runId&&s.tick>=previous.tick;
  const dt=same?s.tick-previous.tick:0,dx=dt>0?(p.x-previous.x)/dt:0,dz=dt>0?(p.y-previous.z)/dt:0;
  const lead=same&&dt===0?previous.lead:[clamp(dx*6,-12,12),clamp(dz*6,-12,12)];
- const threats=(s?.creatures??[]).filter(a=>a.state==='active'&&Number.isFinite(a.position?.x)&&Number.isFinite(a.position?.y)).map(a=>({a,d:Math.hypot(a.position.x-p.x,a.position.y-p.y)})).filter(a=>a.d<=100).sort((a,b)=>a.d-b.d||a.a.id-b.a.id);
- const nearest=threats[0],weight=nearest?.d<=85?.20:0;
- const goal=[clamp(p.x+lead[0]+weight*((nearest?.a.position.x??p.x)-p.x),b.minX,b.maxX),17,clamp(p.y+lead[1]+weight*((nearest?.a.position.y??p.y)-p.y),b.minZ,b.maxZ)];
+ // Only the count and closest threat are needed. Keep the original distance
+ // calculation and actor-ID tie break without sorting or allocating per threat.
+ let threatCount=0,nearest=null,nearestDistance=Infinity;
+ for(const a of s?.creatures??[]){
+  if(a.state!=='active'||!Number.isFinite(a.position?.x)||!Number.isFinite(a.position?.y))continue;
+  const d=Math.hypot(a.position.x-p.x,a.position.y-p.y);
+  if(d>100)continue;
+  threatCount++;
+  if(d<nearestDistance||(d===nearestDistance&&a.id<nearest?.id)){nearest=a;nearestDistance=d;}
+ }
+ const weight=nearestDistance<=85?.20:0;
+ const goal=[clamp(p.x+lead[0]+weight*((nearest?.position.x??p.x)-p.x),b.minX,b.maxX),17,clamp(p.y+lead[1]+weight*((nearest?.position.y??p.y)-p.y),b.minZ,b.maxZ)];
  // Cap portrait distance: remote threats remain indicated on the tactical strip, not a tiny hero.
- const distance=clamp(Math.max(62/T,66/(T*aspect))*(1+Math.min(.16,Math.max(0,threats.length-1)*.04)),170,310);
+ const distance=clamp(Math.max(62/T,66/(T*aspect))*(1+Math.min(.16,Math.max(0,threatCount-1)*.04)),170,310);
  const k=same?1-Math.exp(-dt/7):1;
  const target=same?goal.map((v,i)=>previous.target[i]+(v-previous.target[i])*k):goal;
  target[0]=clamp(target[0],Math.max(b.minX,p.x-22),Math.min(b.maxX,p.x+22));target[2]=clamp(target[2],Math.max(b.minZ,p.y-22),Math.min(b.maxZ,p.y+22));
