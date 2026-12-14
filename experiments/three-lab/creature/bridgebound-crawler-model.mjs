@@ -7,7 +7,8 @@ import {facePose,createSpeciesTeeth,toothLayout} from './species-face.mjs';
 const activePhases=new Set(['idle','move','windup','contact','followThrough','recovery','stagger']);
 const valid=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
 const rows=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(r=>r&&[r.root,r.joint,r.end].every(valid));
-export function createBridgeboundCrawler(THREE,mergeGeometries){
+export function createBridgeboundCrawler(THREE,mergeGeometries,{ingressContactProfile='classic'}={}){
+ if(!['classic','tapered'].includes(ingressContactProfile))throw RangeError('Unknown crawler ingress contact profile');
  const root=new THREE.Group(),body=new THREE.Group(),owned=[];root.name='bridgebound-crawler';root.add(body);root.visible=false;let disposed=false;
  const own=r=>(owned.push(r),r);
  function dispose(){if(disposed)return;disposed=true;root.removeFromParent();root.clear();for(const r of owned)r.dispose();}
@@ -17,6 +18,9 @@ export function createBridgeboundCrawler(THREE,mergeGeometries){
   // Contact-local +Y points back toward the joint; the tip stays at the
   // solved endpoint, with no sphere centered beyond the contact.
   const pad=own(new THREE.SphereGeometry(1,12,8));pad.translate(0,1,0);
+  // Optional tapered climbing pad: fixed solved endpoint at y=0, narrower
+  // near the contact, same longitudinal extent; never changes IK or admission.
+  const tapered=ingressContactProfile==='tapered'?own(new THREE.LatheGeometry([[0,0],[.30,.12],[.62,.40],[.78,.85],[.74,1.25],[.48,1.70],[0,2]].map(([x,y])=>new THREE.Vector2(x,y)),12)):null;
   // Grounded combat feet use a low, rounded sole in world-up orientation.
   // The center of its flat sole is the solved endpoint; ingress hands/feet
   // retain the original joint-oriented grip pad exactly.
@@ -134,8 +138,10 @@ export function createBridgeboundCrawler(THREE,mergeGeometries){
     o.joint.position.set(...mid);o.joint.scale.setScalar(arm?2.1:1.7);
     o.end.position.set(...end);d.set(...mid).sub(a.set(...end));
     o.end.visible=d.lengthSq()>1e-12;
-    const groundFoot=active&&!arm;
-    o.end.geometry=groundFoot?sole:pad;
+    const groundedLanding=tapered&&frame.state==='land'&&!arm&&Math.abs(r.end[1])<1e-5&&r.joint[1]>r.end[1];
+    const groundFoot=(active&&!arm)||groundedLanding;
+    const climbing=tapered&&['climb','crest','land','retract'].includes(frame.state);
+    o.end.geometry=groundFoot?sole:climbing?tapered:pad;
     if(groundFoot){
      // Mesh is root-local; root rotates only about world Y.
      o.end.quaternion.identity();o.end.scale.set(.60,.80,.55);
