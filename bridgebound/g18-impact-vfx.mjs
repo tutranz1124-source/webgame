@@ -6,7 +6,7 @@ const finite=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y);
 function classify(e,variant){
  const edge=feelImpactReceipt(e);if(edge)return edge;
  if(e?.kind!=='contact'||!['hit','fatal'].includes(e.result)||!Number.isFinite(e.hpDamage)||e.hpDamage<=0||e.sourceId!==0||!Number.isSafeInteger(e.targetId)||e.targetId<=0||!Number.isSafeInteger(e.attackId)||e.attackId<=0||!finite(e.targetPosition)||!finite(e.direction)||Math.abs(Math.hypot(e.direction.x,e.direction.y)-1)>1e-5)return null;
- if(variant!=='bladeEcho'&&(e.definitionId!=='gauntletStraight'||![0,1].includes(e.windowId)))return null;
+ if(!variant&&(e.definitionId!=='gauntletStraight'||![0,1].includes(e.windowId)))return null;
  return {style:variant??'gauntlet',eventId:e.eventId,attackId:e.attackId,windowId:e.windowId,targetId:e.targetId,tick:e.tick,x:e.targetPosition.x,z:e.targetPosition.y,yaw:Math.atan2(e.direction.x,e.direction.y)};
 }
 export function createReforgedImpacts(T,scene,{reduced=false,deferDraw=false}={}){
@@ -24,6 +24,8 @@ export function createReforgedImpacts(T,scene,{reduced=false,deferDraw=false}={}
   bladeEcho:{color:0x83fff4,spread:.48,extent:1.35,reverse:true},
   gauntletFollowup:{color:0xff9a45,spread:1.55,extent:1.22},counter:{color:0xffe19d,spread:1.8,extent:1.4},
   clawInterrupt:{color:0xffe5bd,spread:1.5,extent:1.15},clawBleed:{color:0xe25470,spread:.65,extent:1.1},
+  momentum:{color:0xffb544,spread:1.9,extent:1.6},bladeDance:{color:0x74e8ff,spread:1.8,extent:1.45},
+  predatorFrenzy:{color:0xff526b,spread:1.1,extent:1.45},emberFusion:{color:0xff783c,spread:1.2,extent:1.2},
  };
  // Materialize the latest fully processed tick before the host submits its frame.
  function flush(){
