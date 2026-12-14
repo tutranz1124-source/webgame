@@ -35,9 +35,9 @@ window.g18BReview=async weapon=>{
  const restOther=pose(other),rootBone=bs.find(x=>x.name==='root');assert(rootBone,'root bone');
  const rootPose=pose([rootBone]);scene.add(a.root);
  const driver=createReforgedKnightDriver(a),run=make(weapon),control=make(weapon);
- let s=run.snapshot(),frame=createReforgedPresentation(s),hits=0,windows=new Set(),used=new Set(),contactClips=new Set(),contacts=0,changed=0,lastPose=null,images={},fps=0;
+ let s=run.snapshot(),frame=createReforgedPresentation(s),hits=0,windows=new Set(),used=new Set(),contactClips=new Set(),contacts=0,changed=0,lastPose=null,images={},fps=0,clawOverlays=new Set(),secondary=0,checkpoints=[];
  driver.step({frame});let begin=performance.now();
- for(let i=0;i<7200;i++){
+ for(let i=0;i<18000;i++){
   const input=intent(s,i),events=run.step(input),expected=control.step(input);s=run.snapshot();
   same(events,expected,'event parity');same(s,control.snapshot(),'snapshot parity');frame=advanceReforgedPresentation(frame,s,events);
   const state=driver.step({frame,facing:{x:1,y:0}});assert(state,'pose state');
@@ -45,9 +45,14 @@ window.g18BReview=async weapon=>{
   if(frame.hero.attack&&frame.tick===frame.hero.attack.contactTick){
    assert(state.contact&&state.attackId===frame.hero.attack.id&&state.windowId===frame.hero.attack.windowId,'contact clock mismatch');
    contacts++;windows.add(state.windowId);contactClips.add(state.clip);
+   if(weapon==='claws'){assert(state.overlay&&Math.abs(state.weights[state.overlay.clip]-.38)<1e-6,'claw contact blend');clawOverlays.add(state.overlay.clip);}
    if(!images[state.clip]){renderer.render(scene,camera);images[state.clip]=capture();}
   }
-  hits+=frame.receipts.filter(e=>e.sourceId===0&&e.positiveImpact).length;
+  const positives=frame.receipts.filter(e=>e.sourceId===0&&e.positiveImpact);
+  hits+=positives.length;
+  const perWindow=new Map();for(const e of positives){const key=e.attackId+':'+e.windowId;perWindow.set(key,(perWindow.get(key)??0)+1);}
+  for(const count of perWindow.values())secondary+=Math.max(0,count-1);
+  if([3600,7200,18000].includes(s.tick))checkpoints.push({tick:s.tick,hp:s.player.hp,xp:s.xp,hits,secondary});
   if(i%12===0){const p=JSON.stringify(pose(bs));if(lastPose&&p!==lastPose)changed++;lastPose=p;assert(pose(bs).flat().every(Number.isFinite),'nonfinite skeleton');}
   if(i<720&&i%2===0){
    renderer.render(scene,camera);fps++;
@@ -60,10 +65,12 @@ window.g18BReview=async weapon=>{
  assert(hits>0&&contacts>0&&changed>10,'no real combat/motion');
  assert(used.has(KNIGHT_CLIPS.run)||used.has(KNIGHT_CLIPS.walk)||used.has(KNIGHT_CLIPS.left)||used.has(KNIGHT_CLIPS.right),'no locomotion');
  assert(contactClips.has(weapon==='warGauntlets'?KNIGHT_CLIPS.punchR:weapon==='dualBlades'?KNIGHT_CLIPS.cross:KNIGHT_CLIPS.rake),'expected identity missing');
+ if(weapon==='dualBlades'){assert(contactClips.has(KNIGHT_CLIPS.chop)&&contactClips.has(KNIGHT_CLIPS.cross),'both dual choreographies required');assert(secondary>0,'actual secondary target receipt required');}
+ if(weapon==='claws')assert(clawOverlays.has(KNIGHT_CLIPS.punchR)&&clawOverlays.has(KNIGHT_CLIPS.punchL),'both claw blend variants required');
  same(pose(other),restOther,'clone cross-talk');same(pose([rootBone]),rootPose,'root transform changed');
  renderer.render(scene,camera);assert(renderer.info.render.calls>0,'no WebGL draws');images.final=capture();
  window.g18BImages=images;
- const result={weapon,ticks:s.tick,hp:s.player.hp,xp:s.xp,hits,contacts,windows:[...windows],used:[...used],contactClips:[...contactClips],changed,displayedFrames:fps,webgl2:renderer.capabilities.isWebGL2,elapsedMs:performance.now()-begin};
+ const result={weapon,ticks:s.tick,hp:s.player.hp,xp:s.xp,hits,contacts,windows:[...windows],used:[...used],contactClips:[...contactClips],clawOverlays:[...clawOverlays],secondary,checkpoints,changed,displayedFrames:fps,webgl2:renderer.capabilities.isWebGL2,elapsedMs:performance.now()-begin};
  driver.dispose();a.mixer.uncacheRoot(a.root);scene.remove(a.root);return result;
 };
 window.g18BReady=true;
