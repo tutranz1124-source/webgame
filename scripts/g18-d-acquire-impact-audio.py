@@ -2,6 +2,8 @@
 No untrusted paths are extracted, no runtime dependency or imported code.
 """
 import hashlib
+import html
+import re
 import io
 import json
 import pathlib
@@ -10,7 +12,6 @@ import urllib.request
 import urllib.parse
 import zipfile
 
-URL = "https://kenney.nl/media/pages/assets/impact-sounds/87b4ddecda-1677589768/kenney_impact-sounds.zip"
 PAGE = "https://kenney.nl/assets/impact-sounds"
 LIMIT = 5 * 1024 * 1024
 OUT = pathlib.Path("g18-d-audio-evidence")
@@ -34,9 +35,24 @@ class OfficialRedirect(urllib.request.HTTPRedirectHandler):
 def require(ok, reason):
     if not ok:
         raise ValueError(reason)
+def discover(opener):
+    # The historical download link redirects to the landing page. Read only
+    # the official landing page, never execute its scripts or follow other hosts.
+    with opener.open(urllib.request.Request(PAGE, headers={"User-Agent": "BRIDGEBOUND-asset-review/1.0"}), timeout=30) as response:
+        require(response.status == 200 and response.geturl() == PAGE, "unexpected landing page")
+        data = response.read(1024 * 1024 + 1)
+    require(len(data) <= 1024 * 1024, "landing page size")
+    markup = html.unescape(data.decode("utf-8"))
+    matches = re.findall(r'(?:https://(?:www\.)?kenney\.nl)?/media/pages/assets/impact-sounds/[^"\s<>\x27]+/kenney_impact-sounds\.zip', markup)
+    urls = {urllib.parse.urljoin(PAGE, value) for value in matches}
+    urls = sorted(url for url in urls if approved_url(url))
+    require(len(urls) == 1, "official page does not expose one approved archive URL; no mirrors")
+    return urls[0]
 def main():
     opener = urllib.request.build_opener(OfficialRedirect())
-    with opener.open(urllib.request.Request(URL, headers={"User-Agent": "BRIDGEBOUND-asset-review/1.0"}), timeout=30) as response:
+    source_url = discover(opener)
+    print("G18_D_AUDIO_OFFICIAL_URL", source_url)
+    with opener.open(urllib.request.Request(source_url, headers={"User-Agent": "BRIDGEBOUND-asset-review/1.0"}), timeout=30) as response:
         require(response.status == 200 and approved_url(response.geturl()), "unexpected source")
         final_url = response.geturl()
         raw = response.read(LIMIT + 1)
@@ -82,7 +98,7 @@ def main():
                 require(not (OUT/name).exists(), "candidate basename collision")
                 (OUT/name).write_bytes(archive.read(r["path"]))
                 selected.append(dict(r, reviewGroup=group, output=name, outputSha256=r["sha256"]))
-    report = {"creator":"Kenney","license":"CC0-1.0","pack":"Impact Sounds 1.0","sourcePage":PAGE,"archiveUrl":URL,"resolvedArchiveUrl":final_url,"archiveBytes":len(raw),"archiveSha256":sha(raw),"licensePath":license_path,"licenseSha256":sha(license_data),"transform":"none; exact source bytes","inventory":rows,"reviewCandidates":selected}
+    report = {"creator":"Kenney","license":"CC0-1.0","pack":"Impact Sounds 1.0","sourcePage":PAGE,"archiveUrl":source_url,"resolvedArchiveUrl":final_url,"archiveBytes":len(raw),"archiveSha256":sha(raw),"licensePath":license_path,"licenseSha256":sha(license_data),"transform":"none; exact source bytes","inventory":rows,"reviewCandidates":selected}
     (OUT/"manifest.json").write_text(json.dumps(report, indent=2)+"\n")
     print("G18_D_AUDIO_ACQUIRED "+json.dumps({k:v for k,v in report.items() if k!="inventory"}))
 if __name__ == "__main__":
