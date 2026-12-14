@@ -66,7 +66,8 @@ window.g18CReview=async()=>{
   for(let i=0;i<60;i++){mixer.setTime(clip.duration*i/60);root.updateWorldMatrix(true,true);if(prior)motion+=bone.quaternion.angleTo(prior);prior=bone.quaternion.clone();
    if(i%3===0){const img=draw(s);if(i===0)first=img;if(i===30)images[weaponId+'-g18-mid']=img;frames++;await new Promise(requestAnimationFrame);}}
   assert(motion>1e-4,'no source skeletal motion');assert(first!==images[weaponId+'-g18-mid'],'no image change');
-  const stats=art.diagnostics(),worldStats=world.diagnostics();assert(stats.stockPropsHidden&&stats.weaponMeshes>=6,'art inventory');assert(worldStats.area===151200&&worldStats.anchors===6,'world geometry');assert(render.info.render.calls>0,'no actual WebGL calls');
+  const stats=art.diagnostics(),worldStats=world.diagnostics();assert(stats.stockPropsHidden&&stats.weaponMeshes>=6,'art inventory');assert(stats.authoredWeaponMeshes>stats.weaponMeshes,'socket batching did not reduce mesh count');
+  for(const hand of ['left','right']){const g=root.getObjectByName('reforged-'+weaponId+'-'+hand);assert(g?.parent?.isBone,'weapon detached from socket');assert(new Set(g.children.map(m=>m.material)).size===g.children.length,'redundant socket draw');for(const m of g.children){m.geometry.computeBoundingBox();assert(!m.geometry.boundingBox.isEmpty(),'invalid batched geometry');}}assert(worldStats.area===151200&&worldStats.anchors===6,'world geometry');assert(render.info.render.calls>0,'no actual WebGL calls');
   reports.push({weaponId,clip:clipName,clipSeconds:clip.duration,motion,frames,art:stats,world:worldStats,drawCalls:render.info.render.calls});
   mixer.stopAllAction();mixer.uncacheRoot(root);art.dispose();art.dispose();assert(art.diagnostics().disposed,'art disposal');holder.removeFromParent();root.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.dispose();});world.dispose();world.dispose();host.dispose();
  }
