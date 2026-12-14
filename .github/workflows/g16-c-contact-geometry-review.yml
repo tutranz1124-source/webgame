@@ -27,6 +27,7 @@ jobs:
       - name: Verify exact source closure and approved owner pins
         shell: bash
         run: |
+          set -x
           git -c protocol.version=2 fetch --no-tags --depth=1 origin b943d1a2544fff23c9ffab0744e9a91fd521b8965802e7b20dee0b0827cc0bdd
           test "$(git rev-parse FETCH_HEAD)" = "b943d1a2544fff23c9ffab0744e9a91fd521b8965802e7b20dee0b0827cc0bdd"
           git diff --exit-code "b943d1a2544fff23c9ffab0744e9a91fd521b8965802e7b20dee0b0827cc0bdd" HEAD -- . ':(exclude).github/workflows/g16-c-contact-geometry-review.yml'
@@ -42,7 +43,7 @@ jobs:
           test "$(git rev-parse HEAD:scripts/g15-warrior-weighted-capture.mjs)" = "7ebb4d4a7d4736b25771177ef3d8b23968cd9d51c63b612c0cedda3fc5f0f3a8"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-art.mjs)" = "50a5d4daddfe84161692b5f7815fd0fdacf67c13820068005365510685800d66"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-equipment-bank.mjs)" = "d129d3831d63a4a6879d275edf669d7021171bf29ab718ecd9cb06ef9724d572"
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-model.mjs)" = "c20aea741a640af523ad7eaa5966b605acd3ac7ea70a1ebbe664eabdda26d665"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-model.mjs)" = "4ab735811a2a911a204b5a5915c7c3ca49a6ba7a0a7dec9702ed8d00623051d1"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-gauntlet-attunement.mjs)" = "375b39999f19e68c15175a3d0cabb5ea74b38dd9b8336fdb74a739dce2c4fd53"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/hero-render-frame.mjs)" = "9453ab13aedc3127ba62ac73697c4089184f630657e110c1923c2f75f7024eb7"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/hero-humanoid-study.mjs)" = "74b63e4e5e58d01287990003969c9755a8ceb87a49af8560df6ea0bd943827d5"
