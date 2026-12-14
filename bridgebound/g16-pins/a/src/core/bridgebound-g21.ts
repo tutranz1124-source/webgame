@@ -138,12 +138,12 @@ export class G21Progression {
   emit({kind:'g21TalentChosen',sequence:offer.sequence,talent:choice.id,rank});
   if(choice.id==='fieldMedicine')heal(12);return true;
  }
- advance(tick:number,xp:number,kills:number,p:Point,bounds:BattlefieldBounds,emit:(e:G21Event)=>void,heal:(n:number)=>void){
+ advance(tick:number,xp:number,kills:number,p:Point,bounds:BattlefieldBounds,emit:(e:G21Event)=>void,heal:(n:number)=>void,talentScale=1){
   if(!this.evolutionOffered&&xp>=G21_EVOLUTION_XP){
    const options=this.evolutionOptions();
    if(options.length){this.evolutionOffered=true;emit({kind:'g21EvolutionOffered',xp:G21_EVOLUTION_XP,options});}
   }
-  const threshold=G21_CONFIG.xpThresholds[this.nextOffer];
+  const baseThreshold=G21_CONFIG.xpThresholds[this.nextOffer],threshold=baseThreshold===undefined?undefined:baseThreshold*talentScale;
   if(!this.offer&&threshold!==undefined&&xp>=threshold){
    const sequence=++this.nextOffer;
    const options=groups.flatMap((group,index)=>{
@@ -177,12 +177,12 @@ export class G21Progression {
    emit({kind:'g21ObjectiveEnded',sequence:o.sequence,objective:o.kind,success,relicRank:this.relics[o.kind]});
   }else this.objective={...o,progress,...(o.kind==='lastStand'?{startKills:kills}:{})};
  }
- snapshot(tick:number,active:boolean){
+ snapshot(tick:number,active:boolean,talentScale=1){
   const artName=this.evolution?G21_EVOLUTIONS[this.evolution].artName:Object.hasOwn(names,this.weapon)?names[this.weapon as keyof typeof names]:'Weapon Art';
   const abilities=(['dash','brace','weaponArt'] as const).map(id=>({id,name:id==='dash'?'Dash':id==='brace'?'Brace':artName,readyTick:this.cooldown[id],ready:active&&tick>=this.cooldown[id],activeUntil:id==='dash'?this.dashUntil:id==='brace'?this.braceUntil:this.artUntil}));
   return {profile:'g21' as const,loadout:{...this.loadout},objectivesCompleted:this.objectivesCompleted,evolution:this.evolution?{id:this.evolution,...G21_EVOLUTIONS[this.evolution]}:null,
    evolutionOffer:active&&this.evolutionOffered&&!this.evolution?{xp:G21_EVOLUTION_XP,options:this.evolutionOptions().map(id=>({id,...G21_EVOLUTIONS[id]}))}:null,
-   evolutionXp:G21_EVOLUTION_XP,nextTalentXp:G21_CONFIG.xpThresholds[this.nextOffer]??null,
+   evolutionXp:G21_EVOLUTION_XP,nextTalentXp:G21_CONFIG.xpThresholds[this.nextOffer]===undefined?null:G21_CONFIG.xpThresholds[this.nextOffer]!*talentScale,
    offer:this.offer&&active?{sequence:this.offer.sequence,xp:this.offer.xp,options:this.offer.options.map(id=>({id,...G21_TALENTS[id],rank:this.rank(id)+1}))}:null,
    talents:Object.entries(this.ranks).map(([id,rank])=>({id,rank,name:G21_TALENTS[id as G21TalentId].name})),relics:{...this.relics},abilities,
    objective:this.objective&&active?{...this.objective,position:point(this.objective.position)}:null,lastObjective:this.objectiveLast&&{...this.objectiveLast},
