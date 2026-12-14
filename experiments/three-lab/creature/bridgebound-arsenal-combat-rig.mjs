@@ -4,9 +4,11 @@ import {createBridgeboundWarrior} from './bridgebound-warrior-model.mjs';
 import {createArsenalAttachment} from './bridgebound-arsenal-attachment.mjs';
 import {ARSENAL_ART_IDS} from './bridgebound-arsenal-art.mjs';
 import {meshEnvelope,envelopeOverlap} from './bridgebound-oriented-clearance.mjs';
-export function createArsenalCombatRig(THREE,mergeGeometries,{id,equipmentBank=null,bootProfile='compact',hammerProfile='classic'}={}){
+export function createArsenalCombatRig(THREE,mergeGeometries,{id,equipmentBank=null,bootProfile='compact',hammerProfile='classic',feelFirstArt=false}={}){
  if(!ARSENAL_ART_IDS.includes(id))throw new RangeError('Unknown weapon');
- const warrior=createBridgeboundWarrior(THREE,mergeGeometries,{equipmentBank,bootProfile}),root=warrior.root;
+ if(typeof feelFirstArt!=='boolean'||feelFirstArt&&!['warGauntlets','dualBlades','claws'].includes(id))throw new RangeError('Feel First art requires a reference starter');
+ const silhouette=feelFirstArt?{warGauntlets:'boxer',dualBlades:'bladed',claws:'rake'}[id]:'classic';
+ const warrior=createBridgeboundWarrior(THREE,mergeGeometries,{equipmentBank,bootProfile,silhouette}),root=warrior.root;
  let attachment=null,disposed=false;
  const hands={},obstacles=[];
  root.traverse(o=>{if(!o.isMesh)return;if(o.name==='g15-gauntlet-left')hands.left=o;else if(o.name==='g15-gauntlet-right')hands.right=o;else if(['g15-chest','g15-helmet','g15-pelvis','g15-upper-arm','g15-forearm','g15-vambrace'].includes(o.name))obstacles.push(o);});
