@@ -1,0 +1,13 @@
+{
+  "source": "fff7531cf2a4385e2f9b67b8ad4616255d42b93c1b074102519a8078a6c73c6c",
+  "workflowRun": 49330207034,
+  "artifactId": 16776368230,
+  "status": "experimental G29 loot and camp playtest; automated and browser checks pass; G29 matched performance and human acceptance remain open; Guardian finale enabled; full boss run remains unverified",
+  "files": {
+    "bridgebound/g18-reforged-review.html": "17e412e5f402b6d75948e7a762d11420d8605b495d49bd7bb578f49a647b2406",
+    "licenses/LICENSE.txt": "ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629",
+    "licenses/curated-manifest.json": "fb403200e9ad39cd8bbd47f8b2fe36775666be27c155adaeec92dee09a8deffb",
+    "assets/reforged-BHgjPdwq.js": "4637ceb228c9a7fd457b190597a67e426508c70e349fc025f6edb3c83036fa14",
+    "assets/Knight-CPV_ZDt6.glb": "e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a"
+  }
+}
