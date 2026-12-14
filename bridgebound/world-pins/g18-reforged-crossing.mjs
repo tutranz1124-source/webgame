@@ -19,10 +19,10 @@ function stoneTextures(profile,own){
  const smooth=t=>t*t*(3-2*t);
  const grain=(x,y)=>{const fx=x*16/n,fy=y*16/n,ix=Math.floor(fx),iy=Math.floor(fy),u=smooth(fx-ix),v=smooth(fy-iy);return (at(ix,iy)*(1-u)+at(ix+1,iy)*u)*(1-v)+(at(ix,iy+1)*(1-u)+at(ix+1,iy+1)*u)*v;};
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-  const i=(y*n+x)*4,g=grain(x,y),fine=random(),pit=fine<.035?26:0;
-  const c=Math.round(170+g*57+fine*15-pit);
-  data[i]=c;data[i+1]=Math.max(0,c-2);data[i+2]=Math.max(0,c-7);data[i+3]=255;
-  if(relief){const h=Math.round(90+g*96+fine*25-pit);relief[i]=relief[i+1]=relief[i+2]=h;relief[i+3]=255;}
+  const i=(y*n+x)*4,g=grain(x,y),fine=random(),pit=fine<.025?8:0;
+  const c=Math.round(214+g*23+fine*5-pit);
+  data[i]=c;data[i+1]=Math.max(0,c-2);data[i+2]=Math.max(0,c-4);data[i+3]=255;
+  if(relief){const h=Math.round(118+g*38+fine*6-pit);relief[i]=relief[i+1]=relief[i+2]=h;relief[i+3]=255;}
  }
  function texture(bytes,colorSpace){const t=own(new THREE.DataTexture(bytes,n,n,THREE.RGBAFormat));t.colorSpace=colorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return t;}
  return {map:texture(data,THREE.SRGBColorSpace),bumpMap:relief?texture(relief,THREE.NoColorSpace):null,bytes:data.byteLength+(relief?.byteLength??0)};
@@ -38,9 +38,23 @@ export function createReforgedCrossing(scene,bounds,anchors,{quality='medium'}={
   const surface=base.group.getObjectByName('grand-crossing-surface'),p=surface.geometry.getAttribute('position'),uv=[];
   for(let i=0;i<p.count;i++)uv.push(p.getX(i)/28,p.getZ(i)/28);
   surface.geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  // The frozen base emits exactly six vertices per layout cell. Recover that
+  // visual topology in the color buffer, never move vertices or alter cells.
+  const colors=surface.geometry.getAttribute('color'),cells=base.layout.cells;
+  if(!colors||colors.count!==p.count||p.count!==cells.length*6)throw Error('Unexpected paving topology');
+  const stonePalette=[0x626b71,0x696d6f,0x5d656d,0x70716e,0x61696e];
+  const tone=new THREE.Color();let pavingCells=0,jointCells=0;
+  for(let i=0;i<cells.length;i++){
+   const cell=cells[i];let value=cell.color;
+   if(cell.kind==='stone'){const seed=(Math.imul(Math.round(cell.x0*100),73856093)^Math.imul(Math.round(cell.z0*100),19349663))>>>0;value=stonePalette[seed%stonePalette.length];pavingCells++;}
+   if(cell.kind==='joint'){value=0x3b454c;jointCells++;}
+   tone.setHex(value);
+   for(let k=0;k<6;k++)colors.setXYZ(i*6+k,tone.r,tone.g,tone.b);
+  }
+  colors.needsUpdate=true;
   const textures=stoneTextures(profile,own);
   // Base owns original material; C owns replacement material and both maps.
-  surface.material=own(new THREE.MeshStandardMaterial({vertexColors:true,map:textures.map,bumpMap:textures.bumpMap,bumpScale:profile.bump?.45:0,roughness:.94}));
+  surface.material=own(new THREE.MeshStandardMaterial({vertexColors:true,map:textures.map,bumpMap:textures.bumpMap,bumpScale:profile.bump ? .18 : 0,roughness:.94}));
   const {minX,maxX,minZ,maxZ}=bounds,cx=(minX+maxX)/2,cz=(minZ+maxZ)/2,depth=maxZ-minZ;
   const groups={stone:[],trim:[],ruin:[]};let archBlocks=0;
   const add=(part,x,y,z,w,h,d,rotation=0)=>{
@@ -94,6 +108,6 @@ export function createReforgedCrossing(scene,bounds,anchors,{quality='medium'}={
    rows.forEach((r,i)=>{tmp.position.set(r.x,r.y,r.z);tmp.rotation.set(0,0,r.rotation);tmp.scale.set(r.w,r.h,r.d);tmp.updateMatrix();mesh.setMatrixAt(i,tmp.matrix);});
    mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingBox();mesh.computeBoundingSphere();group.add(mesh);
   }
-  scene.add(group);return Object.freeze({group,base,layout:base.layout,dispose,diagnostics:()=>({area:base.layout.area,anchors:base.layout.entries.length,additionalInstances:Object.values(groups).reduce((n,g)=>n+g.length,0),additionalDrawCalls:group.children.length,textureBytes:textures.bytes,textureResolution:profile.resolution,bump:profile.bump,archBlocks,quality,disposed})});
+  scene.add(group);return Object.freeze({group,base,layout:base.layout,dispose,diagnostics:()=>({area:base.layout.area,anchors:base.layout.entries.length,additionalInstances:Object.values(groups).reduce((n,g)=>n+g.length,0),additionalDrawCalls:group.children.length,textureBytes:textures.bytes,textureResolution:profile.resolution,bump:profile.bump,archBlocks,pavingCells,jointCells,quality,disposed})});
  }catch(e){dispose();throw e;}
 }
