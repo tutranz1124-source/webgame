@@ -52,6 +52,10 @@ export function sampleBridgeboundCrawler(previous,{snapshot,actorId,rules,reacti
   else if(age<=r.windup+r.followThrough){attackProgress=(age-r.windup)/r.followThrough;drive=1-.65*smooth(attackProgress);}
   else{attackProgress=(age-r.windup-r.followThrough)/Math.max(1,r.duration-1-r.windup-r.followThrough);drive=.35*(1-smooth(attackProgress));}
  }else if(speed>1e-6)phase='move';
+ // Preserve the original input heading on a repeated presentation sample.
+ // The solved visual yaw may differ from travel heading while turning.
+ if(renaissanceCrawlerContinuousGait&&old&&elapsed===0&&travel===0&&!a.attack)yaw=old.motionInputHeading??yaw;
+ const motionInputHeading=yaw;
  const motion=renaissanceMotion?sampleRenaissanceMotion(old?.motion,{runId:snapshot.runId,tick,x,z,heading:yaw,attack:a.attack,reduced,maxTravel:Math.max(2.5,(r.speed??54)*rules.tickSeconds)}):null;
  if(renaissanceMotion&&!motion)return null;
  if(motion)yaw=motion.frame.heading;
@@ -67,7 +71,9 @@ export function sampleBridgeboundCrawler(previous,{snapshot,actorId,rules,reacti
  const time=tick*rules.tickSeconds;
  // Same-tick render/pause does not advance feet or resample movement.
  const footInput={x,z,heading:yaw,scale,t:time,count:4,speed,world:Infinity,reduced,quadrupedCompact:renaissanceCrawlerCompactGait,quadrupedContinuous:renaissanceCrawlerContinuousGait};
- const feet=old&&elapsed===0&&travel===0&&old.yaw===yaw?old.feet:renaissanceCrawlerFootwork?stepRenaissanceFeet(old?.feet,footInput,b,{committed:!!a.attack}):stepFeet(old?.feet,footInput);
+ // A missed simulation sample is not a continuous planted-foot trajectory.
+ const priorFeet=renaissanceCrawlerContinuousGait&&elapsed>1?undefined:old?.feet;
+ const feet=old&&elapsed===0&&travel===0&&old.yaw===yaw?old.feet:renaissanceCrawlerFootwork?stepRenaissanceFeet(priorFeet,footInput,b,{committed:!!a.attack}):stepFeet(priorFeet,footInput);
  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
  const solve=(v,target,side,arm)=>{
   const start=world(v),pole=[c*side-s*.35,0,-s*side-c*.35];
@@ -82,5 +88,5 @@ export function sampleBridgeboundCrawler(previous,{snapshot,actorId,rules,reacti
   const f=feet.feet[i],target=[clamp(f.x,b.minX,b.maxX),Math.max(0,f.y),clamp(f.z,b.minZ,b.maxZ)];
   return solve([side*6,17,5-Math.floor(i/2)*8],target,side,false);
  });
- return {state:{runId:snapshot.runId,actorId,tick,x,z,yaw,scale,feet,speed,...(motion?{renaissanceMotion:true,motion:motion.state,...(renaissanceCrawlerFootwork?{renaissanceCrawlerFootwork:true}:{}),...(renaissanceCrawlerCompactGait?{renaissanceCrawlerCompactGait:true}:{}),...(renaissanceCrawlerContinuousGait?{renaissanceCrawlerContinuousGait:true}:{})}:{})},frame:{runId:snapshot.runId,actorId,root,yaw,pitch,scale,arms,legs,phase,attackId,attackProgress,jawOpen:sampleCrawlerJaw({phase,progress:attackProgress,reduced}),staggerUntil,...(motion?{locomotion:motion.frame}:{}),reactionEventId:reaction?.eventId??null,unreachable:[...arms,...legs].filter(q=>q.clamped).length}};
+ return {state:{runId:snapshot.runId,actorId,tick,x,z,yaw,scale,feet,speed,...(motion?{renaissanceMotion:true,motion:motion.state,...(renaissanceCrawlerFootwork?{renaissanceCrawlerFootwork:true}:{}),...(renaissanceCrawlerCompactGait?{renaissanceCrawlerCompactGait:true}:{}),...(renaissanceCrawlerContinuousGait?{renaissanceCrawlerContinuousGait:true,motionInputHeading}:{})}:{})},frame:{runId:snapshot.runId,actorId,root,yaw,pitch,scale,arms,legs,phase,attackId,attackProgress,jawOpen:sampleCrawlerJaw({phase,progress:attackProgress,reduced}),staggerUntil,...(motion?{locomotion:motion.frame}:{}),reactionEventId:reaction?.eventId??null,unreachable:[...arms,...legs].filter(q=>q.clamped).length}};
 }
