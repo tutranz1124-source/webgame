@@ -177,7 +177,7 @@ type Obstacle=Readonly<{position:Point;radius:number}>;
 const rotated=(h:Point,angle:number):Vec=>({x:h.x*Math.cos(angle)-h.y*Math.sin(angle),y:h.x*Math.sin(angle)+h.y*Math.cos(angle)});
 // Bounded, swept circle clearance. Never push a stationary actor, teleport,
 // move further into an existing overlap, or invent a collision hit receipt.
-export function bridgeboundCrowdStep(from:Point,h:Point,travel:number,radius:number,obstacles:readonly Obstacle[],side=1,bounds:BattlefieldBounds=R.bounds):Vec {
+export function bridgeboundCrowdStep(from:Point,h:Point,travel:number,radius:number,obstacles:readonly Obstacle[],side=1,bounds:BattlefieldBounds=R.bounds,stopAtBoundary=false):Vec {
   if(!Number.isFinite(travel)||travel<=0||!Number.isFinite(h.x)||!Number.isFinite(h.y))return copy(from);
   const unit=normalize(h);
   if(!unit.x&&!unit.y)return copy(from);
@@ -186,7 +186,9 @@ export function bridgeboundCrowdStep(from:Point,h:Point,travel:number,radius:num
     const v=rotated(unit,angle);
     const next=clampBattlefield({x:from.x+v.x*travel,y:from.y+v.y*travel},bounds,radius);
     const dx=next.x-from.x,dy=next.y-from.y,len2=dx*dx+dy*dy;
-    if(len2<=1e-12)continue;
+    // A boundary-clamped zero intent is not a crowd obstacle. In G16 do not
+    // rotate outward input into an unintended reverse/sideways movement.
+    if(len2<=1e-12){if(stopAtBoundary&&angle===0)return copy(from);continue;}
     if(obstacles.every(o=>{
       const px=from.x-o.position.x,py=from.y-o.position.y;
       const start2=px*px+py*py,limit=(radius+o.radius)**2;
@@ -593,7 +595,7 @@ export class BridgeboundRun {
     const obstacles:Obstacle[]=this.actors.filter(a=>a.state==='active'&&a.id!==id)
       .map(a=>({position:a.position,radius:creatureRules(a).radius}));
     if(id!==0)obstacles.push({position:this.hero.position,radius:R.player.radius});
-    return bridgeboundCrowdStep(from,h,travel,radius,obstacles,side,this.bounds);
+    return bridgeboundCrowdStep(from,h,travel,radius,obstacles,side,this.bounds,this.enabled('spacing'));
   }
   private advanceHero(auto:boolean):void {
     const attack=this.hero.attack;
