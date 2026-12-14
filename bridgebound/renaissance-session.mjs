@@ -3,9 +3,10 @@
 import {grandCrossingSnapshotInput} from './world-pins/bridgebound-grand-crossing-snapshot.mjs';
 import {createRenaissanceArena} from './renaissance-arena.mjs';
 import {blessingView,blessingIntent,policyIntent,createRenaissanceReport} from './renaissance-model.mjs';
-export function createGrandCrossingSession(THREE,scene,{createRun,rules,warriorSampler,crawlerSampler,reduced=false,seed=0,policy='balanced',runId,expectedProfile='grandCrossing',expectedWeapon='warGauntlets',heroFactory,heroFatalFactory,reactionReducer,worldFactory}={}){
+export function createGrandCrossingSession(THREE,scene,{createRun,rules,warriorSampler,crawlerSampler,reduced=false,seed=0,policy='balanced',runId,expectedProfile='grandCrossing',expectedWeapon='warGauntlets',heroFactory,heroFatalFactory,reactionReducer,worldFactory,onPresentedSnapshot}={}){
  if(!['grandCrossing','grandCrossingHammerTrial','g17OpenCrossing'].includes(expectedProfile))throw RangeError('Unsupported G16 host profile');
  if(!['warGauntlets','dualBlades','claws'].includes(expectedWeapon)||expectedWeapon!=='warGauntlets'&&typeof heroFactory!=='function')throw RangeError('Unsupported G16 host weapon');
+ if(onPresentedSnapshot!==undefined&&typeof onPresentedSnapshot!=='function')throw TypeError('Invalid presented snapshot observer');
  if(typeof createRun!=='function'||typeof warriorSampler!=='function'||typeof crawlerSampler!=='function'||!rules||typeof runId!=='string'||!runId)throw TypeError('Missing exact owner adapters');
  const run=createRun({runId,seed,policy}),initial=run.snapshot(),g=initial.g16;
  if(initial.runId!==runId||initial.tick!==0||initial.status!=='running'||initial.weaponId!==expectedWeapon||g?.profile!==expectedProfile||g?.contractVersion!==1||!['arena','spacing','pressure','blessings'].every(k=>g.flags?.[k]===true)||!g.blessings||g.blessings.policy!==policy)throw Error('Expected actual G16 Grand Crossing gauntlet run');
@@ -24,7 +25,7 @@ export function createGrandCrossingSession(THREE,scene,{createRun,rules,warriorS
  function step(input={}){const s=activeSnapshot();if(!s)return [];const offer=s.g16.blessings.offer,pending=choice&&offer?.sequence===choice.sequence&&s.tick<offer.expiresTick?choice:null,policy=policyChange;clear();
   // Reconstruct allowed host commands explicitly. A still validates all gameplay intent.
   const {movement,autoEngage,purchase,attune,weaponPurchase,specialize}=input;
-  try{const events=run.step({movement,autoEngage,purchase,attune,...(expectedWeapon!=='warGauntlets'?{weaponPurchase,specialize}:{}),...(pending?{blessing:pending}:{}),...(policy?{blessingPolicy:policy}:{})}),next=snapshot();if(next.tick!==s.tick+1)throw Error('Unexpected core step');arena.step(next,events);report.consume(next,events);return events;}catch(e){faulted=true;clear();run.setPaused(true);throw e;}
+  try{const events=run.step({movement,autoEngage,purchase,attune,...(expectedWeapon!=='warGauntlets'?{weaponPurchase,specialize}:{}),...(pending?{blessing:pending}:{}),...(policy?{blessingPolicy:policy}:{})}),next=snapshot();if(next.tick!==s.tick+1)throw Error('Unexpected core step');arena.step(next,events);report.consume(next,events);onPresentedSnapshot?.(next);return events;}catch(e){faulted=true;clear();run.setPaused(true);throw e;}
  }
  function dispose(){if(disposed)return;disposed=true;clear();arena.dispose();}
  try{report.reset(initial);arena.step(initial,[]);}catch(e){dispose();throw e;}
