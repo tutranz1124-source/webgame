@@ -38,9 +38,9 @@ export function synthCombatSound(kind,sampleRate){
  samples[0]=0;samples[count-1]=0;
  return samples;
 }
-export function createCombatAudio({feelFirst=false,createContext=()=>new (globalThis.AudioContext??globalThis.webkitAudioContext)()}={}){
+export function createCombatAudio({feelFirst=false,sampleBank=null,createContext=()=>new (globalThis.AudioContext??globalThis.webkitAudioContext)()}={}){
  let context=null,master=null,enabled=false,volume=.5,disposed=false,unavailable=false,runId=null,signature=null,cursor=0,played=0,dropped=0,muted=0,paused=false;
- const buffers=new Map(),voices=new Set(),counts={};
+ const buffers=new Map(),voices=new Set(),counts={};let bankLoad=null;
  function stop(){for(const v of [...voices]){voices.delete(v);v.onended=null;try{v.stop();}catch{}try{v.disconnect();}catch{}}}
  function setGain(){if(master&&context)master.gain.setValueAtTime(enabled&&!paused?volume*.35:0,context.currentTime);}
  function reset(id=null){stop();runId=id;signature=null;cursor=played=dropped=muted=0;for(const k of Object.keys(counts))delete counts[k];}
@@ -55,7 +55,7 @@ export function createCombatAudio({feelFirst=false,createContext=()=>new (global
      if(!context){context=createContext();master=context.createGain();master.connect(context.destination);}
      setGain();await context.resume();
      if(disposed||!enabled)return false;
-     unavailable=context.state!=='running';if(unavailable){enabled=false;setGain();}return enabled;
+     unavailable=context.state!=='running';if(unavailable){enabled=false;setGain();}else if(sampleBank&&!bankLoad){bankLoad=Promise.resolve().then(()=>sampleBank.load(context)).catch(()=>{});}return enabled;
    }catch{failure();return false;}
  }
  function setRun(s){
@@ -69,8 +69,8 @@ export function createCombatAudio({feelFirst=false,createContext=()=>new (global
    if(voices.size>=MAX_VOICES){dropped++;return;}
    let v=null;
    try{
-     if(!buffers.has(kind)){const pcm=synthCombatSound(kind,context.sampleRate),buffer=context.createBuffer(1,pcm.length,context.sampleRate);buffer.getChannelData(0).set(pcm);buffers.set(kind,buffer);}
-     v=context.createBufferSource();v.buffer=buffers.get(kind);v.connect(master);voices.add(v);
+     const sample=sampleBank?.get(kind);if(!sample&&!buffers.has(kind)){const pcm=synthCombatSound(kind,context.sampleRate),buffer=context.createBuffer(1,pcm.length,context.sampleRate);buffer.getChannelData(0).set(pcm);buffers.set(kind,buffer);}
+     v=context.createBufferSource();v.buffer=sample??buffers.get(kind);v.connect(master);voices.add(v);
      v.onended=()=>{voices.delete(v);try{v.disconnect();}catch{}};
      v.start();played++;counts[kind]=(counts[kind]??0)+1;
    }catch{if(v){voices.delete(v);try{v.disconnect();}catch{}}failure();}
@@ -91,7 +91,7 @@ export function createCombatAudio({feelFirst=false,createContext=()=>new (global
    cues.sort((a,b)=>(priority(b)-priority(a)));for(const k of cues)play(k);
  }
  function priority(k){return ['infernoFist','seismicFist','defeat'].includes(k)?3:['ward','guard','guardWard'].includes(k)?2:1;}
- function dispose(){if(disposed)return;disposed=true;enabled=false;stop();buffers.clear();try{master?.disconnect();}catch{}try{context?.close()?.catch(()=>{});}catch{}}
+ function dispose(){if(disposed)return;disposed=true;enabled=false;stop();buffers.clear();try{sampleBank?.dispose();}catch{}try{master?.disconnect();}catch{}try{context?.close()?.catch(()=>{});}catch{}}
  function diagnostics(){return {enabled,volume,unavailable,contextState:context?.state??'none',cursor,played,dropped,muted,active:voices.size,counts:{...counts}};}
  return {setEnabled,setVolume,setRun,consume,dispose,diagnostics};
 }

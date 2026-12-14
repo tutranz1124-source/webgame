@@ -1,0 +1,73 @@
+name: G18 D Kenney CC0 impact audio acquisition
+on:
+  push:
+    branches: [dev/g18-d-audio-source]
+    paths: ['.github/workflows/g18-d-audio.yml','bridgebound/g18-local-impact-bank.mjs','bridgebound/g18-local-impact-bank.test.mjs','bridgebound/combat-audio.mjs']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Download official pack and produce immutable sample inventory
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, io, json, pathlib, stat, urllib.request, zipfile
+          url='https://kenney.nl/media/pages/assets/impact-sounds/87b4ddecda-1677589768/kenney_impact-sounds.zip'
+          sha=lambda x:hashlib.sha256(x).hexdigest()
+          with urllib.request.urlopen(url,timeout=45) as r:
+              if not r.geturl().startswith('https://kenney.nl/'): raise ValueError('unexpected source redirect')
+              raw=r.read(8*1024*1024+1)
+          if len(raw)>8*1024*1024: raise ValueError('archive size cap')
+          out=pathlib.Path('g18-audio-inventory');out.mkdir()
+          with zipfile.ZipFile(io.BytesIO(raw)) as z:
+              entries=z.infolist()
+              if len(entries)>500 or sum(i.file_size for i in entries)>16*1024*1024: raise ValueError('archive bounds')
+              if len({i.filename for i in entries})!=len(entries): raise ValueError('duplicate path')
+              for i in entries:
+                  p=pathlib.PurePosixPath(i.filename)
+                  if p.is_absolute() or '..' in p.parts or '\\' in i.filename or stat.S_ISLNK(i.external_attr>>16): raise ValueError('unsafe archive entry')
+              licenses=[i for i in entries if not i.is_dir() and pathlib.PurePosixPath(i.filename).name.lower() in ('license.txt','license.md')]
+              if len(licenses)!=1 or licenses[0].file_size>65536: raise ValueError('license missing or ambiguous')
+              lic=z.read(licenses[0]);txt=lic.decode('utf-8-sig').lower()
+              if ('cc0' not in txt and 'creative commons zero' not in txt) or 'kenney' not in txt: raise ValueError('license verification failed')
+              rows=[]
+              for i in entries:
+                  if pathlib.PurePosixPath(i.filename).suffix.lower()!='.ogg': continue
+                  if i.file_size>256*1024: raise ValueError('sample cap')
+                  b=z.read(i)
+                  if not b.startswith(b'OggS'): raise ValueError('unexpected sample format')
+                  rows.append({'path':i.filename,'bytes':len(b),'sha256':sha(b)})
+              if not rows: raise ValueError('no OGG files')
+              (out/'LICENSE.txt').write_bytes(lic)
+              report={'status':'acquisition inventory only; no runtime adoption','creator':'Kenney','sourcePage':'https://kenney.nl/assets/impact-sounds','sourceUrl':url,'packVersion':'1.0','license':'CC0-1.0','licensePath':licenses[0].filename,'licenseSha256':sha(lic),'archiveBytes':len(raw),'archiveSha256':sha(raw),'samples':rows,'transform':'none'}
+              (out/'manifest.json').write_text(json.dumps(report,indent=2)+'\n')
+              print(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g18-kenney-impact-inventory
+          path: g18-audio-inventory/
+          if-no-files-found: error
+          retention-days: 7
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Exact checkout
+        shell: bash
+        run: |
+          case "${#GITHUB_SHA}" in 40) format=sha1;; 64) format=sha256;; *) exit 1;; esac
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" || git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm ci --no-audit --no-fund
+      - run: node --experimental-strip-types --test bridgebound/g18-local-impact-bank.test.mjs bridgebound/combat-audio.test.mjs
+      - run: npm run typecheck
