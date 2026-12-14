@@ -26,7 +26,7 @@ export function mixedCameraFrame(s,aspect){
  const u=Math.max(0,Math.min(1,(90-a.d)/30)),k=.32*u,target=[p.x+(a.c.position.x-p.x)*k,19+3*u,p.y+(a.c.position.y-p.y)*k],distance=f.distance*(1+.18*u);
  return {target,position:[target[0],target[1]+.6*distance,target[2]+.8*distance],distance};
 }
-export function createRenaissanceArena(THREE,scene,{reduced=false,rules=R,layoutAnchors=anchors,worldProfile='classic',warriorSampler=sampleBridgeboundGauntletFrame,warriorSamplerOptions={},crawlerSampler=sampleBridgeboundCrawler,heroFactory=createWarriorPresentation,heroFatalFactory=null}={}){
+export function createRenaissanceArena(THREE,scene,{reduced=false,rules=R,layoutAnchors=anchors,worldProfile='classic',warriorSampler=sampleBridgeboundGauntletFrame,warriorSamplerOptions={},crawlerSampler=sampleBridgeboundCrawler,heroFactory=createWarriorPresentation,heroFatalFactory=null,elitePresentation=null}={}){
  if(!['classic','crossing'].includes(worldProfile))throw RangeError('Invalid world profile');
  const owned=[];let disposed=false,previous=null,reaction=null,visible=new Set(),faulted=false;
  const own=x=>(owned.push(x),x);let hero,crawlers,fatal,elite,warning,paired,signature,elemental,heavy,cues,layout;
@@ -34,7 +34,7 @@ export function createRenaissanceArena(THREE,scene,{reduced=false,rules=R,layout
  try{
   const crossing=worldProfile==='crossing';
   layout=(crossing?grandCrossingLayout:bridgeboundStoneLayout)(rules.bounds,layoutAnchors,{holdProfile:'classic',quality:'high'});
-  elite=own(createStonebackRigHost(THREE,scene,{holdProfile:'classic',turnSmoothing:true,reduced,bounds:rules.bounds,anchors:layoutAnchors,...(crossing?{bridgeFactory:createGrandCrossing}:{})}));
+  elite=own(createStonebackRigHost(THREE,scene,{holdProfile:'classic',turnSmoothing:!elitePresentation,reduced,...(elitePresentation??{}),bounds:rules.bounds,anchors:layoutAnchors,...(crossing?{bridgeFactory:createGrandCrossing}:{})}));
   cues=own(createRenaissanceCues(THREE,scene,{reduced}));
   hero=own(heroFactory(THREE,scene,rules,{reduced,sampler:warriorSampler,samplerOptions:warriorSamplerOptions}));
   crawlers=own(createCrawlerIngressPresentation(THREE,scene,layout,sampleBridgeboundIngress,{rules,reduced,activeSampler:crawlerSampler}));
@@ -62,11 +62,11 @@ export function createRenaissanceArena(THREE,scene,{reduced=false,rules=R,layout
    elite.step(s,events);warning.update(s);
    const releases=signature.update(s,events);paired.update(s,events,releases);
    elemental.root.visible=true;elemental.update(s,events,{reduced});heavy.update(s,events);cues.update(s,events);
-   reaction=next.state;hero.step(s,reaction);
+   reaction=next.state;if(s.status!=='victory')hero.step(s,reaction); // Preserve last accepted solved hero pose on victory; no fabricated salute.
    visible=crawlers.update({...s,creatures:s.creatures.filter(a=>a.species==='abyssCrawler')},reaction);previous=s;
   }catch(e){faulted=true;throw e;}
  }
- function advanceTerminal(seconds){if(previous?.status!=='defeat')return false;const a=fatal.advanceTerminal(seconds),b=elite.advanceTerminal(seconds);return a||b;}
+ function advanceTerminal(seconds){if(!['defeat','victory'].includes(previous?.status))return false;const a=fatal.advanceTerminal(seconds),b=elite.advanceTerminal(seconds);return a||b;}
  function diagnostics(){return {tick:previous?.tick??null,cursor:reaction?.cursor??0,faulted,world:{profile:worldProfile,bounds:layout.bounds,area:(layout.bounds.maxX-layout.bounds.minX)*(layout.bounds.maxZ-layout.bounds.minZ),anchors:layout.entries.length},cues:cues.diagnostics(),warrior:hero.diagnostics(),crawlers:crawlers.diagnostics(),crawlerIds:[...visible],elite:elite.diagnostics(),fatal:fatal.diagnostics(),warning:warning.diagnostics(),paired:paired.diagnostics(),signature:signature.diagnostics(),elemental:elemental.root.visible?elemental.stats():null,heavy:heavy.diagnostics()};}
  return {step,reset,dispose,advanceTerminal,diagnostics};
 }
