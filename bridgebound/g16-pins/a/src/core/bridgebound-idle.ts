@@ -1,4 +1,5 @@
 // G23–25 opt-in incremental expedition. All currencies and choices are run-local.
+import {saveRecord,saveInt,saveBool,saveEnum,saveRanks,ENDLESS_MAX_STAGE} from './bridgebound-checkpoint.ts';
 import {IdleLoot,type LootCommand,type LootEvent} from './bridgebound-loot.ts';
 import {normalizeCampLoadout,type CampLoadout} from './bridgebound-camp.ts';
 export const IDLE_CONFIG=Object.freeze({maxStage:50,maxLevel:200,healPercent:25,retreatTicks:1200,workshopCap:40,skillCap:3,autoBuyInterval:60});
@@ -76,7 +77,7 @@ export class IdleProgression{
  private spent=0;private regenCarry=0;
  private readonly loot:IdleLoot|null;
  private readonly camp:CampLoadout;
- constructor(privateBaseHp:number,seed=0,camp?:CampLoadout){this.baseHp=privateBaseHp;this.camp=normalizeCampLoadout(camp);this.loot=camp===undefined?null:new IdleLoot(seed,this.camp.materials);}
+ constructor(privateBaseHp:number,seed=0,camp?:CampLoadout,private readonly endless=false){this.baseHp=privateBaseHp;this.camp=normalizeCampLoadout(camp);this.loot=camp===undefined?null:new IdleLoot(seed,this.camp.materials,endless);}
  private readonly baseHp:number;
  rank(id:WorkshopId){return this.workshop[id]??0;}
  skillRank(id:IdleSkillId){return this.skills[id]??0;}
@@ -86,8 +87,11 @@ export class IdleProgression{
  spentPoints(){return this.spent;}
  playerLevel(){return this.level;}
  currentStage(){return this.stage;}
- enemyBonus(stage:number){return Math.min(60,Math.floor((stage-1)*1.5));}
- enemyHp(base:number,stage:number,boss:boolean){const n=Math.max(0,stage-1);return Math.ceil(base*(1+n*(boss?.09:.055)+n*n*(boss?.003:.002)));}
+ maxStage(){return this.endless?ENDLESS_MAX_STAGE:IDLE_CONFIG.maxStage;}
+ guardianGate(){return this.endless?this.stage%50===0:this.stage===50;}
+ isEndless(){return this.endless;}
+ enemyBonus(stage:number){return Math.min(this.endless?180:60,Math.floor((stage-1)*1.5));}
+ enemyHp(base:number,stage:number,boss:boolean){const n=Math.max(0,stage-1),early=this.endless?Math.min(49,n):n,late=this.endless?Math.max(0,n-49):0;return Math.ceil(base*(1+early*(boss?.09:.055)+early*early*(boss?.003:.002)+late*(boss?.14:.10)));}
  contentTick(){return (this.stage-1)*650;}
  attackBonus(){return this.level-1+2*this.rank('attack')+this.stat('attack')+2*this.camp.attackRank+(this.loot?.stat('attack')??0);}
  artBonus(){return 2*this.rank('art')+this.stat('art')+(this.loot?.stat('art')??0);}
@@ -135,7 +139,7 @@ export class IdleProgression{
   if((!boss&&this.progress<this.quota())||this.stage%5===0&&!boss)return;
   const cleared=this.stage;this.cleared=Math.max(this.cleared,cleared);const reward=cleared*3+(boss?25:0);
   this.gold=Math.min(1e9,this.gold+reward);if(boss)heal(Math.floor(this.maxHp()*.20));
-  if(this.stage<IDLE_CONFIG.maxStage)this.stage++;this.progress=0;
+  if(this.stage<this.maxStage())this.stage++;this.progress=0;
   emit({kind:'idleStage',stage:this.stage,cleared,boss,reward});
  }
  retreat(tick:number,heal:(n:number)=>number,emit:(e:IdleEvent)=>void){
@@ -153,8 +157,20 @@ export class IdleProgression{
   const next=list.filter(id=>this.rank(id)<IDLE_CONFIG.workshopCap).sort((a,b)=>this.rank(a)/weight(a)-this.rank(b)/weight(b)||list.indexOf(a)-list.indexOf(b))[0];
   if(next)this.buy(next,emit);
  }
+ checkpoint(){return {xp:this.xp,gold:this.gold,stage:this.stage,cleared:this.cleared,progress:this.progress,retryTick:this.retryTick,retreats:this.retreats,push:this.push,autoCast:this.autoCast,autoDraft:this.autoDraft,preset:this.preset,workshop:{...this.workshop},skills:{...this.skills},regenCarry:this.regenCarry,camp:{...this.camp},loot:this.loot?.checkpoint()};}
+ restore(value:unknown,tick:number){
+  if(!this.endless||!this.loot)throw new RangeError('Checkpoint requires expanded idle');
+  const s=saveRecord(value,'idle');this.xp=saveInt(s.xp,0,1000000000);this.level=idleLevel(this.xp).level;
+  this.gold=saveInt(s.gold,0,1000000000);this.stage=saveInt(s.stage,1,this.maxStage());this.cleared=saveInt(s.cleared,0,this.stage-1);if(this.cleared!==this.stage-1)throw new RangeError('Invalid cleared stage');
+  this.progress=saveInt(s.progress,0,this.quota());this.retryTick=saveInt(s.retryTick,0,tick+IDLE_CONFIG.retreatTicks);this.retreats=saveInt(s.retreats,0,100000000);
+  this.push=saveBool(s.push);this.autoCast=saveBool(s.autoCast);this.autoDraft=saveBool(s.autoDraft);this.preset=saveEnum(s.preset,['manual','balanced','attack','survival'] as const);
+  this.workshop=saveRanks(s.workshop,workshopIds,IDLE_CONFIG.workshopCap);this.skills=saveRanks(s.skills,skillIds,IDLE_CONFIG.skillCap);
+  this.spent=0;for(const id of skillIds){const rank=this.skillRank(id),d:Node=IDLE_SKILLS[id];if(rank&&(this.level<d.level||d.requires&&!this.skillRank(d.requires as IdleSkillId)))throw new RangeError('Invalid skill prerequisite');this.spent+=rank*d.cost+rank*(rank-1)/2;}
+  if(this.spent>this.earnedPoints())throw new RangeError('Invalid spent skill points');
+  this.regenCarry=saveInt(s.regenCarry,0,299);this.loot.restore(s.loot,this.stage);
+ }
  snapshot(tick:number,points:number){
-  return {profile:'idle' as const,...(this.loot?{loot:this.loot.snapshot(),camp:{...this.camp}}:{}),stage:this.stage,cleared:this.cleared,progress:this.progress,quota:this.quota(),boss:this.stage%5===0,bossDue:this.bossDue(tick),push:this.push,retryTick:this.retryTick,retreats:this.retreats,gold:this.gold,preset:this.preset,autoCast:this.autoCast,autoDraft:this.autoDraft,level:this.level,nextXp:idleLevel(this.xp).nextXp,earnedPoints:this.earnedPoints(),spentPoints:this.spent,availablePoints:points,
+  return {profile:'idle' as const,...(this.endless?{endless:true,maxStage:this.maxStage()}:{}),...(this.loot?{loot:this.loot.snapshot(),camp:{...this.camp}}:{}),stage:this.stage,cleared:this.cleared,progress:this.progress,quota:this.quota(),boss:this.stage%5===0,bossDue:this.bossDue(tick),push:this.push,retryTick:this.retryTick,retreats:this.retreats,gold:this.gold,preset:this.preset,autoCast:this.autoCast,autoDraft:this.autoDraft,level:this.level,nextXp:idleLevel(this.xp).nextXp,earnedPoints:this.earnedPoints(),spentPoints:this.spent,availablePoints:points,
    workshop:workshopIds.map(id=>({id,...IDLE_WORKSHOP[id],rank:this.rank(id),cost:this.cost(id),available:this.rank(id)<IDLE_CONFIG.workshopCap&&this.gold>=this.cost(id)})),
    skills:skillIds.map(id=>({...IDLE_SKILLS[id],id,rank:this.skillRank(id),nextCost:this.skillCost(id),available:this.skillAvailable(id,points)}))};
  }
