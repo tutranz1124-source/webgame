@@ -8,10 +8,10 @@ function construct(id,weapon,tuned){
 const bounds={minX:0,maxX:100,minZ:0,maxZ:100};
 assert.deepEqual(bridgeboundCrowdStep({x:50,y:50},{x:1,y:0},4,10,[{position:{x:70,y:50},radius:10}],1,bounds,true,true),{x:50,y:50});
 assert.deepEqual(bridgeboundCrowdStep({x:89,y:50},{x:1,y:0},4,10,[],1,bounds,true,true),{x:90,y:50});
-const results=[];
+const results=[],gateFailures=[];
 for(const weapon of weapons)for(const tuned of [false,true]){
  const run=construct(weapon+'-'+tuned,weapon,tuned),seen=new Set(),interrupted=new Set();
- let firstDamage=null,firstPoint=null,cursor=0,knockSamples=0,earlyInterrupts=0;
+ let firstDamage=null,firstPoint=null,cursor=0,knockSamples=0,earlyInterrupts=0,maxAlong=0,positiveDisplacements=0;
  for(let n=0;n<7200;n++){
   const s0=run.snapshot();if(s0.status!=='running')break;
   const events=run.step({autoEngage:true}),s=run.snapshot();
@@ -31,7 +31,7 @@ for(const weapon of weapons)for(const tuned of [false,true]){
     if(actor?.species==='abyssCrawler'){
      const dx=actor.position.x-e.targetPosition.x,dy=actor.position.y-e.targetPosition.y;
      const along=dx*e.direction.x+dy*e.direction.y;
-     if(along>1.1)knockSamples++;
+     maxAlong=Math.max(maxAlong,along);if(along>0)positiveDisplacements++;if(along>1.1)knockSamples++;
     }
    }
   }
@@ -44,8 +44,8 @@ for(const weapon of weapons)for(const tuned of [false,true]){
  const end=run.snapshot();
  assert(firstPoint,'no first upgrade in trace');
  assert.equal(firstPoint.xp,tuned?110:120);
- if(tuned){assert(knockSamples>0,'no observable hit displacement');assert(firstDamage,'fixed seed idle trace became entirely damage-free; retune push');}
- results.push({weapon,tuned,firstDamage,firstPoint,earlyInterrupts,knockSamples,endTick:end.tick,hp:end.player.hp,xp:end.xp,status:end.status});
+ if(tuned){if(!(knockSamples>0))gateFailures.push(weapon+': no observable hit displacement >1.1 (max '+maxAlong+')');if(!firstDamage)gateFailures.push(weapon+': fixed seed idle trace became entirely damage-free; retune push');}
+ results.push({weapon,tuned,firstDamage,firstPoint,earlyInterrupts,knockSamples,maxAlong,positiveDisplacements,endTick:end.tick,hp:end.player.hp,xp:end.xp,status:end.status});
 }
 console.log('G18_USER_FEEL_CORE '+JSON.stringify(results));
 const manual=[];
@@ -64,3 +64,5 @@ for(const weapon of weapons)for(const tuned of [false,true]){
  const end=run.snapshot();manual.push({weapon,tuned,firstDamage,retreatTicks,hp:end.player.hp,kills:end.kills,xp:end.xp});
 }
 console.log('G18_USER_FEEL_MANUAL '+JSON.stringify(manual));
+
+assert.equal(gateFailures.length,0,gateFailures.join('; '));

@@ -42,7 +42,9 @@ jobs:
           echo 'ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629  LICENSE.txt' | sha256sum -c -
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
-      - run: node --experimental-strip-types scripts/g18-user-feel-core.mjs
+      - id: core
+        continue-on-error: true
+        run: node --experimental-strip-types scripts/g18-user-feel-core.mjs
       - name: Verify adopted knockback continuity on revised core
         shell: bash
         run: |
@@ -64,6 +66,9 @@ jobs:
       - run: node scripts/g18-d-build-check.mjs
       - run: npx playwright install --with-deps chromium
       - run: node scripts/g18-user-feel-browser.mjs
+      - name: Enforce original feel acceptance gate before candidate artifact
+        if: ${{ !cancelled() }}
+        run: test '${{ steps.core.outcome }}' = success
       - uses: actions/upload-artifact@v4
         with:
           name: g18-user-feel-candidate

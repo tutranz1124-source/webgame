@@ -18,7 +18,7 @@ try{
    const s=await read();assert.equal(s.weaponId,weapon);assert.equal(s.visual.warrior.skinned.visualScale,1);assert.equal(errors.length,0,errors.join('\n'));
    assert((await page.locator('#deck-profile').textContent()).includes('Tuned playtest'));
    await page.locator('#pause').click();const stopped=await read();await page.waitForTimeout(400);assert.equal((await read()).tick,stopped.tick);
-   await page.locator('#camera-mode').selectOption('wide');const wide=await read();assert.equal(wide.tick,stopped.tick);assert.equal(wide.camera.mode,'wide');assert.ok(wide.camera.distance>stopped.camera.distance);assert.equal(wide.visual.warrior.skinned.visualScale,1);
+   await page.locator('#setup > summary').click();await page.locator('#camera-mode').selectOption('wide');const wide=await read();assert.equal(wide.tick,stopped.tick);assert.equal(wide.camera.mode,'wide');assert.ok(wide.camera.distance>stopped.camera.distance);assert.equal(wide.visual.warrior.skinned.visualScale,1);
    results.push({weapon,tick:s.tick,scale:s.visual.warrior.skinned.visualScale,pausedTick:stopped.tick,wideDistance:wide.camera.distance});
   }finally{await page.close();}
  }
