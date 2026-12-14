@@ -1,7 +1,7 @@
-name: G18 B 95 percent primary contact pose review
+name: G18 B contact assist reuse exact outcome review
 on:
   push:
-    branches: [dev/g18-b-scale-contact-pose]
+    branches: [dev/g18-b-contact-assist-reuse]
     paths: ['.github/workflows/g18-b-skeletal-driver.yml']
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
           set -euo pipefail
           git init --object-format=sha256 .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" 49be462cd916466e10dd3b55741bf0b40b448f5401eb938c1a253a66cea661cc 906a8647ced211677c6fc5d91ab8db2a7488a24c5a7d5016fd5eaeb552504b2e 77a88d1292bbc6dcaa5944b8b7c258bc4a381b0b3bc098f664d8393103430326 7d48a49f5a49f727b3315234bca2c54378ae9c9643b7b3944b167f5d6f513665
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" 49be462cd916466e10dd3b55741bf0b40b448f5401eb938c1a253a66cea661cc 906a8647ced211677c6fc5d91ab8db2a7488a24c5a7d5016fd5eaeb552504b2e 77a88d1292bbc6dcaa5944b8b7c258bc4a381b0b3bc098f664d8393103430326 e6320f423d57f88f0a9ecd6b84e494392498b22cc99c792c1b4f3131b9d9f407
           git checkout --detach 49be462cd916466e10dd3b55741bf0b40b448f5401eb938c1a253a66cea661cc
           test "$(git rev-parse HEAD)" = 49be462cd916466e10dd3b55741bf0b40b448f5401eb938c1a253a66cea661cc
           p=experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs
@@ -32,8 +32,8 @@ jobs:
             test "$(git hash-object "$path")" = "$sha"
             node --check "$path"
           }
-          pin 7d48a49f5a49f727b3315234bca2c54378ae9c9643b7b3944b167f5d6f513665 "$p" b0ce29f939f9d692daf613906407a580f6c5442d40bde77a3a284127f23e94bd
-          test "$(git rev-parse "$GITHUB_SHA:$p")" = b0ce29f939f9d692daf613906407a580f6c5442d40bde77a3a284127f23e94bd
+          pin e6320f423d57f88f0a9ecd6b84e494392498b22cc99c792c1b4f3131b9d9f407 "$p" b08de1fb02d330ab84a62774b1fa6c1717285cd9d0f4fff11af9e912e8dd735c
+          test "$(git rev-parse "$GITHUB_SHA:$p")" = b08de1fb02d330ab84a62774b1fa6c1717285cd9d0f4fff11af9e912e8dd735c
           pin 906a8647ced211677c6fc5d91ab8db2a7488a24c5a7d5016fd5eaeb552504b2e bridgebound/g18-reforged-host.mjs da5830e094719a75690776c8026397173ae5774c12a27735040097e4b06b9245
           pin 906a8647ced211677c6fc5d91ab8db2a7488a24c5a7d5016fd5eaeb552504b2e bridgebound/g18-skinned-hero.mjs eb559f6820c47ced504e7fadfa404ab18ffada1385d38ab8b3ce01741c6c94f2
           pin 77a88d1292bbc6dcaa5944b8b7c258bc4a381b0b3bc098f664d8393103430326 bridgebound/g18-c-hero-scale-review.mjs ecb77392839ab668d31850ad2bea8d2204c536e64cd707713e50d9b99c3c9840
@@ -89,10 +89,31 @@ jobs:
       - run: npm run typecheck
       - run: npx playwright install --with-deps chromium
       - run: node scripts/g18-c-hero-scale-review.mjs
+      - name: Match winning contact and grounding metrics
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const {checks,pass}=JSON.parse(readFileSync('g18-c-hero-scale-review/comparison.json','utf8'));
+          assert.equal(pass,true);
+          const expected=[
+            ['warGauntlets',94,0,0,0,-0.042540857427240245,1034,94,0,0],
+            ['dualBlades',93,0,0,0,-0.042382154941215555,1023,93,908,2032],
+            ['claws',94,23,0.5234983847267071,3.6317047571940098,-0.042175147994004485,1034,94,1027,0]
+          ];
+          assert.equal(checks.length,expected.length);
+          for(let i=0;i<expected.length;i++){
+            const c=checks[i], [weapon,count,positive,mean,worst,sole,samples,contacts,torso,wrist]=expected[i];
+            assert.equal(c.weapon,weapon);
+            assert.deepEqual([c.after.count,c.after.positive,c.assistSamples,c.assistContacts,c.torsoSamples,c.wristSamples],[count,positive,samples,contacts,torso,wrist]);
+            for(const [actual,target] of [[c.after.mean,mean],[c.after.worst,worst],[c.soleAfter,sole],[c.gripAfter,0]])assert.ok(Math.abs(actual-target)<1e-8,weapon+' changed accepted metric '+actual+' vs '+target);
+          }
+          console.log('G18_B_REUSE_ACCEPTED_METRICS_MATCH');
+          JS
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: g18-b-scale-contact-pose-review
+          name: g18-b-contact-assist-reuse-review
           path: g18-c-hero-scale-review/
           if-no-files-found: warn
           retention-days: 7
