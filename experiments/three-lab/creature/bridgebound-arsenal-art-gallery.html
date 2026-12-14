@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>BRIDGEBOUND | isolated weapon art</title><style>body{margin:0;background:#171d25;color:#fff;font:16px system-ui}canvas{display:block}</style></head><body><script type="module">
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {ARSENAL_ART_IDS,createArsenalArt} from './bridgebound-arsenal-art.mjs';
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x171d25);
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(800,700);r.outputColorSpace=THREE.SRGBColorSpace;r.toneMapping=THREE.ACESFilmicToneMapping;document.body.append(r.domElement);
+const camera=new THREE.PerspectiveCamera(35,800/700,.1,500),key=new THREE.DirectionalLight(0xffe1bd,3),rim=new THREE.DirectionalLight(0x91baff,2);
+key.position.set(35,60,55);rim.position.set(-45,25,-35);scene.add(key,rim,new THREE.HemisphereLight(0xc4d7ff,0x584331,2));
+let art=null;
+window.drawArsenal=(id,view)=>{
+ if(!ARSENAL_ART_IDS.includes(id)||![0,1,2].includes(view))throw Error('Unknown preview');
+ if(art?.id!==id){art?.dispose();art=createArsenalArt(THREE,mergeGeometries,id);if(art.parts.length===2){art.parts[0].position.x=-10;art.parts[1].position.x=10;}scene.add(art.root);}
+ const bounds=new THREE.Box3().setFromObject(art.root),center=bounds.getCenter(new THREE.Vector3()),radius=bounds.getBoundingSphere(new THREE.Sphere()).radius;
+ const angle=[.2,1.35,2.9][view],distance=Math.max(28,radius*4);camera.position.copy(center).add(new THREE.Vector3(Math.sin(angle)*distance,distance*.13,Math.cos(angle)*distance));camera.lookAt(center);r.render(scene,camera);
+ return {id,view,draws:r.info.render.calls,triangles:r.info.render.triangles,canvas:r.domElement.toDataURL('image/png')};
+};
+window.drawArsenal('warGauntlets',0);document.body.dataset.ready='true';
+window.addEventListener('pagehide',()=>{art?.dispose();r.dispose();},{once:true});
+</script></body></html>
