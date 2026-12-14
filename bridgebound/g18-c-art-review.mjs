@@ -24,6 +24,23 @@ function reviewQuality(snap,images){
   assert(mat.map.image.width===resolution&&Boolean(mat.bumpMap)===bump,'actual texture profile '+quality);
   assert(!bump||mat.bumpMap.colorSpace===THREE.NoColorSpace,'relief map must be linear data');
   assert(stats.additionalDrawCalls<=3,'quality draw budget '+quality);
+  const colors=surface.geometry.getAttribute('color'),positions=surface.geometry.getAttribute('position');
+  const paving=world.layout.cells.filter(c=>c.kind==='stone'),joints=world.layout.cells.filter(c=>c.kind==='joint');
+  assert(stats.pavingCells===paving.length&&stats.jointCells===joints.length&&joints.length===2*paving.length,'paving cell inventory '+quality);
+  assert(positions.count===world.layout.cells.length*6,'paving topology '+quality);
+  let darkestStone=Infinity,brightestJoint=0;const tones=new Set();
+  for(let i=0;i<world.layout.cells.length;i++){
+   const c=world.layout.cells[i],k=i*6;
+   for(let j=0;j<6;j++){const x=positions.getX(k+j),z=positions.getZ(k+j);
+    assert(Math.min(Math.abs(x-c.x0),Math.abs(x-c.x1))<.001&&Math.min(Math.abs(z-c.z0),Math.abs(z-c.z1))<.001&&positions.getY(k+j)===0,'paving position changed');}
+   const lum=.2126*colors.getX(k)+.7152*colors.getY(k)+.0722*colors.getZ(k);
+   if(c.kind==='stone'){darkestStone=Math.min(darkestStone,lum);tones.add(lum);}
+   if(c.kind==='joint')brightestJoint=Math.max(brightestJoint,lum);
+  }
+  assert(tones.size>=4&&brightestJoint<darkestStone*.6,'paving separation '+quality);
+  const rgba=mat.map.image.data;let min=255,max=0;
+  for(let i=0;i<rgba.length;i+=4){min=Math.min(min,rgba[i]);max=Math.max(max,rgba[i]);}
+  assert(max-min<=36,'excessive floor albedo noise '+quality);
   const {minX,maxX,minZ,maxZ}=snap.bounds;
   for(const mesh of world.group.children){for(let i=0;i<mesh.count;i++){
    mesh.getMatrixAt(i,matrix);box.copy(unit).applyMatrix4(matrix);
