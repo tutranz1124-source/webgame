@@ -13,7 +13,7 @@ const camera=new THREE.PerspectiveCamera(40,1,1,3000),key=new THREE.DirectionalL
 const worldProfile='crossing',reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;let arena=null;
 setText($('deck-profile'),'Grand Crossing · authoritative 480 × 200');
 const samples=createFrameSamples();
-let run=null,sequence=0,selected='fire',last=null,remainder=0,raf=null,manual=false,focused=document.hasFocus(),disposed=false,faulted=false,quality='standard',dropped=0,renders=0,lastReport=null,bufferW=0,bufferH=0,bufferDpr=0;
+let run=null,sequence=0,selected='fire',last=null,remainder=0,raf=null,manual=false,focused=document.hasFocus(),disposed=false,faulted=false,quality='standard',dropped=0,renders=0,lastReport=null,bufferW=0,bufferH=0,bufferDpr=0,pageSuspended=false;
 const reportModel=createRenaissanceReport(),sound=createCombatAudio();let cameraState=null,pendingSkill=null;const blessingQueue=createBlessingQueue();const skillButtons=new Map(),mapNodes=new Map(),blessingButtons=new Map();
 const keys=new Set(),pointers=new Map(),vectors={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],a:[-1,0],d:[1,0],w:[0,-1],s:[0,1]};
 function clearInput(){
@@ -23,7 +23,7 @@ function clearInput(){
 function endPointer(id){const button=pointers.get(id);if(!button)return;pointers.delete(id);
  button.setAttribute('aria-pressed',String([...pointers.values()].includes(button)));
 }
-function canMove(){return !!run&&!manual&&focused&&!document.hidden&&!disposed&&!faulted&&run.snapshot().status==='running';}
+function canMove(){return !!run&&!manual&&focused&&!document.hidden&&!pageSuspended&&!disposed&&!faulted&&run.snapshot().status==='running';}
 for(const button of document.querySelectorAll('[data-move]')){
  button.addEventListener('pointerdown',e=>{if(e.button!==0||!canMove())return;e.preventDefault();
   try{button.setPointerCapture(e.pointerId);}catch{return;}pointers.set(e.pointerId,button);button.setAttribute('aria-pressed','true');});
@@ -36,7 +36,7 @@ function draw(){const s=run?.snapshot()??null,f=renaissanceCamera(cameraState,s,
  if(s.status!=='running')clearInput();
  $('hp-meter').max=s.player.maxHp;$('hp-meter').value=Math.max(0,s.player.hp);
  setText($('hp-label'),s.player.hp+' / '+s.player.maxHp);setText($('xp-label'),s.xp);
- setText($('run-state'),s.status==='running'?(manual?'Paused':focused&&!document.hidden?'Defending':'Focus paused'):s.status);
+ setText($('run-state'),s.status==='running'?(manual?'Paused':focused&&!document.hidden&&!pageSuspended?'Defending':'Focus paused'):s.status);
  const reportData=reportModel.read(),view=blessingView(s.g16?.blessings,s.tick,canMove());
  const seconds=t=>Math.ceil(t*R.tickSeconds);
  setText($('blessing-status'),view.available?'Next blessing in '+seconds(view.nextTicks)+' s'+(view.active?' · '+view.active.id+' '+seconds(view.active.remainingTicks)+' s':''):view.label);
@@ -46,14 +46,14 @@ function draw(){const s=run?.snapshot()??null,f=renaissanceCamera(cameraState,s,
  const lastBlessing=reportData.blessings.last;setText($('blessing-receipt'),lastBlessing?(lastBlessing.choice==='vitality'?'Vitality: +'+lastBlessing.actualHeal+' HP':lastBlessing.choice+' activated'):'');
  for(const [id,button] of blessingButtons){const choice=view.choices.find(c=>c.id===id);button.hidden=!choice;button.disabled=!choice||!!blessingQueue.read().choice; if(choice)setText(button,choice.label);}
 setText($('level'),s.level);setText($('points'),s.availableSkillPoints);setText($('elapsed'),Math.floor(s.tick*R.tickSeconds)+' s');setText($('element-current'),s.element??'Unattuned');
- setText($('hint'),progressionGuidance({...s,paused:manual||!focused||document.hidden},{pendingSkill}).title);
+ setText($('hint'),progressionGuidance({...s,paused:manual||!focused||document.hidden||pageSuspended},{pendingSkill}).title);
  const hit=reportData.lastHit;setText($('damage-feedback'),hit&&s.tick-hit.tick<=45?'Incoming −'+hit.amount+' HP':'');
  const m=tacticalMarkers(s),map=$('tactical'),ns='http://www.w3.org/2000/svg';
  const visible=new Set();for(const a of [{...m.hero,hero:true},...m.actors]){const key=a.hero?'hero':String(a.id);visible.add(key);let c=mapNodes.get(key);if(!c){c=document.createElementNS(ns,'circle');mapNodes.set(key,c);map.append(c);}c.setAttribute('cx',String(4+a.x*152));c.setAttribute('cy',String(4+a.y*52));c.setAttribute('r',a.hero?'3.5':'2.5');c.setAttribute('fill',a.hero?'#cfe9ff':a.active?'#f19a82':'#e4c37c');}for(const [id,c] of mapNodes)if(!visible.has(id)){c.remove();mapNodes.delete(id);}
  for(const skill of s.skills){let button=skillButtons.get(skill.id);if(!button){button=document.createElement('button');button.type='button';button.onclick=()=>{const q=run?.snapshot();if(canMove()&&!$('auto-skills').checked&&!pendingSkill&&q.skills.some(n=>n.id===skill.id&&n.available)){pendingSkill=skill.id;draw();}};$('skills').append(button);skillButtons.set(skill.id,button);}
  setText(button,skill.name+' · '+(skill.owned?'Learned':skill.cost+' pts'));button.title=skill.description??'';button.disabled=!canMove()||$('auto-skills').checked||!!pendingSkill||!skill.available;}
- const d=arena.diagnostics().visual;setText($('stats'),'Tick '+s.tick+' · HP '+s.player.hp+' · XP '+s.xp+' · '+s.status+' · Crawlers '+d.crawlers.visible+' · Stoneback '+d.elite.live);
- const report=JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,position:s.player.position,xp:s.xp,status:s.status,bounds:s.bounds,camera:f,metrics:reportData,visual:d,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles},null,2);
+ const d=arena.diagnostics().visual;const perf=samples.read();setText($('frame-timing'),perf.rafMs?'RAF p50/p95 '+perf.rafMs.p50.toFixed(1)+' / '+perf.rafMs.p95.toFixed(1)+' ms · '+perf.rafMs.samples+' samples':'No active frame samples');setText($('stats'),'Tick '+s.tick+' · HP '+s.player.hp+' · XP '+s.xp+' · '+s.status+' · Crawlers '+d.crawlers.visible+' · Stoneback '+d.elite.live);
+ const report=JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,position:s.player.position,xp:s.xp,status:s.status,bounds:s.bounds,camera:f,metrics:reportData,visual:d,selectedElement:selected,performance:perf,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles},null,2);
  if(report!==lastReport){lastReport=report;setText($('telemetry'),report);}
 }
 function resize(){
@@ -71,7 +71,7 @@ function advance(){const b=run.snapshot(),skill=$('auto-skills').checked?b.skill
  const events=arena.step({movement:{x,y},autoEngage:$('auto').checked,purchase:skill?{runId:b.runId,skillId:skill.id}:undefined,attune:b.attunementAvailable?{runId:b.runId,element:selected}:undefined});const s=run.snapshot();reportModel.consume(s,events);sound.consume(s,events);}
 function loop(now){raf=null;if(disposed||faulted)return;try{
  let dirty=false;
- if(run&&!manual&&focused&&!document.hidden){
+ if(run&&!manual&&focused&&!document.hidden&&!pageSuspended){
   const raw=last===null?0:Math.max(0,(now-last)/1000),dt=Math.min(.1,raw);if(last!==null&&run.snapshot().status==='running')samples.frame(raw*1000);last=now;
   if(run.snapshot().status==='running'){
    dropped+=raw-dt;remainder+=dt;let n=0;
@@ -82,14 +82,15 @@ function loop(now){raf=null;if(disposed||faulted)return;try{
  raf=requestAnimationFrame(loop);
  }catch(e){faulted=true;pendingSkill=null;blessingQueue.clear();sound.setRun(null);clearInput();$('start').disabled=$('pause').disabled=$('retry').disabled=true;$('stats').textContent='Review stopped: '+e.message;console.error(e);}
 }
-function start(){if(disposed||faulted)return;try{arena?.dispose();samples.reset();cameraState=null;pendingSkill=null;blessingQueue.clear();for(const button of skillButtons.values())button.remove();skillButtons.clear();dropped=0;arena=createG16Diagnostic(THREE,scene,{runId:'g16-diagnostic-'+(++sequence),seed:0,policy:$('initial-policy').value,reduced});run=arena;selected=$('element').value;reportModel.reset(run.snapshot());sound.setRun(run.snapshot());manual=false;arena.pause('blur',!focused);arena.pause('hidden',document.hidden);last=null;remainder=0;clearInput();$('start').disabled=true;$('pause').disabled=false;$('pause').textContent='Pause';$('retry').disabled=false;$('element').disabled=true;draw();}catch(e){faulted=true;clearInput();sound.setRun(null);arena?.dispose();$('start').disabled=$('pause').disabled=$('retry').disabled=true;setText($('stats'),'Diagnostic stopped: '+e.message);console.error(e);}}
+function start(){if(disposed||faulted)return;try{arena?.dispose();samples.reset();cameraState=null;pendingSkill=null;blessingQueue.clear();for(const button of skillButtons.values())button.remove();skillButtons.clear();dropped=0;arena=createG16Diagnostic(THREE,scene,{runId:'g16-diagnostic-'+(++sequence),seed:0,policy:$('initial-policy').value,reduced});run=arena;selected=$('element').value;reportModel.reset(run.snapshot());sound.setRun(run.snapshot());manual=false;arena.pause('blur',!focused);arena.pause('hidden',document.hidden||pageSuspended);last=null;remainder=0;clearInput();$('start').disabled=true;$('pause').disabled=false;$('pause').textContent='Pause';$('retry').disabled=false;draw();}catch(e){faulted=true;clearInput();sound.setRun(null);arena?.dispose();$('start').disabled=$('pause').disabled=$('retry').disabled=true;setText($('stats'),'Diagnostic stopped: '+e.message);console.error(e);}}
 $('start').onclick=start;$('retry').onclick=start;$('pause').onclick=()=>{manual=!manual;arena.pause('manual',manual);pendingSkill=null;blessingQueue.clear();sound.setRun({...run.snapshot(),paused:manual});clearInput();last=null;remainder=0;$('pause').textContent=manual?'Resume':'Pause';draw();};
 window.addEventListener('keydown',e=>{if(canMove()&&Object.hasOwn(vectors,e.key)&&!['INPUT','SELECT','BUTTON'].includes(e.target?.tagName)){e.preventDefault();keys.add(e.key);}});
-window.addEventListener('keyup',e=>keys.delete(e.key));window.addEventListener('resize',resize);window.addEventListener('blur',()=>{focused=false;arena?.pause('blur',true);pendingSkill=null;blessingQueue.clear();if(run)sound.setRun({...run.snapshot(),paused:true});clearInput();last=null;remainder=0;if(run&&!disposed&&!faulted)draw();});window.addEventListener('focus',()=>{focused=true;arena?.pause('blur',false);if(run)sound.setRun({...run.snapshot(),paused:manual||document.hidden});last=null;if(run&&!disposed&&!faulted)draw();});document.addEventListener('visibilitychange',()=>{arena?.pause('hidden',document.hidden);pendingSkill=null;blessingQueue.clear();if(run)sound.setRun({...run.snapshot(),paused:manual||!focused||document.hidden});clearInput();last=null;remainder=0;if(run&&!disposed&&!faulted&&!document.hidden)draw();});
+window.addEventListener('keyup',e=>keys.delete(e.key));window.addEventListener('resize',resize);window.addEventListener('blur',()=>{focused=false;arena?.pause('blur',true);pendingSkill=null;blessingQueue.clear();if(run)sound.setRun({...run.snapshot(),paused:true});clearInput();last=null;remainder=0;if(run&&!disposed&&!faulted)draw();});window.addEventListener('focus',()=>{focused=true;arena?.pause('blur',false);if(run)sound.setRun({...run.snapshot(),paused:manual||document.hidden||pageSuspended});last=null;if(run&&!disposed&&!faulted)draw();});document.addEventListener('visibilitychange',()=>{arena?.pause('hidden',document.hidden||pageSuspended);pendingSkill=null;blessingQueue.clear();if(run)sound.setRun({...run.snapshot(),paused:manual||!focused||document.hidden});clearInput();last=null;remainder=0;if(run&&!disposed&&!faulted&&!document.hidden)draw();});
 renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();faulted=true;arena?.pause('context',true);clearInput();pendingSkill=blessingQueue.clear();cancelAnimationFrame(raf);sound.setRun(null);$('start').disabled=$('pause').disabled=$('retry').disabled=true;setText($('stats'),'WebGL context lost — reload the review.');});
-window.addEventListener('pagehide',e=>{clearInput();last=null;remainder=0;if(!e.persisted){disposed=true;cancelAnimationFrame(raf);observer.disconnect();window.removeEventListener('resize',resize);sound.dispose();arena?.dispose();renderer.dispose();}});$('auto-skills').onchange=()=>{pendingSkill=null;blessingQueue.clear();draw();};
+window.addEventListener('pagehide',e=>{pageSuspended=true;clearInput();pendingSkill=null;blessingQueue.clear();last=null;remainder=0;arena?.pause('hidden',true);if(run)sound.setRun({...run.snapshot(),paused:true});if(!e.persisted){disposed=true;cancelAnimationFrame(raf);observer.disconnect();window.removeEventListener('resize',resize);sound.dispose();arena?.dispose();renderer.dispose();}});
+window.addEventListener('pageshow',e=>{if(!e.persisted||disposed||faulted)return;pageSuspended=false;focused=document.hasFocus();arena?.pause('blur',!focused);arena?.pause('hidden',document.hidden);last=null;remainder=0;if(run){sound.setRun({...run.snapshot(),paused:manual||!focused||document.hidden});draw();}});$('auto-skills').onchange=()=>{pendingSkill=null;blessingQueue.clear();draw();};
 for(const id of ['vitality','fury','fortitude']){const button=document.createElement('button');button.type='button';button.hidden=true;button.onclick=()=>{if(!run)return;if(blessingQueue.choose(run.snapshot(),id,canMove()))draw();};$('blessing-choices').append(button);blessingButtons.set(id,button);}
 $('blessing-policy').onchange=()=>{if(!run)return;if(blessingQueue.change(run.snapshot(),$('blessing-policy').value,canMove()))draw();};
 $('sound').onclick=async()=>{await sound.setEnabled(!sound.diagnostics().enabled);setText($('sound'),sound.diagnostics().enabled?'Mute sound':'Enable sound');};
-$('export').onclick=()=>{const data=reportModel.read();if(!data)return;const url=URL.createObjectURL(new Blob([JSON.stringify({...data,bounds:run.snapshot().bounds,quality,worldProfile,performance:samples.read(),renderedFrames:renders,droppedSeconds:dropped},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='g16-diagnostic-'+data.tick+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$('export').onclick=()=>{const data=reportModel.read();if(!data)return;const url=URL.createObjectURL(new Blob([JSON.stringify({...data,bounds:run.snapshot().bounds,quality,worldProfile,selectedElement:selected,performance:samples.read(),renderedFrames:renders,droppedSeconds:dropped},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='g16-diagnostic-'+data.tick+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 resize();raf=requestAnimationFrame(loop);
