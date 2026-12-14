@@ -121,31 +121,36 @@ test('legal earned Cross Cut creates distinct hit and miss receipts with an earn
 });
 
 test('legal Claws sidestepping exposes an earned Predator Step interrupt after opening',()=>{
- const opts={...options,seed:1,weaponId:'claws',combatEvolution:true};
- const earned=createG16Run(opts),control=createG16Run(opts);
+ // G20.7 changes spawn and attack cadence. Search a bounded, deterministic
+ // set of legal movement traces rather than rely on a single G20.0 seed.
  let witness=null;
- for(let i=0;i<7200;i++){
-  const s=earned.snapshot();if(s.status!=='running')break;
-  const hasPredator=s.weaponSkills.some(k=>k.id==='predatorStep'&&k.owned),p=s.player.position;
-  const distance=a=>Math.hypot(a.position.x-p.x,a.position.y-p.y);
-  const near=s.creatures.filter(a=>a.state==='active').sort((a,b)=>distance(a)-distance(b))[0];
-  let movement;
-  if(hasPredator&&near&&i%110<50){
-   const d=distance(near);
-   if(d>0&&d<44)movement={x:(p.y-near.position.y)/d,y:(near.position.x-p.x)/d};
+ for(const seed of [1,0,2,3,4,5])for(const period of [110,90,130,70,150]){
+  if(witness)break;
+  const opts={...options,seed,weaponId:'claws',combatEvolution:true};
+  const earned=createG16Run(opts),control=createG16Run(opts);
+  for(let i=0;i<10800;i++){
+   const s=earned.snapshot();if(s.status!=='running')break;
+   const hasPredator=s.weaponSkills.some(k=>k.id==='predatorStep'&&k.owned),p=s.player.position;
+   const distance=a=>Math.hypot(a.position.x-p.x,a.position.y-p.y);
+   const near=s.creatures.filter(a=>a.state==='active').sort((a,b)=>distance(a)-distance(b))[0];
+   let movement;
+   if(hasPredator&&near&&i%period<Math.floor(period*.45)){
+    const d=distance(near);
+    if(d>0&&d<44)movement={x:(p.y-near.position.y)/d,y:(near.position.x-p.x)/d};
+   }
+   const input={autoEngage:true,movement},events=earned.step({...input,...earnedStarterIntent(s)});
+   const unearned=control.step(input);
+   if(i>=1800)assert.ok(unearned.every(e=>e.kind!=='attackInterrupted'));
+   const interrupt=i>=1800&&events.find(e=>e.kind==='attackInterrupted');
+   if(!interrupt)continue;
+   const cause=events.find(e=>e.eventId===interrupt.causedByEventId);
+   assert.ok(hasPredator);
+   assert.equal(cause.result,'hit');
+   assert.equal(cause.targetId,interrupt.actorId);
+   assert.equal(s.creatures.find(a=>a.id===interrupt.actorId)?.attack?.phase,'windup');
+   witness={seed,period,tick:i+1,actorId:interrupt.actorId,eventId:interrupt.eventId};
+   break;
   }
-  const input={autoEngage:true,movement},events=earned.step({...input,...earnedStarterIntent(s)});
-  const unearned=control.step(input);
-  if(i>=1800)assert.ok(unearned.every(e=>e.kind!=='attackInterrupted'));
-  const interrupt=i>=1800&&events.find(e=>e.kind==='attackInterrupted');
-  if(!interrupt)continue;
-  const cause=events.find(e=>e.eventId===interrupt.causedByEventId);
-  assert.ok(hasPredator);
-  assert.equal(cause.result,'hit');
-  assert.equal(cause.targetId,interrupt.actorId);
-  assert.equal(s.creatures.find(a=>a.id===interrupt.actorId)?.attack?.phase,'windup');
-  witness={tick:i+1,actorId:interrupt.actorId,eventId:interrupt.eventId};
-  break;
  }
  assert.ok(witness,'expected a real earned post-opening interruption');
  console.log('G20_PREDATOR '+JSON.stringify(witness));
