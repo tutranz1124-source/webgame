@@ -1,0 +1,104 @@
+name: G18 user-authorized personal playtest staging
+on:
+  push:
+    branches: [release/g18-user-playtest-source]
+    paths: ['.github/workflows/g18-user-playtest-staging.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OLD_PAGES: '7fa68eccb5319663492b9ece1688fccdb44806f9e4b7ee066008b3cbb901b5fb'
+      EXACT_SOURCE: 'f984571a327ac5fb03f40dcbe4d66b53a8f7cdbdb701878f85eccd4436ba109e'
+      PACKAGE_SHA: '5fee45e8e0536665c1af7a379f0bdb8fda509860b66d15693a599b7de51f7cbc'
+    steps:
+      - name: Verify exact successful G18 technical run and package
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,subprocess,os
+          repo=os.environ['GITHUB_REPOSITORY']
+          def api(path): return json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/{path}']))
+          run=49244368424
+          sha=os.environ['EXACT_SOURCE']
+          r=api(f'actions/runs/{run}')
+          assert r['head_sha']==sha and r['status']=='completed' and r['conclusion']=='success',r
+          req={'Exact SHA256 checkout','Verify exact adopted owner blobs','Verify exact acquired GLB and license','Run npm run typecheck','Run node scripts/g18-d-knight-smoke.mjs','Run npx vite build --config vite.g18.config.mjs','Run node scripts/g18-d-build-check.mjs','Run node scripts/g18-d-playable-comparison.mjs'}
+          assert any(j['conclusion']=='success' and req<=set(s['name'] for s in j['steps'] if s['conclusion']=='success') for j in api(f'actions/runs/{run}/jobs')['jobs'])
+          a=api('actions/artifacts/16732155276')
+          assert a['name']=='g18-d-standalone-candidate' and not a['expired'] and a['digest']=='sha256:'+os.environ['PACKAGE_SHA'] and a['workflow_run']['id']==run and a['workflow_run']['head_sha']==sha,a
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16732155276/zip" > "$RUNNER_TEMP/g18.zip"
+          printf '%s  %s\n' "$PACKAGE_SHA" "$RUNNER_TEMP/g18.zip" | sha256sum -c -
+      - name: Assemble isolated G18 preview alongside unchanged G17
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin refs/heads/gh-pages
+          test "$(git rev-parse FETCH_HEAD)" = "$OLD_PAGES"
+          git checkout --detach FETCH_HEAD
+          test -f .nojekyll
+          test -f playtest/g17/bridgebound/g16-diagnostic-review.html
+          test ! -e playtest/g18
+          python3 - <<'PY'
+          import zipfile,pathlib,os,stat,json,hashlib
+          dest=pathlib.Path('playtest/g18')
+          with zipfile.ZipFile(pathlib.Path(os.environ['RUNNER_TEMP'])/'g18.zip') as z:
+              assert sum(i.file_size for i in z.infolist())<=25*1024*1024
+              assert z.testzip() is None
+              seen=set()
+              for i in z.infolist():
+                  p=pathlib.PurePosixPath(i.filename)
+                  assert not p.is_absolute() and '..' not in p.parts and chr(92) not in i.filename and not stat.S_ISLNK(i.external_attr>>16)
+                  assert str(p) not in seen
+                  seen.add(str(p))
+              z.extractall(dest)
+          entry=dest/'bridgebound/g18-reforged-review.html'
+          assert entry.is_file() and list((dest/'assets').glob('*.js'))
+          assert not (dest/'index.html').exists()
+          models=list(dest.rglob('*.glb'))
+          assert len(models)==1 and hashlib.sha256(models[0].read_bytes()).hexdigest()=='60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168'
+          assert hashlib.sha256((dest/'licenses/LICENSE.txt').read_bytes()).hexdigest()=='ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629'
+          assert (dest/'licenses/manifest.json').is_file()
+          (dest/'CANDIDATE.json').write_text(json.dumps({'source':os.environ['EXACT_SOURCE'],'workflowRun':49244368424,'artifact':16732155276,'sha256':os.environ['PACKAGE_SHA'],'status':'personal playtest only; native performance and visual acceptance HOLD'},indent=2))
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p=Path('index.html')
+          old=p.read_text()
+          assert '</header>' in old and 'G17 / FEEL FIRST PLAYTEST' in old
+          old=old.replace('G17 / FEEL FIRST PLAYTEST','G18 / REFORGED PLAYTEST',1)
+          card='<section><h2>G18 — Reforged (experimental)</h2><p>Latest completed integrated technical playtest: skinned Knight, three starter weapons, upgraded crossing and combat effects. Native performance budget and visual acceptance remain open. Compare with G17 below.</p><a href="./playtest/g18/bridgebound/g18-reforged-review.html">Play G18 — Reforged</a></section>'
+          p.write_text(old.replace('</header>','</header>'+card,1))
+          v=Path('VERSION.txt')
+          prior=v.read_text()
+          v.write_text('G18 BRIDGEBOUND experimental personal playtest (performance and visual acceptance HOLD)\nSource: '+os.environ['EXACT_SOURCE']+'\nCI: 49244368424\nArtifact: 16732155276\nSHA256: '+os.environ['PACKAGE_SHA']+'\nParent Pages: '+os.environ['OLD_PAGES']+'\nStaging CI: '+os.environ['GITHUB_RUN_ID']+'\n\n'+prior)
+          PY
+          git add -A
+          git diff --cached --check -- index.html VERSION.txt
+          python3 - <<'PY'
+          import subprocess
+          paths=subprocess.check_output(['git','diff','--cached','--name-only'],text=True).splitlines()
+          assert all(p in ('index.html','VERSION.txt') or p.startswith('playtest/g18/') for p in paths),paths
+          assert 'index.html' in paths and 'VERSION.txt' in paths
+          PY
+      - name: Stage Pages tree without changing live branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          tree=$(git write-tree)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          commit=$(printf 'deploy: stage G18 Reforged experimental playtest\n' | git commit-tree "$tree" -p "$OLD_PAGES")
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" push origin "$commit:refs/heads/release/g18-user-pages-preview"
+          echo "Staged $commit"
