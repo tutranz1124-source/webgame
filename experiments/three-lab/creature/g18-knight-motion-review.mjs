@@ -179,12 +179,14 @@ function terminalReview(weapon,images){
 async function geometryReview(weapon){
  const artPath='/experiments/three-lab/creature/g18-reforged-knight-art.mjs';
  const {decorateReforgedKnight}=await import(/* @vite-ignore */ artPath);
- const l=lease(),fallback=new THREE.Group(),g=new THREE.BoxGeometry(.5,1,.5),m=new THREE.MeshBasicMaterial(),proxy=new THREE.Mesh(g,m);
+ const l=lease(),control=lease(),fallback=new THREE.Group(),g=new THREE.BoxGeometry(.5,1,.5),m=new THREE.MeshBasicMaterial(),proxy=new THREE.Mesh(g,m);
  proxy.position.y=.5;fallback.add(proxy);
- let art,driver;
+ let art,driver,controlArt,controlDriver;
  try{
-  art=decorateReforgedKnight(l.root,fallback,weapon);driver=createReforgedKnightDriver(l);
-  const actor=new THREE.Group();actor.add(l.root);
+  art=decorateReforgedKnight(l.root,fallback,weapon);controlArt=decorateReforgedKnight(control.root,fallback,weapon);
+  const actor=new THREE.Group(),controlActor=new THREE.Group();actor.add(l.root);controlActor.add(control.root);
+  driver=createReforgedKnightDriver(l);controlDriver=createReforgedKnightDriver(control,{grounding:false});
+  const rest=l.root.position.clone(),controlRest=control.root.position.clone(),liveBones=bones(l.root),controlBones=bones(control.root);
   const named=name=>THREE.PropertyBinding.sanitizeNodeName(name);
   const find=name=>{const x=l.root.getObjectByName(named(name));assert(x?.isBone,'missing geometry-review bone '+name);return x;};
   const sides=['l','r'].map((side,i)=>{
@@ -194,9 +196,17 @@ async function geometryReview(weapon){
    return {slot,hand,attachment,foot:find('foot.'+side),toe:find('toes.'+side),local:attachment.matrix.clone()};
   });
   const bounds=new THREE.Box3(),v=new THREE.Vector3(),world=o=>o.getWorldPosition(new THREE.Vector3());
-  const metrics={samples:0,contacts:0,groundMin:Infinity,groundMax:-Infinity,footMin:Infinity,footMax:-Infinity,gripDistanceMin:Infinity,gripDistanceMax:-Infinity,maxSocketError:0,maxGripLocalError:0,byClip:{}};
+  const metrics={samples:0,contacts:0,groundMin:Infinity,groundMax:-Infinity,footMin:Infinity,footMax:-Infinity,gripDistanceMin:Infinity,gripDistanceMax:-Infinity,maxSocketError:0,maxGripLocalError:0,byClip:{},support:{samples:0,corrected:0,rawMin:Infinity,residualMin:Infinity,maxLift:0,capped:0,maxPoseError:0,maxProjectionError:0}};
   function measure(state){
-   actor.updateMatrixWorld(true);
+   actor.updateMatrixWorld(true);controlActor.updateMatrixWorld(true);
+   const support=state.grounding,stats=metrics.support;
+   assert(support&&support.sampleCount>0,'missing actual sole selection');
+   stats.samples++;stats.corrected+=Number(support.lift>0);stats.rawMin=Math.min(stats.rawMin,support.rawSoleY);stats.residualMin=Math.min(stats.residualMin,support.correctedSoleY);stats.maxLift=Math.max(stats.maxLift,support.lift);stats.capped+=Number(support.capped);
+   assert(support.lift>=0&&support.lift<=.06+1e-8,'support lift outside cap');
+   if(support.rawSoleY>=0)assert(support.lift===0,'authored airborne clearance changed');
+   const a=pose(liveBones),b=pose(controlBones);
+   stats.maxPoseError=Math.max(stats.maxPoseError,...a.flatMap((row,i)=>row.map((x,j)=>Math.abs(x-b[i][j]))));
+   stats.maxProjectionError=Math.max(stats.maxProjectionError,Math.abs(l.root.position.x-rest.x),Math.abs(l.root.position.z-rest.z),Math.abs(control.root.position.y-controlRest.y),Math.abs(l.root.position.y-rest.y-support.lift));
    bounds.makeEmpty();
    l.root.traverseVisible(o=>{if(!o.isSkinnedMesh)return;o.computeBoundingBox();bounds.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld));});
    assert(!bounds.isEmpty()&&Number.isFinite(bounds.min.y),'invalid skinned body bounds');
@@ -217,18 +227,24 @@ async function geometryReview(weapon){
   // Actual frozen core actions, including directional movement and purchases.
   const run=make(weapon);let s=run.snapshot(),frame=createReforgedPresentation(s);
   actor.updateMatrixWorld(true);for(const side of sides){side.attachment.updateMatrix();side.local.copy(side.attachment.matrix);}
-  measure(driver.step({frame,facing:{x:1,y:0}}));
+  controlDriver.step({frame,facing:{x:1,y:0}});measure(driver.step({frame,facing:{x:1,y:0}}));
   for(let i=0;i<3600;i++){
    const events=run.step(intent(s,i));s=run.snapshot();frame=advanceReforgedPresentation(frame,s,events);
-   const state=driver.step({frame,facing:{x:1,y:0}});
+   const state=driver.step({frame,facing:{x:1,y:0}}),baseline=controlDriver.step({frame,facing:{x:1,y:0}});
+   assert(state.clip===baseline.clip&&state.contact===baseline.contact&&state.attackId===baseline.attackId&&state.windowId===baseline.windowId&&state.normalizedTime===baseline.normalizedTime,'support changed attack sampling');
    // Every actual release plus deterministic cadence; no fake contact events.
    if(state.contact||i%12===0)measure(state);
   }
   assert(metrics.contacts>0&&metrics.samples>250,'insufficient actual grip/grounding coverage');
   assert(metrics.maxSocketError<1e-6&&metrics.maxGripLocalError<1e-8,'socket attachment moved relative to parent');
   assert(Object.values(metrics).filter(x=>typeof x==='number').every(Number.isFinite),'nonfinite geometry metrics');
-  return {weapon,bodyHeight:art.diagnostics().bodyHeight,...metrics,scope:'isolated normalized actor; ground and hand distances are observations, not acceptance thresholds'};
- }finally{driver?.dispose();art?.dispose();l.mixer.uncacheRoot(l.root);g.dispose();m.dispose();}
+  assert(metrics.support.corrected>0&&metrics.support.rawMin<-.01,'expected measured penetration missing');
+  assert(metrics.support.residualMin>=-.002&&metrics.support.capped===0,'measured sole penetration not corrected');
+  assert(metrics.support.maxPoseError<1e-7&&metrics.support.maxProjectionError<1e-7,'grounding modified local pose or horizontal placement');
+  driver.reset();assert(l.root.position.distanceTo(rest)<1e-8,'reset retained support lift');
+  driver.dispose();assert(l.root.position.distanceTo(rest)<1e-8,'dispose retained support lift');
+  return {weapon,bodyHeight:art.diagnostics().bodyHeight,...metrics,scope:'isolated normalized actor; bounded sole support and paired uncorrected skeleton; ground and hand distances are observations, not host acceptance'};
+ }finally{driver?.dispose();controlDriver?.dispose();art?.dispose();controlArt?.dispose();l.mixer.uncacheRoot(l.root);control.mixer.uncacheRoot(control.root);g.dispose();m.dispose();}
 }
 window.g18BGeometryReview=geometryReview;
 
