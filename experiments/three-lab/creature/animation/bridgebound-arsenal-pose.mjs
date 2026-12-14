@@ -90,7 +90,10 @@ export function sampleArsenalGripIntent(snapshot,roster,{idleHeading=0,reduced=f
  // tighter retraction and a slightly longer extension, same rigid axis.
  // Fixed side-carry contact key selected from measured calibrated mesh search.
  // Keep it opt-in until full swing and C visual clearance are reviewed.
- const authored=hammerSideCarry?[[0,37,11,-1.2,.5],[0,47,3,-1.3,1.1],[-8,44,20,.8,-.3],[-5,38,15,1.15,-.55]]:gripRefinement&&snapshot.weaponId==='warhammer'?[[0,37,11,-1.2,.5],[0,47,3,-1.3,1.1],[0,34,18,-1.4,-.35],[0,32,13,-1.6,-.55]]:p.keys;
+ // Keep the whole carry on one side of the torso: avoid the previous
+ // negative-to-positive yaw reversal through the chest on recovery.
+ // Preserve the measured contact key exactly; only the other keys change.
+ const authored=hammerSideCarry?[[-8,44,19,.8,.45],[-8,48,18,.8,1.0],[-8,44,20,.8,-.3],[-8,39,20,.8,-.6]]:gripRefinement&&snapshot.weaponId==='warhammer'?[[0,37,11,-1.2,.5],[0,47,3,-1.3,1.1],[0,34,18,-1.4,-.35],[0,32,13,-1.6,-.55]]:p.keys;
  const keys=q.windowId===1?authored.map((v,i)=>{
   if(i===0)return v;
   if(snapshot.weaponId==='claws')return [-v[5],v[6],v[7],-v[8],v[9],-v[0],v[1],v[2],-v[3],v[4]];
