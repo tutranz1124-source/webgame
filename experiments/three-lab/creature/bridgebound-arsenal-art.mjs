@@ -12,7 +12,7 @@ export const ARSENAL_ART_GRIPS=Object.freeze({
 });
 export function createArsenalArt(THREE,mergeGeometries,id){
  if(!ARSENAL_ART_IDS.includes(id))throw new RangeError('Unknown arsenal art');
- const root=new THREE.Group(),parts=[],resources=new Set();let disposed=false;
+ const root=new THREE.Group(),parts=[],resources=new Set();let disposed=false,chain=null;
  root.name='arsenal-preview-'+id;
  const own=x=>(resources.add(x),x);
  function dispose(){if(disposed)return;disposed=true;root.removeFromParent();root.clear();for(const p of parts)p.clear();for(const x of resources)x.dispose();resources.clear();}
@@ -47,8 +47,9 @@ export function createArsenalArt(THREE,mergeGeometries,id){
  }else if(id==='chainWhip'){
   const g=part();handle(g,10);
   // Static bounded S-shaped link preview only; no procedural attack path.
-  for(let i=0;i<12;i++){const m=add(g,new THREE.TorusGeometry(1.9,.48,5,10),i%4===0?bronze:steel,Math.sin(i*.36)*3,7+i*3.1,0);m.rotation.y=i%2?Math.PI/2:0;}
-  blade(g,[[-1.4,0],[1.4,0],[2.4,5],[0,10],[-2.4,5]],1.6,steel,Math.sin(11*.36)*3,44);
+  const links=[];for(let i=0;i<12;i++){const m=add(g,new THREE.TorusGeometry(1.9,.48,5,10),i%4===0?bronze:steel,Math.sin(i*.36)*3,7+i*3.1,0);m.rotation.y=i%2?Math.PI/2:0;links.push(m);}
+  const tip=blade(g,[[-1.4,0],[1.4,0],[2.4,5],[0,10],[-2.4,5]],1.6,steel,Math.sin(11*.36)*3,44);
+  chain=Object.freeze({links:Object.freeze(links),tip});
  }else{
   const g=part();tube(g,1.08,56,dark,14);tube(g,1.5,8,wrap,0);tube(g,1.5,8,wrap,14);tube(g,1.9,2.4,bronze,40);
   blade(g,[[0,39],[4.3,47],[0,60],[-4.3,47]],1.5,steel);
@@ -56,6 +57,6 @@ export function createArsenalArt(THREE,mergeGeometries,id){
   tube(g,1.55,2.4,bronze,-14);
  }
  // Distinct assembly roots and local grip metadata; layout belongs to gallery.
- return Object.freeze({id,root,parts:Object.freeze(parts.slice()),grips:ARSENAL_ART_GRIPS[id],dispose});
+ return Object.freeze({id,root,parts:Object.freeze(parts.slice()),grips:ARSENAL_ART_GRIPS[id],chain,dispose});
  }catch(e){dispose();throw e;}
 }
