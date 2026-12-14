@@ -25,3 +25,19 @@ test('receipt gap fails closed before applying any effect',()=>{
  const scene=new T.Scene(),fx=createReforgedImpacts(T,scene,{reduced:true});const s={runId:'r',tick:0,status:'running'};fx.update(s,[]);
  assert.throws(()=>fx.update({...s,tick:1},[{runId:'r',tick:1,eventId:2}]),/gap/);assert.equal(fx.diagnostics().cursor,0);assert.equal(fx.diagnostics().active,0);fx.dispose();
 });
+
+test('idle and light VFX do not upload spark buffers; active prefix is restored',()=>{
+ const scene=new T.Scene(),fx=createReforgedImpacts(T,scene),root=scene.getObjectByName('g18-d-receipt-vfx'),sparks=root.children.find(o=>o.isInstancedMesh);
+ assert.ok(sparks);assert.ok(root.children.filter(o=>o!==sparks).every(o=>o.material.forceSinglePass));
+ const snapshot=tick=>({runId:'upload',tick,status:'running'});
+ fx.update(snapshot(0),[]);const idle=sparks.instanceMatrix.version;
+ assert.equal(sparks.visible,false);fx.update(snapshot(1),[]);assert.equal(sparks.instanceMatrix.version,idle);
+ fx.update(snapshot(2),[{runId:'upload',tick:2,eventId:1,kind:'contact',result:'hit',hpDamage:1,sourceId:0,targetId:1,attackId:1,windowId:0,definitionId:'gauntletStraight',targetPosition:{x:2,y:3},direction:{x:1,y:0}}]);
+ assert.equal(sparks.count,8);assert.equal(sparks.visible,true);assert.deepEqual(sparks.instanceMatrix.updateRanges,[{start:0,count:128}]);assert.deepEqual(sparks.instanceColor.updateRanges,[{start:0,count:24}]);
+ assert.equal(sparks.instanceMatrix.usage,T.DynamicDrawUsage);assert.equal(sparks.instanceColor.usage,T.DynamicDrawUsage);
+ const active=sparks.instanceMatrix.version;fx.setQuality('light');assert.equal(sparks.count,0);assert.equal(sparks.visible,false);assert.equal(sparks.instanceMatrix.version,active);
+ fx.setQuality('standard');assert.equal(sparks.count,8);assert.equal(sparks.visible,true);assert.ok(sparks.instanceMatrix.version>active);
+ for(let tick=3;tick<=14;tick++)fx.update(snapshot(tick),[]);
+ assert.equal(sparks.count,0);assert.equal(sparks.visible,false);const expired=sparks.instanceMatrix.version;
+ fx.update(snapshot(15),[]);fx.setEnabled(false);fx.update(snapshot(16),[]);assert.equal(sparks.instanceMatrix.version,expired);fx.dispose();
+});

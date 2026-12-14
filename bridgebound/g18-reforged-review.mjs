@@ -74,12 +74,12 @@ setText($('level'),s.level);setText($('points'),s.availableSkillPoints);setText(
 function resize(redraw=true){
  if(disposed||faulted)return;
  const w=$('arena').clientWidth,h=$('arena').clientHeight,dpr=renderPixelRatio(quality==='light'?'light':'standard',devicePixelRatio)*(quality==='adaptive'?adaptive.value():1);
- if(!w||!h||(w===bufferW&&h===bufferH&&dpr===bufferDpr))return;
+ if(!w||!h||(w===bufferW&&h===bufferH&&dpr===bufferDpr))return false;
  bufferW=w;bufferH=h;bufferDpr=dpr;renderer.setPixelRatio(dpr);renderer.setSize(w,h,false);
- camera.aspect=w/h;camera.updateProjectionMatrix();if(redraw!==false)draw();
+ camera.aspect=w/h;camera.updateProjectionMatrix();if(redraw!==false)draw();return true;
 }
 $('camera-mode').onchange=()=>{if(!disposed&&!faulted)draw();};$('feel-feedback').onchange=()=>{feedback.setEnabled($('feel-feedback').checked);if(!disposed&&!faulted)draw();};
-$('quality').onchange=()=>{if(disposed||faulted)return;quality=$('quality').value;adaptive.reset();feedback.setQuality?.(quality==='light'?'light':'standard');resize();};
+$('quality').onchange=()=>{if(disposed||faulted)return;quality=$('quality').value;adaptive.reset();feedback.setQuality?.(quality==='light'?'light':'standard');resize(false);draw();};
 const observer=new ResizeObserver(resize);observer.observe($('arena'));
 function advance(){const b=run.snapshot(),g=b.weaponId==='warGauntlets',skill=$('auto-skills').checked?null:(g?b.skills:b.weaponSkills??[]).find(x=>x.id===pendingSkill&&x.available),spec=!g&&!$('auto-skills').checked?b.weaponSpecialization?.options?.find(x=>x.id===pendingSkill&&x.available):null;const commands=$('auto-skills').checked?earnedStarterIntent(b):{...(skill?(g?{purchase:{runId:b.runId,skillId:skill.id}}:{weaponPurchase:{runId:b.runId,skillId:skill.id}}):{}),...(spec?{specialize:{runId:b.runId,specialization:spec.id}}:{})};if(g){delete commands.attune;if(b.attunementAvailable)commands.attune={runId:b.runId,element:selected};}pendingSkill=null;const {x,y}=movementVector(keys,[...pointers.values()].map(b=>b.dataset.move),vectors);
  const blessingCommands=blessingQueue.take(b,canMove());
