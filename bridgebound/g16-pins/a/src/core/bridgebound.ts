@@ -876,7 +876,7 @@ export class BridgeboundRun {
     this.attackGrant=null;
     if(!this.coordinationActive())return;
     const candidates=this.actors.filter(a=>{
-      const ready=a.g21Variant!=='hexcaster'&&a.state==='active'&&a.stageTick<this.tick&&this.tick>=a.staggerUntil&&
+      const ready=a.g21Variant!=='hexcaster'&&!this.encounters?.warning(a.id)&&a.state==='active'&&a.stageTick<this.tick&&this.tick>=a.staggerUntil&&
         (!a.attack||this.tick>=attackEnd(a.attack,this.balance))&&gap(a.position,this.hero.position)<=creatureRules(a).reach;
       a.readySince=ready?(a.readySince??this.tick):null;
       // A brief opening breath before commitment, never a retime of an attack.
@@ -903,7 +903,7 @@ export class BridgeboundRun {
       a.attack=null;
     }
     // Landing itself cannot attack: first eligible tick is strictly later.
-    if(a.stageTick===this.tick||this.tick<a.staggerUntil)return;
+    if(a.stageTick===this.tick||this.tick<a.staggerUntil||this.encounters?.warning(a.id))return;
     const d=gap(a.position,this.hero.position);
     if(this.encounters&&a.g21Variant==='hexcaster'){
       const c=G21_ENCOUNTER_CONFIG;
