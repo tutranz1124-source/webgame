@@ -42,16 +42,16 @@ export function sampleRenaissanceMotion(previous,{runId,tick,x,z,heading,attack=
 }
 // One alternating biped foot or quadruped diagonal group swings at a time.
 // Real deck rectangle clamps contact targets; an already planted foot is never dragged.
-export function stepRenaissanceFeet(previous,input,bounds,{committed=false,maxTravel=2.5}={}){
+export function stepRenaissanceFeet(previous,input,bounds,{committed=false,maxTravel=2.5,feelFootprint=null}={}){
  const {x,z,heading,scale,t,count,speed=0,reduced=false,biped,stance}=input;
  if(!validRenaissanceBounds(bounds)||![x,z,heading,scale,t,speed,maxTravel].every(Number.isFinite)||scale<=0||maxTravel<=0||
  ![2,4].includes(count)||count===2&&!biped)throw RangeError('Invalid renaissance ground contract');
- const key=JSON.stringify([count,biped??null,scale,bounds.minX,bounds.maxX,bounds.minZ,bounds.maxZ]),c=Math.cos(heading),s=Math.sin(heading);
+ const key=JSON.stringify([count,biped??null,scale,bounds.minX,bounds.maxX,bounds.minZ,bounds.maxZ,feelFootprint??null]),c=Math.cos(heading),s=Math.sin(heading);
  const groupFor=i=>(i%2+Math.floor(i/2))%2;
  const brace=clamp(stance?.brace??0,0,1),weight=clamp(stance?.weightShift??0,-.65,.65);
  const desired=(i,leadX=0,leadZ=0)=>{
-  const side=i%2?-1:1,localX=count===2?side*(biped.halfWidth+speed*.25+brace*1.2)+weight:side*(16+speed*.55+brace);
-  const localZ=count===2?biped.forward:5-Math.floor(i/2)*8;
+  const side=i%2?-1:1,authored=count===2?feelFootprint:null,localX=count===2?side*((authored?.width??biped.halfWidth)+speed*.25+brace*1.2)+weight:side*(16+speed*.55+brace);
+  const localZ=count===2?authored?authored.forward+side*authored.lead*authored.stagger*(1-.35*clamp(speed/5,0,1)):biped.forward:5-Math.floor(i/2)*8;
   return {x:clamp(x+leadX+scale*(c*localX+s*localZ),bounds.minX,bounds.maxX),z:clamp(z+leadZ+scale*(-s*localX+c*localZ),bounds.minZ,bounds.maxZ)};
  };
  const rest=reason=>({t,x,z,heading,scale,group:null,feet:Array.from({length:count},(_,i)=>({...desired(i),y:0,step:null})),reduced,renaissance:true,key,resetReason:reason});
@@ -66,7 +66,7 @@ export function stepRenaissanceFeet(previous,input,bounds,{committed=false,maxTr
  }
  if(group===null){
   const scores=[0,0];for(let i=0;i<count;i++)scores[groupFor(i)]=Math.max(scores[groupFor(i)],Math.hypot(feet[i].x-desired(i).x,feet[i].z-desired(i).z));
-  const next=scores[1]>scores[0]?1:0,threshold=scale*(count===2?3.1+speed*.25:4.8+speed*.3)+(committed&&travel<.12?2:0);
+  const next=scores[1]>scores[0]?1:0,threshold=scale*(count===2?(feelFootprint?2.65:3.1)+speed*.25:4.8+speed*.3)+(committed&&travel<.12?2:0);
   if(scores[next]>threshold){group=next;for(let i=0;i<count;i++)if(groupFor(i)===group)feet[i].step={age:0,duration:Math.max(3,Math.round(6-speed*.55)),landed:false};}
  }
  if(group!==null){
@@ -78,7 +78,7 @@ export function stepRenaissanceFeet(previous,input,bounds,{committed=false,maxTr
    const budget=RENAISSANCE_MOTION.footStep*scale,amount=Math.min(dist,dist*portion,budget),ratio=dist>1e-9?amount/dist:1;
    f.x+=(target.x-f.x)*ratio;f.z+=(target.z-f.z)*ratio;
    q.landed=u>=1&&dist-amount<1e-6;
-   f.y=q.landed?0:scale*(count===2?2.2+speed*.16:1.8+speed*.2)*Math.sin(Math.PI*Math.min(u,.92))*(1-.3*brace);
+   f.y=q.landed?0:scale*(count===2?(feelFootprint?1.65:2.2)+speed*.16:1.8+speed*.2)*Math.sin(Math.PI*Math.min(u,.92))*(1-.3*brace);
   }
  }
  return {t,x,z,heading,scale,group,feet,reduced:false,renaissance:true,key,resetReason:null};

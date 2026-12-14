@@ -3,9 +3,9 @@ import {createBridgeboundGauntletAttunement} from '../experiments/three-lab/crea
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createBridgeboundWarrior,BRIDGEBOUND_WARRIOR_JOINTS,bridgeboundWarriorAnchors} from '../experiments/three-lab/creature/bridgebound-warrior-model.mjs';
 import {sampleBridgeboundGauntletFrame} from './owner-pins/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs';
-export function createWarriorPresentation(THREE,scene,rules,{reduced=false,sampler=sampleBridgeboundGauntletFrame,samplerOptions={}}={}){
+export function createWarriorPresentation(THREE,scene,rules,{reduced=false,sampler=sampleBridgeboundGauntletFrame,samplerOptions={},modelFactory=createBridgeboundWarrior}={}){
   if(typeof sampler!=='function')throw TypeError('Invalid warrior sampler');
-  const model=createBridgeboundWarrior(THREE,mergeGeometries),root=model.root;
+  const model=modelFactory(THREE,mergeGeometries),root=model.root;
   const attunement=createBridgeboundGauntletAttunement(THREE,mergeGeometries,root);
   const anchors=bridgeboundWarriorAnchors(),joints=BRIDGEBOUND_WARRIOR_JOINTS;
   scene.add(root);root.scale.setScalar(1);

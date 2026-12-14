@@ -1,4 +1,5 @@
 // G15B02: candidate V1 adapter; renderer-only, no events, damage, time integration or root movement.
+import {feelFirstBoxer,feelFirstLocomotion,feelFirstFootprint} from './bridgebound-feel-first.mjs';
 import {renaissanceContract} from './bridgebound-renaissance-contract.mjs';
 import {sampleRenaissanceMotion,renaissanceFocus,renaissanceFootSolver,validRenaissanceBounds} from './bridgebound-renaissance-motion.mjs';
 import {sampleWarriorGait} from './bridgebound-warrior-gait.mjs';
@@ -89,7 +90,7 @@ export function sampleBridgeboundDefense(previous,{player,tick,phase,reduced=fal
  const k=effective*(reduced?.35:1);
  return {state:{tick,target,weight},guardReady,wardReady,weight:effective,bodyY:-.4*k,pitch:-.035*k,wristOffsets:[[ -.035*k,.055*k,.025*k],[.035*k,.055*k,.025*k]]};
 }
-export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,anchors,reactionState=null,idleHeading=0,scale=1,reduced=false,speed=0,world=Infinity,weightedChoreography=false,observedLocomotion=false,boundedFootwork=false,smoothAttackTurn=false,guardedGait=false,renaissanceMotion=false}={}){
+export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,anchors,reactionState=null,idleHeading=0,scale=1,reduced=false,speed=0,world=Infinity,weightedChoreography=false,observedLocomotion=false,boundedFootwork=false,smoothAttackTurn=false,guardedGait=false,renaissanceMotion=false,feelFirst=false}={}){
   // Approved A01/A02 V1 read-only adapter. Unknown version/technique is unsupported.
   if(snapshot?.mode!=='bridgebound'||snapshot.version!==1||snapshot.weaponId!=='warGauntlets'||rules?.mode!=='bridgebound'||rules.version!==1||rules.weapon?.attackId!=='gauntletStraight')return null;
   if(snapshot.status!=='running')return null;
@@ -112,6 +113,7 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
   if(typeof smoothAttackTurn!=='boolean'||smoothAttackTurn&&!observedLocomotion||!reset&&Boolean(previous?.smoothAttackTurn)!==smoothAttackTurn)return null;
   if(typeof guardedGait!=='boolean'||guardedGait&&!observedLocomotion||!reset&&Boolean(previous?.guardedGait)!==guardedGait)return null;
   if(typeof renaissanceMotion!=='boolean'||renaissanceMotion&&(!observedLocomotion||!boundedFootwork||!validRenaissanceBounds(snapshot.bounds))||!reset&&Boolean(previous?.renaissanceMotion)!==renaissanceMotion)return null;
+  if(typeof feelFirst!=='boolean'||feelFirst&&(!renaissanceMotion||!weightedChoreography||!guardedGait)||!reset&&Boolean(previous?.feelFirst)!==feelFirst)return null;
   const motionArgs={runId,tick,x:player.position.x,z:player.position.y,heading,attack:a??null,reduced,smoothAttackTurn};
   const focus=renaissanceMotion&&!a?renaissanceFocus(snapshot,reset?null:previous?.locomotion?.frame?.focusId):null;
   const motion=observedLocomotion?(renaissanceMotion?sampleRenaissanceMotion(reset?null:previous?.locomotion,{...motionArgs,focus}):sampleWarriorLocomotion(reset?null:previous?.locomotion,motionArgs)):null;
@@ -122,18 +124,23 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
   const defense=sampleBridgeboundDefense(reset?null:previous?.defense,{player,tick,phase:a?.phase??null,reduced});
   const poseVariant=a?.doubleStrike===true&&windowId===1?'followup':'standard';
   const poseInput={phase,progress,hand,reduced,variant:poseVariant};
-  const cue=weightedChoreography?sampleWeightedGauntletPose({...poseInput,element}):sampleGauntletPose(poseInput);
+  let cue=weightedChoreography?sampleWeightedGauntletPose({...poseInput,element}):sampleGauntletPose(poseInput);
+  if(feelFirst)cue=feelFirstBoxer(cue,poseInput);
+  const free=phase==='contact'?1-(progress*progress*(3-2*progress)):phase==='follow-through'?progress*progress*(3-2*progress):1;
+  const supportGroup=reset?null:previous?.tick===tick?previous.feelSupportGroup:previous?.kinematics?.feet?.group??null;
+  const authored=feelFirst?feelFirstLocomotion('warGauntlets',motion?.frame,{free,reduced,feet:{group:supportGroup}}):null;
   // Attack-locked element and a restrained defense overlay; neither changes
   // the striking wrist at contact nor implies that mitigation was consumed.
   const accent=phase==='windup'?Math.sin(Math.PI*progress):phase==='follow-through'?Math.sin(Math.PI*progress):0;
   if(element==='earth')cue.bodyY-=.35*accent*(reduced?.35:1);
   if(element==='fire')cue.pitch+=.025*accent*(reduced?.35:1);
   cue.bodyY+=defense.bodyY+(motion?.frame.bodyY??0);cue.pitch+=defense.pitch+(motion?.frame.pitch??0);cue.roll+=motion?.frame.roll??0;
+  if(authored){cue.bodyY+=authored.bodyY;cue.pitch+=authored.pitch;cue.roll+=authored.roll;}
   cue.wrists=cue.wrists.map((v,i)=>v.map((n,k)=>n+defense.wristOffsets[i][k]+(gait?.frame.wrists[i][k]??0)));
   // Existing C render-frame contract supports pitch/roll but not torso yaw.
   // Do not silently rotate the torso or root independently of the sockets.
-  const reaction=renaissanceMotion&&a?.phase==='contact'?null:sampleBridgeboundReaction(reactionState,{runId,tick,actorId:0,heading,reduced,committed:!!a&&a.phase!=='recovery'});
-  const posture=sampleHumanoidPosture({joints,anchors,body:{y:cue.bodyY+(reaction?.bodyY??0),pitch:cue.pitch+(reaction?.pitch??0),roll:cue.roll+(reaction?.roll??0),scale:[1,1,1]}});
+  const reaction=renaissanceMotion&&a?.phase==='contact'?null:sampleBridgeboundReaction(reactionState,{runId,tick,actorId:0,heading,reduced,committed:!!a&&a.phase!=='recovery',feelFirst,weaponId:'warGauntlets'});
+  const posture=sampleHumanoidPosture({joints,anchors,...(authored?{shoulderDeltas:authored.shoulderDeltas}:{}),body:{y:cue.bodyY+(reaction?.bodyY??0),pitch:cue.pitch+(reaction?.pitch??0),roll:cue.roll+(reaction?.roll??0),scale:[1,1,1]}});
   const length=posture.profile.upperArm+posture.profile.forearm;
   const handTargets=cue.wrists.map((v,i)=>{
     const delta=humanoidBodyVector(v.map(x=>x*length),posture.body);
@@ -141,10 +148,10 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
   });
   const solved=sampleHumanoidKinematics(reset?null:previous.kinematics,{
     ...posture,x:player.position.x,z:player.position.y,heading,scale,time:tick*rules.tickSeconds,
-    world,speed:motion?.frame.speed??speed,stance:motion?.frame.stance,reduced,paused:snapshot.paused===true,handTargets,...(boundedFootwork?{footSolver:renaissanceMotion?renaissanceFootSolver(snapshot.bounds,{committed:!!a}):stepWarriorFeet}:{})
+    world,speed:motion?.frame.speed??speed,stance:motion?.frame.stance,reduced,paused:snapshot.paused===true,handTargets,...(boundedFootwork?{footSolver:renaissanceMotion?renaissanceFootSolver(snapshot.bounds,{committed:!!a,feelFootprint:feelFirst?feelFirstFootprint('warGauntlets'):null}):stepWarriorFeet}:{})
   });
-  return {state:{runId,tick,kinematics:solved.state,defense: defense.state,...(renaissanceMotion?{renaissanceMotion:true}:{}),...(weightedChoreography?{weightedChoreography:true}:{}),...(motion?{observedLocomotion:true,locomotion:motion.state}:{}),...(boundedFootwork?{boundedFootwork:true}:{}),...(smoothAttackTurn?{smoothAttackTurn:true}:{}),...(gait?{guardedGait:true,gait:gait.state}:{})},frame:{
-    body:posture.body,heading,arms:solved.pose.arms,legs:solved.pose.legs,unreachable:solved.pose.unreachable,
+  return {state:{runId,tick,...(feelFirst?{feelFirst:true,feelSupportGroup:supportGroup}:{}),kinematics:solved.state,defense: defense.state,...(renaissanceMotion?{renaissanceMotion:true}:{}),...(weightedChoreography?{weightedChoreography:true}:{}),...(motion?{observedLocomotion:true,locomotion:motion.state}:{}),...(boundedFootwork?{boundedFootwork:true}:{}),...(smoothAttackTurn?{smoothAttackTurn:true}:{}),...(gait?{guardedGait:true,gait:gait.state}:{})},frame:{
+    body:posture.body,heading,...(authored?{feelFirst:authored}:{}),arms:solved.pose.arms,legs:solved.pose.legs,unreachable:solved.pose.unreachable,
     element,guardReady:defense.guardReady,wardReady:defense.wardReady,defenseWeight:defense.weight,reactionEventId:reaction?.eventId??null,attackId:a?.id??null,windowId,hand:a?.hand??null,phase:a?.phase??null,posePhase:phase,poseProgress:progress,poseVariant,...(motion?{locomotion:motion.frame}:{}),...(gait?{gait:gait.frame}:{})
   }};
 }

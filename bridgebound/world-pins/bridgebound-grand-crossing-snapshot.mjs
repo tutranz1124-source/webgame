@@ -12,10 +12,12 @@ export function grandCrossingSnapshotInput(snapshot){
   return Object.freeze({index:a.index,side:a.side,edgeZ:a.edgeZ,landing:Object.freeze({x:a.landing.x,y:a.landing.y}),normal:Object.freeze({x:0,y:sign}),tangent:Object.freeze({x:1,y:0}),floorY:0});
  });
  // Validate the exact caller geometry before constructing any scene resources.
- grandCrossingLayout(bounds,anchors,{quality:'low'});
- return Object.freeze({bounds,anchors:Object.freeze(anchors)});
+ const style=g.profile==='g17OpenCrossing'?'openCrossing':'grandCrossing';
+ if(style==='openCrossing'&&(bounds.maxX-bounds.minX!==540||bounds.maxZ-bounds.minZ!==280))throw RangeError('Invalid Open Crossing contract dimensions');
+ grandCrossingLayout(bounds,anchors,{quality:'low',style});
+ return Object.freeze({bounds,anchors:Object.freeze(anchors),...(style==='openCrossing'?{style}:{})});
 }
 export function createGrandCrossingFromSnapshot(THREE,scene,snapshot,options={}){
  const input=grandCrossingSnapshotInput(snapshot);
- return createGrandCrossing(THREE,scene,input.bounds,input.anchors,options);
+ return createGrandCrossing(THREE,scene,input.bounds,input.anchors,{...options,style:input.style??'grandCrossing'});
 }
