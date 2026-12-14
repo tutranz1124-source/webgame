@@ -23,25 +23,52 @@ export function warningPolygon(w,bounds=BRIDGEBOUND_V1.bounds){
  return p;
 }
 export function createStonebackTelegraph(THREE,scene,{reduced=false}={}){
- const root=new THREE.Group();root.name='d-stoneback-warnings';scene.add(root);
- const material=new THREE.MeshBasicMaterial({color:0xe59a55,transparent:true,opacity:.34,depthWrite:false,side:THREE.DoubleSide});
- const pool=new Map();let disposed=false,rows=[];
- function reset(){for(const m of pool.values()){m.removeFromParent();m.geometry.dispose();}pool.clear();rows=[];}
+ const root=new THREE.Group();root.name='d-stoneback-warnings';root.visible=false;scene.add(root);
+ const material=new THREE.MeshBasicMaterial({color:0xe59a55,transparent:true,opacity:reduced?.32:.38,depthWrite:false,side:THREE.DoubleSide});
+ // The clipped sector is planar, so the two faces of a transparent pass never overlap.
+ material.forceSinglePass=true;
+ const active=new Map();let spare=null,disposed=false,rows=[];
+ function release(mesh){mesh.removeFromParent();mesh.geometry.dispose();}
+ function reset(){for(const entry of active.values())release(entry.mesh);active.clear();if(spare){release(spare);spare=null;}root.visible=false;rows=[];}
+ function takeMesh(){
+  if(spare){const mesh=spare;spare=null;return mesh;}
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(54*9),3).setUsage(THREE.DynamicDrawUsage));
+  const mesh=new THREE.Mesh(geometry,material);mesh.frustumCulled=false;return mesh;
+ }
+ function updateSector(entry,w,bounds){
+  const old=entry.sector,clip=entry.bounds;
+  // Windup countdown changes each tick. Only changed geometry needs clipping or an upload.
+  if(old&&old.x===w.x&&old.z===w.z&&old.heading===w.heading&&old.reach===w.reach&&old.halfAngle===w.halfAngle&&
+   clip.minX===bounds.minX&&clip.maxX===bounds.maxX&&clip.minZ===bounds.minZ&&clip.maxZ===bounds.maxZ)return;
+  const points=warningPolygon(w,bounds),mesh=entry.mesh,attr=mesh.geometry.attributes.position;let n=0;
+  if(points.length>=3){
+   const first=points[0];
+   for(let i=1;i+1<points.length;i++){
+    const a=points[i],b=points[i+1];
+    attr.setXYZ(n++,first[0],.12,first[1]);attr.setXYZ(n++,a[0],.12,a[1]);attr.setXYZ(n++,b[0],.12,b[1]);
+   }
+  }
+  mesh.geometry.setDrawRange(0,n);mesh.visible=n>0;
+  if(n>0){attr.clearUpdateRanges();attr.addUpdateRange(0,n*3);attr.needsUpdate=true;}
+  entry.sector=w;entry.bounds={minX:bounds.minX,maxX:bounds.maxX,minZ:bounds.minZ,maxZ:bounds.maxZ};
+ }
  function update(s){
   if(disposed)throw Error('Warning disposed');
-  rows=stonebackWarnings(s);const ids=new Set(rows.map(w=>w.actorId));
-  for(const [id,m] of pool)if(!ids.has(id)){m.removeFromParent();m.geometry.dispose();pool.delete(id);}
-  for(const w of rows){
-   const points=warningPolygon(w,s.bounds??BRIDGEBOUND_V1.bounds);let m=pool.get(w.actorId);
-   if(!m){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(54*9),3));m=new THREE.Mesh(g,material);m.frustumCulled=false;root.add(m);pool.set(w.actorId,m);}
-   const attr=m.geometry.attributes.position;let n=0;
-   for(let i=1;i+1<points.length;i++)for(const p of [points[0],points[i],points[i+1]])attr.setXYZ(n++,p[0],.12,p[1]);
-   attr.needsUpdate=true;m.geometry.setDrawRange(0,n);
-   m.visible=n>0;
+  rows=stonebackWarnings(s);
+  for(const [id,{mesh}] of active)if(!rows.some(w=>w.actorId===id)){
+   active.delete(id);
+   if(!spare&&s?.status==='running'){mesh.removeFromParent();spare=mesh;}
+   else release(mesh);
   }
-  // Stable low-motion warning; never use wall time or visual state to trigger a hit.
-  material.opacity=reduced?.32:.38;
+  if(s?.status!=='running'&&spare){release(spare);spare=null;}
+  for(const w of rows){
+   let entry=active.get(w.actorId);
+   if(!entry){const mesh=takeMesh();entry={mesh,sector:null,bounds:null};active.set(w.actorId,entry);root.add(mesh);}
+   updateSector(entry,w,s.bounds??BRIDGEBOUND_V1.bounds);
+  }
+  root.visible=rows.length>0;
  }
  function dispose(){if(disposed)return;disposed=true;reset();root.removeFromParent();material.dispose();}
- return {update,reset,dispose,diagnostics:()=>({rows:rows.map(w=>({...w})),meshes:pool.size})};
+ return {update,reset,dispose,diagnostics:()=>({rows:rows.map(w=>({...w})),meshes:active.size})};
 }
