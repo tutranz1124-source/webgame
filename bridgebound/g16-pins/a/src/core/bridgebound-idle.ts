@@ -1,4 +1,6 @@
 // G23–25 opt-in incremental expedition. All currencies and choices are run-local.
+import {IdleLoot,type LootCommand,type LootEvent} from './bridgebound-loot.ts';
+import {normalizeCampLoadout,type CampLoadout} from './bridgebound-camp.ts';
 export const IDLE_CONFIG=Object.freeze({maxStage:50,maxLevel:200,healPercent:25,retreatTicks:1200,workshopCap:40,skillCap:3,autoBuyInterval:60});
 export const IDLE_WORKSHOP=Object.freeze({
  attack:{name:'Attack Power',base:20,effect:'Attack +2/rank'},
@@ -51,8 +53,8 @@ export const IDLE_SKILLS={
 } as const satisfies Record<string,Node>;
 export type IdleSkillId=keyof typeof IDLE_SKILLS;
 export type IdlePreset='manual'|'balanced'|'attack'|'survival';
-export type IdleInput=Readonly<{runId:string;buy?:WorkshopId;skill?:IdleSkillId;preset?:IdlePreset;push?:boolean;autoCast?:boolean;autoDraft?:boolean}>;
-export type IdleEvent=
+export type IdleInput=Readonly<{runId:string;buy?:WorkshopId;skill?:IdleSkillId;preset?:IdlePreset;push?:boolean;autoCast?:boolean;autoDraft?:boolean;loot?:LootCommand}>;
+export type IdleEvent=LootEvent |
  | {kind:'idleLevelUp';level:number;maxHp:number;requestedHeal:number;actualHeal:number;skillPoints:number}
  | {kind:'idleGold';amount:number;balance:number;actorId:number}
  | {kind:'idleWorkshop';item:WorkshopId;rank:number;cost:number;balance:number}
@@ -72,12 +74,14 @@ export class IdleProgression{
  private push=true;private autoCast=true;private autoDraft=true;private preset:IdlePreset='balanced';
  private workshop:Partial<Record<WorkshopId,number>>={};private skills:Partial<Record<IdleSkillId,number>>={};
  private spent=0;private regenCarry=0;
- constructor(privateBaseHp:number){this.baseHp=privateBaseHp;}
+ private readonly loot:IdleLoot|null;
+ private readonly camp:CampLoadout;
+ constructor(privateBaseHp:number,seed=0,camp?:CampLoadout){this.baseHp=privateBaseHp;this.camp=normalizeCampLoadout(camp);this.loot=camp===undefined?null:new IdleLoot(seed,this.camp.materials);}
  private readonly baseHp:number;
  rank(id:WorkshopId){return this.workshop[id]??0;}
  skillRank(id:IdleSkillId){return this.skills[id]??0;}
  stat(stat:Stat){return skillIds.reduce((n,id)=>{const d:Node=IDLE_SKILLS[id];return n+(d.stat===stat?d.value*this.skillRank(id):0);},0);}
- maxHp(){return this.baseHp+5*(this.level-1)+10*this.rank('vitality')+this.stat('hp');}
+ maxHp(){return this.baseHp+5*(this.level-1)+10*this.rank('vitality')+this.stat('hp')+10*this.camp.hpRank+(this.loot?.stat('hp')??0);}
  earnedPoints(){return Math.floor(this.level/3);}
  spentPoints(){return this.spent;}
  playerLevel(){return this.level;}
@@ -85,10 +89,10 @@ export class IdleProgression{
  enemyBonus(stage:number){return Math.min(60,Math.floor((stage-1)*1.5));}
  enemyHp(base:number,stage:number,boss:boolean){const n=Math.max(0,stage-1);return Math.ceil(base*(1+n*(boss?.09:.055)+n*n*(boss?.003:.002)));}
  contentTick(){return (this.stage-1)*650;}
- attackBonus(){return this.level-1+2*this.rank('attack')+this.stat('attack');}
- artBonus(){return 2*this.rank('art')+this.stat('art');}
- armor(){return this.rank('defense')+this.stat('armor');}
- dashReduction(){return this.stat('dash');}
+ attackBonus(){return this.level-1+2*this.rank('attack')+this.stat('attack')+2*this.camp.attackRank+(this.loot?.stat('attack')??0);}
+ artBonus(){return 2*this.rank('art')+this.stat('art')+(this.loot?.stat('art')??0);}
+ armor(){return this.rank('defense')+this.stat('armor')+(this.loot?.stat('armor')??0);}
+ dashReduction(){return this.stat('dash')+(this.loot?.stat('dash')??0);}
  braceBonus(){return this.stat('brace');}
  xpReward(base:number,stage:number){return base+Math.floor(base*(Math.min(100,(stage-1)*3)+this.stat('xp'))/100);}
  quota(){return Math.min(12,4+Math.floor((this.stage-1)/3));}
@@ -112,14 +116,16 @@ export class IdleProgression{
   if(typeof input.autoCast==='boolean')this.autoCast=input.autoCast;
   if(typeof input.autoDraft==='boolean')this.autoDraft=input.autoDraft;
   if(input.preset==='manual'||Object.hasOwn(order,input.preset??''))this.preset=input.preset!;
+  if(input.loot)this.loot?.command(input.loot,this.stage,emit);
   if(input.buy)this.buy(input.buy,emit);
   if(input.skill&&Object.hasOwn(IDLE_SKILLS,input.skill)&&this.skillAvailable(input.skill,points)){
    const id=input.skill,cost=this.skillCost(id),rank=this.skillRank(id)+1;this.spent+=cost;this.skills[id]=rank;emit({kind:'idleSkill',skill:id,rank,cost});
   }
  }
  onKill(tick:number,actorId:number,actorStage:number,boss:boolean,xp:number,heal:(n:number)=>number,emit:(e:IdleEvent)=>void){
-  const base=(boss?24:6)+Math.min(30,actorStage*2),amount=Math.floor(base*(100+5*this.rank('gold')+this.stat('gold'))/100);
+  const base=(boss?24:6)+Math.min(30,actorStage*2),amount=Math.floor(base*(100+5*this.rank('gold')+this.stat('gold')+5*this.camp.goldRank+(this.loot?.stat('gold')??0))/100);
   this.gold=Math.min(1e9,this.gold+amount);emit({kind:'idleGold',amount,balance:this.gold,actorId});
+  this.loot?.onKill(actorId,actorStage,boss,emit);
   this.xp=xp;const next=idleLevel(xp).level;
   while(this.level<next){this.level++;const maxHp=this.maxHp(),requestedHeal=Math.floor(maxHp*Math.min(60,IDLE_CONFIG.healPercent+this.stat('heal'))/100);
    const actualHeal=heal(requestedHeal);emit({kind:'idleLevelUp',level:this.level,maxHp,requestedHeal,actualHeal,skillPoints:this.earnedPoints()});}
@@ -138,7 +144,7 @@ export class IdleProgression{
  }
  advance(tick:number,heal:(n:number)=>number,emit:(e:IdleEvent)=>void){
   // One integer HP at a time; no fractional receipt drift.
-  this.regenCarry+=this.rank('regen')+this.stat('regen');
+  this.regenCarry+=this.rank('regen')+this.stat('regen')+(this.loot?.stat('regen')??0);
   if(this.regenCarry>=300){const n=Math.floor(this.regenCarry/300);this.regenCarry%=300;const actualHeal=heal(n);if(actualHeal)emit({kind:'idleRecovery',actualHeal});}
   if(this.preset==='manual'||tick%IDLE_CONFIG.autoBuyInterval!==0)return;
   const list=order[this.preset];
@@ -148,7 +154,7 @@ export class IdleProgression{
   if(next)this.buy(next,emit);
  }
  snapshot(tick:number,points:number){
-  return {profile:'idle' as const,stage:this.stage,cleared:this.cleared,progress:this.progress,quota:this.quota(),boss:this.stage%5===0,bossDue:this.bossDue(tick),push:this.push,retryTick:this.retryTick,retreats:this.retreats,gold:this.gold,preset:this.preset,autoCast:this.autoCast,autoDraft:this.autoDraft,level:this.level,nextXp:idleLevel(this.xp).nextXp,earnedPoints:this.earnedPoints(),spentPoints:this.spent,availablePoints:points,
+  return {profile:'idle' as const,...(this.loot?{loot:this.loot.snapshot(),camp:{...this.camp}}:{}),stage:this.stage,cleared:this.cleared,progress:this.progress,quota:this.quota(),boss:this.stage%5===0,bossDue:this.bossDue(tick),push:this.push,retryTick:this.retryTick,retreats:this.retreats,gold:this.gold,preset:this.preset,autoCast:this.autoCast,autoDraft:this.autoDraft,level:this.level,nextXp:idleLevel(this.xp).nextXp,earnedPoints:this.earnedPoints(),spentPoints:this.spent,availablePoints:points,
    workshop:workshopIds.map(id=>({id,...IDLE_WORKSHOP[id],rank:this.rank(id),cost:this.cost(id),available:this.rank(id)<IDLE_CONFIG.workshopCap&&this.gold>=this.cost(id)})),
    skills:skillIds.map(id=>({...IDLE_SKILLS[id],id,rank:this.skillRank(id),nextCost:this.skillCost(id),available:this.skillAvailable(id,points)}))};
  }
