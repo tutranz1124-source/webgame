@@ -1,6 +1,7 @@
 // G17 B paired native replay and actual tick-order frame evidence for C/D.
 // Uses real A runs, no synthetic root movement, hit events or progression.
 import test from 'node:test';
+import {feelFirstSupport} from './animation/bridgebound-feel-first.mjs';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createWarriorArmorGeometry} from './bridgebound-warrior-art.mjs';
@@ -45,13 +46,28 @@ function phaseMetric(m,a,b){
  r.wristDelta+=Math.max(...b.arms.map((l,i)=>dist(l.end,a.arms[i].end)));
 }
 function cameraRow(s,p,c,id){return {tick:s.tick,hero:localFrame(p,s,id),enemies:[...c.values()].map(x=>x.frame)};}
+test('G17 support transfer follows actual alternating swing and settles at contact',()=>{
+ assert.equal(feelFirstSupport(null),0);
+ assert.equal(feelFirstSupport({group:0,feet:[{step:{age:0,duration:6}}]}),0);
+ for(const group of [0,1]){
+  let previous=0;
+  for(let age=0;age<=6;age++){
+   const feet=[{},{}];feet[group]={step:{age,duration:6,landed:age===6}};
+   const value=feelFirstSupport({group,feet});
+   assert.ok(Math.abs(value)<=1);assert.ok(Math.abs(value-previous)<=.56);
+   if(age===3)assert.equal(value,group===0?-1:1);
+   if(age===6)assert.equal(value,0);
+   previous=value;
+  }
+ }
+});
 test('G17 actual three-starter feel-first replay preserves contact and emits matched real-time sequences',()=>{
  const rows=[],clips=[];
  for(const profile of ['grandCrossingHammerTrial','g17OpenCrossing'])for(const id of ids){
   const g=id==='warGauntlets',runId='g17-feel-'+profile+'-'+id,run=new BridgeboundRun(runId,0,'breach','riposte','viabilityTrial','momentumTrial','none',id,g?'none':'skillTrial',g?'baseline':'midgameTrial',g?'none':'specializationTrial',profile,'balanced');
   const variants=g?null:buildRenaissanceSkillVariants({weaponId:id,catalog:WEAPON_SKILL_TRIAL,ruleFactory:(w,o,p,c)=>g16WeaponSkillRules(w,o,p,c,profile),opening:'midgameTrial',specializationProfile:'specializationTrial'});
   if(!g)assert.ok(variants?.length);
-  const row={profile,id,tick:0,hp:100,xp:0,contacts:0,secondContacts:0,blessings:0,damage:0,heal:0,heroClamps:[0,0,0],heroStretch:[0,0,0],crawlerClamps:[0,0],contactParity:0,repeat:0,reactions:0,enemyReactions:0,phases:{},maxWristStep:[0,0],maxWristAt:[null,null],ingressFrames:0,plantedChecks:0,plantedDrift:0,bootOverhang:[0,0,0],bootSamples:0,frameCount:0};
+  const row={profile,id,tick:0,hp:100,xp:0,contacts:0,secondContacts:0,blessings:0,damage:0,heal:0,heroClamps:[0,0,0],heroStretch:[0,0,0],crawlerClamps:[0,0],contactParity:0,repeat:0,reactions:0,enemyReactions:0,phases:{},maxWristStep:[0,0],maxWristAt:[null,null],ingressFrames:0,plantedChecks:0,plantedDrift:0,bootOverhang:[0,0,0],bootSamples:0,supportSamples:0,supportPeak:0,supportMaxStep:0,frameCount:0};
   const initial=run.snapshot(),layout=grandCrossingLayout(initial.bounds,initial.g16.anchors,{quality:'high',style:profile==='g17OpenCrossing'?'openCrossing':'grandCrossing'}),entries=new Map(layout.entries.map(e=>[e.index,e])),clip={id,profile,runId,seed:0,tickSeconds:rules.tickSeconds,world:{bounds:initial.bounds,g16:initial.g16},first:[],earned:[]};
   let rx=null,ix=null,states=[null,null,null],lastFrames=[null,null],enemies=[new Map(),new Map()];
   for(let i=0;i<18000;i++){
@@ -74,6 +90,7 @@ test('G17 actual three-starter feel-first replay preserves contact and emits mat
     row.heroClamps[j]+=limbs(f).filter(l=>l.clamped).length;row.heroStretch[j]=Math.max(row.heroStretch[j],...limbs(f).map(l=>l.stretch??1));
     if(j===1&&states[j]?.kinematics?.feet){const old=states[j].kinematics.feet,now=p.state.kinematics.feet;if(!old.reduced&&!now.reduced&&!now.resetReason)for(let k=0;k<2;k++){if(!old.feet[k].step&&!now.feet[k].step){row.plantedChecks++;if(Math.hypot(old.feet[k].x-now.feet[k].x,old.feet[k].z-now.feet[k].z)>1e-8)row.plantedDrift++;}}}
     if(j<2&&lastFrames[j]){const old=lastFrames[j],d=Math.max(...f.arms.map((l,k)=>dist(l.end,old.arms[k].end)));if(d>row.maxWristStep[j]){row.maxWristStep[j]=d;row.maxWristAt[j]={tick:s.tick,phase:f.phase,oldPhase:old.phase,attackId:f.attackId,windowId:f.windowId,reaction:f.reactionEventId,oldReaction:old.reactionEventId,delta:d};}}
+    if(j===1){const value=f.feelFirst.supportTransfer;assert.ok(Number.isFinite(value)&&Math.abs(value)<=1);row.supportSamples++;row.supportPeak=Math.max(row.supportPeak,Math.abs(value));if(lastFrames[j])row.supportMaxStep=Math.max(row.supportMaxStep,Math.abs(value-lastFrames[j].feelFirst.supportTransfer));}
     if(j===1&&s.tick%41===0){const again=sample(p.state,true,false);assert.ok(again);assert.deepEqual(again.frame,p.frame,`repeat ${id}/${s.tick}`);row.repeat++;}
    }
    const [a,b]=frames.map(p=>p.frame);
@@ -109,7 +126,7 @@ test('G17 actual three-starter feel-first replay preserves contact and emits mat
  mkdirSync('preview',{recursive:true});writeFileSync('preview/g17-b-feel-metrics.json',JSON.stringify(rows));writeFileSync('preview/g17-b-feel-frames.json',JSON.stringify(clips));
  assert.equal(rows.length,6);
  // Corrected A trajectory must complete the entire replay; an early death cannot pass on partial poses.
- for(const r of rows){assert.equal(r.tick,18000,`${r.profile}/${r.id} terminal tick`);assert.equal(r.frameCount,18000);assert.ok(r.hp>0);assert.equal(r.blessings,12);assert.deepEqual(r.heroClamps,[0,0,0]);assert.deepEqual(r.heroStretch,[1,1,1]);assert.deepEqual(r.crawlerClamps,[0,0]);assert.equal(r.bootSamples,54000);assert.ok(r.bootOverhang[1]<1e-6&&r.bootOverhang[2]<1e-6,JSON.stringify({profile:r.profile,id:r.id,bootOverhang:r.bootOverhang}));}
+ for(const r of rows){assert.equal(r.tick,18000,`${r.profile}/${r.id} terminal tick`);assert.equal(r.frameCount,18000);assert.ok(r.hp>0);assert.equal(r.blessings,12);assert.deepEqual(r.heroClamps,[0,0,0]);assert.deepEqual(r.heroStretch,[1,1,1]);assert.deepEqual(r.crawlerClamps,[0,0]);assert.equal(r.bootSamples,54000);assert.equal(r.supportSamples,18000);assert.ok(r.supportPeak>0);assert.ok(r.supportMaxStep<=1+1e-8);assert.ok(r.bootOverhang[1]<1e-6&&r.bootOverhang[2]<1e-6,JSON.stringify({profile:r.profile,id:r.id,bootOverhang:r.bootOverhang}));}
  for(const clip of clips){assert.equal(clip.first.length,900);assert.equal(clip.earned.length,600);assert.equal(clip.first[0].tick,1);assert.equal(clip.earned[599].tick,6600);}
  const prior={grandCrossingHammerTrial:{warGauntlets:8.535308133812434,dualBlades:4.899668242712291,claws:7.697402159170327},g17OpenCrossing:{warGauntlets:8.760956518348761,dualBlades:4.899668242712291,claws:7.697402159170327}};
  for(const r of rows){assert.ok(r.maxWristStep[1]<=prior[r.profile][r.id]+1e-8,JSON.stringify({id:r.id,profile:r.profile,old:prior[r.profile][r.id],now:r.maxWristStep[1],at:r.maxWristAt[1]}));assert.equal(r.heroClamps[1],0);assert.equal(r.heroStretch[1],1);}
