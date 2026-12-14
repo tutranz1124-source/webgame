@@ -10,7 +10,14 @@ export function bridgeboundWarriorAnchors(){return [1,-1].map(humanoidLimbAnchor
 // Explicit optional art envelope, independent of tier and element. Sole height
 // and all solved joint/socket positions remain unchanged.
 export const WARRIOR_BOOT_PROFILES=Object.freeze({classic:Object.freeze([3.9,2.4,6.2]),compact:Object.freeze([3.45,2.4,5.65]),edgeCompact:Object.freeze([3.3,2.4,5.05])});
-export function createBridgeboundWarrior(THREE,mergeGeometries,{tier='initiate',equipmentBank=null,bootProfile='classic'}={}){
+// G17 optional silhouette: lighten the silhouette around joints so the
+// existing solved limbs read more clearly at the wider combat camera.
+// All hand/boot meshes, sockets, limb centers and body transforms unchanged.
+export const WARRIOR_SILHOUETTES=Object.freeze(['classic','boxer','bladed','rake']);
+const silhouetteProfiles=Object.freeze({classic:[1,1,1,1],boxer:[.89,.94,.93,.96],bladed:[.77,.90,.86,.91],rake:[.83,.91,.89,.93]});
+export function createBridgeboundWarrior(THREE,mergeGeometries,{tier='initiate',equipmentBank=null,bootProfile='classic',silhouette='classic'}={}){
+ if(!WARRIOR_SILHOUETTES.includes(silhouette))throw new RangeError('Unknown warrior silhouette');
+ const [shoulderWidth,torsoWidth,limbWidth,legWidth]=silhouetteProfiles[silhouette];
  if(!Object.hasOwn(WARRIOR_BOOT_PROFILES,bootProfile))throw new RangeError('Unknown boot art profile');
  const ownBank=!equipmentBank,bank=equipmentBank??createBridgeboundEquipmentBank(THREE,mergeGeometries),root=new THREE.Group(),body=new THREE.Group(),owned=[];
  let lease,disposed=false;
@@ -23,13 +30,13 @@ export function createBridgeboundWarrior(THREE,mergeGeometries,{tier='initiate',
   const mesh=(geometry,mat,parent,name)=>{const m=new THREE.Mesh(geometry,mat);m.name=name;parent.add(m);return m;};
   const part=(key,parent,name=key)=>mesh(g[key],material,parent,'g15-'+name);
   const soft=(parent,name)=>mesh(unit,lining,parent,'g15-'+name);
-  const chest=part('chest',body);chest.position.set(0,24,0);chest.scale.set(12,15,10);
+  const chest=part('chest',body);chest.position.set(0,24,0);chest.scale.set(12*torsoWidth,15,10);
   const head=part('helmet',body);head.position.set(...HUMANOID_JOINTS.head);head.scale.set(7.8,9.1,7.1);
   const neck=soft(body,'neck');neck.position.set(...HUMANOID_JOINTS.neck);neck.scale.set(4.6,6.2,4.4);
   const pelvis=soft(body,'pelvis');pelvis.position.set(...HUMANOID_JOINTS.pelvis);pelvis.scale.set(7.5,5.8,6.1);
   const arms=[-1,1].map(side=>{
    const upper=mesh(rod,lining,body,'g15-upper-arm'),lower=mesh(rod,lining,body,'g15-forearm'),joint=soft(body,'elbow');
-   const shoulder=part('pauldron',body);shoulder.scale.set(4.7,5.1,4.8);
+   const shoulder=part('pauldron',body);shoulder.scale.set(4.7*shoulderWidth,5.1*shoulderWidth,4.8*shoulderWidth);
    const guard=part('vambrace',body),hand=part(side<0?'leftGauntlet':'rightGauntlet',body,side<0?'gauntlet-left':'gauntlet-right');
    hand.scale.setScalar(5);return {upper,lower,joint,shoulder,guard,hand};
   });
@@ -54,14 +61,14 @@ export function createBridgeboundWarrior(THREE,mergeGeometries,{tier='initiate',
    body.position.set(...f.body.position);body.rotation.set(...f.body.rotation);body.scale.set(...f.body.scale);
    for(let i=0;i<2;i++){
     const r=f.arms[i],o=arms[i];
-    segment(o.upper,r.start,r.middle,3.5,3.5,1);segment(o.lower,r.middle,r.end,3,3,1);
-    segment(o.guard,r.middle,r.end,3.1,3,.44);
-    o.joint.position.set(...r.middle);o.joint.scale.setScalar(3.2);
+    segment(o.upper,r.start,r.middle,3.5*limbWidth,3.5*limbWidth,1);segment(o.lower,r.middle,r.end,3*limbWidth,3*limbWidth,1);
+    segment(o.guard,r.middle,r.end,3.1*limbWidth,3*limbWidth,.44);
+    o.joint.position.set(...r.middle);o.joint.scale.setScalar(3.2*limbWidth);
     o.shoulder.position.set(...r.start);o.hand.position.set(...r.end);o.hand.quaternion.set(...rotations[i]);
     const l=f.legs[i],q=legs[i],[h,k,e]=l.points;
-    segment(q.upper,h,k,4,4,1);segment(q.lower,k,e,3.2,3.2,1);
-    segment(q.thigh,h,k,4,3.6,.44);segment(q.shin,k,e,3.5,3.4,.44);
-    q.joint.position.set(...k);q.joint.scale.setScalar(3.5);q.foot.position.set(...l.bootCenter);
+    segment(q.upper,h,k,4*legWidth,4*legWidth,1);segment(q.lower,k,e,3.2*legWidth,3.2*legWidth,1);
+    segment(q.thigh,h,k,4*legWidth,3.6*legWidth,.44);segment(q.shin,k,e,3.5*legWidth,3.4*legWidth,.44);
+    q.joint.position.set(...k);q.joint.scale.setScalar(3.5*legWidth);q.foot.position.set(...l.bootCenter);
    }
    root.visible=true;return true;
   }
