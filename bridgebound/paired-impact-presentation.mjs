@@ -24,6 +24,15 @@ export function createPairedImpactPresentation(THREE,scene,{reduced=false}={}){
   if(disposed)return;
   if(!s){reset();return;}
   if(state?.runId!==s.runId)reset();
+  // B14 accepts only running/defeat. Victory is an explicit host terminal
+  // boundary, not a fake defeat or a new combat pair. Keep the receipt cursor.
+  if(s.status==='victory'){
+   if(s.mode!=='bridgebound'||s.version!==1||s.finale?.state!=='cleared'||!state||state.runId!==s.runId||s.tick!==state.tick+1||!Array.isArray(events))throw Error('Invalid paired impact victory boundary');
+   let cursor=state.cursor;for(const e of events)if(e.runId!==s.runId||e.tick!==s.tick||e.eventId!==++cursor)throw Error('Invalid paired impact victory receipt');
+   const victories=events.filter(e=>e.kind==='victory'),v=victories[0],cause=events.find(e=>e.eventId===v?.causeEventId);
+   if(victories.length!==1||v.actorId!==s.finale.actorId||!cause||cause.eventId>=v.eventId||cause.result!=='fatal'||cause.targetHp!==0||!(cause.hpDamage>0)||(cause.targetId??cause.actorId)!==v.actorId)throw Error('Invalid paired impact victory join');
+   state={runId:s.runId,tick:s.tick,cursor,pairs:[]};suppressed.clear();elemental.clear();clear();return;
+  }
   const n=advanceBridgeboundImpactPairs(state,s,events);
   if(!n||n.gap)throw Error('Invalid paired impact receipt stream');
   state=n.state;
