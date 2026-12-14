@@ -1,6 +1,7 @@
 // D: optional pinned local OGG sample bank, no runtime external requests.
 // A reviewed manifest supplies exact file names, lengths, hashes and cue mapping.
 const ALLOWED=new Set(['punch','followup','bite','guard','ward','guardWard','infernoFist','seismicFist','defeat','bladeSlash','clawRake','clawFollowup','heavyThud']);
+const MAX_PENDING_SAMPLES=2;
 export function createLocalImpactBank({baseUrl,manifest,fetcher=globalThis.fetch.bind(globalThis),origin=globalThis.location?.origin}){
  const base=new URL(baseUrl);if(base.origin!==origin||!['http:','https:'].includes(base.protocol)||!base.pathname.endsWith('/')||base.search||base.hash||base.username||base.password)throw Error('Invalid local audio directory');
  if(!Array.isArray(manifest)||manifest.length>ALLOWED.size)throw Error('Invalid audio manifest');
@@ -18,9 +19,12 @@ export function createLocalImpactBank({baseUrl,manifest,fetcher=globalThis.fetch
    const reader=r.body?.getReader();if(!reader)throw Error('No sample body');const bytes=new Uint8Array(row.bytes);let n=0;
    try{for(;;){const {done,value}=await reader.read();if(done)break;if(n+value.length>bytes.length)throw Error('Sample size exceeded');bytes.set(value,n);n+=value.length;}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
    if(n!==bytes.length||new TextDecoder().decode(bytes.subarray(0,4))!=='OggS')throw Error('Sample header/length mismatch');
+   if(closed)return;
    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
    if(hash!==row.sha256)throw Error('Sample hash mismatch');
+   if(closed)return;
    const decoded=await context.decodeAudioData(bytes.buffer);
+   if(closed)return;
    if(!Number.isFinite(decoded.duration)||decoded.duration<=0||decoded.duration>2||decoded.numberOfChannels<1||decoded.numberOfChannels>2||decoded.length>384000)throw Error('Decoded sample budget exceeded');
    let peak=0;
    for(let c=0;c<decoded.numberOfChannels;c++){const pcm=decoded.getChannelData(c);for(const x of pcm){if(!Number.isFinite(x))throw Error('Invalid audio PCM');peak=Math.max(peak,Math.abs(x));}}
@@ -30,5 +34,20 @@ export function createLocalImpactBank({baseUrl,manifest,fetcher=globalThis.fetch
    if(!closed)buffers.set(kind,decoded);
   }catch(e){if(!closed)errors.set(kind,String(e?.message??e));}
  }
- return {load(context){if(closed)return Promise.resolve();return pending??=Promise.all([...rows].map(([kind,row])=>one(context,kind,row)));},get:kind=>closed?null:buffers.get(kind)??null,dispose(){if(closed)return;closed=true;abort.abort();buffers.clear();errors.clear();},diagnostics:()=>({closed,ready:[...buffers.keys()],errors:Object.fromEntries(errors)})};
+ function load(context){
+  if(closed)return Promise.resolve();
+  if(!pending){
+   const entries=[...rows];
+   let index=0;
+   async function worker(){
+    while(!closed&&index<entries.length){
+     const [kind,row]=entries[index++];
+     await one(context,kind,row);
+    }
+   }
+   pending=Promise.all(Array.from({length:Math.min(MAX_PENDING_SAMPLES,entries.length)},worker));
+  }
+  return pending;
+ }
+ return {load,get:kind=>closed?null:buffers.get(kind)??null,dispose(){if(closed)return;closed=true;abort.abort();buffers.clear();errors.clear();},diagnostics:()=>({closed,ready:[...buffers.keys()],errors:Object.fromEntries(errors)})};
 }
