@@ -4,8 +4,8 @@ import {BridgeboundRun,BRIDGEBOUND_V1} from '../src/core/bridgebound.ts';
 import {BRIDGEBOUND_WEAPON_ROSTER as roster} from '../src/core/bridgebound-weapon-roster.ts';
 import {G16_COMBAT,G16_BLESSINGS,chooseBlessing} from '../src/core/bridgebound-g16.ts';
 const ids=Object.keys(roster);
-function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='balanced'){
- const gauntlet=id==='warGauntlets',run=new BridgeboundRun('g16-'+seed,seed,'breach','riposte','viabilityTrial','momentumTrial',finale,id,gauntlet?'none':'skillTrial',gauntlet?'baseline':'midgameTrial',gauntlet?'none':'specializationTrial',profile,policy);
+function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='balanced',pacing='momentumTrial'){
+ const gauntlet=id==='warGauntlets',run=new BridgeboundRun('g16-'+seed,seed,'breach','riposte','viabilityTrial',pacing,finale,id,gauntlet?'none':'skillTrial',gauntlet?'baseline':'midgameTrial',gauntlet?'none':'specializationTrial',profile,policy);
  let xp=0,received=0,heal=0,requested=0,firstPoint=null,firstBuy=null,fullBuild=null,specialization=null,attunement=null,eventId=0,direct=0,secondary=0,miss=0,hit=0,starts=0,travel=0,uptime=0,empty=0,guard=0,grace=0,fortitude=0,fury=0,peakAttackers=0,peakActors=0,peakBurst=0,edge=0,minHp=100;
  let buff=null,lastIncoming=null;const recent=[],attacks=new Map(),seen=new Set(),alive=new Set(),killed=new Set(),fatal=new Map(),offers=new Map(),choices=new Set(),choiceSources={auto:0,manual:0,expiry:0},blessings={vitality:0,fury:0,fortitude:0},milestones={};
  for(let i=0;i<limit;i++){
@@ -58,9 +58,22 @@ function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='
   if([3600,7200,18000].includes(q.tick))milestones[q.tick]={hp:q.player.hp,xp:q.xp,kills:q.kills};
   if(q.status!=='running'){const s=q;run.setPaused(true);assert.deepEqual(run.step(),[]);assert.deepEqual(run.snapshot(),s);break;}
  }
- const q=run.snapshot();return {id,seed,profile,mode,limit,finale,policy,tick:q.tick,status:q.status,hp:q.player.hp,minHp,xp:q.xp,kills:q.kills,firstPoint,firstBuy,fullBuild,specialization,attunement,received,heal,overheal:requested-heal,blessings,choiceSources,direct,secondary,miss,hit,starts,travel,uptime:uptime/q.tick,empty:empty/q.tick,guard,grace,fortitude,fury,peakAttackers,peakActors,peakBurst,edge,aborted:q.aborted,dropped:q.siege.dropped,milestones};
+ const q=run.snapshot();return {id,seed,profile,mode,limit,finale,policy,pacing,tick:q.tick,status:q.status,hp:q.player.hp,minHp,xp:q.xp,kills:q.kills,firstPoint,firstBuy,fullBuild,specialization,attunement,received,heal,overheal:requested-heal,blessings,choiceSources,direct,secondary,miss,hit,starts,travel,uptime:uptime/q.tick,empty:empty/q.tick,guard,grace,fortitude,fury,peakAttackers,peakActors,peakBurst,edge,aborted:q.aborted,dropped:q.siege.dropped,milestones};
 }
-if(process.argv.includes('--hammer')){
+if(process.argv.includes('--pressure')){
+ const rows=[];
+ for(const id of ids)for(let seed=0;seed<10;seed++)for(const pacing of ['momentumTrial','baseline']){
+  rows.push(simulate(id,seed,'grandCrossingHammerTrial',18000,'auto','none','balanced',pacing));
+ }
+ assert.equal(rows.length,120);
+ const summary=ids.map(id=>({id,arms:['momentumTrial','baseline'].map(pacing=>{
+  const rs=rows.filter(r=>r.id===id&&r.pacing===pacing);assert.equal(rs.length,10);
+  return {pacing,first:rs.filter(r=>r.firstPoint!==null).length,firstBy60:rs.filter(r=>r.firstPoint!==null&&r.firstPoint<=3600).length,survive120:rs.filter(r=>r.milestones[7200]?.hp>0).length,survive300:rs.filter(r=>r.milestones[18000]?.hp>0).length,meanDamage:rs.reduce((s,r)=>s+r.received,0)/10,meanHeal:rs.reduce((s,r)=>s+r.heal,0)/10,meanXp:rs.reduce((s,r)=>s+r.xp,0)/10,peakBurst:Math.max(...rs.map(r=>r.peakBurst)),hp:rs.map(r=>r.hp)};
+ })}));
+ const report={schema:1,scope:'existing baseline vs momentumTrial pacing; pressure sensitivity, NOT a new Hard difficulty',rows,summary};
+ fs.mkdirSync('preview',{recursive:true});fs.writeFileSync('preview/g16-a-pressure-evidence.json',JSON.stringify(report,null,2)+'\n');
+ console.log('G16_A_PRESSURE_EVIDENCE',JSON.stringify({rows:rows.length,summary}));
+}else if(process.argv.includes('--hammer')){
  const rows=[];
  for(let seed=0;seed<10;seed++)for(const profile of ['grandCrossing','grandCrossingHammerTrial'])for(const mode of ['auto','idle','stationary']){
   rows.push(simulate('warhammer',seed,profile,18000,mode));
