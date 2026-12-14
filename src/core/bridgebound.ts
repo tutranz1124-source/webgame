@@ -1,6 +1,6 @@
 import { battlefieldBounds, clampBattlefield, normalize, STEP, type Vec } from './feasibility.ts';
 import {BRIDGEBOUND_GAUNTLET_STARTER,weaponSpec,previewWeaponTargets,type WeaponId,type WeaponAttackId,type WeaponSpec} from './bridgebound-weapon-roster.ts';
-import {WEAPON_SKILL_TRIAL,WEAPON_BLEED,weaponSkillRules,type TrialWeaponId,type WeaponSkillId,type WeaponSkillRules} from './bridgebound-weapon-skills.ts';
+import {WEAPON_SKILL_TRIAL,WEAPON_BLEED,weaponSkillRules,type TrialWeaponId,type WeaponSkillId,type WeaponSkillRules,type WeaponOpeningProfile} from './bridgebound-weapon-skills.ts';
 
 // G15 is opt-in and does not construct or mutate a legacy run or profile.
 // All timings are integer simulation ticks; these are initial tuning hypotheses.
@@ -263,6 +263,7 @@ export class BridgeboundRun {
   private readonly seed:number;
   private skills=new Set<BridgeboundSkillId>();
   private readonly weaponProgression:'none'|'skillTrial';
+  private readonly weaponOpening:WeaponOpeningProfile;
   private trialSkills=new Set<WeaponSkillId>();
   private trialGuard=0;
   private guarding=false;
@@ -282,10 +283,12 @@ export class BridgeboundRun {
   private events:BridgeboundEvent[]=[];
   private engagement:{id:number;distance:number}|null=null;
   private nextHand:'left'|'right'='left';
-  constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady',counterStyle:BridgeboundCounterStyle='classic',balanceProfile:BridgeboundBalanceProfile='baseline',pacingProfile:BridgeboundPacingProfile='baseline',finaleProfile:BridgeboundFinaleProfile='none',weaponId:WeaponId='warGauntlets',weaponProgression:'none'|'skillTrial'='none') {
+  constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady',counterStyle:BridgeboundCounterStyle='classic',balanceProfile:BridgeboundBalanceProfile='baseline',pacingProfile:BridgeboundPacingProfile='baseline',finaleProfile:BridgeboundFinaleProfile='none',weaponId:WeaponId='warGauntlets',weaponProgression:'none'|'skillTrial'='none',weaponOpening:WeaponOpeningProfile='baseline') {
     this.weapon=weaponSpec(weaponId);
     if((weaponProgression!=='none'&&weaponProgression!=='skillTrial')||(weaponProgression==='skillTrial'&&weaponId==='warGauntlets'))throw new RangeError('Invalid weapon progression profile');
     this.weaponProgression=weaponProgression;
+    if((weaponOpening!=='baseline'&&weaponOpening!=='starterTrial')||(weaponOpening==='starterTrial'&&weaponProgression!=='skillTrial'))throw new RangeError('Invalid weapon opening profile');
+    this.weaponOpening=weaponOpening;
     if(typeof runId!=='string'||!runId.trim()||!Number.isSafeInteger(seed))throw new RangeError('Invalid run identity or seed');
     if(encounterProfile!=='steady'&&encounterProfile!=='siege'&&encounterProfile!=='formation'&&encounterProfile!=='coordinated'&&encounterProfile!=='breach')throw new RangeError('Invalid encounter profile');
     if(counterStyle!=='classic'&&counterStyle!=='riposte')throw new RangeError('Invalid counter style');
@@ -315,7 +318,7 @@ export class BridgeboundRun {
     this.emit({kind:'weaponSkillPurchased',weaponId:this.weapon.id as TrialWeaponId,skillId:command.skillId,cost:1,availableSkillPoints:this.availablePoints()});
   }
   private trialRules():WeaponSkillRules|undefined {
-    return this.weaponProgression==='skillTrial'?weaponSkillRules(this.weapon.id as TrialWeaponId,this.trialSkills):undefined;
+    return this.weaponProgression==='skillTrial'?weaponSkillRules(this.weapon.id as TrialWeaponId,this.trialSkills,this.weaponOpening):undefined;
   }
   private skillAvailable(id:BridgeboundSkillId):boolean {
     return this.weapon.id==='warGauntlets'&&!this.paused&&!this.terminal&&!this.skills.has(id)&&this.availablePoints()>=BRIDGEBOUND_SKILLS[id].cost&&
@@ -344,6 +347,7 @@ export class BridgeboundRun {
       ...(this.finaleProfile==='none'?{}:{finale:{profile:this.finaleProfile,eligibleTick:practiceFinale(this.finaleProfile)?BRIDGEBOUND_GUARDIAN.practiceTick:BRIDGEBOUND_GUARDIAN.eligibleTick,actorId:this.guardianId,state:this.victorious?'cleared' as const:this.defeated?'failed' as const:this.guardianId!==null?'engaged' as const:'waiting' as const}}),
       bounds:R.bounds, weaponId:this.weapon.id, encounterProfile:this.encounterProfile,
       ...(this.weapon.id==='warGauntlets'?{}:{weaponTrial:{rank:1,attackId:this.weapon.attackId,maxTargets:this.weapon.maxTargets,progressionEnabled:this.weaponProgression==='skillTrial'}}),
+      ...(this.weaponOpening==='baseline'?{}:{weaponOpening:this.weaponOpening}),
       ...(this.weaponProgression==='skillTrial'?{weaponSkills:this.trialCatalog().map(n=>({...n,owned:this.trialSkills.has(n.id),available:this.trialAvailable(n.id)})),weaponRules:this.trialRules()}:{}),
       elite:{enabled:this.encounterProfile==='breach',nextEligibleTick:this.nextEliteTick,actorId:this.actors.find(a=>a.species==='stoneback')?.id??null},
       attackPressure:{enabled:this.coordinationActive(),lastStartTick:this.lastEnemyStartTick,
