@@ -1,4 +1,5 @@
 // G15B02: candidate V1 adapter; renderer-only, no events, damage, time integration or root movement.
+import {sampleWeightedGauntletPose} from './bridgebound-gauntlet-weighted.mjs';
 import {sampleGauntletPose} from './bridgebound-gauntlet-pose.mjs';
 import {sampleHumanoidPosture,humanoidBodyVector} from './humanoid-posture.mjs';
 import {sampleHumanoidKinematics} from './humanoid-kinematics.mjs';
@@ -79,7 +80,7 @@ export function sampleBridgeboundDefense(previous,{player,tick,phase,reduced=fal
  const k=effective*(reduced?.35:1);
  return {state:{tick,target,weight},guardReady,wardReady,weight:effective,bodyY:-.4*k,pitch:-.035*k,wristOffsets:[[ -.035*k,.055*k,.025*k],[.035*k,.055*k,.025*k]]};
 }
-export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,anchors,reactionState=null,idleHeading=0,scale=1,reduced=false,speed=0,world=Infinity}={}){
+export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,anchors,reactionState=null,idleHeading=0,scale=1,reduced=false,speed=0,world=Infinity,weightedChoreography=false}={}){
   // Approved A01/A02 V1 read-only adapter. Unknown version/technique is unsupported.
   if(snapshot?.mode!=='bridgebound'||snapshot.version!==1||snapshot.weaponId!=='warGauntlets'||rules?.mode!=='bridgebound'||rules.version!==1||rules.weapon?.attackId!=='gauntletStraight')return null;
   if(snapshot.status!=='running')return null;
@@ -96,9 +97,11 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
   const element=a?(a.element??null):(snapshot.element??null);
   if(![null,'fire','earth'].includes(element))return null;
   const reset=previous?.runId!==runId||tick<(previous?.tick??0);
+  if(typeof weightedChoreography!=='boolean'||!reset&&Boolean(previous?.weightedChoreography)!==weightedChoreography)return null;
   const defense=sampleBridgeboundDefense(reset?null:previous?.defense,{player,tick,phase:a?.phase??null,reduced});
   const poseVariant=a?.doubleStrike===true&&windowId===1?'followup':'standard';
-  const cue=sampleGauntletPose({phase,progress,hand,reduced,variant:poseVariant});
+  const poseInput={phase,progress,hand,reduced,variant:poseVariant};
+  const cue=weightedChoreography?sampleWeightedGauntletPose({...poseInput,element}):sampleGauntletPose(poseInput);
   // Attack-locked element and a restrained defense overlay; neither changes
   // the striking wrist at contact nor implies that mitigation was consumed.
   const accent=phase==='windup'?Math.sin(Math.PI*progress):phase==='follow-through'?Math.sin(Math.PI*progress):0;
@@ -119,7 +122,7 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
     ...posture,x:player.position.x,z:player.position.y,heading,scale,time:tick*rules.tickSeconds,
     world,speed,reduced,paused:snapshot.paused===true,handTargets
   });
-  return {state:{runId,tick,kinematics:solved.state,defense: defense.state},frame:{
+  return {state:{runId,tick,kinematics:solved.state,defense: defense.state,...(weightedChoreography?{weightedChoreography:true}:{})},frame:{
     body:posture.body,heading,arms:solved.pose.arms,legs:solved.pose.legs,unreachable:solved.pose.unreachable,
     element,guardReady:defense.guardReady,wardReady:defense.wardReady,defenseWeight:defense.weight,reactionEventId:reaction?.eventId??null,attackId:a?.id??null,windowId,hand:a?.hand??null,phase:a?.phase??null,posePhase:phase,poseProgress:progress,poseVariant
   }};
