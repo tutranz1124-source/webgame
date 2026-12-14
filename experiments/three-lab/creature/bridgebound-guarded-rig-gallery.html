@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Actual guarded warrior gait review</title><style>body{margin:0;background:#171d25}canvas{display:block}</style></head><body><script type="module">
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {createBridgeboundEquipmentBank} from './bridgebound-equipment-bank.mjs';
+import {createBridgeboundWarrior} from './bridgebound-warrior-model.mjs';
+import {createBridgeboundGauntletAttunement} from './bridgebound-gauntlet-attunement.mjs';
+import {replayGuardedRig} from './bridgebound-guarded-rig-replay.mjs';
+const element=new URLSearchParams(location.search).get('element')??'fire',profile=element==='fire'?'baseline':'masteryTrial';if(!['fire','earth'].includes(element))throw Error('Invalid element');
+let best=null,contact=null,delta=0;
+replayGuardedRig({element,profile},x=>{const d=Math.max(...x.base.arms.map((a,k)=>Math.hypot(...a.end.map((v,j)=>v-x.gait.arms[k].end[j]))));if(d>delta){delta=d;best=x;}if(!contact&&x.events.some(e=>e.kind==='contact'&&e.sourceId===0))contact=x;});
+if(!best||!contact)throw Error('Missing actual review sample');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x171d25);
+const bank=createBridgeboundEquipmentBank(THREE,mergeGeometries,{profile:'abyssForged'}),model=createBridgeboundWarrior(THREE,mergeGeometries,{equipmentBank:bank,bootProfile:'compact'}),fx=createBridgeboundGauntletAttunement(THREE,mergeGeometries,model.root,{profile:'abyssForged'});scene.add(model.root);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(900,700);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(36,900/700,1,1000),key=new THREE.DirectionalLight(0xffe0b5,2.8),fill=new THREE.DirectionalLight(0x94baff,1.6);scene.add(new THREE.HemisphereLight(0xdce5ff,0x514236,2.1),key,fill);
+window.drawGuarded=(stage,variant,view)=>{
+ const x=stage==='gait'?best:stage==='contact'?contact:null,f=x?.[variant];if(!f||!['base','gait'].includes(variant)||![0,1].includes(view))throw Error('Invalid sample');
+ model.root.position.set(...x.root);model.root.rotation.y=f.heading;if(!model.update(f))throw Error('Rejected pose');fx.setElement(f.element);
+ const [px,,pz]=x.root,yaw=f.heading+(view===0?.7:2.1);camera.position.set(px+Math.sin(yaw)*120,65,pz+Math.cos(yaw)*120);camera.lookAt(px,32,pz);key.position.set(px+60,100,pz+80);fill.position.set(px-80,50,pz-60);renderer.render(scene,camera);
+ return {stage,variant,view,element,tick:x.snapshot.tick,attackId:f.attackId,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,canvas:renderer.domElement.toDataURL('image/png')};
+};
+window.drawGuarded('gait','base',0);document.body.dataset.ready='true';window.addEventListener('pagehide',()=>{fx.dispose();model.dispose();bank.dispose();renderer.dispose();},{once:true});
+</script></body></html>
