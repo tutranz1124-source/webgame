@@ -9,10 +9,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: a64e9e0937c08ab811afc94ca2d3eded2b4eebc57b7c48c1fac6bf1caf56ceef
-          fetch-depth: 0
+      - name: Exact SHA256 checkout
+        shell: bash
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin a64e9e0937c08ab811afc94ca2d3eded2b4eebc57b7c48c1fac6bf1caf56ceef
+          test "$(git rev-parse FETCH_HEAD)" = "a64e9e0937c08ab811afc94ca2d3eded2b4eebc57b7c48c1fac6bf1caf56ceef"
+          git checkout --detach FETCH_HEAD
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970
+          test "$(git rev-parse FETCH_HEAD)" = "b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970"
       - name: Exact source and frozen gameplay
         run: |
           test "$(git rev-parse HEAD)" = "a64e9e0937c08ab811afc94ca2d3eded2b4eebc57b7c48c1fac6bf1caf56ceef"
