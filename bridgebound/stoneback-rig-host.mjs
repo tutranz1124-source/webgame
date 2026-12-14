@@ -5,13 +5,13 @@ import {createBridgeboundStoneback} from '../experiments/three-lab/creature/brid
 import {createBridgeboundStoneBridge} from '../experiments/three-lab/world/bridgebound-stone-bridge.mjs';
 import {createStonebackViewHost} from './stoneback-view-host.mjs';
 
-export function createStonebackRigHost(THREE,scene,{quality='high',holdProfile='classic',turnSmoothing=false,reduced=false,bounds=BRIDGEBOUND_V1.bounds,anchors=BRIDGEBOUND_ANCHORS,bridgeFactory=createBridgeboundStoneBridge}={}){
+export function createStonebackRigHost(THREE,scene,{quality='high',holdProfile='classic',turnSmoothing=false,reduced=false,bounds=BRIDGEBOUND_V1.bounds,anchors=BRIDGEBOUND_ANCHORS,bridgeFactory=createBridgeboundStoneBridge,advancePresentation=advance,deathSampler=sampleDeath}={}){
  if(!['classic','stonebackSplit'].includes(holdProfile)||typeof turnSmoothing!=='boolean'||typeof reduced!=='boolean')throw TypeError('Invalid Stoneback rig options');
  if(typeof bridgeFactory!=='function')throw TypeError('Invalid bridge factory');
  const bridge=bridgeFactory(THREE,scene,bounds,anchors,{quality,holdProfile});
  const group=new THREE.Group();group.name='d-stoneback-actors';scene.add(group);
  const live=new Map(),counts={active:0,ingress:0,death:0,reaction:0,created:0,disposed:0};let disposed=false;
- const host=createStonebackViewHost({advance,sampleDeath,options:{eliteRules:BRIDGEBOUND_ELITE,ingressRules:BRIDGEBOUND_V1.ingress,anchors,reduced,turnSmoothing,neutralFeet:f=>[-1,1].map(side=>({side,target:[side*(8+1.5*f.brace),2.4,-7]}))},
+ const host=createStonebackViewHost({advance:advancePresentation,sampleDeath:deathSampler,options:{eliteRules:BRIDGEBOUND_ELITE,ingressRules:BRIDGEBOUND_V1.ingress,anchors,reduced,turnSmoothing,neutralFeet:f=>[-1,1].map(side=>({side,target:[side*(8+1.5*f.brace),2.4,-7]}))},
  createView(id){
   if(live.has(id))throw Error('Duplicate Stoneback rig');
   const model=createBridgeboundStoneback(THREE),entry={model,kind:null};model.root.name='d-stoneback-'+id;
