@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {BridgeboundRun,BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS,bridgeboundCrowdStep} from '../src/core/bridgebound.ts';
+import {OPEN_CROSSING_BOUNDS,GRAND_CROSSING_BOUNDS,G16_COMBAT,G16_BLESSINGS,G16_PROFILES,g16WeaponSkillRules} from '../src/core/bridgebound-g16.ts';
+
+const make=(profile,seed=0)=>new BridgeboundRun('g17-boundary',seed,'breach','riposte','viabilityTrial','momentumTrial','none','warGauntlets','none','baseline','none',profile,'balanced');
+
+test('G17 opt-in geometry preserves legacy and calibrated combat configuration',()=>{
+ const legacy=make(null).snapshot(),control=make('grandCrossingHammerTrial').snapshot(),open=make('g17OpenCrossing').snapshot();
+ assert.deepEqual(legacy.bounds,BRIDGEBOUND_V1.bounds);assert.equal(legacy.g16,undefined);
+ assert.deepEqual(control.bounds,{minX:360,maxX:840,minZ:500,maxZ:700});
+ assert.deepEqual(open.bounds,{minX:330,maxX:870,minZ:460,maxZ:740});
+ assert.equal(open.bounds,OPEN_CROSSING_BOUNDS);assert.equal(control.bounds,GRAND_CROSSING_BOUNDS);
+ assert.equal(open.g16.contractVersion,control.g16.contractVersion);
+ assert.deepEqual(open.g16.flags,control.g16.flags);
+ for(const key of ['combat','reach','acquireRange','blessings'])assert.deepEqual(open.g16[key],control.g16[key]);
+ assert.deepEqual(open.player.position,control.player.position);
+ for(const id of ['dualBlades','claws','warhammer','chainWhip','spear'])for(const opening of ['baseline','starterTrial','midgameTrial']){
+  assert.deepEqual(g16WeaponSkillRules(id,new Set(),opening,null,'g17OpenCrossing'),g16WeaponSkillRules(id,new Set(),opening,null,'grandCrossingHammerTrial'));
+ }
+ assert.throws(()=>make('g17Unknown'),RangeError);
+ assert.equal(Object.isFrozen(OPEN_CROSSING_BOUNDS),true);
+ assert.equal(Object.isFrozen(G16_PROFILES.g17OpenCrossing),true);
+});
+
+test('G17 six anchors match real deck edges, inward normals and radius clearance',()=>{
+ const s=make('g17OpenCrossing').snapshot(),b=s.bounds;
+ assert.equal(s.g16.anchors.length,6);
+ for(const [i,a] of s.g16.anchors.entries()){
+  const north=i<3;
+  assert.equal(a.index,i);assert.equal(a.side,north?'north':'south');
+  assert.equal(a.landing.x,b.minX+(b.maxX-b.minX)*(1+i%3)/4);
+  assert.equal(a.edgeZ,north?b.minZ:b.maxZ);
+  assert.equal(a.landing.y,a.edgeZ+(north?1:-1)*G16_COMBAT.landingInset);
+  assert.deepEqual(a.normal,{x:0,y:north?1:-1});assert.deepEqual(a.tangent,{x:1,y:0});assert.equal(a.floorY,0);
+  assert.ok(a.landing.x-b.minX>=18&&b.maxX-a.landing.x>=18);
+ }
+ assert.equal(new Set(s.g16.anchors.map(a=>a.landing.x+','+a.landing.y)).size,6);
+ assert.equal(BRIDGEBOUND_ANCHORS[0].edgeZ,BRIDGEBOUND_V1.bounds.minZ);
+});
+
+test('manual movement reaches additional width and respects outward clamp without sideways drift',()=>{
+ for(const sign of [-1,1]){
+  const open=make('g17OpenCrossing'),control=make('grandCrossingHammerTrial');
+  const start=open.snapshot().player.position;
+  for(let i=0;i<65;i++)for(const r of [open,control])r.step({autoEngage:false,movement:{x:0,y:sign}});
+  const a=open.snapshot(),b=control.snapshot(),radius=BRIDGEBOUND_V1.player.radius;
+  assert.equal(a.player.position.y,sign>0?a.bounds.maxZ-radius:a.bounds.minZ+radius);
+  assert.equal(b.player.position.y,sign>0?b.bounds.maxZ-radius:b.bounds.minZ+radius);
+  assert.equal(sign*(a.player.position.y-b.player.position.y),40);
+  assert.equal(a.player.position.x,start.x);assert.equal(b.player.position.x,start.x);
+  const prior=a.player.position;
+  open.step({autoEngage:false,movement:{x:0,y:sign}});
+  assert.deepEqual(open.snapshot().player.position,prior);
+ }
+});
+
+test('corner and obstacle-aware step retain G16 collision and boundary semantics',()=>{
+ const b=OPEN_CROSSING_BOUNDS,r=12,corner={x:b.maxX-r,y:b.maxZ-r};
+ assert.deepEqual(bridgeboundCrowdStep(corner,{x:1,y:1},2.5,r,[],1,b,true),corner);
+ const from={x:600,y:600},obstacle={position:{x:622,y:600},radius:10};
+ const next=bridgeboundCrowdStep(from,{x:1,y:0},2.5,r,[obstacle],1,b,true);
+ assert.ok(Math.hypot(next.x-obstacle.position.x,next.y-obstacle.position.y)>=22-1e-8);
+ assert.ok(Math.hypot(next.x-from.x,next.y-from.y)<=2.5+1e-8);
+ assert.ok(next.y!==from.y);
+});
+
+test('G17 first blessing stays at 1500 active ticks and pause advances nothing',()=>{
+ const run=make('g17OpenCrossing');const events=[];
+ for(let i=0;i<1499;i++)events.push(...run.step({autoEngage:true}));
+ assert.equal(run.snapshot().tick,1499);assert.equal(events.filter(e=>e.kind==='blessingOffered').length,0);
+ run.setPaused(true);assert.deepEqual(run.step(),[]);assert.equal(run.snapshot().tick,1499);
+ run.setPaused(false);
+ const next=run.step({autoEngage:true});const offer=next.find(e=>e.kind==='blessingOffered');
+ assert.ok(offer);assert.equal(offer.tick,G16_BLESSINGS.interval);assert.equal(offer.offer.sequence,1);
+});
