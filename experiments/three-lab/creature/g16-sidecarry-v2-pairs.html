@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>G16 hammer side-carry V2 comparison</title><style>body{margin:0;background:#18212b;color:white;font:14px monospace}canvas{display:block}#caption{position:absolute;top:12px;left:12px;background:#18212bdd;padding:10px;white-space:pre}</style></head><body><div id="caption"></div><script type="module">
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {createBridgeboundEquipmentBank} from './bridgebound-equipment-bank.mjs';
+import {createArsenalCombatRig} from './bridgebound-arsenal-combat-rig.mjs';
+import {replayGrandCrossingRig} from './bridgebound-g16-rig-replay.mjs';
+import {renderedWeaponProjection} from './bridgebound-contact-geometry.mjs';
+import {weaponUpperBodySurfaceCrossings} from './bridgebound-surface-crossings.mjs';
+import {createGrandCrossingFromSnapshot} from '../world/bridgebound-grand-crossing-snapshot.mjs';
+const id='warhammer',ticks=[162,262];
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x18212b);
+const bank=createBridgeboundEquipmentBank(THREE,mergeGeometries,{profile:'abyssForged'}),rigs=[0,1].map(()=>createArsenalCombatRig(THREE,mergeGeometries,{id,equipmentBank:bank}));rigs.forEach(r=>scene.add(r.root));
+const samples=new Map();let world,extreme=null;
+replayGrandCrossingRig({id,earned:true,profile:'grandCrossingHammerTrial',compareHammerSideCarry:true},({snapshot:s,events,frame,aligned,prior})=>{
+ world??=createGrandCrossingFromSnapshot(THREE,scene,s);
+ const hits=events.filter(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0);if(!hits.length)return;
+ if(!aligned||!rigs[1].update(aligned).ok)throw Error('Missing actual paired pose');
+ for(const e of hits){const target=s.creatures.find(a=>a.id===e.targetId)??prior.creatures.find(a=>a.id===e.targetId);if(!target?.radius)throw Error('Missing target radius');
+ const sample={e,radius:target.radius,frames:[frame,aligned]};
+ const head=renderedWeaponProjection(THREE,rigs[1],{source:e.sourcePosition,target:e.targetPosition,heading:aligned.heading,targetRadius:target.radius,hand:e.hand,meshFilter:m=>['hammer-striking-head','hammer-striking-face'].includes(m.name)});
+ if(ticks.includes(s.tick)&&!samples.has(s.tick))samples.set(s.tick,sample);
+ if(!extreme||head.diskGap>extreme.gap)extreme={tick:s.tick,gap:head.diskGap,sample};}
+
+});
+if(samples.size!==ticks.length||!extreme)throw Error('Incomplete matched samples');
+samples.set(extreme.tick,extreme.sample);window.g16PairTicks=[...samples.keys()];
+const ringGeo=new THREE.RingGeometry(.93,1,48),ringMat=new THREE.MeshBasicMaterial({color:0xf7c674,side:THREE.DoubleSide}),ring=new THREE.Mesh(ringGeo,ringMat);ring.rotation.x=-Math.PI/2;scene.add(ring);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(40,980/700,1,1200),key=new THREE.DirectionalLight(0xffe0b5,2.5);scene.add(new THREE.HemisphereLight(0xc5d6ed,0x51453b,2.2),key);
+const strike=id==='warhammer'?m=>['hammer-striking-head','hammer-striking-face'].includes(m.name):m=>m.geometry.type==='ExtrudeGeometry';
+window.drawG16Pair=(tick,variant,view)=>{
+ const s=samples.get(tick),i=['baseline','sideCarryV2'].indexOf(variant);if(!s||i<0)throw Error('Unknown sample');
+ const {e,radius,frames}=s,rig=rigs[i],f=frames[i];rigs.forEach(r=>r.root.visible=false);
+ if(!rig.update(f).ok)throw Error('Invalid rig frame');
+ ring.scale.setScalar(radius);ring.position.set(e.targetPosition.x,.06,e.targetPosition.y);
+ const input={source:e.sourcePosition,target:e.targetPosition,heading:f.heading,targetRadius:radius,hand:e.hand};
+ const projection=renderedWeaponProjection(THREE,rig,input),striking=renderedWeaponProjection(THREE,rig,{...input,meshFilter:strike}),surface=weaponUpperBodySurfaceCrossings(THREE,rig);
+ const x=(e.sourcePosition.x+e.targetPosition.x)/2,z=(e.sourcePosition.y+e.targetPosition.y)/2;
+ key.position.set(x+80,130,z+80);
+ if(view==='top'){camera.position.set(x,220,z+.01);camera.lookAt(x,0,z);}else if(view==='side'){camera.position.set(x+150,100,z+120);camera.lookAt(x,20,z);}else throw Error('Invalid view');
+ document.querySelector('#caption').textContent=id+' / '+variant+' / tick '+tick+' / '+view+'\nStrike gap: '+striking.diskGap.toFixed(2)+' | torso/arm crossing pairs: '+surface.torso.length+'/'+surface.arm.length+'\nTarget ring is authoritative planar disk, not a creature mesh.';
+ renderer.render(scene,camera);
+ return {id,tick,variant,view,eventId:e.eventId,attackId:e.attackId,targetId:e.targetId,windowId:f.windowId,area:world.layout.area,projection,striking,surface,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+};
+window.drawG16Pair(ticks[0],'baseline','top');document.body.dataset.ready='true';
+window.addEventListener('pagehide',()=>{rigs.forEach(r=>r.dispose());bank.dispose();world.dispose();ringGeo.dispose();ringMat.dispose();renderer.dispose();},{once:true});
+</script></body></html>
