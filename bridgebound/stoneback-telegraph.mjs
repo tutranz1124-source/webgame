@@ -32,7 +32,7 @@ export function createStonebackTelegraph(THREE,scene,{reduced=false}={}){
   rows=stonebackWarnings(s);const ids=new Set(rows.map(w=>w.actorId));
   for(const [id,m] of pool)if(!ids.has(id)){m.removeFromParent();m.geometry.dispose();pool.delete(id);}
   for(const w of rows){
-   const points=warningPolygon(w);let m=pool.get(w.actorId);
+   const points=warningPolygon(w,s.bounds??BRIDGEBOUND_V1.bounds);let m=pool.get(w.actorId);
    if(!m){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(54*9),3));m=new THREE.Mesh(g,material);m.frustumCulled=false;root.add(m);pool.set(w.actorId,m);}
    const attr=m.geometry.attributes.position;let n=0;
    for(let i=1;i+1<points.length;i++)for(const p of [points[0],points[i],points[i+1]])attr.setXYZ(n++,p[0],.12,p[1]);

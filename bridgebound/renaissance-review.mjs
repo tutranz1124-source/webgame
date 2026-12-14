@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {BridgeboundRun,BRIDGEBOUND_V1 as R} from '../src/core/bridgebound.ts';
 import {renderPixelRatio,setText} from './render-quality.mjs';
+import {createFrameSamples,movementVector} from './renaissance-performance.mjs';
 import {createRenaissanceArena} from './renaissance-arena.mjs';
 import {renaissanceCamera,tacticalMarkers} from './renaissance-camera.mjs';
 import {blessingView,blessingIntent,policyIntent,createRenaissanceReport} from './renaissance-model.mjs';
@@ -9,7 +10,10 @@ import {progressionGuidance} from './progression-guidance.mjs';
 const $=id=>document.getElementById(id),scene=new THREE.Scene();scene.background=new THREE.Color(0x12151b);
 const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(renderPixelRatio('standard',devicePixelRatio));$('arena').append(renderer.domElement);
 const camera=new THREE.PerspectiveCamera(40,1,1,3000),key=new THREE.DirectionalLight(0xffe0b5,2.6);key.position.set(500,180,700);scene.add(key,new THREE.HemisphereLight(0xdce5ff,0x514236,2.1));
-const arena=createRenaissanceArena(THREE,scene,{reduced:matchMedia('(prefers-reduced-motion: reduce)').matches});
+const worldProfile=new URLSearchParams(location.search).get('deck')==='classic'?'classic':'crossing';
+const arena=createRenaissanceArena(THREE,scene,{worldProfile,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches});
+setText($('deck-profile'),worldProfile==='crossing'?'Grand Crossing art · current control bounds':'Classic deck');
+const samples=createFrameSamples();
 let run=null,sequence=0,selected='fire',last=null,remainder=0,raf=null,manual=false,focused=document.hasFocus(),disposed=false,faulted=false,quality='standard',dropped=0,renders=0,lastReport=null,bufferW=0,bufferH=0,bufferDpr=0;
 const reportModel=createRenaissanceReport(),sound=createCombatAudio();let cameraState=null,pendingSkill=null,pendingBlessing=null,pendingPolicy=null;const skillButtons=new Map(),mapNodes=new Map(),blessingButtons=new Map();
 const keys=new Set(),pointers=new Map(),vectors={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],a:[-1,0],d:[1,0],w:[0,-1],s:[0,1]};
@@ -26,7 +30,7 @@ for(const button of document.querySelectorAll('[data-move]')){
   try{button.setPointerCapture(e.pointerId);}catch{return;}pointers.set(e.pointerId,button);button.setAttribute('aria-pressed','true');});
  for(const type of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(type,e=>endPointer(e.pointerId));
 }
-function draw(){const s=run?.snapshot()??null,f=renaissanceCamera(cameraState,s,camera.aspect,R.bounds);cameraState=f;camera.position.set(...f.position);camera.lookAt(...f.target);renderer.render(scene,camera);renders++;
+function draw(){const s=run?.snapshot()??null,f=renaissanceCamera(cameraState,s,camera.aspect,R.bounds);cameraState=f;camera.position.set(...f.position);camera.lookAt(...f.target);const submitStart=performance.now();renderer.render(scene,camera);if(s?.status==='running'&&!manual&&focused&&!document.hidden)samples.submit(performance.now()-submitStart);renders++;
  setText($('buffer'),renderer.domElement.width+' × '+renderer.domElement.height+' · '+renderer.getPixelRatio()+'×');
  setText($('render-count'),renders);setText($('dropped'),dropped.toFixed(3)+' s');
  if(!s)return;
@@ -62,13 +66,13 @@ function resize(){
 }
 $('quality').onchange=()=>{if(disposed||faulted)return;quality=$('quality').value;resize();};
 const observer=new ResizeObserver(resize);observer.observe($('arena'));
-function advance(){const b=run.snapshot(),skill=$('auto-skills').checked?b.skills.find(x=>x.available):b.skills.find(x=>x.id===pendingSkill&&x.available);pendingSkill=null;let x=0,y=0;for(const k of new Set([...keys,...[...pointers.values()].map(b=>b.dataset.move)])){x+=vectors[k][0];y+=vectors[k][1];}
+function advance(){const b=run.snapshot(),skill=$('auto-skills').checked?b.skills.find(x=>x.available):b.skills.find(x=>x.id===pendingSkill&&x.available);pendingSkill=null;const {x,y}=movementVector(keys,[...pointers.values()].map(b=>b.dataset.move),vectors);
  const blessing=pendingBlessing,blessingPolicy=pendingPolicy;pendingBlessing=pendingPolicy=null;
  const events=run.step({movement:{x,y},...(blessing?{blessing}:{}),...(blessingPolicy?{blessingPolicy}:{}),autoEngage:$('auto').checked,purchase:skill?{runId:b.runId,skillId:skill.id}:undefined,attune:b.attunementAvailable?{runId:b.runId,element:selected}:undefined});const s=run.snapshot();arena.step(s,events);reportModel.consume(s,events);sound.consume(s,events);}
 function loop(now){raf=null;if(disposed||faulted)return;try{
  let dirty=false;
  if(run&&!manual&&focused&&!document.hidden){
-  const raw=last===null?0:Math.max(0,(now-last)/1000),dt=Math.min(.1,raw);last=now;
+  const raw=last===null?0:Math.max(0,(now-last)/1000),dt=Math.min(.1,raw);if(last!==null&&run.snapshot().status==='running')samples.frame(raw*1000);last=now;
   if(run.snapshot().status==='running'){
    dropped+=raw-dt;remainder+=dt;let n=0;
    while(remainder+1e-9>=R.tickSeconds&&n++<6&&run.snapshot().status==='running'){remainder=Math.max(0,remainder-R.tickSeconds);advance();dirty=true;}
@@ -78,13 +82,14 @@ function loop(now){raf=null;if(disposed||faulted)return;try{
  raf=requestAnimationFrame(loop);
  }catch(e){faulted=true;pendingSkill=null;pendingBlessing=pendingPolicy=null;sound.setRun(null);clearInput();$('start').disabled=$('pause').disabled=$('retry').disabled=true;$('stats').textContent='Review stopped: '+e.message;console.error(e);}
 }
-function start(){if(disposed||faulted)return;arena.reset();cameraState=null;pendingSkill=null;pendingBlessing=pendingPolicy=null;for(const button of skillButtons.values())button.remove();skillButtons.clear();dropped=0;run=new BridgeboundRun('renaissance-control-'+(++sequence),0,'breach');selected=$('element').value;reportModel.reset(run.snapshot());sound.setRun(run.snapshot());arena.step(run.snapshot(),[]);manual=false;last=null;remainder=0;clearInput();$('start').disabled=true;$('pause').disabled=false;$('pause').textContent='Pause';$('retry').disabled=false;$('element').disabled=true;draw();}
+function start(){if(disposed||faulted)return;arena.reset();samples.reset();cameraState=null;pendingSkill=null;pendingBlessing=pendingPolicy=null;for(const button of skillButtons.values())button.remove();skillButtons.clear();dropped=0;run=new BridgeboundRun('renaissance-control-'+(++sequence),0,'breach');selected=$('element').value;reportModel.reset(run.snapshot());sound.setRun(run.snapshot());arena.step(run.snapshot(),[]);manual=false;last=null;remainder=0;clearInput();$('start').disabled=true;$('pause').disabled=false;$('pause').textContent='Pause';$('retry').disabled=false;$('element').disabled=true;draw();}
 $('start').onclick=start;$('retry').onclick=start;$('pause').onclick=()=>{manual=!manual;pendingSkill=null;pendingBlessing=pendingPolicy=null;sound.setRun({...run.snapshot(),paused:manual});clearInput();last=null;remainder=0;$('pause').textContent=manual?'Resume':'Pause';draw();};
 window.addEventListener('keydown',e=>{if(canMove()&&Object.hasOwn(vectors,e.key)&&!['INPUT','SELECT','BUTTON'].includes(e.target?.tagName)){e.preventDefault();keys.add(e.key);}});
 window.addEventListener('keyup',e=>keys.delete(e.key));window.addEventListener('resize',resize);window.addEventListener('blur',()=>{focused=false;pendingSkill=null;pendingBlessing=pendingPolicy=null;if(run)sound.setRun({...run.snapshot(),paused:true});clearInput();last=null;remainder=0;if(run&&!disposed&&!faulted)draw();});window.addEventListener('focus',()=>{focused=true;if(run)sound.setRun({...run.snapshot(),paused:manual||document.hidden});last=null;if(run&&!disposed&&!faulted)draw();});document.addEventListener('visibilitychange',()=>{pendingSkill=null;pendingBlessing=pendingPolicy=null;if(run)sound.setRun({...run.snapshot(),paused:manual||!focused||document.hidden});clearInput();last=null;remainder=0;if(run&&!disposed&&!faulted&&!document.hidden)draw();});
+renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();faulted=true;clearInput();pendingSkill=pendingBlessing=pendingPolicy=null;cancelAnimationFrame(raf);sound.setRun(null);$('start').disabled=$('pause').disabled=$('retry').disabled=true;setText($('stats'),'WebGL context lost — reload the review.');});
 window.addEventListener('pagehide',e=>{clearInput();last=null;remainder=0;if(!e.persisted){disposed=true;cancelAnimationFrame(raf);observer.disconnect();window.removeEventListener('resize',resize);sound.dispose();arena.dispose();renderer.dispose();}});$('auto-skills').onchange=()=>{pendingSkill=null;pendingBlessing=pendingPolicy=null;draw();};
 for(const id of ['vitality','fury','fortitude']){const button=document.createElement('button');button.type='button';button.hidden=true;button.onclick=()=>{if(!run||pendingBlessing)return;const s=run.snapshot();pendingBlessing=blessingIntent(blessingView(s.g16?.blessings,s.tick,canMove()),s.runId,id);draw();};$('blessing-choices').append(button);blessingButtons.set(id,button);}
 $('blessing-policy').onchange=()=>{if(!run||pendingPolicy)return;const s=run.snapshot();pendingPolicy=policyIntent(blessingView(s.g16?.blessings,s.tick,canMove()),s.runId,$('blessing-policy').value,canMove());draw();};
 $('sound').onclick=async()=>{await sound.setEnabled(!sound.diagnostics().enabled);setText($('sound'),sound.diagnostics().enabled?'Mute sound':'Enable sound');};
-$('export').onclick=()=>{const data=reportModel.read();if(!data)return;const url=URL.createObjectURL(new Blob([JSON.stringify({...data,bounds:run.snapshot().bounds,quality,renderedFrames:renders,droppedSeconds:dropped},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='renaissance-control-'+data.tick+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$('export').onclick=()=>{const data=reportModel.read();if(!data)return;const url=URL.createObjectURL(new Blob([JSON.stringify({...data,bounds:run.snapshot().bounds,quality,worldProfile,performance:samples.read(),renderedFrames:renders,droppedSeconds:dropped},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='renaissance-control-'+data.tick+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 resize();raf=requestAnimationFrame(loop);
