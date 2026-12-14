@@ -19,7 +19,7 @@ export function createThreeStarterReview(THREE,scene,{weaponId='warGauntlets',pr
   const rig=createArsenalCombatRig(THREE,mergeGeometries,{id:weaponId}),anchors=bridgeboundWarriorAnchors();scene.add(rig.root);
   let prior=null,frame=null,frames=0,contacts=0,second=0,clamps=0,disposed=false;
   const reset=()=>{prior=frame=null;frames=contacts=second=clamps=0;rig.root.visible=false;};
-  return {reset,step(s,rx){if(disposed)return;if(s.status!=='running'){rig.root.visible=false;return;}
+  return {root:rig.root,reset,step(s,rx){if(disposed)return;if(s.status!=='running'){rig.root.visible=false;return;}
    if(s.weaponId!==weaponId)throw Error('Weapon identity mismatch');const p=s.player.position,dx=prior?p.x-prior.x:0,dz=prior?p.y-prior.y:0;
    const q=sampleArsenalKinematics(frame?.state,{snapshot:s,roster,rules,joints,anchors,reactionState:rx,reduced,renaissanceMotion:true,skillChoreography:true,g16SkillVariants:variants,idleHeading:Math.hypot(dx,dz)>.001?Math.atan2(dx,dz):frame?.frame.heading??0});
    if(!q||!rig.update(q.frame).ok)throw Error('Rejected arsenal frame '+weaponId+' '+s.tick);prior={...p};frame=q;frames++;clamps+=q.frame.unreachable??0;
