@@ -2,6 +2,7 @@ name: G20 runtime validation (no deployment)
 on:
   push:
     branches: [codex/g20-runtime]
+    paths-ignore: ['docs/G20_CODEX_RESULTS.md']
   workflow_dispatch:
     inputs:
       active_seconds:
@@ -119,7 +120,7 @@ jobs:
           retention-days: 7
   benchmark:
     needs: validate
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     strategy:

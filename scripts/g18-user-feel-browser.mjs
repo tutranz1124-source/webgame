@@ -31,7 +31,11 @@ try{
    await page.locator('#resume-menu').click();
    await page.waitForFunction(t=>JSON.parse(document.querySelector('#telemetry').textContent).tick>t,menuTick,{timeout:30000});
    await page.locator('#pause').click();const stopped=await read();await page.waitForTimeout(400);assert.equal((await read()).tick,stopped.tick);
-   await page.locator('#setup > summary').click();await page.locator('#camera-mode').selectOption('wide');const wide=await read();assert.equal(wide.tick,stopped.tick);assert.equal(wide.camera.mode,'wide');assert.ok(wide.camera.distance>stopped.camera.distance);assert.equal(wide.visual.warrior.skinned.visualScale,.60);
+   await page.locator('#setup > summary').click();
+   // The details element changes its open property before the queued toggle
+   // event updates menu ownership. Check the actual paused-state transition.
+   await page.waitForFunction(()=>document.querySelector('main').dataset.menu==='true');
+   await page.locator('#camera-mode').selectOption('wide');const wide=await read();assert.equal(wide.tick,stopped.tick);assert.equal(wide.camera.mode,'wide');assert.ok(wide.camera.distance>stopped.camera.distance);assert.equal(wide.visual.warrior.skinned.visualScale,.60);
    assert.equal(await page.locator('#resume-menu').textContent(),'Close menu');
    await page.locator('#setup > summary').click();await page.waitForTimeout(200);assert.equal((await read()).tick,stopped.tick);
    await page.screenshot({path:'g18-polish-evidence/'+weapon+'-desktop.png'});
