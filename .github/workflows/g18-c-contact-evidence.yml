@@ -15,12 +15,12 @@ jobs:
         run: |
           git init --object-format=sha256 .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin 940503e5fa43c800c56f1b57eb7cfe4ab7b369d70d6d5860c537b7633942e6c8 bc76b4a30a52641ec51e6060656b89688c0a8345e0c54d5bea7a83099eaee37b
-          git checkout --detach 940503e5fa43c800c56f1b57eb7cfe4ab7b369d70d6d5860c537b7633942e6c8
-          test "$(git rev-parse HEAD)" = "940503e5fa43c800c56f1b57eb7cfe4ab7b369d70d6d5860c537b7633942e6c8"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin e4197a50b4de34e15cd52082ff5fb5606324b392a7c84c10dc38f5c2a0f474af bc76b4a30a52641ec51e6060656b89688c0a8345e0c54d5bea7a83099eaee37b
+          git checkout --detach e4197a50b4de34e15cd52082ff5fb5606324b392a7c84c10dc38f5c2a0f474af
+          test "$(git rev-parse HEAD)" = "e4197a50b4de34e15cd52082ff5fb5606324b392a7c84c10dc38f5c2a0f474af"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g18-reforged-knight-art.mjs)" = e01441faa0d0903610de578a40cf71402f1cb67f62b7593b3ad42fe7a46c4615
-          test "$(git rev-parse HEAD:bridgebound/world-pins/g18-reforged-crossing.mjs)" = 8daca84057dccc327ef753cbbfa4c5100bd10a15a8991aeb3d44caba2c3be677
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = 5fb2c280ff7e2cc64367f4d58a019dcbb3525234fa3c12c470e3405d4bde3488
+          test "$(git rev-parse HEAD:bridgebound/world-pins/g18-reforged-crossing.mjs)" = 06111594d633c645098b4650f8946b5217d5bd62cc166988d016cd6b630c19d3
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = 6dad8008c636d2991268874830ec8d5ca915f279a7219e08e51ca811649c74e8
           test "$(git rev-parse HEAD:src/core/g18-presentation-contract.mjs)" = edabac978bdc7e6aa5a4299a912da117a7c9964812e754554d9cf3a7e3bddbef
           for p in bridgebound/g18-c-contact-evidence.mjs scripts/g18-c-contact-evidence.mjs; do
             test ! -e "$p"
@@ -46,6 +46,12 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - run: node scripts/g18-c-contact-evidence.mjs
+      - name: Exact combined contact non-regression guard
+        run: |
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git show "$GITHUB_SHA:scripts/g18-c-combined-contact-gate.mjs" > scripts/g18-c-combined-contact-gate.mjs
+          node --check scripts/g18-c-combined-contact-gate.mjs
+          node scripts/g18-c-combined-contact-gate.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
