@@ -23,7 +23,7 @@ export function createG21ContentView({document,choose,ability}){
    const dir=distance<=o.radius?'inside':(Math.abs(dz)>8?(dz<0?'N':'S'):'')+(Math.abs(dx)>8?(dx<0?'W':'E'):'');
    const remaining=seconds(o.expiresTick-s.tick)+'s';
    objective=o.kind==='hunt'?names[o.kind]+' · '+o.progress+'/'+o.required+' kills · '+remaining:
-    names[o.kind]+' · '+(o.kind==='rune'?'Hold '+(o.progress/60).toFixed(1)+'/3s':'Reach the gold cache')+' · '+(distance<=o.radius?'inside':dir+' '+Math.round(distance)+'m')+' · '+remaining;
+    names[o.kind]+' · '+(o.kind==='rune'?'Hold '+(o.progress/60).toFixed(1)+'/3s':'Reach the gold cache')+' · '+(distance<=o.radius?'inside':dir+' '+Math.round(distance)+'u')+' · '+remaining;
   }else if(c.lastObjective)objective=names[c.lastObjective.kind]+(c.lastObjective.success?' complete · relic earned':' expired')+' · next event ahead';
   text(by('g21-objective'),objective);
   const relics=Object.entries(c.relics).filter(([,n])=>n>0).map(([id,n])=>relicNames[id]+' '+n);
