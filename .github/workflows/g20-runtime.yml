@@ -1,8 +1,8 @@
 name: G20 runtime validation (no deployment)
 on:
   push:
-    branches: [codex/g20-runtime]
-    paths-ignore: ['docs/G20_CODEX_RESULTS.md']
+    branches: [dev/g20-integrated-recovery]
+    paths-ignore: ['docs/**']
   workflow_dispatch:
     inputs:
       active_seconds:
@@ -27,7 +27,7 @@ jobs:
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" || git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
-          test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/bridgebound.ts)" = 7434e3d9f481a2bc24028977d8fae36116efa4fa6cdf83fda7629ac079110e5b
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/bridgebound.ts)" = cbb30f422954dbbf330afff844ec5db15e8819590cde98f69b6d25f02677e86a
           test "$(git rev-parse HEAD:bridgebound/world-pins/g18-reforged-crossing.mjs)" = 06111594d633c645098b4650f8946b5217d5bd62cc166988d016cd6b630c19d3
       - uses: actions/setup-node@v4
         with:
@@ -45,13 +45,18 @@ jobs:
           echo 'ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629  LICENSE.txt' | sha256sum -c -
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
-      - run: node --experimental-strip-types --test bridgebound/g18-impact-vfx.test.mjs bridgebound/g18-render-scale.test.mjs bridgebound/combat-audio.test.mjs bridgebound/g18-local-impact-bank.test.mjs bridgebound/g19-damage-readout.test.mjs bridgebound/g20-knight-runtime.test.mjs bridgebound/g20-combat-runtime.test.mjs
+      - run: node --experimental-strip-types --test bridgebound/g18-impact-vfx.test.mjs bridgebound/g18-render-scale.test.mjs bridgebound/combat-audio.test.mjs bridgebound/g18-local-impact-bank.test.mjs bridgebound/g19-damage-readout.test.mjs bridgebound/g20-knight-runtime.test.mjs bridgebound/g20-combat-runtime.test.mjs bridgebound/g20-recovery.test.mjs
       - run: node --experimental-strip-types scripts/g18-user-feel-core.mjs
       - id: candidate_build
         run: npx vite build --config vite.g18.config.mjs
       - run: node scripts/g18-d-build-check.mjs
       - id: browser_setup
-        run: npx playwright install --with-deps chromium
+        shell: bash
+        run: |
+          # Hosted runner already has most browser libraries; avoid transient
+          # third-party apt repository outages unless Chromium actually needs them.
+          npx playwright install chromium
+          node --input-type=module -e "import {chromium} from 'playwright'; const b=await chromium.launch({headless:true}); await b.close()" || (npx playwright install --with-deps chromium && node --input-type=module -e "import {chromium} from 'playwright'; const b=await chromium.launch({headless:true}); await b.close()")
       - run: node scripts/g18-user-feel-browser.mjs
       - name: G20 browser lifecycle and combat
         if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
@@ -120,7 +125,7 @@ jobs:
           retention-days: 7
   benchmark:
     needs: validate
-    if: ${{ !cancelled() }}
+    if: ${{ needs.validate.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     strategy:
@@ -153,7 +158,11 @@ jobs:
           github-token: ${{ github.token }}
           path: bench/g19
       - run: npm ci --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
+      - name: Install Chromium and verify launch
+        shell: bash
+        run: |
+          npx playwright install chromium
+          node --input-type=module -e "import {chromium} from 'playwright'; const b=await chromium.launch({headless:true}); await b.close()" || (npx playwright install --with-deps chromium && node --input-type=module -e "import {chromium} from 'playwright'; const b=await chromium.launch({headless:true}); await b.close()")
       - run: node scripts/g20-browser-benchmark.mjs
         env:
           G20_SECONDS: ${{ inputs.active_seconds || '60' }}
