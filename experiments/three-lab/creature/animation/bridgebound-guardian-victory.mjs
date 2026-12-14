@@ -2,7 +2,7 @@
 const point=p=>[p?.x,p?.y].every(Number.isFinite);
 const int=n=>Number.isSafeInteger(n)&&n>0;
 const smooth=x=>{const t=Math.max(0,Math.min(1,x));return t*t*(3-2*t);};
-const profile=x=>['guardianTrial','guardianPractice'].includes(x);
+const profile=x=>['guardianTrial','guardianPractice','guardianPatternTrial','guardianPatternPractice'].includes(x);
 export function captureGuardianVictory(before,snapshot,events,heavyCaptures){
  if(before?.mode!=='bridgebound'||snapshot?.mode!=='bridgebound'||before.version!==1||snapshot.version!==1||
  before.runId!==snapshot.runId||before.status!=='running'||snapshot.status!=='victory'||snapshot.tick!==before.tick+1||

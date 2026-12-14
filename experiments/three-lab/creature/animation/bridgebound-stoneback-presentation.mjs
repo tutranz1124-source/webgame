@@ -48,7 +48,7 @@ export function sampleStonebackHeavyReaction(hit,frame,{reduced=false}={}){
 // Call on every complete authoritative tick, starting at tick zero or tick one.
 // neutralFeet(frame) returns C-owned local neutral foot targets, or omit for raw gait.
 export function advanceBridgeboundStonebackPresentation(previous,before,snapshot,events,
- {eliteRules,ingressRules,anchors,neutralFeet,reduced=false}={}){
+ {eliteRules,ingressRules,anchors,neutralFeet,guardianPatterns=null,reduced=false}={}){
  if(!valid(snapshot)||!Array.isArray(events)||!Array.isArray(anchors)||!eliteRules||!ingressRules)return null;
  const {runId,tick}=snapshot,same=previous?.runId===runId&&previous.tick<=tick;
  if(same&&previous.tick===tick){
@@ -110,7 +110,7 @@ export function advanceBridgeboundStonebackPresentation(previous,before,snapshot
   for(const a of snapshot.creatures.filter(a=>a.species==='stoneback')){
    const prior=priorRows.find(r=>r.actorId===a.id);
    if(live(a)){
-    const q=activePose(prior?.poseState,{snapshot,actorId:a.id,rules:eliteRules,reduced});
+    const q=activePose(prior?.poseState,{snapshot,actorId:a.id,rules:eliteRules,guardianPatterns,reduced});
     if(!q)continue;
     const g=gaitPose(prior?.gaitState,q.frame,{reduced});
     const neutral=g&&typeof neutralFeet==='function'?neutralFeet(q.frame):null;
