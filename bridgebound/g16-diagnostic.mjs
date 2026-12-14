@@ -5,11 +5,11 @@ import {sampleBridgeboundCrawler} from './g16-pins/b/experiments/three-lab/creat
 import {createGrandCrossingSession} from './renaissance-session.mjs';
 export {R};
 export function createG16Run({runId,seed=0,policy='balanced',profile='grandCrossingHammerTrial',weaponId='warGauntlets'}){if(!['grandCrossing','grandCrossingHammerTrial'].includes(profile))throw RangeError('Unsupported G16 profile');if(!['warGauntlets','dualBlades','claws'].includes(weaponId))throw RangeError('Unsupported G16 diagnostic starter');const g=weaponId==='warGauntlets';return new BridgeboundRun(runId,seed,'breach','riposte','viabilityTrial','momentumTrial','none',weaponId,g?'none':'skillTrial',g?'baseline':'midgameTrial',g?'none':'specializationTrial',profile,policy);}
-export function createG16Diagnostic(THREE,scene,{compactCrawler=true,profile='grandCrossingHammerTrial',weaponId='warGauntlets',heroFactory,heroFatalFactory,...options}={}){
- if(typeof compactCrawler!=='boolean')throw TypeError('Invalid crawler gait selection');
- const gait={compact:compactCrawler,frames:0,legClamps:0,armClamps:0,maxFootStep:0},positions=new Map();
+export function createG16Diagnostic(THREE,scene,{compactCrawler=true,continuousCrawler=false,profile='grandCrossingHammerTrial',weaponId='warGauntlets',heroFactory,heroFatalFactory,...options}={}){
+ if(typeof compactCrawler!=='boolean'||typeof continuousCrawler!=='boolean'||continuousCrawler&&!compactCrawler)throw TypeError('Invalid crawler gait selection');
+ const gait={compact:compactCrawler,continuous:continuousCrawler,frames:0,legClamps:0,armClamps:0,maxFootStep:0},positions=new Map();
  const crawlerSampler=(previous,args)=>{
-  const result=sampleBridgeboundCrawler(previous,{...args,renaissanceCrawlerCompactGait:compactCrawler});
+  const result=sampleBridgeboundCrawler(previous,{...args,renaissanceCrawlerCompactGait:compactCrawler,renaissanceCrawlerContinuousGait:continuousCrawler});
   if(!result)return result;
   const f=result.frame,ends=f.legs.map(l=>l.end),old=positions.get(f.actorId);
   if(previous&&old&&previous.tick<args.snapshot.tick)for(let i=0;i<ends.length;i++)gait.maxFootStep=Math.max(gait.maxFootStep,Math.hypot(ends[i][0]-old[i][0],ends[i][2]-old[i][2]));
