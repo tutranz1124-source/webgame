@@ -12,7 +12,7 @@ export function createG16Diagnostic(THREE,scene,{compactCrawler=true,...options}
   const result=sampleBridgeboundCrawler(previous,{...args,renaissanceCrawlerCompactGait:compactCrawler});
   if(!result)return result;
   const f=result.frame,ends=f.legs.map(l=>l.end),old=positions.get(f.actorId);
-  if(previous&&old&&previous.tick<args.snapshot.tick)for(let i=0;i<ends.length;i++)gait.maxFootStep=Math.max(gait.maxFootStep,Math.hypot(ends[i][0]-old[i][0],ends[i][1]-old[i][1],ends[i][2]-old[i][2]));
+  if(previous&&old&&previous.tick<args.snapshot.tick)for(let i=0;i<ends.length;i++)gait.maxFootStep=Math.max(gait.maxFootStep,Math.hypot(ends[i][0]-old[i][0],ends[i][2]-old[i][2]));
   positions.set(f.actorId,ends.map(e=>[...e]));gait.frames++;gait.legClamps+=f.legs.filter(l=>l.clamped).length;gait.armClamps+=f.arms.filter(l=>l.clamped).length;
   return result;
  };
