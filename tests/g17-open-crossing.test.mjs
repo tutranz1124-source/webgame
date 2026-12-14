@@ -123,8 +123,10 @@ test('G17 Dual Blades historical off-axis secondary hit shares one committed win
  const secondary=contacts[1],dx=secondary.targetPosition.x-secondary.sourcePosition.x,dy=secondary.targetPosition.y-secondary.sourcePosition.y,distance=Math.hypot(dx,dy);
  const dot=(dx*a.heading.x+dy*a.heading.y)/distance;
  const angle=Math.acos(Math.max(-1,Math.min(1,dot)))*180/Math.PI;
- assert.deepEqual(secondary.sourcePosition,{x:600,y:578});assert.deepEqual(secondary.targetPosition,{x:600,y:527.5});
- assert.equal(distance,50.5);assert.ok(distance<=secondary.g16.reach);
+ // Position integration uses floating point; exact IDs and damage remain strict.
+ assert.ok(Math.hypot(secondary.sourcePosition.x-600,secondary.sourcePosition.y-578)<1e-8);
+ assert.ok(Math.hypot(secondary.targetPosition.x-600,secondary.targetPosition.y-527.5)<1e-8);
+ assert.ok(Math.abs(distance-50.5)<1e-8);assert.ok(distance<=secondary.g16.reach);
  assert.ok(dot>0&&angle>82&&angle<84,'actual secondary near side of accepted arc');
  assert.ok(a.weaponSkills.maxTargets>=2&&dot>=a.weaponSkills.arcCos);
  console.log('G17_A_DUAL_RECEIPT '+JSON.stringify({attackId:a.id,primaryTarget:a.targetId,heading:a.heading,arcCos:a.weaponSkills.arcCos,maxTargets:a.weaponSkills.maxTargets,angle,distance,contacts:contacts.map(e=>({eventId:e.eventId,tick:e.tick,windowId:e.windowId,targetId:e.targetId,hpDamage:e.hpDamage,sourcePosition:e.sourcePosition,targetPosition:e.targetPosition}))}));
