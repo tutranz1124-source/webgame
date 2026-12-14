@@ -1,4 +1,5 @@
 // G22 optional expedition layer. Deterministic, bounded, no UI or storage authority.
+import {saveRecord,saveInt,saveRanks} from './bridgebound-checkpoint.ts';
 import type {Vec,BattlefieldBounds} from './feasibility.ts';
 type Point=Readonly<Vec>;
 export const G22_REGIONS=Object.freeze([
@@ -90,6 +91,11 @@ export class G22Expedition{
    this.nextVent=tick+(this.regionIndex===3?480:this.regionIndex===2?660:900);
    emit({kind:'g22VentWarning',id:this.vent.id,position:{...position},releaseTick:this.vent.releaseTick,radius});
   }
+ }
+ checkpoint(){return {regionIndex:this.regionIndex,coins:this.coins,ranks:{...this.ranks},nextMerchant:this.nextMerchant,nextVent:this.nextVent,ventId:this.ventId,championKills:this.championKills};}
+ restore(value:unknown,tick:number){
+  const s=saveRecord(value,'expedition');this.regionIndex=saveInt(s.regionIndex,0,G22_REGIONS.length-1);this.coins=saveInt(s.coins,0,999);this.ranks=saveRanks(s.ranks,stock,2);
+  this.nextMerchant=saveInt(s.nextMerchant,0,merchantTicks.length);this.nextVent=saveInt(s.nextVent,0,Math.max(5700,tick+900));this.ventId=saveInt(s.ventId,0,100000000);this.championKills=saveInt(s.championKills,0,100000000);
  }
  snapshot(tick:number,p:Point,active:boolean){
   return {profile:'g22' as const,region:{...G22_REGIONS[this.regionIndex]!},coins:this.coins,championKills:this.championKills,
