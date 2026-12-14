@@ -2,33 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {BridgeboundRun,BRIDGEBOUND_ANCHORS} from '../../../src/core/bridgebound.ts';
-import {sampleBridgeboundIngress} from '../../../bridgebound/owner-pins/three-lab/creature/animation/bridgebound-ingress.mjs';
 import {createBridgeboundCrawler} from './bridgebound-crawler-model.mjs';
-import {grandCrossingLayout} from '../world/bridgebound-grand-crossing.mjs';
 import {crossingArtSolids,measureCrossingSurfaceIntrusions} from '../world/bridgebound-crossing-clearance.mjs';
-export function replayIngressControl(visit){
- const run=new BridgeboundRun('c-ingress-surface-control',0,'steady');
- const initial=run.snapshot(),layout=grandCrossingLayout(initial.bounds,BRIDGEBOUND_ANCHORS);
- const sampled=new Set();
- for(let i=0;i<1100;i++){
-  const events=run.step({autoEngage:true}),snapshot=run.snapshot();
-  if(snapshot.status!=='running')break;
-  for(const a of snapshot.creatures){
-   if(a.species!=='abyssCrawler'||!['climb','crest','land','retract'].includes(a.state))continue;
-   const entry=layout.entries.find(e=>e.index===a.anchor);
-   assert.ok(entry);assert.equal(a.targetable,false);assert.equal(a.attack,null);
-   const age=snapshot.tick-a.stageTick;
-   // Fixed cadence plus stage endpoints, never synthetic stage or position.
-   if(age%6!==0&&age!==a.stageDuration-1)continue;
-   const key=entry.side+':'+a.state+':'+age;
-   if(sampled.has(key))continue;sampled.add(key);
-   const frame=sampleBridgeboundIngress(snapshot,a.id,entry);
-   assert.ok(frame,'actual ingress frame rejected');assert.equal(frame.anchor,a.anchor);
-   visit({snapshot,events,frame,entry,layout});
-  }
- }
-}
+import {replayIngressControl} from './bridgebound-crawler-ingress-replay.mjs';
 test('actual G15 ingress: paired classic and tapered pads on identical solved frames and exact world geometry',()=>{
  const rigs=['classic','tapered'].map(ingressContactProfile=>createBridgeboundCrawler(THREE,mergeGeometries,{ingressContactProfile}));
  const rows=new Map();let solids=null,frames=0;

@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>G16 C crawler ingress art — G15 control</title><style>body{margin:0;background:#18212b}canvas{display:block}</style></head><body><script type="module">
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {createBridgeboundCrawler} from './bridgebound-crawler-model.mjs';
+import {replayIngressControl} from './bridgebound-crawler-ingress-replay.mjs';
+import {createGrandCrossing} from '../world/bridgebound-grand-crossing.mjs';
+import {BRIDGEBOUND_ANCHORS} from '../../../src/core/bridgebound.ts';
+import {crossingArtSolids,measureCrossingSurfaceIntrusions} from '../world/bridgebound-crossing-clearance.mjs';
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x18212b);
+const rigs=['classic','tapered'].map(ingressContactProfile=>createBridgeboundCrawler(THREE,mergeGeometries,{ingressContactProfile}));
+rigs.forEach(r=>scene.add(r.root));
+const samples=new Map();let world=null,solids=null;
+replayIngressControl(({snapshot,frame,entry,layout})=>{
+ if(!world){world=createGrandCrossing(THREE,scene,snapshot.bounds,BRIDGEBOUND_ANCHORS);solids=crossingArtSolids(layout);}
+ if(!rigs[0].update(frame))throw Error('Invalid ingress');
+ const m=measureCrossingSurfaceIntrusions(THREE,rigs[0].root,solids),area=m.solidHits.reduce((n,h)=>n+h.area,0);
+ const k=entry.side+':'+frame.state;if(!samples.has(k)||area>samples.get(k).area)samples.set(k,{frame,entry,tick:snapshot.tick,area});
+});
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(40,980/700,1,1200),key=new THREE.DirectionalLight(0xffe0b5,2.5);scene.add(new THREE.HemisphereLight(0xc5d6ed,0x51453b,2.2),key);
+window.drawIngress=(side,stage,profile)=>{
+ const sample=samples.get(side+':'+stage),i=['classic','tapered'].indexOf(profile);if(!sample||i<0)throw Error('Missing actual sample');
+ const {frame,entry,tick}=sample;
+ for(let j=0;j<rigs.length;j++){if(!rigs[j].update(frame))throw Error('Invalid frame');rigs[j].root.visible=j===i;}
+ const {x,edgeZ,outward}=entry,[,y]=frame.root;camera.position.set(x+90,y+45,edgeZ+outward*120);camera.lookAt(x,y+10,edgeZ);key.position.set(x+40,y+90,edgeZ+outward*50);
+ const m=measureCrossingSurfaceIntrusions(THREE,rigs[i].root,solids);
+ renderer.render(scene,camera);return {side,stage,profile,tick,actorId:frame.actorId,anchor:frame.anchor,root:frame.root,solidHits:m.solidHits,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,canvas:renderer.domElement.toDataURL('image/png')};
+};
+window.drawIngress('north','climb','classic');document.body.dataset.ready='true';
+window.addEventListener('pagehide',()=>{rigs.forEach(r=>r.dispose());world?.dispose();renderer.dispose();},{once:true});
+</script></body></html>
