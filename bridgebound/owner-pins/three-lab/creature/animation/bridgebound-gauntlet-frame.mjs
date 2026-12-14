@@ -1,4 +1,5 @@
 // G15B02: candidate V1 adapter; renderer-only, no events, damage, time integration or root movement.
+import {sampleWarriorGait} from './bridgebound-warrior-gait.mjs';
 import {stepWarriorFeet} from './bridgebound-warrior-footwork.mjs';
 import {sampleWarriorLocomotion} from './bridgebound-warrior-locomotion.mjs';
 import {sampleWeightedGauntletPose} from './bridgebound-gauntlet-weighted.mjs';
@@ -15,7 +16,9 @@ export function sampleGauntletWindow(a,tick,w,earthExtra=0,{allowZeroEarth=false
  if(![null,'fire','earth'].includes(element)||element==='earth'&&(!Number.isSafeInteger(earthExtra)||earthExtra<0||earthExtra===0&&!allowZeroEarth))return null;
  const extra=element==='earth'?earthExtra:0;
  const legacy=a.windows===undefined;
- const first=a.startTick+w.windup;
+ const lead=a.counterLeadTicks===undefined?0:a.counterLeadTicks;
+ if(!Number.isSafeInteger(lead)||lead<0||w.windup-lead<2||lead>0&&(legacy||!Number.isSafeInteger(a.counterOriginEventId)||a.counterOriginEventId<=0))return null;
+ const first=a.startTick+w.windup-lead;
  let windowId=0,start=a.startTick,contact=first,hasNext=false;
  if(legacy){
   if(element!==null||a.windowId!==undefined||a.doubleStrike===true||a.contactTick!==first||a.endTick!==a.startTick+w.duration)return null;
@@ -24,13 +27,13 @@ export function sampleGauntletWindow(a,tick,w,earthExtra=0,{allowZeroEarth=false
   if(!Array.isArray(all)||typeof a.doubleStrike!=='boolean'||all.length!==(a.doubleStrike?2:1)||
     all[0]?.windowId!==0||all[0].tick!==first||!['left','right'].includes(all[0].hand))return null;
   if(a.doubleStrike){
-   if(comboDuration!==null&&(!Number.isSafeInteger(comboDuration)||a.endTick!==a.startTick+comboDuration+extra))return null;
-   if(comboSecondContact!==null&&(!Number.isSafeInteger(comboSecondContact)||all[1]?.tick!==a.startTick+comboSecondContact))return null;
+   if(comboDuration!==null&&(!Number.isSafeInteger(comboDuration)||a.endTick!==a.startTick+comboDuration+extra-lead))return null;
+   if(comboSecondContact!==null&&(!Number.isSafeInteger(comboSecondContact)||all[1]?.tick!==a.startTick+comboSecondContact-lead))return null;
    const second=all[1],nextStart=first+w.followThrough+1;
    if(second?.windowId!==1||second.hand===all[0].hand||!['left','right'].includes(second.hand)||
      !Number.isSafeInteger(second.tick)||second.tick-nextStart<2||a.endTick<=second.tick+w.followThrough+1)return null;
    if(tick>=nextStart){windowId=1;start=nextStart;contact=second.tick;}else hasNext=true;
-  }else if(a.endTick!==a.startTick+w.duration+extra)return null;
+  }else if(a.endTick!==a.startTick+w.duration+extra-lead)return null;
   if(a.windowId!==windowId||a.hand!==all[windowId].hand||a.contactTick!==contact)return null;
  }
  const expected=tick<contact?'windup':tick===contact?'contact':tick<=contact+w.followThrough?'followThrough':'recovery';
@@ -57,6 +60,7 @@ export function sampleGauntletWindow(a,tick,w,earthExtra=0,{allowZeroEarth=false
 // Never infer a different duration from a short/invalid attack snapshot.
 export function sampleGauntletWindowForSnapshot(snapshot,w){
  const a=snapshot?.player?.attack;if(!a)return null;
+ if((a.counterLeadTicks??0)>0&&snapshot.counter?.style!=='riposte')return null;
  const profile=snapshot.balanceProfile??'baseline';
  if(!['baseline','masteryTrial'].includes(profile))return null;
  const earth=snapshot.elements?.find(e=>e.id==='earth');
@@ -82,7 +86,7 @@ export function sampleBridgeboundDefense(previous,{player,tick,phase,reduced=fal
  const k=effective*(reduced?.35:1);
  return {state:{tick,target,weight},guardReady,wardReady,weight:effective,bodyY:-.4*k,pitch:-.035*k,wristOffsets:[[ -.035*k,.055*k,.025*k],[.035*k,.055*k,.025*k]]};
 }
-export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,anchors,reactionState=null,idleHeading=0,scale=1,reduced=false,speed=0,world=Infinity,weightedChoreography=false,observedLocomotion=false,boundedFootwork=false,smoothAttackTurn=false}={}){
+export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,anchors,reactionState=null,idleHeading=0,scale=1,reduced=false,speed=0,world=Infinity,weightedChoreography=false,observedLocomotion=false,boundedFootwork=false,smoothAttackTurn=false,guardedGait=false}={}){
   // Approved A01/A02 V1 read-only adapter. Unknown version/technique is unsupported.
   if(snapshot?.mode!=='bridgebound'||snapshot.version!==1||snapshot.weaponId!=='warGauntlets'||rules?.mode!=='bridgebound'||rules.version!==1||rules.weapon?.attackId!=='gauntletStraight')return null;
   if(snapshot.status!=='running')return null;
@@ -103,9 +107,12 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
   if(typeof observedLocomotion!=='boolean'||!reset&&Boolean(previous?.observedLocomotion)!==observedLocomotion)return null;
   if(typeof boundedFootwork!=='boolean'||boundedFootwork&&!observedLocomotion||!reset&&Boolean(previous?.boundedFootwork)!==boundedFootwork)return null;
   if(typeof smoothAttackTurn!=='boolean'||smoothAttackTurn&&!observedLocomotion||!reset&&Boolean(previous?.smoothAttackTurn)!==smoothAttackTurn)return null;
+  if(typeof guardedGait!=='boolean'||guardedGait&&!observedLocomotion||!reset&&Boolean(previous?.guardedGait)!==guardedGait)return null;
   const motion=observedLocomotion?sampleWarriorLocomotion(reset?null:previous?.locomotion,{runId,tick,x:player.position.x,z:player.position.y,heading,attack:a??null,reduced,smoothAttackTurn}):null;
   if(observedLocomotion&&!motion)return null;
   if(motion)heading=motion.frame.heading;
+  const gait=guardedGait?sampleWarriorGait(reset?null:previous?.gait,{runId,tick,x:player.position.x,z:player.position.y,attack:a??null,motion:motion.frame,reduced}):null;
+  if(guardedGait&&!gait)return null;
   const defense=sampleBridgeboundDefense(reset?null:previous?.defense,{player,tick,phase:a?.phase??null,reduced});
   const poseVariant=a?.doubleStrike===true&&windowId===1?'followup':'standard';
   const poseInput={phase,progress,hand,reduced,variant:poseVariant};
@@ -116,7 +123,7 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
   if(element==='earth')cue.bodyY-=.35*accent*(reduced?.35:1);
   if(element==='fire')cue.pitch+=.025*accent*(reduced?.35:1);
   cue.bodyY+=defense.bodyY+(motion?.frame.bodyY??0);cue.pitch+=defense.pitch+(motion?.frame.pitch??0);cue.roll+=motion?.frame.roll??0;
-  cue.wrists=cue.wrists.map((v,i)=>v.map((n,k)=>n+defense.wristOffsets[i][k]));
+  cue.wrists=cue.wrists.map((v,i)=>v.map((n,k)=>n+defense.wristOffsets[i][k]+(gait?.frame.wrists[i][k]??0)));
   // Existing C render-frame contract supports pitch/roll but not torso yaw.
   // Do not silently rotate the torso or root independently of the sockets.
   const reaction=sampleBridgeboundReaction(reactionState,{runId,tick,actorId:0,heading,reduced,committed:!!a&&a.phase!=='recovery'});
@@ -130,8 +137,8 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
     ...posture,x:player.position.x,z:player.position.y,heading,scale,time:tick*rules.tickSeconds,
     world,speed:motion?.frame.speed??speed,stance:motion?.frame.stance,reduced,paused:snapshot.paused===true,handTargets,...(boundedFootwork?{footSolver:stepWarriorFeet}:{})
   });
-  return {state:{runId,tick,kinematics:solved.state,defense: defense.state,...(weightedChoreography?{weightedChoreography:true}:{}),...(motion?{observedLocomotion:true,locomotion:motion.state}:{}),...(boundedFootwork?{boundedFootwork:true}:{}),...(smoothAttackTurn?{smoothAttackTurn:true}:{})},frame:{
+  return {state:{runId,tick,kinematics:solved.state,defense: defense.state,...(weightedChoreography?{weightedChoreography:true}:{}),...(motion?{observedLocomotion:true,locomotion:motion.state}:{}),...(boundedFootwork?{boundedFootwork:true}:{}),...(smoothAttackTurn?{smoothAttackTurn:true}:{}),...(gait?{guardedGait:true,gait:gait.state}:{})},frame:{
     body:posture.body,heading,arms:solved.pose.arms,legs:solved.pose.legs,unreachable:solved.pose.unreachable,
-    element,guardReady:defense.guardReady,wardReady:defense.wardReady,defenseWeight:defense.weight,reactionEventId:reaction?.eventId??null,attackId:a?.id??null,windowId,hand:a?.hand??null,phase:a?.phase??null,posePhase:phase,poseProgress:progress,poseVariant,...(motion?{locomotion:motion.frame}:{})
+    element,guardReady:defense.guardReady,wardReady:defense.wardReady,defenseWeight:defense.weight,reactionEventId:reaction?.eventId??null,attackId:a?.id??null,windowId,hand:a?.hand??null,phase:a?.phase??null,posePhase:phase,poseProgress:progress,poseVariant,...(motion?{locomotion:motion.frame}:{}),...(gait?{gait:gait.frame}:{})
   }};
 }
