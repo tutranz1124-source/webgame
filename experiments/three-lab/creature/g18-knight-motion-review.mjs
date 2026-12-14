@@ -29,6 +29,43 @@ function intent(s,i){
 function bones(root){const result=[];root.traverse(o=>{if(o.isBone)result.push(o);});return result;}
 function pose(b){return b.map(o=>[...o.position.toArray(),...o.quaternion.toArray()]);}
 const capture=()=>renderer.domElement.toDataURL('image/png');
+// Exercise states not guaranteed to occur in the natural paired run.
+// Synthetic frames here are isolated visual inputs, never gameplay events.
+function transitionReview(weapon){
+ const l=lease(),driver=createReforgedKnightDriver(l),b=bones(l.root),initial=createReforgedPresentation(make(weapon).snapshot());
+ const root=b.find(x=>x.name==='root'),rootBefore=pose([root]);
+ const moving=(tick,velocity,speed=48,extra={})=>({...initial,tick,runId:'g18-b-transition-'+weapon,paused:false,status:'running',receipts:[],
+  hero:{...initial.hero,attack:null,guarding:false,warding:false,velocity,speed,facing:{x:1,y:0}},...extra});
+ const step=f=>driver.step({frame:f,facing:{x:1,y:0}});
+ const forward={x:1,y:0},left={x:0,y:1},still={x:0,y:0};
+ let state=step(moving(0,forward));
+ for(let tick=1;tick<=12;tick++)state=step(moving(tick,forward));
+ const before=state.gaitSamples[KNIGHT_CLIPS.run];
+ const switched=step(moving(13,left)),later=step(moving(14,left));
+ const shared=s=>Math.abs(s.gaitSamples[KNIGHT_CLIPS.run]-s.gaitSamples[KNIGHT_CLIPS.left])<1e-8;
+ const delta=(a,b)=>((b-a)%1+1)%1;
+ assert(switched.clip===KNIGHT_CLIPS.left&&shared(switched)&&shared(later),'outgoing and incoming gaits must share stride phase');
+ assert(delta(before,switched.stridePhase)>0&&delta(switched.stridePhase,later.stridePhase)>0,'gait froze during crossfade');
+ assert(switched.weights[KNIGHT_CLIPS.run]>0&&later.weights[KNIGHT_CLIPS.left]>switched.weights[KNIGHT_CLIPS.left],'direction fade weights');
+ const stopped=step(moving(15,still,0)),stopping=step(moving(16,still,0));
+ assert(delta(later.stridePhase,stopped.gaitSamples[KNIGHT_CLIPS.left])>0&&delta(stopped.gaitSamples[KNIGHT_CLIPS.left],stopping.gaitSamples[KNIGHT_CLIPS.left])>0,'outgoing gait froze on stop');
+ const frozen=pose(b);
+ assert(step({...moving(16,still,0),paused:true})===stopping,'same-tick pause changed driver');
+ same(pose(b),frozen,'pause changed skeleton');
+ const injury=moving(17,still,0);
+ injury.receipts=[{positiveImpact:true,targetId:injury.hero.id,sourcePosition:{x:0,y:-1},targetPosition:{x:0,y:0}}];
+ const hurt=step(injury);assert(hurt.mode==='hurt'&&hurt.clip===KNIGHT_CLIPS.hitB,'directional hurt pose');
+ const death=moving(18,still,0);death.hero={...death.hero,hp:0};death.status='terminal';
+ const terminal=step(death);assert(terminal.mode==='death'&&terminal.normalizedTime===1&&terminal.weights[KNIGHT_CLIPS.death]===1,'terminal pose');
+ const finalPose=pose(b);assert(finalPose.flat().every(Number.isFinite),'terminal nonfinite');
+ assert(JSON.stringify(finalPose)!==JSON.stringify(frozen),'terminal pose did not change');
+ assert(step(death)===terminal,'terminal same-tick changed driver');
+ same(pose(b),finalPose,'terminal pose drift');
+ driver.reset();const restart=step(moving(0,forward));assert(restart.mode==='loop'&&restart.stridePhase===0,'reset leaked terminal/stride state');
+ same(pose([root]),rootBefore,'transition root transform changed');
+ driver.dispose();driver.dispose();l.mixer.uncacheRoot(l.root);
+ return {switchPhase:switched.stridePhase,nextPhase:later.stridePhase,stopPhase:stopped.gaitSamples[KNIGHT_CLIPS.left],hurt: hurt.clip,terminal:terminal.clip,reset:true};
+}
 window.g18BReview=async weapon=>{
  const a=lease(),b=lease(),bs=bones(a.root),other=bones(b.root);
  assert(bs.length===41&&other.length===41&&bs[0]!==other[0],'independent skeletons');
@@ -70,7 +107,8 @@ window.g18BReview=async weapon=>{
  same(pose(other),restOther,'clone cross-talk');same(pose([rootBone]),rootPose,'root transform changed');
  renderer.render(scene,camera);assert(renderer.info.render.calls>0,'no WebGL draws');images.final=capture();
  window.g18BImages=images;
- const result={weapon,ticks:s.tick,hp:s.player.hp,xp:s.xp,hits,contacts,windows:[...windows],used:[...used],contactClips:[...contactClips],clawOverlays:[...clawOverlays],secondary,checkpoints,changed,displayedFrames:fps,webgl2:renderer.capabilities.isWebGL2,elapsedMs:performance.now()-begin};
+ const transitions=transitionReview(weapon);
+ const result={weapon,transitions,ticks:s.tick,hp:s.player.hp,xp:s.xp,hits,contacts,windows:[...windows],used:[...used],contactClips:[...contactClips],clawOverlays:[...clawOverlays],secondary,checkpoints,changed,displayedFrames:fps,webgl2:renderer.capabilities.isWebGL2,elapsedMs:performance.now()-begin};
  driver.dispose();a.mixer.uncacheRoot(a.root);scene.remove(a.root);return result;
 };
 window.g18BReady=true;
