@@ -4,10 +4,11 @@ const MAX_VOICES=4;
 const presets=Object.freeze({
  punch:[.15,115,48,.30,.48],followup:[.19,145,41,.39,.50],bite:[.18,92,38,.55,.40],
  guard:[.16,430,100,.24,.36],ward:[.23,260,56,.44,.42],guardWard:[.25,340,48,.42,.44],
- infernoFist:[.32,170,36,.70,.44],seismicFist:[.36,85,26,.48,.50],defeat:[.32,100,31,.20,.42]
+ infernoFist:[.32,170,36,.70,.44],seismicFist:[.36,85,26,.48,.50],defeat:[.32,100,31,.20,.42],bladeSlash:[.16,680,155,.68,.33],clawRake:[.12,410,92,.82,.36],clawFollowup:[.14,510,115,.86,.40],heavyThud:[.20,105,34,.36,.53]
 });
-export function contactSound(e){
+export function contactSound(e,{feelFirst=false}={}){
  if(e?.kind!=='contact'||!['hit','fatal'].includes(e.result)||!Number.isFinite(e.hpDamage)||e.hpDamage<=0)return null;
+ if(feelFirst&&e.sourceId===0&&e.targetId>0){if(e.definitionId==='bladeCrossCut'&&e.windowId===0)return 'bladeSlash';if(e.definitionId==='clawRake'&&[0,1].includes(e.windowId))return e.windowId===1?'clawFollowup':'clawRake';if(e.definitionId==='gauntletStraight'&&e.windowId===0&&e.hpDamage>=28)return 'heavyThud';}
  if(e.sourceId===0&&e.targetId>0&&e.definitionId==='gauntletStraight')return e.windowId===1?'followup':e.windowId===0?'punch':null;
  if(e.targetId===0&&e.sourceId>0&&e.definitionId==='crawlerBite'){
    if(e.result==='fatal')return 'defeat';
@@ -28,7 +29,7 @@ export function synthCombatSound(kind,sampleRate){
    noiseState^=noiseState<<13;noiseState^=noiseState>>>17;noiseState^=noiseState<<5;
    const noise=(noiseState>>>0)/2147483648-1;
    low+=.14*(noise-low);
-   const metal=kind==='guard'||kind==='guardWard';
+   const metal=['guard','guardWard','bladeSlash'].includes(kind);
    const tone=.72*Math.sin(phase)+.28*Math.sin(phase*(metal?2.71:1.5));
    const envelope=Math.min(1,t/.004)*Math.min(1,(duration-t)/.018)*Math.exp(-5*u);
    samples[i]=Math.max(-.5,Math.min(.5,level*envelope*((1-noiseMix)*tone+noiseMix*(.55*low+.45*noise))));
@@ -37,7 +38,7 @@ export function synthCombatSound(kind,sampleRate){
  samples[0]=0;samples[count-1]=0;
  return samples;
 }
-export function createCombatAudio({createContext=()=>new (globalThis.AudioContext??globalThis.webkitAudioContext)()}={}){
+export function createCombatAudio({feelFirst=false,createContext=()=>new (globalThis.AudioContext??globalThis.webkitAudioContext)()}={}){
  let context=null,master=null,enabled=false,volume=.5,disposed=false,unavailable=false,runId=null,signature=null,cursor=0,played=0,dropped=0,muted=0,paused=false;
  const buffers=new Map(),voices=new Set(),counts={};
  function stop(){for(const v of [...voices]){voices.delete(v);v.onended=null;try{v.stop();}catch{}try{v.disconnect();}catch{}}}
@@ -84,7 +85,7 @@ export function createCombatAudio({createContext=()=>new (globalThis.AudioContex
    cursor=n.state.cursor;
    // A signature replaces its originating ordinary hit sound, not a second fake hit.
    const origins=new Set(n.released.map(r=>r.originEventId));
-   const cues=fresh.filter(e=>!origins.has(e.eventId)).map(contactSound).filter(Boolean);
+   const cues=[],windows=new Set();for(const e of fresh){if(origins.has(e.eventId))continue;const kind=contactSound(e,{feelFirst:typeof feelFirst==='function'?!!feelFirst():!!feelFirst});if(!kind)continue;if(['bladeSlash','clawRake','clawFollowup'].includes(kind)){const key=e.attackId+':'+e.windowId;if(windows.has(key))continue;windows.add(key);}cues.push(kind);}
    for(const r of n.released)cues.push(r.signature);
    // Priority for distinct signature/defense cues if a multi-step frame exhausts voices.
    cues.sort((a,b)=>(priority(b)-priority(a)));for(const k of cues)play(k);
