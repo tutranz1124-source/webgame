@@ -52,7 +52,8 @@ function packExactGeometry(g){
  result.setIndex(new THREE.BufferAttribute(new Index(indices),1));
  return result;
 }
-export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=true}={}){
+export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=true,bodyScale=1}={}){
+ if(!Number.isFinite(bodyScale)||bodyScale<.8||bodyScale>1.1)throw RangeError('Invalid visual bodyScale');
  if(!weapons.includes(weaponId))throw RangeError('Unknown starter art');
  // Normalize in actor-local space; reject transformed parents instead of silently mixing spaces.
  if(root.parent)throw Error('Decorate detached Knight clone before attaching to actor');
@@ -72,7 +73,9 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
   });
   const body=visibleBounds(root),fallback=visibleBounds(fallbackRoot),height=fallback.max.y-fallback.min.y,sourceHeight=body.max.y-body.min.y;
   if(!(height>0&&sourceHeight>0))throw Error('Invalid body normalization');
-  root.scale.multiplyScalar(height/sourceHeight);root.updateWorldMatrix(true,true);
+  // Visual-only uniform body/socket scaling, before grounding and driver creation.
+  const targetHeight=height*bodyScale;
+  root.scale.multiplyScalar(targetHeight/sourceHeight);root.updateWorldMatrix(true,true);
   const grounded=visibleBounds(root);root.position.y-=grounded.min.y;root.updateWorldMatrix(true,true);
   const metal=own(new THREE.MeshStandardMaterial({color:0x3f5361,metalness:.74,roughness:.38}));
   const edge=own(new THREE.MeshStandardMaterial({color:0xa9c1c9,metalness:.83,roughness:.27}));
@@ -129,6 +132,6 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
    }
    batchSocket(g);
   }
-  return Object.freeze({weaponId,root,dispose,diagnostics:()=>({bodyHeight:height,sourceHeight,scale:height/sourceHeight,sourceSockets:['handslot.l','handslot.r'],authoredWeaponMeshes,weaponMeshes:generated.reduce((n,g)=>n+g.children.length,0),packedBatches,weaponGeometryBytes:generated.reduce((n,g)=>n+g.children.reduce((bytes,m)=>bytes+geometryBytes(m.geometry),0),0),stockPropsHidden:props.every(p=>!root.getObjectByName(p).visible),disposed})});
+  return Object.freeze({weaponId,root,dispose,diagnostics:()=>({bodyHeight:targetHeight,referenceBodyHeight:height,bodyScale,sourceHeight,scale:targetHeight/sourceHeight,sourceSockets:['handslot.l','handslot.r'],authoredWeaponMeshes,weaponMeshes:generated.reduce((n,g)=>n+g.children.length,0),packedBatches,weaponGeometryBytes:generated.reduce((n,g)=>n+g.children.reduce((bytes,m)=>bytes+geometryBytes(m.geometry),0),0),stockPropsHidden:props.every(p=>!root.getObjectByName(p).visible),disposed})});
  }catch(e){dispose();throw e;}
 }
