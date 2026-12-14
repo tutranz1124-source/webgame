@@ -1,4 +1,5 @@
 import {G21Encounters,G21_ENCOUNTER_CONFIG,type G21Hazard,type G21HazardEvent} from './bridgebound-g21-encounters.ts';
+import type {CampLoadout} from './bridgebound-camp.ts';
 import {IdleProgression,type IdleInput,type IdleEvent} from './bridgebound-idle.ts';
 import {G22Expedition,g22ModifierAt,type G22Event,type G22Modifier,type G22Purchase} from './bridgebound-g22.ts';
 import type {G21Loadout} from './bridgebound-g21-meta.ts';
@@ -394,7 +395,7 @@ export class BridgeboundRun {
   private ratingNextDecay=0;
   private guardianCommitments=0;
   private readonly playtestKnockbackTicks=new WeakMap<Actor,number>();
-  constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady',counterStyle:BridgeboundCounterStyle='classic',balanceProfile:BridgeboundBalanceProfile='baseline',pacingProfile:BridgeboundPacingProfile='baseline',finaleProfile:BridgeboundFinaleProfile='none',weaponId:WeaponId='warGauntlets',weaponProgression:'none'|'skillTrial'='none',weaponOpening:WeaponOpeningProfile='baseline',specializationProfile:WeaponSpecializationProfile='none',g16:G16Profile|null=null,blessingPolicy:BlessingPolicy='balanced',playtestFeel=false,combatEvolution=false,contentProgression=false,loadout?:G21Loadout,expeditionContent=false,idleProgression=false) {
+  constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady',counterStyle:BridgeboundCounterStyle='classic',balanceProfile:BridgeboundBalanceProfile='baseline',pacingProfile:BridgeboundPacingProfile='baseline',finaleProfile:BridgeboundFinaleProfile='none',weaponId:WeaponId='warGauntlets',weaponProgression:'none'|'skillTrial'='none',weaponOpening:WeaponOpeningProfile='baseline',specializationProfile:WeaponSpecializationProfile='none',g16:G16Profile|null=null,blessingPolicy:BlessingPolicy='balanced',playtestFeel=false,combatEvolution=false,contentProgression=false,loadout?:G21Loadout,expeditionContent=false,idleProgression=false,camp?:CampLoadout) {
     if(g16!==null&&!Object.hasOwn(G16_PROFILES,g16))throw new RangeError('Invalid G16 profile');
     if(typeof playtestFeel!=='boolean'||playtestFeel&&(g16!=='g17OpenCrossing'||!Object.hasOwn(G18_PLAYTEST_FEEL.knockback,weaponId)))throw new RangeError('Playtest feel tuning requires an Open Crossing starter');
     this.playtestFeel=playtestFeel;
@@ -405,7 +406,9 @@ export class BridgeboundRun {
     if(expeditionContent&&!this.content)throw new RangeError('G22 requires G21');
     this.expedition=expeditionContent?new G22Expedition(seed):null;
     if(idleProgression&&!this.expedition)throw new RangeError('Idle progression requires G22');
-    this.idle=idleProgression?new IdleProgression(R.player.hp):null;
+    if(camp!==undefined&&!idleProgression)throw new RangeError('Camp requires idle progression');
+    this.idle=idleProgression?new IdleProgression(R.player.hp,seed,camp):null;
+    if(camp!==undefined)this.hero.hp=this.maxHeroHp();
     this.encounters=contentProgression?new G21Encounters():null;
     if(!validPolicy(blessingPolicy))throw new RangeError('Invalid blessing policy');
     if(g16!==null&&G16_PROFILES[g16].blessings&&practiceFinale(finaleProfile))throw new RangeError('Blessings unavailable in guardian practice');
@@ -654,7 +657,7 @@ export class BridgeboundRun {
     if(this.combatEvolution&&this.masteryCharge>0&&this.tick>=this.masteryUntil)this.clearMastery();
     if(this.g16!==null)this.movementPrevious=new Map([[0,copy(this.hero.position)],...this.actors.filter(a=>a.state==='active').map(a=>[a.id,copy(a.position)] as [number,Vec])]);
     if(this.counterOriginEventId!==null&&this.tick>=this.counterUntil){this.counterOriginEventId=null;this.counterUntil=0;}
-    if(this.idle&&input.idle?.runId===this.runId)this.idle.command(input.idle,this.availablePoints(),e=>this.emit(e));
+    if(this.idle&&input.idle?.runId===this.runId){this.idle.command(input.idle,this.availablePoints(),e=>this.emit(e));this.hero.hp=Math.min(this.hero.hp,this.maxHeroHp());}
     this.purchase(input.purchase);
     this.purchaseTrial(input.weaponPurchase);
     this.purchaseSpecialization(input.specialize);
