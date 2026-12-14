@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {BridgeboundRun,BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS} from '../src/core/bridgebound.ts';
 import {BRIDGEBOUND_WEAPON_ROSTER as roster} from '../src/core/bridgebound-weapon-roster.ts';
-import {GRAND_CROSSING_BOUNDS,G16_COMBAT,G16_BLESSINGS,g16Reach,g16Mitigation,chooseBlessing} from '../src/core/bridgebound-g16.ts';
+import {WEAPON_SKILL_TRIAL,weaponSkillRules} from '../src/core/bridgebound-weapon-skills.ts';
+import {GRAND_CROSSING_BOUNDS,G16_COMBAT,G16_BLESSINGS,g16Reach,g16Mitigation,chooseBlessing,g16WeaponSkillRules} from '../src/core/bridgebound-g16.ts';
 const make=(id='warGauntlets',profile='grandCrossing',policy='balanced')=>new BridgeboundRun('test',0,'breach','riposte','viabilityTrial','momentumTrial','none',id,id==='warGauntlets'?'none':'skillTrial',id==='warGauntlets'?'baseline':'midgameTrial',id==='warGauntlets'?'none':'specializationTrial',profile,policy);
 const fixture=(run,x,y,hp=36,id=999)=>{
  const a={id,species:'abyssCrawler',hp,position:{x,y},state:'active',stageTick:0,queuedTick:0,anchor:null,attempts:1,attack:null,staggerUntil:100000,staggerUsed:false,burn:null,preferredAnchor:null,siegeOrderId:null,role:'pursuer',flankSign:1,readySince:null};run.actors.push(a);return a;
@@ -130,4 +131,28 @@ test('hammer calibration is opt-in, locks reduced starter damage and preserves e
   const a=make(id),b=make(id,'grandCrossingHammerTrial');
   for(let i=0;i<1800;i++){assert.deepEqual(a.step(),b.step());const x=a.snapshot(),y=b.snapshot();assert.deepEqual(x,{...y,g16:{...y.g16,profile:'grandCrossing'}});}
  }
+});
+
+test('profile-aware historical rule factory preserves legal variants, exact old rules and committed hammer damage',()=>{
+ let variants=0;
+ for(const [id,nodes] of Object.entries(WEAPON_SKILL_TRIAL)){
+  for(let mask=0;mask<(1<<nodes.length);mask++){
+   const owned=new Set(nodes.filter((_,i)=>mask&(1<<i)).map(n=>n.id));
+   if(nodes.some(n=>owned.has(n.id)&&n.requires&&!owned.has(n.requires)))continue;
+   for(const opening of ['baseline','starterTrial','midgameTrial']){
+    const specs=opening!=='baseline'&&owned.size===nodes.length?[null,'assault','resolve']:[null];
+    for(const specialization of specs){
+     const base=weaponSkillRules(id,owned,opening,specialization);
+     assert.deepEqual(g16WeaponSkillRules(id,owned,opening,specialization,null),base);
+     assert.deepEqual(g16WeaponSkillRules(id,owned,opening,specialization,'grandCrossing'),base);
+     const calibrated=g16WeaponSkillRules(id,owned,opening,specialization,'grandCrossingHammerTrial');
+     assert.deepEqual(calibrated,{...base,damage:base.damage-(id==='warhammer'&&opening!=='baseline'?4:0)});
+     assert.ok(Object.isFrozen(calibrated));variants++;
+    }
+   }
+  }
+ }
+ assert.ok(variants>100);
+ assert.throws(()=>g16WeaponSkillRules('warhammer',new Set(),'midgameTrial',null,'bad'),RangeError);
+ assert.throws(()=>g16WeaponSkillRules('warhammer',new Set(['crushingMomentum']),'midgameTrial',null,'grandCrossingHammerTrial'),RangeError);
 });
