@@ -1,7 +1,7 @@
-name: G15 P2 local playtest report review
+name: G15 P2 forged host and report review
 on:
   push:
-    branches: [dev/g15-d-p2-playtest-report-review]
+    branches: [dev/g15-d-p2-forged-host-review]
 permissions:
   contents: read
 jobs:
@@ -27,12 +27,20 @@ jobs:
         run: |
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "101647b528118db92dab517c3710391de102c9d972357d5b60dadc7df8d579d0"
           test "$(git rev-parse FETCH_HEAD)" = "101647b528118db92dab517c3710391de102c9d972357d5b60dadc7df8d579d0"
-          git diff --exit-code "101647b528118db92dab517c3710391de102c9d972357d5b60dadc7df8d579d0" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml' ':(exclude)bridgebound/P2_PLAYTEST.md' ':(exclude)bridgebound/playtest-report.mjs' ':(exclude)bridgebound/playtest-report.test.mjs' ':(exclude)bridgebound/run-hud.css' ':(exclude)bridgebound/simulation-review.html' ':(exclude)bridgebound/simulation-review.mjs' ':(exclude)scripts/g15-playtest-report-browser.mjs'
+          git diff --exit-code "101647b528118db92dab517c3710391de102c9d972357d5b60dadc7df8d579d0" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml' ':(exclude)bridgebound/P2_PLAYTEST.md' ':(exclude)bridgebound/playtest-report.mjs' ':(exclude)bridgebound/playtest-report.test.mjs' ':(exclude)bridgebound/run-hud.css' ':(exclude)bridgebound/simulation-review.html' ':(exclude)bridgebound/simulation-review.mjs' ':(exclude)scripts/g15-playtest-report-browser.mjs' ':(exclude)bridgebound/P2_PLAYTEST.md' ':(exclude)bridgebound/arena-review.mjs' ':(exclude)bridgebound/run-hud.css' ':(exclude)bridgebound/simulation-review.html' ':(exclude)bridgebound/simulation-review.mjs' ':(exclude)bridgebound/warrior-presentation.mjs' ':(exclude)bridgebound/warrior-presentation.test.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-equipment-bank.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-warrior-art.mjs' ':(exclude)scripts/g15-forged-host-browser.mjs'
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "3e85f9d11931eff8fceec325c82aa7a9459c3066e1fedbc34f049acd64830544"
           test "$(git rev-parse FETCH_HEAD)" = "3e85f9d11931eff8fceec325c82aa7a9459c3066e1fedbc34f049acd64830544"
-          git diff --exit-code "3e85f9d11931eff8fceec325c82aa7a9459c3066e1fedbc34f049acd64830544" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml'
-      - name: Verify approved C18 warrior art
-        run: test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-art.mjs)" = "18ffefa9e9091aa346e43f454514167b8fb54b94fcfbe9ac5aea22e3fccae9fe"
+          git diff --exit-code "3e85f9d11931eff8fceec325c82aa7a9459c3066e1fedbc34f049acd64830544" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml' ':(exclude)bridgebound/P2_PLAYTEST.md' ':(exclude)bridgebound/arena-review.mjs' ':(exclude)bridgebound/run-hud.css' ':(exclude)bridgebound/simulation-review.html' ':(exclude)bridgebound/simulation-review.mjs' ':(exclude)bridgebound/warrior-presentation.mjs' ':(exclude)bridgebound/warrior-presentation.test.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-equipment-bank.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-warrior-art.mjs' ':(exclude)scripts/g15-forged-host-browser.mjs'
+      - name: Verify exact D forged host and approved C V2 boundary
+        run: |
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "1a0c9681fd4a51f91c38f2e0f1ad29196f4458c814e323c40327ce038afdca79"
+          test "$(git rev-parse FETCH_HEAD)" = "1a0c9681fd4a51f91c38f2e0f1ad29196f4458c814e323c40327ce038afdca79"
+          git diff --exit-code "1a0c9681fd4a51f91c38f2e0f1ad29196f4458c814e323c40327ce038afdca79" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml' ':(exclude)bridgebound/P2_PLAYTEST.md' ':(exclude)bridgebound/arena-review.mjs' ':(exclude)bridgebound/run-hud.css' ':(exclude)bridgebound/simulation-review.html' ':(exclude)bridgebound/simulation-review.mjs' ':(exclude)bridgebound/warrior-presentation.mjs' ':(exclude)bridgebound/warrior-presentation.test.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-equipment-bank.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-warrior-art.mjs' ':(exclude)scripts/g15-forged-host-browser.mjs'
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "ba43bf60a10583e9677697b511c1682fb0abac4f223c7435ea67186296b1bb15"
+          test "$(git rev-parse FETCH_HEAD)" = "ba43bf60a10583e9677697b511c1682fb0abac4f223c7435ea67186296b1bb15"
+          git diff --exit-code "ba43bf60a10583e9677697b511c1682fb0abac4f223c7435ea67186296b1bb15" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml'
+      - name: Verify approved C V2 warrior art
+        run: test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-art.mjs)" = "50a5d4daddfe84161692b5f7815fd0fdacf67c13820068005365510685800d66"
       - name: Verify exact approved A18 source and geometry
         run: |
           test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = "5f9e9ae20f961968f77ebb3730e27d257ae06f30f9d337bc729cb4c1663d6045"
@@ -51,7 +59,7 @@ jobs:
           test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/weapon-choreography.mjs)" = "d8e341109c01dab9ecc18bd99cb0007a3e582d92ddae3152f6cbafba2807c082"
           test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/ik.mjs)" = "0f9834050ee3ffe350f605e46dab2552df27436c3865ce18c15c6fb386b070c2"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-model.mjs)" = "5d40c3b394238c43350d9eca347cb0a8005e06351f7fcbe814a3e88a75558b62"
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-equipment-bank.mjs)" = "854409b65790fced74aff080048dfbaeeb4d9c6dfbe6ade9b78deb2113b079c3"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-equipment-bank.mjs)" = "d129d3831d63a4a6879d275edf669d7021171bf29ab718ecd9cb06ef9724d572"
           test "$(git rev-parse HEAD:experiments/three-lab/world/bridgebound-stone-bridge.mjs)" = "b71fc303a6ef28d542510bcd447759acb60c182e252d613727af494b448e26a1"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/hero-render-frame.mjs)" = "9453ab13aedc3127ba62ac73697c4089184f630657e110c1923c2f75f7024eb7"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/hero-humanoid-study.mjs)" = "74b63e4e5e58d01287990003969c9755a8ceb87a49af8560df6ea0bd943827d5"
@@ -124,6 +132,7 @@ jobs:
           node scripts/g15-packaged-playtest-browser.mjs
           node scripts/g15-performance-browser.mjs
           node scripts/g15-playtest-report-browser.mjs
+          node scripts/g15-forged-host-browser.mjs
       - name: Upload isolated P2 artifact (review only)
         uses: actions/upload-artifact@v4
         with:
