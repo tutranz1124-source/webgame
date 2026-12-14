@@ -12,7 +12,8 @@ import {advanceBridgeboundReactions as reactions} from './animation/bridgebound-
 import {bridgeboundWarriorAnchors,BRIDGEBOUND_WARRIOR_JOINTS as joints} from './bridgebound-warrior-model.mjs';
 import {grandCrossingSnapshotInput} from '../world/bridgebound-grand-crossing-snapshot.mjs';
 import {grandCrossingLayout} from '../world/bridgebound-grand-crossing.mjs';
-export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,earned=false,compareCrawlerCompact=false,profile='grandCrossing',compareContactAlignment=false,compareHammerSideCarry=false,heldoutManual=false,heldoutSurvival=false,compareCrawlerContinuous=false,feelFirstPreview=false},visit){
+export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,earned=false,compareCrawlerCompact=false,profile='grandCrossing',compareContactAlignment=false,compareHammerSideCarry=false,heldoutManual=false,heldoutSurvival=false,compareCrawlerContinuous=false,feelFirstPreview=false,compareFeelFirst=false},visit){
+ if(compareFeelFirst&&(!feelFirstPreview||!compareCrawlerContinuous||!['warGauntlets','dualBlades','claws'].includes(id)||compareContactAlignment||compareHammerSideCarry))throw RangeError('Feel First needs exact reference starter paired replay');
  if(compareHammerSideCarry&&(id!=='warhammer'||compareContactAlignment))throw RangeError('Side carry is an exclusive hammer comparison');
  if(heldoutManual&&(!earned||profile!=='grandCrossingHammerTrial'||seed!==1))throw RangeError('Exact held-out seed1 earned manual profile required');
  if(heldoutSurvival&&(!earned||profile!=='grandCrossingHammerTrial'||seed!==7||heldoutManual))throw RangeError('Exact held-out seed7 earned survival profile required');
@@ -27,7 +28,7 @@ export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,ea
  if(earned&&!g&&!variants?.length)throw Error('Missing historical legal variants');
  const start=run.snapshot(),world=grandCrossingSnapshotInput(start),layout=grandCrossingLayout(world.bounds,world.anchors,{style:world.style??'grandCrossing'}),anchors=bridgeboundWarriorAnchors();
  if(layout.area!==(profile==='g17OpenCrossing'?151200:96000))throw Error('Actual G16 arena required');
- let previous=null,alignedPrevious=null,rx=null,enemies=new Map(),compactEnemies=new Map(),prior=start;
+ let previous=null,feelPrevious=null,alignedPrevious=null,rx=null,enemies=new Map(),compactEnemies=new Map(),prior=start;
  for(let i=0;i<horizon;i++){
   let input=i<240?{autoEngage:false,movement:{x:Math.cos(Math.floor(i/60)*Math.PI/2),y:Math.sin(Math.floor(i/60)*Math.PI/2)}}:{autoEngage:true};
   if(earned){const skill=g?['doubleStrike','ironGuard','resonantImpact','counterPunch'].find(k=>prior.skills.some(s=>s.id===k&&s.available)):prior.weaponSkills?.find(s=>s.available)?.id;
@@ -41,16 +42,17 @@ export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,ea
   const q=id==='warGauntlets'?gauntlet(previous,{...args,weightedChoreography:true,observedLocomotion:true,boundedFootwork:true,smoothAttackTurn:true,guardedGait:true}):arsenal(previous,earned?{...args,skillChoreography:true,g16SkillVariants:variants}:args);
   if(!q)throw Error('Rejected hero pose '+id+' '+snapshot.tick);previous=q.state;
   const frame=id==='warGauntlets'?{...q.frame,weaponId:id,root:[snapshot.player.position.x,0,snapshot.player.position.y]}:q.frame;
-  let aligned=null;
+  let aligned=null,authored=null;
+  if(compareFeelFirst){const alt=id==='warGauntlets'?gauntlet(feelPrevious,{...args,weightedChoreography:true,observedLocomotion:true,boundedFootwork:true,smoothAttackTurn:true,guardedGait:true,feelFirst:true}):arsenal(feelPrevious,{...args,skillChoreography:true,g16SkillVariants:variants,feelFirst:true});if(!alt||alt.state.feelFirst!==true)throw Error('Rejected authored hero '+id+' '+snapshot.tick);feelPrevious=alt.state;authored=id==='warGauntlets'?{...alt.frame,weaponId:id,root:[snapshot.player.position.x,0,snapshot.player.position.y]}:alt.frame;}
   if(compareContactAlignment){if(!['warhammer','spear'].includes(id))throw RangeError('Unsupported paired contact weapon');const alt=arsenal(alignedPrevious,{...args,...(earned?{skillChoreography:true,g16SkillVariants:variants}:{}),renaissanceContactAlignment:true});if(!alt||alt.state.renaissanceContactAlignment!==true)throw Error('Rejected exact alignment candidate');alignedPrevious=alt.state;aligned=alt.frame;}
   if(compareHammerSideCarry){const alt=arsenal(alignedPrevious,{...args,...(earned?{skillChoreography:true,g16SkillVariants:variants}:{}),renaissanceHammerSideCarry:true});if(!alt||alt.state.renaissanceHammerSideCarry!==true)throw Error('Rejected exact hammer side carry');alignedPrevious=alt.state;aligned=alt.frame;}
   const actors=[],next=new Map(),compactNext=new Map();
   for(const a of snapshot.creatures.filter(a=>a.species==='abyssCrawler')){
    if(a.state==='queued')continue;
    if(a.state==='active'){
-    const p=crawler(enemies.get(a.id),{snapshot,actorId:a.id,rules,reactionState:rx,reduced,renaissanceMotion:true,...(compareCrawlerContinuous?{renaissanceCrawlerCompactGait:true}:{})});
+    const p=crawler(enemies.get(a.id),{snapshot,actorId:a.id,rules,reactionState:rx,reduced,renaissanceMotion:true,...(compareCrawlerContinuous?{renaissanceCrawlerCompactGait:true}:{}) ,...(compareFeelFirst?{renaissanceCrawlerContinuousGait:true}:{})});
     if(!p)throw Error('Rejected active crawler '+a.id+' '+snapshot.tick);next.set(a.id,p.state);let compact=null;
-    if(compareCrawlerCompact){const alt=crawler(compactEnemies.get(a.id),{snapshot,actorId:a.id,rules,reactionState:rx,reduced,renaissanceMotion:true,renaissanceCrawlerCompactGait:true,...(compareCrawlerContinuous?{renaissanceCrawlerContinuousGait:true}:{})});if(!alt||compareCrawlerContinuous&&alt.state.renaissanceCrawlerContinuousGait!==true)throw Error('Rejected compact crawler '+a.id+' '+snapshot.tick);compactNext.set(a.id,alt.state);compact=alt.frame;}
+    if(compareCrawlerCompact){const alt=crawler(compactEnemies.get(a.id),{snapshot,actorId:a.id,rules,reactionState:rx,reduced,renaissanceMotion:true,renaissanceCrawlerCompactGait:true,...(compareCrawlerContinuous?{renaissanceCrawlerContinuousGait:true}:{}) ,...(compareFeelFirst?{feelFirst:true}:{})});if(!alt||compareCrawlerContinuous&&alt.state.renaissanceCrawlerContinuousGait!==true)throw Error('Rejected compact crawler '+a.id+' '+snapshot.tick);compactNext.set(a.id,alt.state);compact=alt.frame;}
     actors.push({actor:a,frame:p.frame,compact,...(heldoutManual||heldoutSurvival?{feet:p.state.feet.feet,compactFeet:compactNext.get(a.id)?.feet.feet}: {})});
    }else{
     const entry=layout.entries.find(e=>e.index===a.anchor),p=ingress(snapshot,a.id,entry,{reduced});
@@ -58,7 +60,7 @@ export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,ea
    }
   }
   enemies=next;compactEnemies=compactNext;
-  if(visit({snapshot,events,frame,aligned,actors,layout,prior})===false)return {snapshot,events};
+  if(visit({snapshot,events,frame,aligned,authored,actors,layout,prior})===false)return {snapshot,events};
   prior=snapshot;
  }
  return {snapshot:run.snapshot(),events:[]};
