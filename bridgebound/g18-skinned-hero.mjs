@@ -14,15 +14,18 @@ export function createSkinnedHeroDecorator({cache,createDriver,normalize,createF
    if(active)fallback.root.visible=true;
    fallback.step(s,reaction,events);
    const visible=fallback.root.visible;
-   if(!lease||s.status!=='running'||!visible){group.visible=false;active=false;return;}
+   if(!lease){group.visible=false;active=false;return;}
    try{
-    if(!driver){art=normalize(lease.root,fallback.root,s.weaponId,lease);group.add(lease.root);driver=createDriver(lease);if(typeof driver?.step!=='function')throw Error('Missing skeletal pose driver');}
+    // Always advance authoritative receipt/frame state before any visual visibility gate.
     if(createFrame)frame=createFrame(frame,s,events);
+    const show=s.status==='running'&&visible;
+    if(!driver&&show){art=normalize(lease.root,fallback.root,s.weaponId,lease);group.add(lease.root);driver=createDriver(lease);if(typeof driver?.step!=='function')throw Error('Missing skeletal pose driver');}
+    if(!driver){group.visible=false;active=false;return;}
     group.position.copy(fallback.root.position);group.quaternion.copy(fallback.root.quaternion);
     driver.step({snapshot:s,pose:fallback.poseRows()[0]?.frame??null,reaction,frame,facing:{x:Math.sin(fallback.root.rotation.y),y:Math.cos(fallback.root.rotation.y)}});
-    group.visible=true;active=true;fallback.root.visible=false;
+    group.visible=show;active=show;if(show){fallback.root.visible=false;fallback.clearVisualTrails?.();}
    }catch(e){drop(e);fallback.root.visible=visible;}
   }
-  return {...fallback,get root(){return active?group:fallback.root;},step,reset(){frame=null;fallback.reset();group.visible=false;active=false;try{driver?.reset?.();}catch(e){drop(e);}},dispose(){if(disposed)return;disposed=true;drop('disposed');group.removeFromParent();fallback.dispose();},diagnostics:()=>({...fallback.diagnostics(),skinned:{active,failed,art:art?.diagnostics?.()??null,driver:driver?.diagnostics?.()??null}})};
+  return {...fallback,get root(){return active?group:fallback.root;},step,reset(){frame=null;fallback.reset();group.visible=false;active=false;try{driver?.reset?.();}catch(e){drop(e);}},dispose(){if(disposed)return;disposed=true;drop('disposed');group.removeFromParent();fallback.dispose();},diagnostics:()=>({...fallback.diagnostics(),skinned:{active,failed,frameTick:frame?.tick??null,frameCursor:frame?.cursor??null,art:art?.diagnostics?.()??null,driver:driver?.diagnostics?.()??null}})};
  };
 }

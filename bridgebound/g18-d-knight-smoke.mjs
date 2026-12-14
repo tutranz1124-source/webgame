@@ -40,6 +40,12 @@ window.g18Smoke=async()=>{
  assert(aa.quaternion.angleTo(before)>1e-4,'no skeletal motion');
  assert(bb.quaternion.angleTo(independent)<1e-6,'clone skeleton leaked');
  a.release();b.release();assert(cache.diagnostics().active===0,'lease leak');
+ // Exercise the D visibility boundary separately from the immutable A simulation.
+ const poseRoot=new THREE.Group(),hiddenScene=sceneFor(),frameTicks=[],driverTicks=[];
+ const f={root:poseRoot,step(s){poseRoot.visible=s.visible;},poseRows:()=>[],reset(){},dispose(){},diagnostics:()=>({})};
+ const gated=createSkinnedHeroDecorator({cache,normalize:()=>null,createFrame:(p,s,e)=>{assert(!p||s.tick===p.tick+1,'frame gap');frameTicks.push(s.tick);return {tick:s.tick,cursor:e.length};},createDriver:()=>({step({frame}){driverTicks.push(frame.tick);},dispose(){}})})(f,hiddenScene);
+ for(let i=0;i<7;i++)gated.step({tick:i,visible:i===2||i===6,status:'running',weaponId:'warGauntlets'},null,[]);
+ same(frameTicks,[0,1,2,3,4,5,6],'hidden authoritative frames dropped');same(driverTicks,[2,3,4,5,6],'loaded driver skipped hidden ticks');assert(gated.diagnostics().skinned.active,'failed resume');gated.dispose();assert(cache.diagnostics().active===0,'gated lease leak');
  const results=[];
  for(const id of ['warGauntlets','dualBlades','claws']){
   const {scene,host,control}=run(id,candidate);activeHost=host;activeScene=scene;
