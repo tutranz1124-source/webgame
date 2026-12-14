@@ -12,16 +12,52 @@ const camera=new THREE.PerspectiveCamera(40,960/540,1,3000);
 function scene(){const s=new THREE.Scene();s.background=new THREE.Color(0x1b232d);s.fog=new THREE.FogExp2(0x1b232d,.0017);s.add(new THREE.HemisphereLight(0xd5eaff,0x514039,2.1));const key=new THREE.DirectionalLight(0xffe4c4,2.6);key.position.set(100,180,60);s.add(key);return s;}
 const weapons={warGauntlets:'Unarmed_Melee_Attack_Punch_A',dualBlades:'Dualwield_Melee_Attack_Slice',claws:'1H_Melee_Attack_Slice_Diagonal'};
 function draw(s){render.render(s,camera);return render.domElement.toDataURL('image/png');}
+function reviewQuality(snap,images){
+ const reports=[],matrix=new THREE.Matrix4(),box=new THREE.Box3(),unit=new THREE.Box3(new THREE.Vector3(-.5,-.5,-.5),new THREE.Vector3(.5,.5,.5));
+ const expected={low:[64,16384,false],medium:[128,131072,true],high:[256,524288,true]};
+ for(const quality of ['low','medium','high']){
+  const s=scene(),world=createReforgedCrossing(s,snap.bounds,snap.g16.anchors,{quality});
+  const stats=world.diagnostics(),surface=world.base.group.getObjectByName('grand-crossing-surface'),mat=surface.material;
+  const [resolution,bytes,bump]=expected[quality];
+  assert(stats.area===151200&&stats.anchors===6,'quality geometry '+quality);
+  assert(stats.textureResolution===resolution&&stats.textureBytes===bytes&&stats.bump===bump,'quality texture budget '+quality);
+  assert(mat.map.image.width===resolution&&Boolean(mat.bumpMap)===bump,'actual texture profile '+quality);
+  assert(!bump||mat.bumpMap.colorSpace===THREE.NoColorSpace,'relief map must be linear data');
+  assert(stats.additionalDrawCalls<=3,'quality draw budget '+quality);
+  const {minX,maxX,minZ,maxZ}=snap.bounds;
+  for(const mesh of world.group.children){for(let i=0;i<mesh.count;i++){
+   mesh.getMatrixAt(i,matrix);box.copy(unit).applyMatrix4(matrix);
+   assert(!(box.max.y>0&&box.max.x>minX&&box.min.x<maxX&&box.max.z>minZ&&box.min.z<maxZ),'architecture overlaps floor '+quality);
+  }}
+  images['world-'+quality]=draw(s);
+  assert(render.info.render.calls>0,'quality WebGL '+quality);
+  let released=0;const resources=[mat,mat.map,...(mat.bumpMap?[mat.bumpMap]:[])];
+  resources.forEach(o=>o.addEventListener('dispose',()=>released++));
+  world.dispose();world.dispose();
+  assert(released===resources.length&&world.diagnostics().disposed,'quality resources not released exactly once');
+  reports.push(stats);
+ }
+ assert(reports[0].archBlocks===0&&reports[1].archBlocks>0&&reports[2].archBlocks>reports[1].archBlocks,'arcade quality progression');
+ assert(reports[0].additionalInstances<reports[1].additionalInstances&&reports[1].additionalInstances<reports[2].additionalInstances,'architecture quality progression');
+ const a=createReforgedCrossing(scene(),snap.bounds,snap.g16.anchors),b=createReforgedCrossing(scene(),snap.bounds,snap.g16.anchors);
+ try{for(const key of ['map','bumpMap']){
+  const av=a.base.group.getObjectByName('grand-crossing-surface').material[key].image.data;
+  const bv=b.base.group.getObjectByName('grand-crossing-surface').material[key].image.data;
+  assert(av.length===bv.length&&av.every((v,i)=>v===bv[i]),'non-deterministic '+key);
+ }}finally{a.dispose();b.dispose();}
+ return reports;
+}
 window.g18CReview=async()=>{
  const url=new URL('./g18-local-assets/Knight.glb',import.meta.url),response=await fetch(url);assert(response.ok,'GLB unavailable');const bytes=await response.arrayBuffer();
  const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
  assert(sha==='60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168','source digest');
- const gltf=await new GLTFLoader().parseAsync(bytes,''),images={},reports=[];
+ const gltf=await new GLTFLoader().parseAsync(bytes,''),images={},reports=[];let qualityReports;
  for(const [weaponId,clipName] of Object.entries(weapons)){
   const baseline=scene(),host=createThreeStarterReview(THREE,baseline,{weaponId,profile:'g17OpenCrossing',runId:'g18-c-art-'+weaponId,seed:0});
   const snap=host.snapshot(),fallback=baseline.getObjectByName('bridgebound-warrior');assert(fallback,'G17 reference body missing');
   const f=feelFirstCamera(null,snap,camera.aspect,snap.bounds,'default');camera.position.set(...f.position);camera.lookAt(...f.target);camera.updateMatrixWorld(true);
   images[weaponId+'-g17']=draw(baseline);
+  if(!qualityReports)qualityReports=reviewQuality(snap,images);
   const s=scene(),world=createReforgedCrossing(s,snap.bounds,snap.g16.anchors),root=clone(gltf.scene),art=decorateReforgedKnight(root,fallback,weaponId),holder=new THREE.Group();
   holder.position.copy(fallback.position);holder.quaternion.copy(fallback.quaternion);holder.add(root);s.add(holder);
   const mixer=new THREE.AnimationMixer(root),clip=gltf.animations.find(c=>c.name===clipName);assert(clip,'missing '+clipName);
@@ -35,5 +71,5 @@ window.g18CReview=async()=>{
   mixer.stopAllAction();mixer.uncacheRoot(root);art.dispose();art.dispose();assert(art.diagnostics().disposed,'art disposal');holder.removeFromParent();root.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.dispose();});world.dispose();world.dispose();host.dispose();
  }
  const resources={geometries:new Set(),materials:new Set(),textures:new Set(),skeletons:new Set()};gltf.scene.traverse(o=>{if(o.geometry)resources.geometries.add(o.geometry);if(o.skeleton)resources.skeletons.add(o.skeleton);for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m){resources.materials.add(m);for(const v of Object.values(m))if(v?.isTexture)resources.textures.add(v);}});for(const set of Object.values(resources))for(const r of set)r.dispose();
- render.dispose();window.g18CImages=images;return {sha256:sha,webgl2:render.capabilities.isWebGL2,reports,scope:'matched initial camera and actual skinned clip art review; not live combat or B timing acceptance'};
+ render.dispose();window.g18CImages=images;return {sha256:sha,webgl2:render.capabilities.isWebGL2,reports,qualityReports,scope:'matched initial camera and actual skinned clip art review; not live combat or B timing acceptance'};
 };
