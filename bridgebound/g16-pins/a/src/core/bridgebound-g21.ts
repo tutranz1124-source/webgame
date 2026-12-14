@@ -1,4 +1,5 @@
 // G21: optional deterministic run-local content. No rendering, wall clock or persistent state.
+import {saveRecord,saveInt,saveBool,saveEnum,saveRanks,saveIds} from './bridgebound-checkpoint.ts';
 import type {BattlefieldBounds,Vec} from './feasibility.ts';
 import {g21Loadout,type G21Loadout,G21_CONTRACTS} from './bridgebound-g21-meta.ts';
 import type {WeaponId} from './bridgebound-weapon-roster.ts';
@@ -176,6 +177,22 @@ export class G21Progression {
    this.objectiveLast={sequence:o.sequence,kind:o.kind,success};this.objective=null;
    emit({kind:'g21ObjectiveEnded',sequence:o.sequence,objective:o.kind,success,relicRank:this.relics[o.kind]});
   }else this.objective={...o,progress,...(o.kind==='lastStand'?{startKills:kills}:{})};
+ }
+ checkpoint(){return {ranks:{...this.ranks},relics:{...this.relics},nextOffer:this.nextOffer,offer:this.offer?{...this.offer,options:[...this.offer.options]}:null,nextObjective:this.nextObjective,objectivesCompleted:this.objectivesCompleted,cooldown:{...this.cooldown},evolution:this.evolution,evolutionOffered:this.evolutionOffered};}
+ restore(value:unknown,tick:number,xp:number){
+  const s=saveRecord(value,'content'),talents=Object.keys(G21_TALENTS) as G21TalentId[];
+  this.ranks=saveRanks(s.ranks,talents,G21_CONFIG.talentCap);
+  const relics=saveRecord(s.relics);for(const id of Object.keys(this.relics) as G21ObjectiveKind[])this.relics[id]=saveInt(relics[id],0,G21_CONFIG.relicCap);
+  this.nextOffer=saveInt(s.nextOffer,0,G21_CONFIG.xpThresholds.length);
+  this.offer=null;if(s.offer!==null){const o=saveRecord(s.offer);const sequence=saveInt(o.sequence,1,this.nextOffer),threshold=G21_CONFIG.xpThresholds[sequence-1]!*4;const options=saveIds(o.options,talents);
+   if(sequence!==this.nextOffer||o.xp!==threshold||threshold>xp||!options.length||options.length>3||options.some(id=>this.rank(id)>=G21_CONFIG.talentCap))throw new RangeError('Invalid checkpoint talent offer');
+   this.offer={sequence,xp:threshold,options};}
+  const rankTotal=Object.values(this.ranks).reduce((a,b)=>a+b,0);if(rankTotal!==this.nextOffer-Number(!!this.offer)||this.nextOffer&&xp<G21_CONFIG.xpThresholds[this.nextOffer-1]!*4)throw new RangeError('Invalid checkpoint talent progression');
+  this.nextObjective=saveInt(s.nextObjective,0,G21_CONFIG.objectiveTicks.length);this.objectivesCompleted=saveInt(s.objectivesCompleted,0,this.nextObjective);
+  if(Object.values(this.relics).reduce((a,b)=>a+b,0)>this.objectivesCompleted)throw new RangeError('Invalid checkpoint relic progression');
+  const cd=saveRecord(s.cooldown);for(const id of ['dash','brace','weaponArt'] as const)this.cooldown[id]=saveInt(cd[id],0,tick+1200);
+  this.evolutionOffered=saveBool(s.evolutionOffered);this.evolution=s.evolution===null?null:saveEnum(s.evolution,this.evolutionOptions());
+  if((this.evolutionOffered||this.evolution)&&xp<G21_EVOLUTION_XP||this.evolution&&!this.evolutionOffered)throw new RangeError('Invalid checkpoint evolution');
  }
  snapshot(tick:number,active:boolean,talentScale=1){
   const artName=this.evolution?G21_EVOLUTIONS[this.evolution].artName:Object.hasOwn(names,this.weapon)?names[this.weapon as keyof typeof names]:'Weapon Art';
