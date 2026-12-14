@@ -1,7 +1,7 @@
-name: G18 B bounded sole support review
+name: G18 B sole support cost and extended coverage
 on:
   push:
-    branches: [dev/g18-b-sole-support-recheck]
+    branches: [dev/g18-b-sole-cost-review]
 permissions:
   contents: read
 jobs:
@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - name: Exact source and workflow-only delta
+      - name: Exact source and review-only delta
         shell: bash
         run: |
           git init --object-format=sha256 .
@@ -19,7 +19,7 @@ jobs:
           git checkout --detach FETCH_HEAD
           git -c protocol.version=2 fetch --no-tags --depth=1 origin 2f56d0a02391795f86d98582d77ac4dddbed4e6f0c445a44de9992af2dc2e5dd
           test "$(git rev-parse FETCH_HEAD)" = "2f56d0a02391795f86d98582d77ac4dddbed4e6f0c445a44de9992af2dc2e5dd"
-          git diff --exit-code 2f56d0a02391795f86d98582d77ac4dddbed4e6f0c445a44de9992af2dc2e5dd HEAD -- . ':(exclude).github/workflows/g18-b-skeletal-driver.yml'
+          git diff --exit-code 2f56d0a02391795f86d98582d77ac4dddbed4e6f0c445a44de9992af2dc2e5dd HEAD -- . ':(exclude).github/workflows/g18-b-skeletal-driver.yml' ':(exclude)experiments/three-lab/creature/g18-knight-motion-review.mjs'
       - name: Exact accepted C art adopted by D (review only)
         shell: bash
         run: |

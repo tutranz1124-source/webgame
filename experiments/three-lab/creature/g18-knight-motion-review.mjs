@@ -228,9 +228,25 @@ async function geometryReview(weapon){
   const run=make(weapon);let s=run.snapshot(),frame=createReforgedPresentation(s);
   actor.updateMatrixWorld(true);for(const side of sides){side.attachment.updateMatrix();side.local.copy(side.attachment.matrix);}
   controlDriver.step({frame,facing:{x:1,y:0}});measure(driver.step({frame,facing:{x:1,y:0}}));
-  for(let i=0;i<3600;i++){
+  // Paired CPU-only cost: exclude core, diagnostic bounds and rendering.
+  // Alternate order to limit warm-cache bias; discard 600 warmup ticks.
+  // Aggregate 60 samples to reduce browser timer quantization.
+  const costBlocks=[];let costOn=0,costOff=0,costN=0;
+  const facing={x:1,y:0};
+  function timedStep(d){
+   const t=performance.now(),state=d.step({frame,facing});
+   return {state,ms:performance.now()-t};
+  }
+  for(let i=0;i<7200;i++){
    const events=run.step(intent(s,i));s=run.snapshot();frame=advanceReforgedPresentation(frame,s,events);
-   const state=driver.step({frame,facing:{x:1,y:0}}),baseline=controlDriver.step({frame,facing:{x:1,y:0}});
+   let on,off;
+   if(i%2===0){on=timedStep(driver);off=timedStep(controlDriver);}
+   else{off=timedStep(controlDriver);on=timedStep(driver);}
+   const state=on.state,baseline=off.state;
+   if(i>=600){
+    costOn+=on.ms;costOff+=off.ms;costN++;
+    if(costN===60){costBlocks.push({on:costOn/60,off:costOff/60,delta:(costOn-costOff)/60});costOn=0;costOff=0;costN=0;}
+   }
    assert(state.clip===baseline.clip&&state.contact===baseline.contact&&state.attackId===baseline.attackId&&state.windowId===baseline.windowId&&state.normalizedTime===baseline.normalizedTime,'support changed attack sampling');
    // Every actual release plus deterministic cadence; no fake contact events.
    if(state.contact||i%12===0)measure(state);
@@ -243,7 +259,18 @@ async function geometryReview(weapon){
   assert(metrics.support.maxPoseError<1e-7&&metrics.support.maxProjectionError<1e-7,'grounding modified local pose or placement '+JSON.stringify(metrics.support));
   driver.reset();assert(l.root.position.distanceTo(rest)<1e-8,'reset retained support lift');
   driver.dispose();assert(l.root.position.distanceTo(rest)<1e-8,'dispose retained support lift');
-  return {weapon,bodyHeight:art.diagnostics().bodyHeight,...metrics,scope:'isolated normalized actor; bounded sole support and paired uncorrected skeleton; ground and hand distances are observations, not host acceptance'};
+  assert(costBlocks.length===110&&costN===0,'incomplete paired CPU blocks');
+  const percentile=(key,p)=>{
+   const sorted=costBlocks.map(block=>block[key]).sort((a,b)=>a-b);
+   return sorted[Math.min(sorted.length-1,Math.ceil(p*sorted.length)-1)];
+  };
+  const cpuCost={warmupTicks:600,measuredTicks:6600,blockTicks:60,blocks:costBlocks.length,
+   enabledMedianMs:percentile('on',.5),disabledMedianMs:percentile('off',.5),
+   enabledP95Ms:percentile('on',.95),disabledP95Ms:percentile('off',.95),
+   pairedDeltaMedianMs:percentile('delta',.5),pairedDeltaP95Ms:percentile('delta',.95),
+   scope:'isolated driver wall time, block means; no renderer or hardware FPS'};
+  assert(Object.values(cpuCost).filter(v=>typeof v==='number').every(Number.isFinite),'nonfinite CPU cost');
+  return {weapon,bodyHeight:art.diagnostics().bodyHeight,...metrics,cpuCost,scope:'isolated normalized actor; bounded sole support and paired uncorrected skeleton; ground and hand distances are observations, not host acceptance'};
  }finally{driver?.dispose();controlDriver?.dispose();art?.dispose();controlArt?.dispose();l.mixer.uncacheRoot(l.root);control.mixer.uncacheRoot(control.root);g.dispose();m.dispose();}
 }
 window.g18BGeometryReview=geometryReview;
