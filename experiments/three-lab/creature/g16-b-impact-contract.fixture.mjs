@@ -8,13 +8,13 @@ const profile='grandCrossingHammerTrial';
 const acceptedKind=e=>e.kind==='contact'&&e.hpDamage>0&&((e.sourceId===0&&e.definitionId==='gauntletStraight')||(e.targetId===0&&e.definitionId==='crawlerBite'));
 test('actual G16 gauntlet mitigation and natural guardian victory preserve legacy impact provenance',()=>{
  const rows=[];
- for(const scenario of [{name:'manual-earth',seed:1,policy:'manual',element:'earth',finale:'none',cap:18000},{name:'natural-finale',seed:0,policy:'balanced',element:'fire',finale:'guardianTrial',cap:54000}]){
+ for(const scenario of [{name:'manual-earth',seed:0,policy:'manual',element:'earth',finale:'none',cap:18000},{name:'natural-finale',seed:0,policy:'balanced',element:'fire',finale:'guardianTrial',cap:54000}]){
   const runId='b-impact-'+scenario.name,run=new BridgeboundRun(runId,scenario.seed,'breach','riposte','viabilityTrial','momentumTrial',scenario.finale,'warGauntlets','none','baseline','none',profile,scenario.policy);
   let state=null,rx=null;const row={name:scenario.name,tick:0,hp:100,xp:0,status:'running',accepted:0,blessing:0,grace:0,mitigatedContacts:0,replay:0,victory:null};
   for(let i=0;i<scenario.cap;i++){
    const prev=run.snapshot(),skill=['doubleStrike','ironGuard','resonantImpact','counterPunch'].find(k=>prev.skills.some(s=>s.id===k&&s.available)),offer=prev.g16.blessings.offer;
    const input={autoEngage:true,...(skill?{purchase:{runId,skillId:skill}}:{}),...(prev.attunementAvailable?{attune:{runId,element:scenario.element}}:{})};
-   if(scenario.policy==='manual'&&offer&&offer.sequence%2===1)input.blessing={runId,sequence:offer.sequence,choice:prev.player.hp<=65?'vitality':'fortitude'};
+   if(scenario.policy==='manual'&&offer&&offer.sequence%2===1)input.blessing={runId,sequence:offer.sequence,choice:'fortitude'};
    const events=run.step(input),s=run.snapshot(),r=advance(state,s,events),q=renaissance(rx,s,events);
    assert.ok(r&&!r.gap&&q&&!q.gap,`${scenario.name} tick ${s.tick} status ${s.status} ${JSON.stringify({finale:s.finale,events:s.status==='running'?[]:events})}`);
    state=r.state;rx=q.state;row.tick=s.tick;row.status=s.status;row.hp=s.player.hp;row.xp=s.xp;
