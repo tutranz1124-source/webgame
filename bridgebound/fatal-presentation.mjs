@@ -5,15 +5,15 @@ import {createBridgeboundCrawler} from '../experiments/three-lab/creature/bridge
 import {createBridgeboundWarrior} from '../experiments/three-lab/creature/bridgebound-warrior-model.mjs';
 import {createBridgeboundGauntletAttunement} from '../experiments/three-lab/creature/bridgebound-gauntlet-attunement.mjs';
 const MAX_CORPSES=6,TERMINAL_TICKS=72;
-export function createFatalPresentation(THREE,scene,{reduced=false}={}){
+export function createFatalPresentation(THREE,scene,{reduced=false,heroFatalFactory=null}={}){
  const rows=new Map(),v=new THREE.Vector3(),localTilt=new THREE.Quaternion(),euler=new THREE.Euler();
  let runId=null,tick=-1,terminalAge=0,terminal=false,disposed=false,captured=0,removed=0,evicted=0,heroCaptured=0,secondaryCaptured=0,lastEventId=0;
  function remove(id){const row=rows.get(id);if(!row)return;row.overlay?.dispose();row.model.dispose();rows.delete(id);removed++;}
  function reset(id=null){for(const key of [...rows.keys()])remove(key);runId=id;tick=-1;terminalAge=0;terminal=false;captured=removed=evicted=heroCaptured=secondaryCaptured=lastEventId=0;}
  function make(c){
-   const hero=c.actorId===0,model=hero?createBridgeboundWarrior(THREE,mergeGeometries):createBridgeboundCrawler(THREE,mergeGeometries);
+   const hero=c.actorId===0,arsenal=hero&&c.pose.weaponId&&c.pose.weaponId!=='warGauntlets';if(arsenal&&typeof heroFatalFactory!=='function')throw Error('Missing weapon-specific fatal rig');const model=hero?(arsenal?heroFatalFactory(c.pose.weaponId):createBridgeboundWarrior(THREE,mergeGeometries)):createBridgeboundCrawler(THREE,mergeGeometries);
    let overlay=null;
-   try{if(hero)overlay=createBridgeboundGauntletAttunement(THREE,mergeGeometries,model.root);
+   try{if(hero&&!arsenal)overlay=createBridgeboundGauntletAttunement(THREE,mergeGeometries,model.root);
     model.root.name=hero?'bridgebound-fallen-warrior':'bridgebound-fallen-crawler';scene.add(model.root);
     return {c,model,overlay,age:-1,floor:null,finished:false,fade:0};
    }catch(error){overlay?.dispose();model.dispose();throw error;}
@@ -65,6 +65,6 @@ export function createFatalPresentation(THREE,scene,{reduced=false}={}){
  }
  function needsTerminalFrame(){return terminal&&[...rows.values()].some(r=>!r.finished);}
  function dispose(){if(disposed)return;reset();disposed=true;}
- function diagnostics(){return {runId,tick,captured,removed,evicted,heroCaptured,secondaryCaptured,visible:rows.size,terminalAge,needsTerminalFrame:needsTerminalFrame(),rows:[...rows.values()].map(r=>({actorId:r.c.actorId,eventId:r.c.eventId,cause:r.c.cause,age:r.age,floor:r.floor,fade:r.fade,finished:r.finished}))};}
+ function diagnostics(){return {runId,tick,captured,removed,evicted,heroCaptured,secondaryCaptured,visible:rows.size,terminalAge,needsTerminalFrame:needsTerminalFrame(),rows:[...rows.values()].map(r=>({actorId:r.c.actorId,weaponId:r.c.actorId===0?(r.c.pose.weaponId??'warGauntlets'):null,eventId:r.c.eventId,cause:r.c.cause,age:r.age,floor:r.floor,fade:r.fade,finished:r.finished}))};}
  return {step,reset,dispose,advanceTerminal,needsTerminalFrame,diagnostics};
 }
