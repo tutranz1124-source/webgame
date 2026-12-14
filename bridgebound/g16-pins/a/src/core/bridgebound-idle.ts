@@ -39,7 +39,7 @@ export const IDLE_SKILLS={
 } as const satisfies Record<string,Node>;
 export type IdleSkillId=keyof typeof IDLE_SKILLS;
 export type IdlePreset='manual'|'balanced'|'attack'|'survival';
-export type IdleInput=Readonly<{runId:string;buy?:WorkshopId;skill?:IdleSkillId;preset?:IdlePreset;push?:boolean;autoCast?:boolean}>;
+export type IdleInput=Readonly<{runId:string;buy?:WorkshopId;skill?:IdleSkillId;preset?:IdlePreset;push?:boolean;autoCast?:boolean;autoDraft?:boolean}>;
 export type IdleEvent=
  | {kind:'idleLevelUp';level:number;maxHp:number;requestedHeal:number;actualHeal:number;skillPoints:number}
  | {kind:'idleGold';amount:number;balance:number;actorId:number}
@@ -57,7 +57,7 @@ const skillIds=Object.keys(IDLE_SKILLS) as IdleSkillId[];
 const order:Record<Exclude<IdlePreset,'manual'>,readonly WorkshopId[]>={balanced:['attack','vitality','defense','regen','gold','art'],attack:['attack','art','gold','vitality','defense','regen'],survival:['vitality','defense','regen','attack','gold','art']};
 export class IdleProgression{
  private level=1;private xp=0;private gold=0;private stage=1;private cleared=0;private progress=0;private retryTick=0;private retreats=0;
- private push=true;private autoCast=true;private preset:IdlePreset='balanced';
+ private push=true;private autoCast=true;private autoDraft=true;private preset:IdlePreset='balanced';
  private workshop:Partial<Record<WorkshopId,number>>={};private skills:Partial<Record<IdleSkillId,number>>={};
  private spent=0;private regenCarry=0;private autoIndex=0;
  constructor(privateBaseHp:number){this.baseHp=privateBaseHp;}
@@ -81,6 +81,8 @@ export class IdleProgression{
  bossDue(tick:number){return this.stage%5===0&&this.progress>=this.quota()&&this.push&&tick>=this.retryTick;}
  canPush(tick:number){return this.push&&tick>=this.retryTick;}
  autoAbilities(){return this.autoCast;}
+ autoDrafts(){return this.autoDraft;}
+ isRecovering(tick:number){return tick<this.retryTick;}
  cost(id:WorkshopId){return Math.ceil(IDLE_WORKSHOP[id].base*Math.pow(1.18,this.rank(id)));}
  skillCost(id:IdleSkillId){return IDLE_SKILLS[id].cost+this.skillRank(id);}
  skillAvailable(id:IdleSkillId,points:number){
@@ -94,6 +96,7 @@ export class IdleProgression{
  command(input:IdleInput,points:number,emit:(e:IdleEvent)=>void){
   if(typeof input.push==='boolean')this.push=input.push;
   if(typeof input.autoCast==='boolean')this.autoCast=input.autoCast;
+  if(typeof input.autoDraft==='boolean')this.autoDraft=input.autoDraft;
   if(input.preset==='manual'||Object.hasOwn(order,input.preset??''))this.preset=input.preset!;
   if(input.buy)this.buy(input.buy,emit);
   if(input.skill&&Object.hasOwn(IDLE_SKILLS,input.skill)&&this.skillAvailable(input.skill,points)){
@@ -106,7 +109,7 @@ export class IdleProgression{
   this.xp=xp;const next=idleLevel(xp).level;
   while(this.level<next){this.level++;const maxHp=this.maxHp(),requestedHeal=Math.floor(maxHp*Math.min(60,IDLE_CONFIG.healPercent+this.stat('heal'))/100);
    const actualHeal=heal(requestedHeal);emit({kind:'idleLevelUp',level:this.level,maxHp,requestedHeal,actualHeal,skillPoints:this.earnedPoints()});}
-  if(actorStage!==this.stage||(!boss&&!this.canPush(tick)))return;
+  if(actorStage!==this.stage||!this.canPush(tick))return;
   if(!boss)this.progress=Math.min(this.quota(),this.progress+1);
   if((!boss&&this.progress<this.quota())||this.stage%5===0&&!boss)return;
   const cleared=this.stage;this.cleared=Math.max(this.cleared,cleared);const reward=cleared*3+(boss?25:0);
@@ -127,7 +130,7 @@ export class IdleProgression{
   for(let i=0;i<list.length;i++){const j=(this.autoIndex+i)%list.length,id=list[j]!;if(this.buy(id,emit)){this.autoIndex=(j+1)%list.length;break;}}
  }
  snapshot(tick:number,points:number){
-  return {profile:'idle' as const,stage:this.stage,cleared:this.cleared,progress:this.progress,quota:this.quota(),boss:this.stage%5===0,bossDue:this.bossDue(tick),push:this.push,retryTick:this.retryTick,retreats:this.retreats,gold:this.gold,preset:this.preset,autoCast:this.autoCast,level:this.level,nextXp:idleLevel(this.xp).nextXp,earnedPoints:this.earnedPoints(),spentPoints:this.spent,
+  return {profile:'idle' as const,stage:this.stage,cleared:this.cleared,progress:this.progress,quota:this.quota(),boss:this.stage%5===0,bossDue:this.bossDue(tick),push:this.push,retryTick:this.retryTick,retreats:this.retreats,gold:this.gold,preset:this.preset,autoCast:this.autoCast,autoDraft:this.autoDraft,level:this.level,nextXp:idleLevel(this.xp).nextXp,earnedPoints:this.earnedPoints(),spentPoints:this.spent,availablePoints:points,
    workshop:workshopIds.map(id=>({id,...IDLE_WORKSHOP[id],rank:this.rank(id),cost:this.cost(id),available:this.rank(id)<IDLE_CONFIG.workshopCap&&this.gold>=this.cost(id)})),
    skills:skillIds.map(id=>({...IDLE_SKILLS[id],id,rank:this.skillRank(id),nextCost:this.skillCost(id),available:this.skillAvailable(id,points)}))};
  }
