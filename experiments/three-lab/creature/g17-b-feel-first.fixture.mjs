@@ -32,7 +32,7 @@ test('G17 actual three-starter feel-first replay preserves contact and emits mat
   const variants=g?null:buildRenaissanceSkillVariants({weaponId:id,catalog:WEAPON_SKILL_TRIAL,ruleFactory:(w,o,p,c)=>g16WeaponSkillRules(w,o,p,c,profile),opening:'midgameTrial',specializationProfile:'specializationTrial'});
   if(!g)assert.ok(variants?.length);
   const row={profile,id,tick:0,hp:100,xp:0,contacts:0,secondContacts:0,blessings:0,damage:0,heal:0,heroClamps:[0,0,0],heroStretch:[0,0,0],crawlerClamps:[0,0],contactParity:0,repeat:0,reactions:0,enemyReactions:0,phases:{},maxWristStep:[0,0],plantedChecks:0,plantedDrift:0,frameCount:0};
-  const clip={id,profile,runId,seed:0,tickSeconds:rules.tickSeconds,first:[],earned:[]};
+  const initial=run.snapshot(),clip={id,profile,runId,seed:0,tickSeconds:rules.tickSeconds,world:{bounds:initial.bounds,g16:initial.g16},first:[],earned:[]};
   let rx=null,ix=null,states=[null,null,null],lastFrames=[null,null],enemies=[new Map(),new Map()];
   for(let i=0;i<18000;i++){
    const prev=run.snapshot(),angle=i<240?Math.floor(i/60)*Math.PI/2:i>=1200&&i%900<120?(i%120)*Math.PI/60:null;
