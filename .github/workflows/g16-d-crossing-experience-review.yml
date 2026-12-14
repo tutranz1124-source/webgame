@@ -1,0 +1,84 @@
+name: G16 D crossing experience control acceptance
+on:
+  push:
+    branches: [dev/g16-d-crossing-experience-review]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Exact checkout and accepted G15 control boundary
+        shell: bash
+        run: |
+          case "${#GITHUB_SHA}" in
+            40) format=sha1 ;;
+            64) format=sha256 ;;
+            *) exit 1 ;;
+          esac
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" || git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 54a5176c0dfd2984b22a43684de922657749fde0490072c94df160c7afe4275d
+          test "$(git rev-parse FETCH_HEAD)" = "54a5176c0dfd2984b22a43684de922657749fde0490072c94df160c7afe4275d"
+          git diff --exit-code 54a5176c0dfd2984b22a43684de922657749fde0490072c94df160c7afe4275d HEAD -- . ':(exclude).github/workflows/g16-d-crossing-experience-review.yml' ':(exclude)bridgebound/G16_RENAISSANCE_REVIEW.md' ':(exclude)bridgebound/renaissance-arena.mjs' ':(exclude)bridgebound/renaissance-cues.mjs' ':(exclude)bridgebound/renaissance-feedback.test.mjs' ':(exclude)bridgebound/renaissance-performance.mjs' ':(exclude)bridgebound/renaissance-review.html' ':(exclude)bridgebound/renaissance-review.mjs' ':(exclude)bridgebound/renaissance-world.fixture.mjs' ':(exclude)bridgebound/stoneback-rig-host.mjs' ':(exclude)bridgebound/stoneback-telegraph.mjs' ':(exclude)bridgebound/world-pins/bridgebound-grand-crossing.mjs' ':(exclude)bridgebound/world-pins/bridgebound-stone-bridge.mjs' ':(exclude)scripts/g16-d-crossing-browser.mjs'
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 74d0528a2d7b1b864c758d0b681d18ea3e0113097d836dae8a7f636a90f3b4da
+          test "$(git rev-parse FETCH_HEAD)" = "74d0528a2d7b1b864c758d0b681d18ea3e0113097d836dae8a7f636a90f3b4da"
+          git diff --exit-code 74d0528a2d7b1b864c758d0b681d18ea3e0113097d836dae8a7f636a90f3b4da HEAD -- . ':(exclude).github/workflows/g16-d-crossing-experience-review.yml'
+          test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = "aecc1b8cea5c3ea72f3a8e8b9faaf754b6d07c9b580590ddd218e3fcf39a4025"
+          test "$(git rev-parse HEAD:bridgebound/world-pins/bridgebound-grand-crossing.mjs)" = "40b14636c9a5c37687ac0f00fe9cd182e55ab23ebe247e13e36c6aefc933e444"
+          test "$(git rev-parse HEAD:bridgebound/world-pins/bridgebound-stone-bridge.mjs)" = "b71fc303a6ef28d542510bcd447759acb60c182e252d613727af494b448e26a1"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm ci --no-audit --no-fund
+      - name: D camera, blessing contract and exact receipt report unit tests
+        run: node --test bridgebound/renaissance-model.test.mjs bridgebound/renaissance-feedback.test.mjs
+      - name: Native A19 control scene and actual report
+        run: node --experimental-strip-types --test bridgebound/renaissance-control.fixture.mjs bridgebound/mixed-arena.fixture.mjs bridgebound/renaissance-world.fixture.mjs
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:3d:integration
+      - run: npm run build
+      - name: Production exclusion
+        run: test ! -e dist/bridgebound/renaissance-review.html
+      - run: npx playwright install --with-deps chromium
+      - name: Build isolated control package
+        shell: bash
+        run: |
+          cat > vite.renaissance-review.config.mjs <<'EOF'
+          import {defineConfig} from 'vite';
+          export default defineConfig({base:'./',build:{outDir:'dist-renaissance-review',emptyOutDir:true,rollupOptions:{input:{review:'bridgebound/renaissance-review.html'}}}});
+          EOF
+          npx vite build --config vite.renaissance-review.config.mjs
+          test -f dist-renaissance-review/bridgebound/renaissance-review.html
+          test ! -e dist-renaissance-review/index.html
+      - name: Packaged actual desktop and portrait WebGL
+        shell: bash
+        run: |
+          python3 -m http.server 4174 --bind 127.0.0.1 --directory dist-renaissance-review > /tmp/renaissance-review.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:4174/bridgebound/renaissance-review.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4174/bridgebound/renaissance-review.html >/dev/null
+          node scripts/g16-d-renaissance-browser.mjs
+          node scripts/g16-d-crossing-browser.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bridgebound-g16-crossing-experience-review
+          path: dist-renaissance-review/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g16-d-control-captures
+          path: |
+            artifacts/g16-d/
+            artifacts/g16-d-crossing/
+          if-no-files-found: warn
