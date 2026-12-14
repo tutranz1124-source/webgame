@@ -28,8 +28,14 @@ export function sampleBridgeboundCrawler(previous,{snapshot,actorId,rules,reacti
  const old=previous?.runId===snapshot.runId&&previous.actorId===actorId&&previous.tick<=tick&&previous.scale===scale?previous:null;
  if(old&&(Boolean(old.renaissanceMotion)!==renaissanceMotion||Boolean(old.renaissanceCrawlerFootwork)!==renaissanceCrawlerFootwork||Boolean(old.renaissanceCrawlerCompactGait)!==renaissanceCrawlerCompactGait||Boolean(old.renaissanceCrawlerContinuousGait)!==renaissanceCrawlerContinuousGait||Boolean(old.feelFirst)!==feelFirst))return null;
  const x=a.position.x,z=a.position.y,dx=old?x-old.x:0,dz=old?z-old.z:0;
- const elapsed=old?tick-old.tick:0,travel=Math.hypot(dx,dz),speed=elapsed>0?Math.min(5,travel/elapsed/scale):old?.speed??0;
- let yaw=travel>1e-6?Math.atan2(dx,dz):old?.yaw??idleHeading;
+ const elapsed=old?tick-old.tick:0,travel=Math.hypot(dx,dz),maxTravel=Math.max(2.5,(r.speed??54)*rules.tickSeconds);
+ // Direct positive hero receipts can move a crawler farther than its normal
+ // one-tick gait budget. Only classify a bounded, aligned, current receipt;
+ // generic teleports, stale receipts and ordinary locomotion keep old rules.
+ const hit=feelFirst&&reactionState?.runId===snapshot.runId&&reactionState.tick===tick?reactionState.hits.find(h=>h.targetId===actorId&&h.sourceId===0&&h.tick===tick):null;
+ const impactDisplacement=Boolean(feelFirst&&old&&(elapsed===0?old.impactDisplacement:elapsed===1&&hit&&travel>maxTravel+1e-6&&travel<=maxTravel+5&&dx*hit.dx+dz*hit.dz>=.8*travel));
+ const speed=impactDisplacement?0:elapsed>0?Math.min(5,travel/elapsed/scale):old?.speed??0;
+ let yaw=impactDisplacement?old.motionInputHeading??old.yaw:travel>1e-6?Math.atan2(dx,dz):old?.yaw??idleHeading;
  let phase='idle',attackId=null,attackProgress=0,drive=0,load=0;
  const smooth=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u);};
  const staggerUntil=a.staggerUntil??0;
@@ -57,7 +63,7 @@ export function sampleBridgeboundCrawler(previous,{snapshot,actorId,rules,reacti
  // The solved visual yaw may differ from travel heading while turning.
  if(renaissanceCrawlerContinuousGait&&old&&elapsed===0&&travel===0&&!a.attack)yaw=old.motionInputHeading??yaw;
  const motionInputHeading=yaw;
- const motion=renaissanceMotion?sampleRenaissanceMotion(old?.motion,{runId:snapshot.runId,tick,x,z,heading:yaw,attack:a.attack,reduced,maxTravel:Math.max(2.5,(r.speed??54)*rules.tickSeconds)}):null;
+ const motion=renaissanceMotion?sampleRenaissanceMotion(old?.motion,{runId:snapshot.runId,tick,x,z,heading:yaw,attack:a.attack,reduced,maxTravel,impactDisplacement}):null;
  if(renaissanceMotion&&!motion)return null;
  if(motion)yaw=motion.frame.heading;
  const reaction=renaissanceMotion&&phase==='contact'?null:sampleBridgeboundReaction(reactionState,{runId:snapshot.runId,tick,actorId,heading:yaw,reduced,committed:attackId!==null&&phase!=='recovery',feelFirst});
@@ -92,5 +98,5 @@ export function sampleBridgeboundCrawler(previous,{snapshot,actorId,rules,reacti
   const f=feet.feet[i],target=[clamp(f.x,b.minX,b.maxX),Math.max(0,f.y),clamp(f.z,b.minZ,b.maxZ)];
   return solve([side*6,17,5-Math.floor(i/2)*8],target,side,false);
  });
- return {state:{runId:snapshot.runId,actorId,tick,x,z,yaw,scale,feet,speed,...(feelFirst?{feelFirst:true}:{}),...(motion?{renaissanceMotion:true,motion:motion.state,...(renaissanceCrawlerFootwork?{renaissanceCrawlerFootwork:true}:{}),...(renaissanceCrawlerCompactGait?{renaissanceCrawlerCompactGait:true}:{}),...(renaissanceCrawlerContinuousGait?{renaissanceCrawlerContinuousGait:true,motionInputHeading}:{})}:{})},frame:{runId:snapshot.runId,actorId,root,yaw,pitch,scale,arms,legs,phase,attackId,attackProgress,jawOpen:sampleCrawlerJaw({phase,progress:feelFirst&&phase==='windup'?Math.pow(attackProgress,1.18):attackProgress,reduced}),staggerUntil,...(motion?{locomotion:motion.frame}:{}),reactionEventId:reaction?.eventId??null,unreachable:[...arms,...legs].filter(q=>q.clamped).length}};
+ return {state:{runId:snapshot.runId,actorId,tick,x,z,yaw,scale,feet,speed,...(feelFirst?{feelFirst:true}:{}),...(motion?{renaissanceMotion:true,motion:motion.state,...(renaissanceCrawlerFootwork?{renaissanceCrawlerFootwork:true}:{}),...(renaissanceCrawlerCompactGait?{renaissanceCrawlerCompactGait:true}:{}),...(renaissanceCrawlerContinuousGait?{renaissanceCrawlerContinuousGait:true,motionInputHeading,...(impactDisplacement?{impactDisplacement:true}:{})}:{})}:{})},frame:{runId:snapshot.runId,actorId,root,yaw,pitch,scale,arms,legs,phase,attackId,attackProgress,jawOpen:sampleCrawlerJaw({phase,progress:feelFirst&&phase==='windup'?Math.pow(attackProgress,1.18):attackProgress,reduced}),staggerUntil,...(motion?{locomotion:motion.frame}:{}),reactionEventId:reaction?.eventId??null,...(impactDisplacement?{impactDisplacement:true}:{}),unreachable:[...arms,...legs].filter(q=>q.clamped).length}};
 }

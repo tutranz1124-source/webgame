@@ -12,15 +12,18 @@ export function renaissanceFocus(snapshot,previousId=null,range=RENAISSANCE_MOTI
  const nearest=rows[0],old=rows.find(a=>a.id===previousId),a=old&&old.d<=nearest.d*1.2+4?old:nearest;
  return a?{id:a.id,heading:Math.atan2(a.dx,a.dz)}:null;
 }
-export function sampleRenaissanceMotion(previous,{runId,tick,x,z,heading,attack=null,reduced=false,focus=null,maxTravel=2.5}={}){
- if(typeof runId!=='string'||!runId||!Number.isSafeInteger(tick)||tick<0||![x,z,heading,maxTravel].every(Number.isFinite)||maxTravel<=0||typeof reduced!=='boolean'||
+export function sampleRenaissanceMotion(previous,{runId,tick,x,z,heading,attack=null,reduced=false,focus=null,maxTravel=2.5,impactDisplacement=false}={}){
+ if(typeof runId!=='string'||!runId||!Number.isSafeInteger(tick)||tick<0||![x,z,heading,maxTravel].every(Number.isFinite)||maxTravel<=0||typeof reduced!=='boolean'||typeof impactDisplacement!=='boolean'||
  attack!==null&&(!Number.isSafeInteger(attack.id)||attack.id<=0||!['windup','contact','followThrough','recovery'].includes(attack.phase)||
  !Number.isSafeInteger(attack.contactTick)||attack.phase==='windup'&&attack.contactTick<=tick)||
  focus!==null&&(!Number.isSafeInteger(focus.id)||!Number.isFinite(focus.heading)))return null;
- const key=JSON.stringify([x,z,heading,attack?.id??null,attack?.phase??null,attack?.contactTick??null,attack?.windowId??null,focus,reduced,maxTravel]);
+ const key=JSON.stringify([x,z,heading,attack?.id??null,attack?.phase??null,attack?.contactTick??null,attack?.windowId??null,focus,reduced,maxTravel,...(impactDisplacement?[true]:[])]);
  const old=previous?.runId===runId&&tick>=previous.tick&&tick-previous.tick<=1?previous:null;
  if(old?.tick===tick)return old.key===key?{state:old,frame:old.frame}:null;
- const dx=old?x-old.x:0,dz=old?z-old.z:0,d=Math.hypot(dx,dz),continuous=!!old&&d<=maxTravel+1e-6,travel=continuous?d:0;
+ const dx=old?x-old.x:0,dz=old?z-old.z:0,d=Math.hypot(dx,dz),continuous=!!old&&(impactDisplacement||d<=maxTravel+1e-6),travel=continuous&&!impactDisplacement?d:0;
+ // A confirmed external displacement is not an authored gait step. Keep
+ // the observed world root, previous visual turn and stride continuity;
+ // committed attack heading still takes precedence below.
  const moving=travel>RENAISSANCE_MOTION.micro;
  const target=attack?heading:focus?.heading??(moving?Math.atan2(dx,dz):continuous?old.frame.targetHeading:heading);
  const start=continuous?old.frame.heading:target,delta=wrap(target-start),committed=!!attack&&attack.phase!=='windup';

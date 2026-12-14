@@ -15,10 +15,11 @@ try{
    await page.locator('#starter').selectOption(weapon);await page.locator('#start').click({timeout:30000});
    await page.waitForFunction(()=>{try{const s=JSON.parse(document.querySelector('#telemetry').textContent);return s.visual.warrior.skinned.active&&s.recentReceipts.some(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0);}catch{return false;}},{},{timeout:60000});
    const read=()=>page.evaluate(()=>JSON.parse(document.querySelector('#telemetry').textContent));
-   const s=await read();assert.equal(s.weaponId,weapon);assert.equal(s.visual.warrior.skinned.visualScale,.9);assert.equal(errors.length,0,errors.join('\n'));
+   const s=await read();assert.equal(s.weaponId,weapon);assert.equal(s.visual.warrior.skinned.visualScale,1);assert.equal(errors.length,0,errors.join('\n'));
    assert((await page.locator('#deck-profile').textContent()).includes('Tuned playtest'));
    await page.locator('#pause').click();const stopped=await read();await page.waitForTimeout(400);assert.equal((await read()).tick,stopped.tick);
-   results.push({weapon,tick:s.tick,scale:s.visual.warrior.skinned.visualScale,pausedTick:stopped.tick});
+   await page.locator('#camera-mode').selectOption('wide');const wide=await read();assert.equal(wide.tick,stopped.tick);assert.equal(wide.camera.mode,'wide');assert.ok(wide.camera.distance>stopped.camera.distance);assert.equal(wide.visual.warrior.skinned.visualScale,1);
+   results.push({weapon,tick:s.tick,scale:s.visual.warrior.skinned.visualScale,pausedTick:stopped.tick,wideDistance:wide.camera.distance});
   }finally{await page.close();}
  }
  console.log('G18_USER_FEEL_BROWSER '+JSON.stringify(results));

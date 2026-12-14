@@ -20,9 +20,12 @@ jobs:
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" || git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
-          test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/bridgebound.ts)" = 'ad9d25db41a6036f201990380a458b7a1947d0b2470ec76f030cc95ede93ab0b'
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = '5fb2c280ff7e2cc64367f4d58a019dcbb3525234fa3c12c470e3405d4bde3488'
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/bridgebound.ts)" = '51313acba5a1b044f76454b1e037e53c553d30830232211567b9f009df7382ce'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = '6dad8008c636d2991268874830ec8d5ca915f279a7219e08e51ca811649c74e8'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g18-reforged-knight-art.mjs)" = 'e01441faa0d0903610de578a40cf71402f1cb67f62b7593b3ad42fe7a46c4615'
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-renaissance-motion.mjs)" = '75212b63dbed2d1097cb0ec7c058ebc920516f61ba2fc795367c9174629dc623'
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-crawler-frame.mjs)" = 'ab9f5f0f1f0652978fc7268b5ace9ecb49f5c693b0920f090e175fd0256c733e'
+          test "$(git rev-parse HEAD:bridgebound/world-pins/g18-reforged-crossing.mjs)" = '06111594d633c645098b4650f8946b5217d5bd62cc166988d016cd6b630c19d3'
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
@@ -40,6 +43,23 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: node --experimental-strip-types scripts/g18-user-feel-core.mjs
+      - name: Verify adopted knockback continuity on revised core
+        shell: bash
+        run: |
+          set -euo pipefail
+          old=ee058189f74237288b0a022d2e10a4e44684dfdf5639119977c9f79bcae2ecba
+          review=6efd04e52a281200f008232e90e508c47d8b0d9895f83664f8de09d7f519c1f4
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$old" "$review"
+          p=bridgebound/g16-pins/b/experiments/three-lab/creature/animation
+          test "$(git rev-parse "$old:$p/bridgebound-renaissance-motion.mjs")" = b55bbe9379ffe4711960a1f656b31e32d53c419001f9a78f1c39d98cd975abca
+          test "$(git rev-parse "$old:$p/bridgebound-crawler-frame.mjs")" = 2388886134732f8fb0c62da9315e46b4d6f95fb475b4f6ee2cd4067a0152f33d
+          test "$(git rev-parse "HEAD:$p/bridgebound-reactions.mjs")" = 22bc1bd3496c5638ee85362a6379b0bfaf7b1958e893acd7210fb17cb9a9a63e
+          test "$(git rev-parse "$review:scripts/g18-b-knockback-continuity.mjs")" = b776cb948588ca988e01600ece64055ddbe9dff026f4f30720968bae6e109652
+          trap 'rm -f "$p/g18-b-control-motion.mjs" "$p/g18-b-control-crawler.mjs" scripts/g18-b-knockback-continuity.mjs' EXIT
+          git show "$old:$p/bridgebound-renaissance-motion.mjs" > "$p/g18-b-control-motion.mjs"
+          git show "$old:$p/bridgebound-crawler-frame.mjs" | sed 's|./bridgebound-renaissance-motion.mjs|./g18-b-control-motion.mjs|' > "$p/g18-b-control-crawler.mjs"
+          git show "$review:scripts/g18-b-knockback-continuity.mjs" > scripts/g18-b-knockback-continuity.mjs
+          node --experimental-strip-types scripts/g18-b-knockback-continuity.mjs
       - run: npx vite build --config vite.g18.config.mjs
       - run: node scripts/g18-d-build-check.mjs
       - run: npx playwright install --with-deps chromium
