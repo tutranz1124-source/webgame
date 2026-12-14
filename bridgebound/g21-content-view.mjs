@@ -1,18 +1,19 @@
 // G21 presentation only: no damage, movement, XP or reward authority.
+import {createG22View,createG22Markers} from './g22-expedition-view.mjs';
 const names={supply:'Supply Cache',rune:'Rune Circle',hunt:'Hunt',pilgrimage:'Pilgrimage',lastStand:'Last Stand'};
 const relicNames={supply:'Field Kit',rune:'Ward Rune',hunt:'Hunter Sigil',pilgrimage:'Traveler Rune',lastStand:'Bastion Rune'};
 const abilityHelp={dash:'Q · dash in last movement direction; no invulnerability',brace:'E · brief guard, absorbs one hit',weaponArt:'R · empower next committed attack'};
 const seconds=n=>Math.max(0,Math.ceil(n/60));
 const text=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
-export function createG21ContentView({document,choose,ability,evolve}){
+export function createG21ContentView({document,choose,ability,evolve,merchant}){
  const by=id=>document.getElementById(id),root=by('g21-panel'),actions=by('g21-actions'),choices=by('g21-choices');
  const talentButtons=Array.from({length:3},()=>{const b=document.createElement('button');b.type='button';b.hidden=true;choices.append(b);return b;});
  const buttons=[...actions.querySelectorAll('[data-ability]')];
- let last=null;
+ let last=null;const expeditionView=createG22View(document,merchant);
  for(const b of buttons)b.addEventListener('click',()=>ability(b.dataset.ability));
  for(const b of talentButtons)b.addEventListener('click',()=>{if(last?.evolutionOffer&&b.dataset.evolution)evolve(b.dataset.evolution);else if(last?.offer&&b.dataset.talent)choose(last.offer.sequence,b.dataset.talent);});
  function update(s,interactive){
-  const c=s?.contentProgression;last=c??null;
+  const c=s?.contentProgression;last=c??null;expeditionView.update(s,interactive);
   root.hidden=actions.hidden=!c||s.status!=='running';
   if(!c||s.status!=='running')return;
   text(by('g21-chapter'),c.chapter+' · '+(c.evolutionOffer?'Choose your evolution':c.offer?'Choose a talent':c.nextTalentXp===null?'All talent milestones reached':'Next talent '+s.xp+'/'+c.nextTalentXp+' XP'));
@@ -48,9 +49,10 @@ export function createG21ContentView({document,choose,ability,evolve}){
    text(b,key+' '+a.name+' · '+status);
   }
  }
- return {update,reset(){last=null;root.hidden=actions.hidden=true;}};
+ return {update,reset(){last=null;expeditionView.reset();root.hidden=actions.hidden=true;}};
 }
 export function createG21Markers(T,scene){
+ let expeditionMarkers=null;
  const group=new T.Group();group.name='G21 objective and archetype markers';scene.add(group);
  const geo=new T.RingGeometry(.82,1,32);
  function ring(color){const mat=new T.MeshBasicMaterial({color,side:T.DoubleSide,transparent:true,opacity:.85,depthWrite:false});const mesh=new T.Mesh(geo,mat);mesh.rotation.x=-Math.PI/2;mesh.visible=false;group.add(mesh);return mesh;}
@@ -64,6 +66,7 @@ export function createG21Markers(T,scene){
  });
  const cache=new T.Mesh(cacheGeo,cacheMat);cache.visible=false;group.add(cache);
  function update(s){
+  if(s?.expedition&&!expeditionMarkers)expeditionMarkers=createG22Markers(T,scene);expeditionMarkers?.update(s);
   const c=s?.contentProgression,active=!!c&&s.status==='running';group.visible=active;if(!active)return;
   const o=c.objective;objective.visible=!!o&&o.kind!=='hunt';cache.visible=!!o&&o.kind==='supply';
   if(objective.visible){objective.position.set(o.position.x,.35,o.position.y);objective.scale.setScalar(o.radius);objective.material.color.setHex(o.kind==='rune'?0x9a8df0:o.kind==='lastStand'?0xe38877:o.kind==='pilgrimage'?0x77dfcf:0xe9c26b);}
@@ -81,5 +84,5 @@ export function createG21Markers(T,scene){
    if(orb.visible){orb.position.set(h.position.x,8,h.position.y);orb.scale.setScalar(h.radius);}
   });
  }
- return {update,dispose(){scene.remove(group);geo.dispose();cacheGeo.dispose();cacheMat.dispose();laneGeo.dispose();orbGeo.dispose();for(const mesh of [objective,hero,...variants,...hazards.flatMap(h=>[h.warning,h.lane,h.orb])])mesh.material.dispose();}};
+ return {update,dispose(){expeditionMarkers?.dispose();scene.remove(group);geo.dispose();cacheGeo.dispose();cacheMat.dispose();laneGeo.dispose();orbGeo.dispose();for(const mesh of [objective,hero,...variants,...hazards.flatMap(h=>[h.warning,h.lane,h.orb])])mesh.material.dispose();}};
 }
