@@ -1,0 +1,2 @@
+# Isolated Stoneback windup warning
+Uses actual A19 active Stoneback attack phase, locked heading, center-to-center reach38 and arcCos0.5, not a fake circle or damage proxy. Inscribed 48-segment sector clipped to authoritative deck bounds, fixed low-motion fill; removed at contact/interruption/terminal or actor removal. No additional clock or gameplay authority. Exact accepted real rig host unchanged; diagnostic only, no mixed-creature activation. Native natural runs and actual windup/contact WebGL capture gates required. Human readability remains unverified.

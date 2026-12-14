@@ -1,0 +1,24 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Stoneback warning review</title><style>body{margin:0;background:#141a25}canvas{display:block}</style></head><body><script type="module">
+import * as THREE from 'three';
+import {BridgeboundRun} from '../src/core/bridgebound.ts';
+import {createStonebackRigHost} from './stoneback-rig-host.mjs';
+import {createStonebackTelegraph} from './stoneback-telegraph.mjs';
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x141a25);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(40,980/700,1,1800);scene.add(new THREE.HemisphereLight(0xd2ddeb,0x807770,2));const key=new THREE.DirectionalLight(0xffe0b5,2.5);key.position.set(500,150,650);scene.add(key);
+const host=createStonebackRigHost(THREE,scene,{holdProfile:'stonebackSplit',turnSmoothing:true}),warning=createStonebackTelegraph(THREE,scene);
+const run=new BridgeboundRun('d-warning-webgl',0,'breach');host.step(run.snapshot(),[]);let locked=null;
+window.drawWarning=(stage)=>{
+ for(let i=0;i<24000;i++){
+  const before=run.snapshot(),skill=before.skills.find(k=>k.available),events=run.step({purchase:skill?{runId:before.runId,skillId:skill.id}:undefined,attune:before.attunementAvailable?{runId:before.runId,element:'fire'}:undefined});
+  const s=run.snapshot();host.step(s,events);warning.update(s);const d=warning.diagnostics();
+  const w=d.rows.find(x=>x.remaining>=20);
+  if(stage==='windup'&&w){locked=w;camera.position.set(w.x+65,105,w.z+85);camera.lookAt(w.x,5,w.z);}
+  else if(stage!=='contact'||!locked||!events.some(e=>e.kind==='contact'&&e.attackId===locked.attackId))continue;
+  renderer.render(scene,camera);
+  return {tick:s.tick,attackId:locked.attackId,warnings:d.rows,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+ }throw Error('Missing natural '+stage);
+};
+window.finish=()=>{warning.dispose();host.dispose();renderer.dispose();return !scene.getObjectByName('d-stoneback-warnings')&&!scene.getObjectByName('d-stoneback-actors');};
+document.body.dataset.ready='true';window.addEventListener('pagehide',()=>window.finish(),{once:true});
+</script></body></html>
