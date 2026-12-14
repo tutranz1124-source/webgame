@@ -65,7 +65,7 @@ jobs:
         if: github.ref == 'refs/heads/dev/g15-b-arsenal-skill-animation-full-review'
         shell: bash
         env:
-          B_SOURCE: '3a8f15c0eb08169a2812a0d8b22e6c27a44704a5abe71a9c4542978b9da22615'
+          B_SOURCE: '87b18b5b2d73938bc0b13a7bfcf4d92416e95df2ebd5e3c2d40070a9fa8467b0'
         run: |
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
           test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
