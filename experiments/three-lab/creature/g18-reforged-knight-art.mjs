@@ -9,7 +9,7 @@ function visibleBounds(root){
  if(b.isEmpty()||!Number.isFinite(b.max.y-b.min.y))throw Error('Empty art envelope');
  return b;
 }
-function socket(root,name){const matches=[];root.traverse(o=>{if(o.name===name)matches.push(o);});if(matches.length!==1||!matches[0].isBone)throw Error('Knight socket missing or ambiguous: '+name);return matches[0];}
+function socket(root,name){const decoded=THREE.PropertyBinding.sanitizeNodeName(name),matches=[];root.traverse(o=>{if(o.isBone&&o.name===decoded)matches.push(o);});if(matches.length!==1)throw Error('Knight socket missing or ambiguous: '+name+' (decoded '+decoded+')');return matches[0];}
 function propFrame(slot,prop){
  // Grip axis derived from the actual source sword mesh envelope in socket space.
  slot.updateWorldMatrix(true,true);const inverse=slot.matrixWorld.clone().invert(),local=new THREE.Box3(),v=new THREE.Vector3();
@@ -22,6 +22,8 @@ function propFrame(slot,prop){
 }
 export function decorateReforgedKnight(root,fallbackRoot,weaponId){
  if(!weapons.includes(weaponId))throw RangeError('Unknown starter art');
+ // Normalize in actor-local space; reject transformed parents instead of silently mixing spaces.
+ if(root.parent)throw Error('Decorate detached Knight clone before attaching to actor');
  const owned=[],generated=[],restore=[],originalScale=root.scale.clone(),originalPosition=root.position.clone();let disposed=false;
  const own=x=>(owned.push(x),x);
  function dispose(){if(disposed)return;disposed=true;for(const g of generated)g.removeFromParent();for(const undo of restore.reverse())undo();root.scale.copy(originalScale);root.position.copy(originalPosition);for(const o of owned.reverse())o.dispose();}
