@@ -622,11 +622,21 @@ export class BridgeboundRun {
     // A small impact must not automatically invalidate every pending bite. If
     // an earned interruption already cleared it, the full push remains legal.
     const attack=victim.attack;
-    if(attack){
-      const committed=rules(attack),currentGap=gap(victim.position,this.hero.position);
-      if(this.tick<=attack.startTick+committed.windup&&currentGap<=committed.reach){
+    const currentGap=gap(victim.position,this.hero.position);
+    if(attack&&this.tick<=attack.startTick+rules(attack).windup){
+      const committed=rules(attack);
+      if(currentGap<=committed.reach){
         distance=Math.min(distance,Math.max(0,committed.reach-currentGap-.05));
       }
+    }else if(this.tick<=G18_PLAYTEST_FEEL.openingReadyUntil&&
+      this.tick>=victim.staggerUntil&&(!attack||this.tick>=attackEnd(attack,this.balance))){
+      // Preserve the ordinary enemy's opportunity to commit an opening bite.
+      // A ready crawler stays in reach; an approaching crawler loses at most
+      // one normal movement tick. Earned stagger and live post-contact
+      // recovery keep the full weapon-specific push.
+      const ordinary=creatureRules(victim);
+      distance=Math.min(distance,currentGap<=ordinary.reach
+        ?Math.max(0,ordinary.reach-currentGap-.05):ordinary.speed*STEP);
     }
     if(distance<=1e-6)return;
     const obstacles:Obstacle[]=this.actors.filter(a=>a.state==='active'&&a.id!==victim.id).map(a=>({position:a.position,radius:creatureRules(a).radius}));

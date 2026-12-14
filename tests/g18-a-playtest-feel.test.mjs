@@ -131,7 +131,7 @@ test('paired deterministic opening and survival matrix',()=>{
 // Successor adds a per-actor cooldown and caps displacement inside a pending bite.
 test('knockback cooldown and pending bite range preserve earned threat',()=>{
   for(const weapon of weapons){
-    const {run,victim}=fixture(weapon,true);
+    const {run,victim}=fixture(weapon,true,feel.openingReadyUntil+1);
     victim.attack=null;
     run.applyPlaytestKnockback(victim,{x:1,y:0});
     const pushed=victim.position.x;
@@ -161,4 +161,35 @@ test('opening readiness delay requires continuous legal eligibility',()=>{
   run.scheduleAttackOpportunity();assert.equal(victim.readySince,null);
   victim.position={x:629,y:600};
   run.scheduleAttackOpportunity();assert.equal(run.attackGrant,null);
+});
+
+test('opening spacing preserves threat without suppressing earned knockback',()=>{
+  for(const weapon of weapons){
+    const ready=fixture(weapon,true);
+    ready.victim.attack=null;ready.victim.position={x:631.9,y:600};
+    ready.run.applyPlaytestKnockback(ready.victim,{x:1,y:0});
+    assert(ready.victim.position.x>631.9);
+    assert(ready.victim.position.x<=631.95+1e-8);
+    const approaching=fixture(weapon,true);
+    approaching.victim.attack=null;approaching.victim.position={x:633,y:600};
+    approaching.run.applyPlaytestKnockback(approaching.victim,{x:1,y:0});
+    assert(approaching.victim.position.x>633);
+    assert(approaching.victim.position.x<=633+54/60+1e-8);
+    const staggered=fixture(weapon,true);
+    staggered.victim.attack=null;staggered.victim.staggerUntil=staggered.run.tick+1;
+    staggered.run.applyPlaytestKnockback(staggered.victim,{x:1,y:0});
+    assert(Math.abs(staggered.victim.position.x-629-feel.knockback[weapon])<1e-8);
+    const recovery=fixture(weapon,true);
+    recovery.run.tick+=47;
+    recovery.run.applyPlaytestKnockback(recovery.victim,{x:1,y:0});
+    assert(Math.abs(recovery.victim.position.x-629-feel.knockback[weapon])<1e-8);
+    const later=fixture(weapon,true,feel.openingReadyUntil+1);
+    later.victim.attack=null;later.victim.position={x:631.9,y:600};
+    later.run.applyPlaytestKnockback(later.victim,{x:1,y:0});
+    assert(Math.abs(later.victim.position.x-631.9-feel.knockback[weapon])<1e-8);
+    const control=fixture(weapon,false);
+    control.victim.attack=null;
+    control.run.applyPlaytestKnockback(control.victim,{x:1,y:0});
+    assert.equal(control.victim.position.x,629);
+  }
 });
