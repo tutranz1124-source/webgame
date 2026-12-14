@@ -1,6 +1,6 @@
 # G18 implementation continuation
 
-Issue #7 source-only batch. Coordination reviewed through `edb6f63c49ced53d16ec21a9867cbd5c16b05398d9025983327fccdbaeffd6a9`. The prior rendering, Knight art and audio handoff stays on its existing branches. Runtime validation is delegated to Lane C and D reviewers.
+Issue #7 source-only batch. Coordination reviewed through `054ee3644e973138bfbb20111d2bed12f22762b39256da2c0c08671a09d9d34f`. The prior rendering, Knight art and audio handoff stays on its existing branches. Runtime validation is delegated to Lane C and D reviewers.
 
 ## D · crawler lifecycle · IMPLEMENTED — NOT TESTED
 
@@ -8,12 +8,11 @@ Issue #7 source-only batch. Coordination reviewed through `edb6f63c49ced53d16ec2
 - `bridgebound/crawler-ingress-presentation.mjs` retains at most four detached rigs for reuse during an active run. Each new actor gets fresh sampler history. Excess rigs and accumulated spares are disposed on terminal, reset or teardown. The existing counters still count actor attachment and removal.
 - Review with `bridgebound/crawler-ingress.test.mjs` and `bridgebound/crawler-active.test.mjs`. Check repeated admissions, open-jaw to neutral reuse, capacity overflow, terminal cleanup, restart and disposal. Active plus pooled GPU resources can persist until the run ends. No churn reduction was measured.
 
-## D · combat cue rendering · IMPLEMENTED — NOT TESTED
+## D · Stoneback warning rendering · IMPLEMENTED — NOT TESTED
 
-- `codex/g18-combat-cue-hotpath`, base `c64e788779e6dbc0d42ca8385d05c8cc8e91ca338ca90491f9c9964dffa87c05`, source `9236f59f74406eb951a2182d224a5a768ad605902a201389a385078da2872846`.
-- `bridgebound/stoneback-telegraph.mjs` reuses one detached warning mesh and uploads the active prefix only when sector geometry or clip bounds change. Countdown diagnostics still reflect each fixed tick.
-- `bridgebound/renaissance-cues.mjs` visits active cues directly while retaining detached copies for diagnostics. `bridgebound/stoneback-impact.mjs` keeps its impact queue in place and hides inactive slots. These planar effects use one double-sided transparent pass apiece. Receipt classification, time windows, shapes, colors and reduced-motion settings retain the established rules.
-- Review with `bridgebound/renaissance-feedback.test.mjs` and the G18 smoke path. Compare deck-edge clipping, warning interruptions, repeated slams, receipt replay and expiry, and reduced motion. Confirm unchanged visibility and blending from desktop and portrait cameras. No frame-time gain or warning readability result was measured.
+- `codex/g18-combat-cue-hotpath`, base `c64e788779e6dbc0d42ca8385d05c8cc8e91ca338ca90491f9c9964dffa87c05`, final source `cb6a1fe37f24422202905de6b268427aa3cbdb78e329eefb3f0c600767614045`.
+- `bridgebound/stoneback-telegraph.mjs` reuses one detached warning mesh, uses one transparent pass for the planar sector, and uploads the active prefix only when sector geometry or clip bounds change. Countdown diagnostics still reflect each fixed tick. The branch's net source diff is limited to this file after removing edits to two modules claimed in the concurrent fallback handoff.
+- Review the G18 smoke path for deck-edge clipping, interrupted and repeated slams, and reduced motion. Compare visibility and blending from desktop and portrait cameras. No frame-time gain or warning readability result was measured.
 
 ## C · crawler pose application · IMPLEMENTED — NOT TESTED
 
