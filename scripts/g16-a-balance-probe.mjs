@@ -63,7 +63,27 @@ function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='
  }
  const q=run.snapshot();return {id,seed,profile,mode,limit,finale,policy,pacing,manualPattern,guardianSeen,victoryReceipt,finaleState:q.finale?.state??null,tick:q.tick,status:q.status,hp:q.player.hp,minHp,xp:q.xp,kills:q.kills,firstPoint,firstBuy,fullBuild,specialization,attunement,received,heal,overheal:requested-heal,blessings,choiceSources,direct,secondary,miss,hit,starts,travel,uptime:uptime/q.tick,empty:empty/q.tick,guard,grace,fortitude,fury,peakAttackers,peakActors,peakBurst,edge,aborted:q.aborted,dropped:q.siege.dropped,milestones};
 }
-if(process.argv.includes('--calibrated-finale')){
+if(process.argv.includes('--g17-open-crossing')){
+ const rows=[];
+ // Primary three starters: ten paired seeds and two input policies.
+ // Remaining three: two-seed compatibility smoke (not visual approval).
+ const primary=['warGauntlets','dualBlades','claws'];
+ for(const id of ids)for(let seed=0;seed<(primary.includes(id)?10:2);seed++)for(const mode of (primary.includes(id)?['auto','hybrid']:['auto']))for(const profile of ['grandCrossingHammerTrial','g17OpenCrossing']){
+  rows.push(simulate(id,seed,profile,18000,mode,'none','balanced'));
+ }
+ assert.equal(rows.length,132);
+ const summary=[];
+ for(const id of ids)for(const mode of (primary.includes(id)?['auto','hybrid']:['auto'])){
+  const a=rows.filter(r=>r.id===id&&r.mode===mode&&r.profile==='grandCrossingHammerTrial');
+  const b=rows.filter(r=>r.id===id&&r.mode===mode&&r.profile==='g17OpenCrossing');
+  assert.deepEqual(a.map(r=>r.seed),b.map(r=>r.seed));
+  const metrics=rs=>({count:rs.length,firstBy60:rs.filter(r=>r.firstPoint!==null&&r.firstPoint<=3600).length,survive60:rs.filter(r=>r.milestones[3600]?.hp>0).length,survive120:rs.filter(r=>r.milestones[7200]?.hp>0).length,survive300:rs.filter(r=>r.milestones[18000]?.hp>0).length,firstPoint:rs.map(r=>r.firstPoint),firstBuy:rs.map(r=>r.firstBuy),hp:rs.map(r=>r.hp),xp:rs.map(r=>r.xp),xp60:rs.map(r=>r.milestones[3600]?.xp??null),xp120:rs.map(r=>r.milestones[7200]?.xp??null),hit:rs.reduce((n,r)=>n+r.hit,0),miss:rs.reduce((n,r)=>n+r.miss,0),travel:rs.reduce((n,r)=>n+r.travel,0)/rs.length,heal:rs.reduce((n,r)=>n+r.heal,0),received:rs.reduce((n,r)=>n+r.received,0),choices:rs.reduce((n,r)=>n+Object.values(r.choiceSources).reduce((a,b)=>a+b,0),0),aborted:rs.reduce((n,r)=>n+r.aborted,0),dropped:rs.reduce((n,r)=>n+r.dropped,0)});
+  summary.push({id,mode,control:metrics(a),candidate:metrics(b)});
+ }
+ const report={schema:1,scope:'paired natural geometry-only G17 diagnostic, legal earned purchases, unchanged combat and pacing, no injected HP/XP, auto and cardinal hybrid; not human or visual acceptance',rows,summary};
+ fs.mkdirSync('preview',{recursive:true});fs.writeFileSync('preview/g17-a-open-crossing.json',JSON.stringify(report,null,2)+'\n');
+ console.log('G17_A_OPEN_CROSSING',JSON.stringify({rows:rows.length,summary}));
+}else if(process.argv.includes('--calibrated-finale')){
  const rows=[],arms=[
   {name:'originalBalanced',profile:'grandCrossing',mode:'auto',policy:'balanced'},
   {name:'calibratedBalanced',profile:'grandCrossingHammerTrial',mode:'auto',policy:'balanced'},
