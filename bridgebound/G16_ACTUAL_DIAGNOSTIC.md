@@ -6,3 +6,6 @@ Keep exact A/B/C runtime closure unchanged. Next-run element and blessing policy
 
 ## Compact gait transfer
 B final 7c2914a technical GO and C sampled sole diagnostic GO permit isolated A4a25cc2 host transfer. Only exact crawler-frame and IK blobs change; original B closure retained. Diagnostic host explicitly opts in by default; compactCrawler:false is a native paired control. Counters measure actual sampler output and planar foot displacement (not swept clearance or hardware FPS). Native paired 300s requires exact core/events parity, equal sampled frame counts and zero compact clamps; browser exercises the live compact model. No calibrated A adoption or additional weapon/mesh alignment approval.
+
+## Calibrated A transfer
+Exact approved A163529d changes only two core runtime blobs; keep original A4a25cc2 unchanged dependencies and approved B compact closure. Default diagnostic uses grandCrossingHammerTrial, explicit grandCrossing control retained on same exact calibrated code. Host session requires explicit expected profile, still gauntlets only. Native paired profile replay requires same gauntlet events and snapshots except profile label for 300s. Browser asserts calibrated profile; export includes provenance. No hammer/spear/whip visual transfer, no new weapon selector.
