@@ -50,9 +50,9 @@ try{
   // A held pointer exercises the same input path as touch movement; inspect two live stride samples.
   await mobile.mouse.move(b.x+b.width/2,b.y+b.height/2);await mobile.mouse.down();
   try{
-   const first=await mobile.waitForFunction(()=>{try{const s=JSON.parse(document.querySelector('#telemetry').textContent),d=s.visual.warrior.skinned.driver;return d.mode==='loop'&&d.stridePhase!==null?{tick:s.tick,phase:d.stridePhase}:false;}catch{return false;}},{},{timeout:30000});
+   const first=await mobile.waitForFunction(()=>{try{const s=JSON.parse(document.querySelector('#telemetry').textContent),d=s.visual.warrior.skinned.driver;return d.mode==='loop'&&d.stridePhase!==null&&d.strideHz>0&&d.gaitRate>=.55&&d.gaitRate<=1.9?{tick:s.tick,phase:d.stridePhase,hz:d.strideHz,rate:d.gaitRate}:false;}catch{return false;}},{},{timeout:30000});
    const sample=await first.jsonValue();
-   await mobile.waitForFunction(p=>{try{const s=JSON.parse(document.querySelector('#telemetry').textContent),d=s.visual.warrior.skinned.driver;return s.tick>p.tick&&d.mode==='loop'&&d.stridePhase!==null&&Math.abs(d.stridePhase-p.phase)>1e-4;}catch{return false;}},sample,{timeout:30000});
+   await mobile.waitForFunction(p=>{try{const s=JSON.parse(document.querySelector('#telemetry').textContent),d=s.visual.warrior.skinned.driver;return s.tick>p.tick&&d.mode==='loop'&&d.stridePhase!==null&&Math.abs(d.stridePhase-p.phase)>1e-4&&Number.isFinite(d.strideHz)&&d.strideHz>0&&d.gaitRate<=1.9;}catch{return false;}},sample,{timeout:30000});
   }finally{await mobile.mouse.up();}
   await mobile.screenshot({path:'g18-polish-evidence/portrait.png'});
   await mobile.locator('#setup > summary').click();await inside('#setup');
