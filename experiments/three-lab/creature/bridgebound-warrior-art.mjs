@@ -15,6 +15,32 @@ const helm=[[-.32,-1],[.32,-1],[.72,-.78],[.94,-.32],[1,.32],[.82,.72],[.46,1],[
 const cuirass=[[-.46,-1],[.46,-1],[.70,-.55],[.94,.05],[1,.48],[.84,.82],[.60,1],[-.60,1],[-.84,.82],[-1,.48],[-.94,.05],[-.70,-.55]];
 const shoulderShell=[[-.72,-1],[.72,-1],[1,-.35],[.94,.30],[.66,.78],[.30,1],[-.30,1],[-.66,.78],[-.94,.30],[-1,-.35]];
 const plate=[[-.65,-1],[.65,-1],[1,-.25],[.78,.8],[.45,1],[-.45,1],[-.78,.8],[-1,-.25]];
+// Optional visual style only. No unlock, rank, collision, or element inference.
+export const BRIDGEBOUND_ART_PROFILES=Object.freeze(['classic','abyssForged']);
+function checkProfile(profile){if(!BRIDGEBOUND_ART_PROFILES.includes(profile))throw new RangeError('Invalid visual art profile');}
+const FORGED=Object.freeze({[COLORS.iron]:0x273e4b,[COLORS.steel]:0x7498a6,[COLORS.edge]:0xd6e2da,[COLORS.leather]:0x352b32,[COLORS.brass]:0xcc9c55,[COLORS.visor]:0x101820});
+const FORGED_HELM=[[-.27,-1],[.27,-1],[.59,-.80],[.83,-.40],[1,.22],[.91,.64],[.55,1],[-.55,1],[-.91,.64],[-1,.22],[-.83,-.40],[-.59,-.80]];
+const FORGED_CHEST=[[-.40,-1],[.40,-1],[.63,-.62],[.87,-.10],[1,.48],[.78,.83],[.47,1],[-.47,1],[-.78,.83],[-1,.48],[-.87,-.10],[-.63,-.62]];
+const FORGED_SHOULDER=[[-.63,-1],[.63,-1],[.89,-.45],[1,.04],[.79,.63],[.37,1],[-.37,1],[-.79,.63],[-1,.04],[-.89,-.45]];
+const FORGED_PANEL=[[-.58,-1],[.58,-1],[1,-.22],[.85,.53],[.42,1],[-.42,1],[-.85,.53],[-1,-.22]];
+function forgedRows(rows,part,profile){
+ if(profile==='classic')return rows;
+ return rows.map((r,i)=>{
+  let outline=r.outline, color=FORGED[r.color]??r.color;
+  if(outline===helm)outline=FORGED_HELM;
+  else if(outline===cuirass)outline=FORGED_CHEST;
+  else if(outline===shoulderShell)outline=FORGED_SHOULDER;
+  else if(outline===plate)outline=FORGED_PANEL;
+  // Shaped main forged shells and independent finger plating rather than
+  // rectangular blocks; dimensions and wrist-local attachment stay fixed.
+  if(part==='gauntlet'&&[1,3,4,5].includes(i))outline=FORGED_PANEL;
+  if(part==='gauntlet'&&i>=6&&i<=13&&i%2===0)outline=FORGED_PANEL;
+  if(part==='helmet'&&i===1)outline=FORGED_PANEL;
+  if(part==='helmet'&&i===4||part==='chest'&&i===7||part==='gauntlet'&&i===2)color=0xcc9c55;
+  if(part==='chest'&&i>=8&&i<=10)color=i%2?0x526d79:0x273e4b;
+  return {...r,outline,color};
+ });
+}
 // Chamfered polygon faces, actual beveled edges; no emissive material.
 // Merged non-indexed geometry permits hard panel normals and one draw per part.
 function make(THREE,mergeGeometries,rows){
@@ -37,8 +63,8 @@ function make(THREE,mergeGeometries,rows){
   try{g.computeBoundingBox();g.computeBoundingSphere();return g;}catch(e){g.dispose();throw e;}
  }finally{for(const g of parts)g.dispose();}
 }
-export function createWarGauntletGeometry(THREE,mergeGeometries,{side=1,tier='initiate'}={}){
- check(tier);if(side!==-1&&side!==1)throw new RangeError('Invalid gauntlet side');
+export function createWarGauntletGeometry(THREE,mergeGeometries,{side=1,tier='initiate',profile='classic'}={}){
+ check(tier);checkProfile(profile);if(side!==-1&&side!==1)throw new RangeError('Invalid gauntlet side');
  const detail=tier==='initiate'?0:tier==='adept'?1:2;
  const rows=[
   block([0,-.24,0],[1.36,1.26,1.02],.12,COLORS.leather),
@@ -55,7 +81,7 @@ export function createWarGauntletGeometry(THREE,mergeGeometries,{side=1,tier='in
  }
  if(detail)for(const x of [-.53,.53])rows.push(block([x,.31,.51],[.12,.39,.10],.04,COLORS.brass));
  if(detail===2)rows.push(block([0,-.14,.69],[.40,.24,.09],.035,COLORS.edge));
- const g=make(THREE,mergeGeometries,rows);
+ const g=make(THREE,mergeGeometries,forgedRows(rows,'gauntlet',profile));
  // All tiers retain exactly the same wrist origin and host scale.
  const p=g.attributes.position;
  for(let i=0;i<p.count;i++)if(Math.hypot(p.getX(i),p.getY(i),p.getZ(i))>WAR_GAUNTLET_ART.maxRadius+1e-6){g.dispose();throw RangeError('Gauntlet exceeds art envelope');}
@@ -63,8 +89,8 @@ export function createWarGauntletGeometry(THREE,mergeGeometries,{side=1,tier='in
 }
 // Head and torso are in the existing normalized mesh space. These closed
 // equipment shells replace visible organic surfaces, not anatomical joints.
-export function createWarriorArmorGeometry(THREE,mergeGeometries,part,{tier='initiate'}={}){
- check(tier);const trim=tier==='initiate'?COLORS.edge:COLORS.brass;
+export function createWarriorArmorGeometry(THREE,mergeGeometries,part,{tier='initiate',profile='classic'}={}){
+ check(tier);checkProfile(profile);const trim=tier==='initiate'?COLORS.edge:COLORS.brass;
  let rows;
  if(part==='helmet')rows=[
   silhouette(block([0,.05,0],[1.74,1.86,1.72],.22,COLORS.iron),helm),
@@ -105,8 +131,9 @@ export function createWarriorArmorGeometry(THREE,mergeGeometries,part,{tier='ini
    block([0,.12,.81],[.14,.82,.09],.035,trim),
    block([0,-.53,-.56],[1.28,.20,.23],.07,COLORS.leather)];
  }else throw new RangeError('Unknown warrior armor part');
- return make(THREE,mergeGeometries,rows);
+ return make(THREE,mergeGeometries,forgedRows(rows,part,profile));
 }
-export function createBridgeboundEquipmentMaterial(THREE){
- return new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,metalness:.43,roughness:.48});
+export function createBridgeboundEquipmentMaterial(THREE,{profile='classic'}={}){
+ checkProfile(profile);
+ return new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,metalness:profile==='classic'?.43:.48,roughness:profile==='classic'?.48:.59});
 }
