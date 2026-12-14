@@ -93,6 +93,70 @@ function compareClawContact(live,state){
  action.stop();ref.mixer.uncacheClip(clip);ref.mixer.uncacheRoot(ref.root);
  return {overlay:state.overlay.clip,lowerBones:lower.length,lowerError,upperDifference};
 }
+// Reproduce A's seed-5 legal manual/Fury terminal fixture using the frozen
+// core. The visual clock below has no reference to the run or its events.
+function terminalReview(weapon,images){
+ const g=weapon==='warGauntlets',makeTerminal=()=>new BridgeboundRun('g18-a-terminal-'+weapon,5,'breach','riposte','viabilityTrial','momentumTrial','none',weapon,g?'none':'skillTrial',g?'baseline':'midgameTrial',g?'none':'specializationTrial','g17OpenCrossing','manual');
+ const run=makeTerminal(),control=makeTerminal(),l=lease(),driver=createReforgedKnightDriver(l),b=bones(l.root);
+ const root=b.find(x=>x.name==='root'),rootBefore=pose([root]);
+ let snapshot=run.snapshot(),frame=createReforgedPresentation(snapshot),fatal=0,defeats=0,hits=0,blessings=0,interrupts=0;
+ const step=()=>driver.step({frame,animateTerminal:true});
+ step();assert(driver.sampleTerminal({elapsedSeconds:1})===driver.diagnostics(),'terminal sample before defeat changed live state');
+ const accept=input=>{
+  const events=run.step(input),expected=control.step(input);snapshot=run.snapshot();
+  same(events,expected,'terminal raw event parity');same(snapshot,control.snapshot(),'terminal snapshot parity');
+  frame=advanceReforgedPresentation(frame,snapshot,events);
+  return events;
+ };
+ scene.add(l.root);
+ for(let i=0;i<18000&&snapshot.status==='running';i++){
+  const offer=snapshot.g16.blessings.offer,input={autoEngage:false,...(i<480?{movement:[{x:1,y:0},{x:0,y:1},{x:-1,y:0},{x:0,y:-1}][Math.floor(i/120)]}:{}),...(offer?{blessing:{runId:snapshot.runId,sequence:offer.sequence,choice:'fury'}}:{})};
+  const events=accept(input);step();
+  hits+=frame.receipts.filter(e=>e.positiveImpact).length;fatal+=frame.receipts.filter(e=>e.targetId===0&&e.positiveImpact&&e.result==='fatal').length;
+  defeats+=frame.terminal.filter(e=>e.kind==='defeat').length;blessings+=events.filter(e=>e.kind==='blessingChosen').length;interrupts+=frame.interruptions.length;
+  if(i===900||i===3000){run.setPaused(true);control.setPaused(true);accept({autoEngage:true});step();run.setPaused(false);control.setPaused(false);}
+ }
+ assert(snapshot.status==='defeat'&&frame.hero.hp===0&&fatal===1&&defeats===1,'natural fatal stream');
+ const expected={warGauntlets:[2537,42,1,1,219],dualBlades:[4862,81,3,0,394],claws:[5074,84,3,0,417]}[weapon];
+ same([frame.tick,hits,blessings,interrupts,frame.cursor],expected,'A legal terminal trace changed');
+ const finalFrame=frame,tick=frame.tick,cursor=frame.cursor,snapshotBefore=JSON.stringify(snapshot);
+ const start=driver.diagnostics(),duration=start.terminal.durationSeconds,p0=pose(b);
+ assert(start.mode==='death'&&start.normalizedTime===0&&!start.terminal.complete&&duration>0,'terminal did not begin at zero');
+ assert(!start.contact&&start.attackId===null&&start.tick===tick,'terminal reused a contact');
+ renderer.render(scene,camera);images.terminalStart=capture();
+ const mid=driver.sampleTerminal({elapsedSeconds:duration*.5}),pm=pose(b);
+ assert(mid.normalizedTime===.5&&mid.tick===tick&&!mid.terminal.complete&&JSON.stringify(pm)!==JSON.stringify(p0),'death motion missing');
+ assert(Math.abs(Object.values(mid.weights).reduce((a,b)=>a+b,0)-1)<1e-6,'death weights not normalized');
+ renderer.render(scene,camera);images.terminalMid=capture();
+ assert(driver.sampleTerminal({elapsedSeconds:duration*.9,paused:true})===mid,'paused visual clock advanced');
+ assert(driver.sampleTerminal({elapsedSeconds:duration*.1})===mid,'stale visual clock rewound');
+ same(pose(b),pm,'paused/stale visual clock changed bones');
+ for(let i=0;i<5;i++){
+  run.setPaused(i%2===0);control.setPaused(i%2===0);const events=accept({autoEngage:true,movement:{x:1,y:0}});
+  assert(events.length===0&&frame.tick===tick&&frame.cursor===cursor&&!frame.receipts.length&&!frame.terminal.length,'terminal repeated event');
+  assert(step()===mid,'repeated terminal frame resampled death');same(pose(b),pm,'repeated terminal frame moved bones');
+ }
+ const end=driver.sampleTerminal({elapsedSeconds:duration+10}),p1=pose(b);
+ assert(end.normalizedTime===1&&end.terminal.complete&&end.weights[KNIGHT_CLIPS.death]===1&&JSON.stringify(p1)!==JSON.stringify(pm),'death final pose');
+ assert(driver.sampleTerminal({elapsedSeconds:duration+100})===end,'completed death resampled');
+ assert(p1.flat().every(Number.isFinite),'death nonfinite');
+ same(pose([root]),rootBefore,'terminal changed root transform');
+ assert(JSON.stringify(run.snapshot())===snapshotBefore,'terminal playback changed authoritative snapshot');
+ renderer.render(scene,camera);images.terminalFinal=capture();
+ scene.remove(l.root);
+ const reduced=lease(),rd=createReforgedKnightDriver(reduced);rd.step({frame:finalFrame,animateTerminal:true});
+ const snap=rd.sampleTerminal({elapsedSeconds:0,reducedMotion:true});
+ assert(snap.terminal.complete&&snap.normalizedTime===1,'reduced-motion final pose');
+ const reducedPose=pose(bones(reduced.root));
+ assert(p1.every((row,i)=>row.every((v,j)=>Math.abs(v-reducedPose[i][j])<1e-5)),'reduced-motion pose differs');
+ rd.dispose();reduced.mixer.uncacheRoot(reduced.root);
+ driver.reset();frame=createReforgedPresentation(makeTerminal().snapshot());const restart=step();
+ assert(restart.tick===0&&restart.mode==='loop'&&!restart.terminal,'same-ID restart leaked terminal state');
+ assert(driver.sampleTerminal({elapsedSeconds:duration})===restart,'reset retained terminal clock');
+ driver.dispose();driver.dispose();l.mixer.uncacheRoot(l.root);
+ let rejected=false;try{driver.sampleTerminal({elapsedSeconds:1});}catch{rejected=true;}assert(rejected,'disposed terminal sample accepted');
+ return {tick,cursor,hits,blessings,interrupts,fatal,defeats,durationSeconds:duration,mid:mid.normalizedTime,final:end.normalizedTime,reducedMotion:true,restart:true};
+}
 window.g18BReview=async weapon=>{
  const a=lease(),b=lease(),bs=bones(a.root),other=bones(b.root);
  assert(bs.length===41&&other.length===41&&bs[0]!==other[0],'independent skeletons');
@@ -134,8 +198,9 @@ window.g18BReview=async weapon=>{
  same(pose(other),restOther,'clone cross-talk');same(pose([rootBone]),rootPose,'root transform changed');
  renderer.render(scene,camera);assert(renderer.info.render.calls>0,'no WebGL draws');images.final=capture();
  window.g18BImages=images;
- const transitions=transitionReview(weapon);
- const result={weapon,transitions,ticks:s.tick,hp:s.player.hp,xp:s.xp,hits,contacts,windows:[...windows],used:[...used],contactClips:[...contactClips],clawOverlays:[...clawOverlays],clawMasks,secondary,checkpoints,changed,displayedFrames:fps,webgl2:renderer.capabilities.isWebGL2,elapsedMs:performance.now()-begin};
- driver.dispose();a.mixer.uncacheRoot(a.root);scene.remove(a.root);return result;
+ const transitions=transitionReview(weapon);scene.remove(a.root);
+ const terminal=terminalReview(weapon,images);
+ const result={weapon,transitions,terminal,ticks:s.tick,hp:s.player.hp,xp:s.xp,hits,contacts,windows:[...windows],used:[...used],contactClips:[...contactClips],clawOverlays:[...clawOverlays],clawMasks,secondary,checkpoints,changed,displayedFrames:fps,webgl2:renderer.capabilities.isWebGL2,elapsedMs:performance.now()-begin};
+ driver.dispose();a.mixer.uncacheRoot(a.root);return result;
 };
 window.g18BReady=true;
