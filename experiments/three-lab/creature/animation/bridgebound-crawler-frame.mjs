@@ -1,4 +1,5 @@
 // G15B06: active crawler world-space solved pose, no simulation authority.
+import {renaissanceCrawlerRules} from './bridgebound-renaissance-contract.mjs';
 import {sampleRenaissanceMotion,stepRenaissanceFeet} from './bridgebound-renaissance-motion.mjs';
 import {stepFeet,solveTwoLink} from '../../ik.mjs';
 import {sampleBridgeboundReaction} from './bridgebound-reactions.mjs';
@@ -15,7 +16,7 @@ export function sampleCrawlerJaw({phase,progress=0,reduced=false}={}){
  return open*(reduced?.45:1);
 }
 export function sampleBridgeboundCrawler(previous,{snapshot,actorId,rules,reactionState=null,idleHeading=0,scale=.65,reduced=false,renaissanceMotion=false}={}){
- const a=snapshot?.creatures?.find(c=>c.id===actorId),r=rules?.crawler,tick=snapshot?.tick;
+ const a=snapshot?.creatures?.find(c=>c.id===actorId),r=renaissanceMotion?renaissanceCrawlerRules(snapshot,a?.attack,rules?.crawler):rules?.crawler,tick=snapshot?.tick;
  if(snapshot?.mode!=='bridgebound'||snapshot.version!==1||snapshot.status!=='running'||typeof snapshot.runId!=='string'||!snapshot.runId||
  !Number.isSafeInteger(tick)||tick<0||!Number.isSafeInteger(actorId)||actorId<=0||!a||a.state!=='active'||a.targetable!==true||!(a.hp>0)||
  rules?.mode!=='bridgebound'||rules.version!==1||r?.id!=='abyssCrawler'||!Number.isFinite(rules.tickSeconds)||rules.tickSeconds<=0||
