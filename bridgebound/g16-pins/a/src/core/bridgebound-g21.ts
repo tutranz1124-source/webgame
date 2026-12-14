@@ -14,6 +14,20 @@ export const G21_TALENTS=Object.freeze({
  hunterRecovery:{name:'Hunter Recovery',category:'sustain',description:'Every third kill restores 2 HP per rank.'}
 } as const);
 export type G21TalentId=keyof typeof G21_TALENTS;
+export const G21_EVOLUTIONS=Object.freeze({
+ titanBrawler:{name:'Titan Brawler',weapon:'warGauntlets',artName:'Titan Breaker',description:'Weapon Art gains 8 more first-contact damage. Its surviving targets receive stronger knockback.'},
+ flameMonk:{name:'Flame Monk',weapon:'warGauntlets',artName:'Ember Fist',description:'Weapon Art ignites surviving targets for two 4-damage burn ticks, even without Fire attunement.'},
+ counterGuardian:{name:'Counter Guardian',weapon:'warGauntlets',artName:'Guardian Fist',description:'Brace absorbs 4 more damage; a successful Brace reduces remaining Weapon Art cooldown by 3s.'},
+ bladeDancer:{name:'Blade Dancer',weapon:'dualBlades',artName:'Phantom Dance',description:'Weapon Art cooldown is 3s shorter and its earned follow-up gains 6 extra damage.'},
+ stormAssassin:{name:'Storm Assassin',weapon:'dualBlades',artName:'Storm Cut',description:'Dash cooldown is 1.5s shorter. An Art committed within 2s of a dash gains 6 first-contact damage.'},
+ bloodSwordsman:{name:'Blood Swordsman',weapon:'dualBlades',artName:'Crimson Cross',description:'An actual direct Weapon Art kill restores 6 HP, once per committed attack.'},
+ apexPredator:{name:'Apex Predator',weapon:'claws',artName:'Apex Hunt',description:'First contact gains 5 damage against half-HP targets. Weapon Art gains 5 first-contact damage.'},
+ venomReaper:{name:'Venom Reaper',weapon:'claws',artName:'Venom Rake',description:'Weapon Art applies the existing finite bleed to surviving targets, even before Deep Wounds.'},
+ shadowBeast:{name:'Shadow Beast',weapon:'claws',artName:'Shadow Hunt',description:'Dash lasts 4 ticks longer and its cooldown is 1s shorter; Art committed within 2s of dash gains 6 damage.'}
+} as const);
+export type G21EvolutionId=keyof typeof G21_EVOLUTIONS;
+export type G21EvolutionChoice=Readonly<{runId:string;id:G21EvolutionId}>;
+export const G21_EVOLUTION_XP=180;
 export type G21AbilityId='dash'|'brace'|'weaponArt';
 export type G21Variant='stalker'|'ironbound';
 export type G21ObjectiveKind='supply'|'rune'|'hunt';
@@ -22,10 +36,12 @@ export type G21Choice=Readonly<{runId:string;sequence:number;id:G21TalentId}>;
 export type G21Ability=Readonly<{runId:string;id:G21AbilityId}>;
 type Offer=Readonly<{sequence:number;xp:number;options:readonly G21TalentId[]}>;
 type Objective=Readonly<{sequence:number;kind:G21ObjectiveKind;position:Point;radius:number;startTick:number;expiresTick:number;required:number;progress:number;startKills:number}>;
-export type G21Attack=Readonly<{edge:number;execute:number;art:boolean;firstBonus:number;secondBonus:number;healOnKill:number}>;
+export type G21Attack=Readonly<{edge:number;execute:number;art:boolean;firstBonus:number;secondBonus:number;healOnKill:number;evolution?:G21EvolutionId;ignite?:true;venom?:true;knockbackBonus?:number}>;
 export type G21Event=
  | {kind:'g21TalentOffered';sequence:number;xp:number;options:readonly G21TalentId[]}
  | {kind:'g21TalentChosen';sequence:number;talent:G21TalentId;rank:number}
+ | {kind:'g21EvolutionOffered';xp:number;options:readonly G21EvolutionId[]}
+ | {kind:'g21EvolutionChosen';evolution:G21EvolutionId}
  | {kind:'g21AbilityUsed';ability:G21AbilityId;readyTick:number;activeUntil:number}
  | {kind:'g21ObjectiveStarted';sequence:number;objective:G21ObjectiveKind;position:Point;expiresTick:number}
  | {kind:'g21ObjectiveEnded';sequence:number;objective:G21ObjectiveKind;success:boolean;relicRank:number}
@@ -66,9 +82,17 @@ export class G21Progression {
  private braceUntil=0;
  private artUntil=0;
  private lastArtHealAttack=0;
+ private evolution:G21EvolutionId|null=null;
+ private evolutionOffered=false;
+ private lastDashTick=-Infinity;
  private readonly seed:number;
  private readonly weapon:WeaponId;
  constructor(seed:number,weapon:WeaponId){this.seed=seed;this.weapon=weapon;}
+ private evolutionOptions(){return (Object.keys(G21_EVOLUTIONS) as G21EvolutionId[]).filter(id=>G21_EVOLUTIONS[id].weapon===this.weapon);}
+ chooseEvolution(choice:G21EvolutionChoice,emit:(e:G21Event)=>void){
+  if(!this.evolutionOffered||this.evolution||!this.evolutionOptions().includes(choice.id))return false;
+  this.evolution=choice.id;emit({kind:'g21EvolutionChosen',evolution:choice.id});return true;
+ }
  private rank(id:G21TalentId){return this.ranks[id]??0;}
  speed(){return 1+this.rank('fleetfoot')*.1;}
  recoveryBonus(){return 2*this.relics.supply;}
@@ -76,20 +100,28 @@ export class G21Progression {
  dash(tick:number){return tick<this.dashUntil?{direction:point(this.dashDirection),speed:G21_CONFIG.dashSpeed}:null;}
  use(tick:number,id:G21AbilityId,emit:(e:G21Event)=>void){
   if(!Object.hasOwn(this.cooldown,id)||tick<this.cooldown[id])return false;
-  if(id==='dash'){this.dashDirection=point(this.lastDirection);this.dashUntil=tick+G21_CONFIG.dashTicks+2*this.rank('longstride');this.cooldown.dash=tick+G21_CONFIG.dashCooldown-30*this.rank('quickstep');}
+  if(id==='dash'){this.lastDashTick=tick;this.dashDirection=point(this.lastDirection);this.dashUntil=tick+G21_CONFIG.dashTicks+2*this.rank('longstride')+(this.evolution==='shadowBeast'?4:0);this.cooldown.dash=tick+G21_CONFIG.dashCooldown-30*this.rank('quickstep')-(this.evolution==='stormAssassin'?90:this.evolution==='shadowBeast'?60:0);}
   if(id==='brace'){this.braceUntil=tick+G21_CONFIG.braceTicks;this.cooldown.brace=tick+G21_CONFIG.braceCooldown;}
-  if(id==='weaponArt'){this.artUntil=tick+G21_CONFIG.artTicks;this.cooldown.weaponArt=tick+G21_CONFIG.artCooldown-60*this.rank('artMastery');}
+  if(id==='weaponArt'){this.artUntil=tick+G21_CONFIG.artTicks;this.cooldown.weaponArt=tick+G21_CONFIG.artCooldown-60*this.rank('artMastery')-(this.evolution==='bladeDancer'?180:0);}
   emit({kind:'g21AbilityUsed',ability:id,readyTick:this.cooldown[id],activeUntil:id==='dash'?this.dashUntil:id==='brace'?this.braceUntil:this.artUntil});return true;
  }
  brace(tick:number,availableDamage:number){
   if(tick>=this.braceUntil||availableDamage<=0)return 0;
-  const amount=Math.min(availableDamage,G21_CONFIG.braceMitigation+2*this.rank('ironWill')+2*this.relics.rune);
-  this.braceUntil=0;return amount;
+  const amount=Math.min(availableDamage,G21_CONFIG.braceMitigation+2*this.rank('ironWill')+2*this.relics.rune+(this.evolution==='counterGuardian'?4:0));
+  this.braceUntil=0;
+  if(amount>0&&this.evolution==='counterGuardian')this.cooldown.weaponArt=Math.max(tick,this.cooldown.weaponArt-180);
+  return amount;
  }
  commit(tick:number):G21Attack{
   const art=tick<this.artUntil;if(art)this.artUntil=0;
   const first=art?(this.weapon==='warGauntlets'?10:this.weapon==='dualBlades'?5:6)+2*this.relics.hunt:0;
-  return Object.freeze({edge:2*this.rank('keenEdge'),execute:3*this.rank('executioner'),art,firstBonus:first,secondBonus:art&&this.weapon==='dualBlades'?3:0,healOnKill:art&&this.weapon==='claws'?4:0});
+  const e=this.evolution,dashCombo=tick-this.lastDashTick<=120;
+  return Object.freeze({edge:2*this.rank('keenEdge'),execute:3*this.rank('executioner')+(e==='apexPredator'?5:0),art,
+   firstBonus:first+(art?(e==='titanBrawler'?8:e==='apexPredator'?5:dashCombo&&(e==='stormAssassin'||e==='shadowBeast')?6:0):0),
+   secondBonus:art&&this.weapon==='dualBlades'?3+(e==='bladeDancer'?6:0):0,
+   healOnKill:art?(e==='bloodSwordsman'?6:this.weapon==='claws'?4:0):0,
+   ...(e?{evolution:e}:{}),...(art&&e==='flameMonk'?{ignite:true as const}:{}),
+   ...(art&&e==='venomReaper'?{venom:true as const}:{}),...(art&&e==='titanBrawler'?{knockbackBonus:4}:{} )});
  }
  onKill(kills:number,attackId:number,attack:G21Attack|undefined,heal:(n:number,source:'hunt'|'art')=>void){
   if(attack?.healOnKill&&attackId!==this.lastArtHealAttack){this.lastArtHealAttack=attackId;heal(attack.healOnKill,'art');}
@@ -102,6 +134,10 @@ export class G21Progression {
   if(choice.id==='fieldMedicine')heal(12);return true;
  }
  advance(tick:number,xp:number,kills:number,p:Point,bounds:BattlefieldBounds,emit:(e:G21Event)=>void,heal:(n:number)=>void){
+  if(!this.evolutionOffered&&xp>=G21_EVOLUTION_XP){
+   const options=this.evolutionOptions();
+   if(options.length){this.evolutionOffered=true;emit({kind:'g21EvolutionOffered',xp:G21_EVOLUTION_XP,options});}
+  }
   const threshold=G21_CONFIG.xpThresholds[this.nextOffer];
   if(!this.offer&&threshold!==undefined&&xp>=threshold){
    const sequence=++this.nextOffer;
@@ -133,9 +169,11 @@ export class G21Progression {
   }else this.objective={...o,progress};
  }
  snapshot(tick:number,active:boolean){
-  const artName=Object.hasOwn(names,this.weapon)?names[this.weapon as keyof typeof names]:'Weapon Art';
+  const artName=this.evolution?G21_EVOLUTIONS[this.evolution].artName:Object.hasOwn(names,this.weapon)?names[this.weapon as keyof typeof names]:'Weapon Art';
   const abilities=(['dash','brace','weaponArt'] as const).map(id=>({id,name:id==='dash'?'Dash':id==='brace'?'Brace':artName,readyTick:this.cooldown[id],ready:active&&tick>=this.cooldown[id],activeUntil:id==='dash'?this.dashUntil:id==='brace'?this.braceUntil:this.artUntil}));
-  return {profile:'g21' as const,nextTalentXp:G21_CONFIG.xpThresholds[this.nextOffer]??null,
+  return {profile:'g21' as const,evolution:this.evolution?{id:this.evolution,...G21_EVOLUTIONS[this.evolution]}:null,
+   evolutionOffer:active&&this.evolutionOffered&&!this.evolution?{xp:G21_EVOLUTION_XP,options:this.evolutionOptions().map(id=>({id,...G21_EVOLUTIONS[id]}))}:null,
+   evolutionXp:G21_EVOLUTION_XP,nextTalentXp:G21_CONFIG.xpThresholds[this.nextOffer]??null,
    offer:this.offer&&active?{sequence:this.offer.sequence,xp:this.offer.xp,options:this.offer.options.map(id=>({id,...G21_TALENTS[id],rank:this.rank(id)+1}))}:null,
    talents:Object.entries(this.ranks).map(([id,rank])=>({id,rank,name:G21_TALENTS[id as G21TalentId].name})),relics:{...this.relics},abilities,
    objective:this.objective&&active?{...this.objective,position:point(this.objective.position)}:null,lastObjective:this.objectiveLast&&{...this.objectiveLast},
