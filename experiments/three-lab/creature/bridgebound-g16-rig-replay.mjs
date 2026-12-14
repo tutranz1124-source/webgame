@@ -12,14 +12,16 @@ import {advanceBridgeboundReactions as reactions} from './animation/bridgebound-
 import {bridgeboundWarriorAnchors,BRIDGEBOUND_WARRIOR_JOINTS as joints} from './bridgebound-warrior-model.mjs';
 import {grandCrossingSnapshotInput} from '../world/bridgebound-grand-crossing-snapshot.mjs';
 import {grandCrossingLayout} from '../world/bridgebound-grand-crossing.mjs';
-export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,earned=false,compareCrawlerCompact=false,profile='grandCrossing',compareContactAlignment=false,compareHammerSideCarry=false,heldoutManual=false},visit){
+export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,earned=false,compareCrawlerCompact=false,profile='grandCrossing',compareContactAlignment=false,compareHammerSideCarry=false,heldoutManual=false,heldoutSurvival=false,compareCrawlerContinuous=false},visit){
  if(compareHammerSideCarry&&(id!=='warhammer'||compareContactAlignment))throw RangeError('Side carry is an exclusive hammer comparison');
  if(heldoutManual&&(!earned||profile!=='grandCrossingHammerTrial'||seed!==1))throw RangeError('Exact held-out seed1 earned manual profile required');
+ if(heldoutSurvival&&(!earned||profile!=='grandCrossingHammerTrial'||seed!==7||heldoutManual))throw RangeError('Exact held-out seed7 earned survival profile required');
+ if(compareCrawlerContinuous&&(!compareCrawlerCompact||!heldoutManual&&!heldoutSurvival))throw RangeError('Continuous comparison requires paired held-out gait replay');
  // Rank-one art diagnostic: no purchases, forced HP/XP or guardian.
  if(!['grandCrossing','grandCrossingHammerTrial'].includes(profile)||profile==='grandCrossingHammerTrial'&&typeof g16Rules.g16WeaponSkillRules!=='function')throw RangeError('Unsupported exact G16 profile');
  const ruleFactory=profile==='grandCrossingHammerTrial'?(id,owned,opening,choice)=>g16Rules.g16WeaponSkillRules(id,owned,opening,choice,profile):weaponSkillRules;
  const g=id==='warGauntlets',runId='c-g16-'+id+'-'+seed+(earned?'-earned':'');
- const run=earned?new BridgeboundRun(runId,seed,'breach','riposte','viabilityTrial','momentumTrial','none',id,g?'none':'skillTrial',g?'baseline':'midgameTrial',g?'none':'specializationTrial',profile,heldoutManual?'manual':'balanced'):new BridgeboundRun(runId,seed,'steady','classic','baseline','baseline','none',id,'none','baseline','none',profile,'balanced');
+ const run=earned?new BridgeboundRun(runId,seed,'breach','riposte','viabilityTrial','momentumTrial','none',id,g?'none':'skillTrial',g?'baseline':'midgameTrial',g?'none':'specializationTrial',profile,heldoutManual?'manual':heldoutSurvival?'survival':'balanced'):new BridgeboundRun(runId,seed,'steady','classic','baseline','baseline','none',id,'none','baseline','none',profile,'balanced');
  const variants=earned&&!g?buildRenaissanceSkillVariants({weaponId:id,catalog:WEAPON_SKILL_TRIAL,ruleFactory,opening:'midgameTrial',specializationProfile:'specializationTrial'}):null;
  if(earned&&!g&&!variants?.length)throw Error('Missing historical legal variants');
  const start=run.snapshot(),world=grandCrossingSnapshotInput(start),layout=grandCrossingLayout(world.bounds,world.anchors),anchors=bridgeboundWarriorAnchors();
@@ -29,7 +31,7 @@ export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,ea
   let input=i<240?{autoEngage:false,movement:{x:Math.cos(Math.floor(i/60)*Math.PI/2),y:Math.sin(Math.floor(i/60)*Math.PI/2)}}:{autoEngage:true};
   if(earned){const skill=g?['doubleStrike','ironGuard','resonantImpact','counterPunch'].find(k=>prior.skills.some(s=>s.id===k&&s.available)):prior.weaponSkills?.find(s=>s.available)?.id;
    input={autoEngage:true,...(skill?(g?{purchase:{runId,skillId:skill}}:{weaponPurchase:{runId,skillId:skill}}):{}),...(g&&prior.attunementAvailable?{attune:{runId,element:'fire'}}:{}),...(prior.weaponSpecialization?.available?{specialize:{runId,specialization:'resolve'}}:{})};}
-  if(heldoutManual){const moving=i%600<120,angle=(Math.floor(i/600)%4)*Math.PI/2;input.autoEngage=!moving;if(moving)input.movement={x:Math.cos(angle),y:Math.sin(angle)};const offer=prior.g16.blessings.offer;if(offer&&offer.sequence%2===1)input.blessing={runId,sequence:offer.sequence,choice:prior.player.hp<=65?'vitality':'fortitude'};}
+  if(heldoutManual||heldoutSurvival){const moving=i%600<120,angle=(Math.floor(i/600)%4)*Math.PI/2;input.autoEngage=!moving;if(moving)input.movement={x:Math.cos(angle),y:Math.sin(angle)};const offer=prior.g16.blessings.offer;if(heldoutManual&&offer&&offer.sequence%2===1)input.blessing={runId,sequence:offer.sequence,choice:prior.player.hp<=65?'vitality':'fortitude'};}
   const events=run.step(input),snapshot=run.snapshot(),r=reactions(rx,snapshot,events);
   if(!r||r.gap)throw Error('Incomplete actual receipts');rx=r.state;
   if(snapshot.status!=='running')return {snapshot,events};
@@ -44,10 +46,10 @@ export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,ea
   for(const a of snapshot.creatures.filter(a=>a.species==='abyssCrawler')){
    if(a.state==='queued')continue;
    if(a.state==='active'){
-    const p=crawler(enemies.get(a.id),{snapshot,actorId:a.id,rules,reactionState:rx,reduced,renaissanceMotion:true});
+    const p=crawler(enemies.get(a.id),{snapshot,actorId:a.id,rules,reactionState:rx,reduced,renaissanceMotion:true,...(compareCrawlerContinuous?{renaissanceCrawlerCompactGait:true}:{})});
     if(!p)throw Error('Rejected active crawler '+a.id+' '+snapshot.tick);next.set(a.id,p.state);let compact=null;
-    if(compareCrawlerCompact){const alt=crawler(compactEnemies.get(a.id),{snapshot,actorId:a.id,rules,reactionState:rx,reduced,renaissanceMotion:true,renaissanceCrawlerCompactGait:true});if(!alt)throw Error('Rejected compact crawler '+a.id+' '+snapshot.tick);compactNext.set(a.id,alt.state);compact=alt.frame;}
-    actors.push({actor:a,frame:p.frame,compact,...(heldoutManual?{feet:p.state.feet.feet,compactFeet:compactNext.get(a.id)?.feet.feet}: {})});
+    if(compareCrawlerCompact){const alt=crawler(compactEnemies.get(a.id),{snapshot,actorId:a.id,rules,reactionState:rx,reduced,renaissanceMotion:true,renaissanceCrawlerCompactGait:true,...(compareCrawlerContinuous?{renaissanceCrawlerContinuousGait:true}:{})});if(!alt||compareCrawlerContinuous&&alt.state.renaissanceCrawlerContinuousGait!==true)throw Error('Rejected compact crawler '+a.id+' '+snapshot.tick);compactNext.set(a.id,alt.state);compact=alt.frame;}
+    actors.push({actor:a,frame:p.frame,compact,...(heldoutManual||heldoutSurvival?{feet:p.state.feet.feet,compactFeet:compactNext.get(a.id)?.feet.feet}: {})});
    }else{
     const entry=layout.entries.find(e=>e.index===a.anchor),p=ingress(snapshot,a.id,entry,{reduced});
     if(!p)throw Error('Rejected ingress '+a.id+' '+snapshot.tick);actors.push({actor:a,frame:p});
