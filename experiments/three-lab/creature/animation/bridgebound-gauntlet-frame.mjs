@@ -127,7 +127,8 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
   let cue=weightedChoreography?sampleWeightedGauntletPose({...poseInput,element}):sampleGauntletPose(poseInput);
   if(feelFirst)cue=feelFirstBoxer(cue,poseInput);
   const free=phase==='contact'?1-(progress*progress*(3-2*progress)):phase==='follow-through'?progress*progress*(3-2*progress):1;
-  const authored=feelFirst?feelFirstLocomotion('warGauntlets',motion?.frame,{free,reduced,feet:reset?null:previous?.kinematics?.feet}):null;
+  const supportGroup=reset?null:previous?.tick===tick?previous.feelSupportGroup:previous?.kinematics?.feet?.group??null;
+  const authored=feelFirst?feelFirstLocomotion('warGauntlets',motion?.frame,{free,reduced,feet:{group:supportGroup}}):null;
   // Attack-locked element and a restrained defense overlay; neither changes
   // the striking wrist at contact nor implies that mitigation was consumed.
   const accent=phase==='windup'?Math.sin(Math.PI*progress):phase==='follow-through'?Math.sin(Math.PI*progress):0;
@@ -149,7 +150,7 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
     ...posture,x:player.position.x,z:player.position.y,heading,scale,time:tick*rules.tickSeconds,
     world,speed:motion?.frame.speed??speed,stance:motion?.frame.stance,reduced,paused:snapshot.paused===true,handTargets,...(boundedFootwork?{footSolver:renaissanceMotion?renaissanceFootSolver(snapshot.bounds,{committed:!!a,feelFootprint:feelFirst?feelFirstFootprint('warGauntlets'):null}):stepWarriorFeet}:{})
   });
-  return {state:{runId,tick,...(feelFirst?{feelFirst:true}:{}),kinematics:solved.state,defense: defense.state,...(renaissanceMotion?{renaissanceMotion:true}:{}),...(weightedChoreography?{weightedChoreography:true}:{}),...(motion?{observedLocomotion:true,locomotion:motion.state}:{}),...(boundedFootwork?{boundedFootwork:true}:{}),...(smoothAttackTurn?{smoothAttackTurn:true}:{}),...(gait?{guardedGait:true,gait:gait.state}:{})},frame:{
+  return {state:{runId,tick,...(feelFirst?{feelFirst:true,feelSupportGroup:supportGroup}:{}),kinematics:solved.state,defense: defense.state,...(renaissanceMotion?{renaissanceMotion:true}:{}),...(weightedChoreography?{weightedChoreography:true}:{}),...(motion?{observedLocomotion:true,locomotion:motion.state}:{}),...(boundedFootwork?{boundedFootwork:true}:{}),...(smoothAttackTurn?{smoothAttackTurn:true}:{}),...(gait?{guardedGait:true,gait:gait.state}:{})},frame:{
     body:posture.body,heading,...(authored?{feelFirst:authored}:{}),arms:solved.pose.arms,legs:solved.pose.legs,unreachable:solved.pose.unreachable,
     element,guardReady:defense.guardReady,wardReady:defense.wardReady,defenseWeight:defense.weight,reactionEventId:reaction?.eventId??null,attackId:a?.id??null,windowId,hand:a?.hand??null,phase:a?.phase??null,posePhase:phase,poseProgress:progress,poseVariant,...(motion?{locomotion:motion.frame}:{}),...(gait?{gait:gait.frame}:{})
   }};
