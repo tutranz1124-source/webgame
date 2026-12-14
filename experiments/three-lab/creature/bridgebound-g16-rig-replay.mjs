@@ -1,6 +1,7 @@
 // C-only diagnostic; actual G16 A and B review pins installed in CI worktree only.
 import {BridgeboundRun,BRIDGEBOUND_V1 as rules} from '../../../src/core/bridgebound.ts';
 import {BRIDGEBOUND_WEAPON_ROSTER as roster} from '../../../src/core/bridgebound-weapon-roster.ts';
+import * as g16Rules from '../../../src/core/bridgebound-g16.ts';
 import {WEAPON_SKILL_TRIAL,weaponSkillRules} from '../../../src/core/bridgebound-weapon-skills.ts';
 import {buildRenaissanceSkillVariants} from '../../../bridgebound/owner-pins/three-lab/creature/animation/bridgebound-renaissance-contract.mjs';
 import {sampleArsenalKinematics as arsenal} from '../../../bridgebound/owner-pins/three-lab/creature/animation/bridgebound-arsenal-kinematics.mjs';
@@ -11,11 +12,13 @@ import {advanceBridgeboundReactions as reactions} from './animation/bridgebound-
 import {bridgeboundWarriorAnchors,BRIDGEBOUND_WARRIOR_JOINTS as joints} from './bridgebound-warrior-model.mjs';
 import {grandCrossingSnapshotInput} from '../world/bridgebound-grand-crossing-snapshot.mjs';
 import {grandCrossingLayout} from '../world/bridgebound-grand-crossing.mjs';
-export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,earned=false,compareCrawlerCompact=false},visit){
+export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,earned=false,compareCrawlerCompact=false,profile='grandCrossing'},visit){
  // Rank-one art diagnostic: no purchases, forced HP/XP or guardian.
+ if(!['grandCrossing','grandCrossingHammerTrial'].includes(profile)||profile==='grandCrossingHammerTrial'&&typeof g16Rules.g16WeaponSkillRules!=='function')throw RangeError('Unsupported exact G16 profile');
+ const ruleFactory=profile==='grandCrossingHammerTrial'?(id,owned,opening,choice)=>g16Rules.g16WeaponSkillRules(id,owned,opening,choice,profile):weaponSkillRules;
  const g=id==='warGauntlets',runId='c-g16-'+id+'-'+seed+(earned?'-earned':'');
- const run=earned?new BridgeboundRun(runId,seed,'breach','riposte','viabilityTrial','momentumTrial','none',id,g?'none':'skillTrial',g?'baseline':'midgameTrial',g?'none':'specializationTrial','grandCrossing','balanced'):new BridgeboundRun(runId,seed,'steady','classic','baseline','baseline','none',id,'none','baseline','none','grandCrossing','balanced');
- const variants=earned&&!g?buildRenaissanceSkillVariants({weaponId:id,catalog:WEAPON_SKILL_TRIAL,ruleFactory:weaponSkillRules,opening:'midgameTrial',specializationProfile:'specializationTrial'}):null;
+ const run=earned?new BridgeboundRun(runId,seed,'breach','riposte','viabilityTrial','momentumTrial','none',id,g?'none':'skillTrial',g?'baseline':'midgameTrial',g?'none':'specializationTrial',profile,'balanced'):new BridgeboundRun(runId,seed,'steady','classic','baseline','baseline','none',id,'none','baseline','none',profile,'balanced');
+ const variants=earned&&!g?buildRenaissanceSkillVariants({weaponId:id,catalog:WEAPON_SKILL_TRIAL,ruleFactory,opening:'midgameTrial',specializationProfile:'specializationTrial'}):null;
  if(earned&&!g&&!variants?.length)throw Error('Missing historical legal variants');
  const start=run.snapshot(),world=grandCrossingSnapshotInput(start),layout=grandCrossingLayout(world.bounds,world.anchors),anchors=bridgeboundWarriorAnchors();
  if(layout.area!==96000)throw Error('Actual G16 arena required');
