@@ -77,7 +77,8 @@ export class IdleProgression{
  private spent=0;private regenCarry=0;
  private readonly loot:IdleLoot|null;
  private readonly camp:CampLoadout;
- constructor(privateBaseHp:number,seed=0,camp?:CampLoadout,private readonly endless=false){this.baseHp=privateBaseHp;this.camp=normalizeCampLoadout(camp);this.loot=camp===undefined?null:new IdleLoot(seed,this.camp.materials,endless);}
+ private readonly endless:boolean;
+ constructor(privateBaseHp:number,seed=0,camp?:CampLoadout,endless=false){this.endless=endless;this.baseHp=privateBaseHp;this.camp=normalizeCampLoadout(camp);this.loot=camp===undefined?null:new IdleLoot(seed,this.camp.materials,endless);}
  private readonly baseHp:number;
  rank(id:WorkshopId){return this.workshop[id]??0;}
  skillRank(id:IdleSkillId){return this.skills[id]??0;}
