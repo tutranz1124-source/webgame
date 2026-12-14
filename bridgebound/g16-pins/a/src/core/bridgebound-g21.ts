@@ -66,9 +66,12 @@ export class G21Progression {
  private braceUntil=0;
  private artUntil=0;
  private lastArtHealAttack=0;
- constructor(private readonly seed:number,private readonly weapon:WeaponId){}
+ private readonly seed:number;
+ private readonly weapon:WeaponId;
+ constructor(seed:number,weapon:WeaponId){this.seed=seed;this.weapon=weapon;}
  private rank(id:G21TalentId){return this.ranks[id]??0;}
  speed(){return 1+this.rank('fleetfoot')*.1;}
+ recoveryBonus(){return 2*this.relics.supply;}
  observeDirection(p:Point){if(Math.hypot(p.x,p.y)>0)this.lastDirection=point(p);}
  dash(tick:number){return tick<this.dashUntil?{direction:point(this.dashDirection),speed:G21_CONFIG.dashSpeed}:null;}
  use(tick:number,id:G21AbilityId,emit:(e:G21Event)=>void){
@@ -103,7 +106,7 @@ export class G21Progression {
   if(!this.offer&&threshold!==undefined&&xp>=threshold){
    const sequence=++this.nextOffer;
    const options=groups.flatMap((group,index)=>{
-    const offset=mod(this.seed+sequence+index,group.length);
+    const offset=sequence===1?0:mod(this.seed+sequence+index,group.length);
     const ordered=group.map((_,i)=>group[(offset+i)%group.length]!);
     const id=ordered.find(id=>this.rank(id)<G21_CONFIG.talentCap);return id?[id]:[];
    });
