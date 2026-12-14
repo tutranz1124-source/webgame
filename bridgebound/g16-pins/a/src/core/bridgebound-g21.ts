@@ -29,7 +29,7 @@ export type G21EvolutionId=keyof typeof G21_EVOLUTIONS;
 export type G21EvolutionChoice=Readonly<{runId:string;id:G21EvolutionId}>;
 export const G21_EVOLUTION_XP=180;
 export type G21AbilityId='dash'|'brace'|'weaponArt';
-export type G21Variant='stalker'|'ironbound';
+export type G21Variant='stalker'|'ironbound'|'hexcaster';
 export type G21ObjectiveKind='supply'|'rune'|'hunt';
 type Point=Readonly<Vec>;
 export type G21Choice=Readonly<{runId:string;sequence:number;id:G21TalentId}>;
@@ -63,6 +63,7 @@ const mod=(n:number,m:number)=>((n%m)+m)%m;
 const objectiveKinds=['supply','rune','hunt'] as const;
 export function g21VariantAt(tick:number,id:number):G21Variant|null{
  if(tick>=7201&&id%5===0)return 'ironbound';
+ if(tick>=5401&&id%7===0)return 'hexcaster';
  if(tick>=2701&&id%3===0)return 'stalker';
  return null;
 }
@@ -177,6 +178,6 @@ export class G21Progression {
    offer:this.offer&&active?{sequence:this.offer.sequence,xp:this.offer.xp,options:this.offer.options.map(id=>({id,...G21_TALENTS[id],rank:this.rank(id)+1}))}:null,
    talents:Object.entries(this.ranks).map(([id,rank])=>({id,rank,name:G21_TALENTS[id as G21TalentId].name})),relics:{...this.relics},abilities,
    objective:this.objective&&active?{...this.objective,position:point(this.objective.position)}:null,lastObjective:this.objectiveLast&&{...this.objectiveLast},
-   chapter:tick<2700?'First Blood':tick<5400?'First Assault':tick<10800?'Bridge Under Siege':tick<18000?'Weapon Awakening':tick<27000?'The Breach':'Final Preparation'};
+   chapter:tick>=32401?'Guardian Finale':tick<2700?'First Blood':tick<5400?'First Assault':tick<10800?'Bridge Under Siege':tick<18000?'Weapon Awakening':tick<27000?'The Breach':'Final Preparation'};
  }
 }
