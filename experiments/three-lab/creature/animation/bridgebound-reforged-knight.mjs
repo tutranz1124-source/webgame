@@ -152,20 +152,20 @@ export function createReforgedKnightDriver(lease){
   // One normalized stride clock drives every weighted locomotion clip.
   // During a direction change the outgoing gait keeps moving instead of
   // freezing on a planted-looking pose while the incoming gait advances.
-  if(moving&&wasMoving){
-   const previousHz=previousPlan.rate/owned.get(previousPlan.clip).duration;
+  const residualGait=[...weights].some(([name,weight])=>weight>0&&gait.has(name));
+  // A stop, hurt or attack can be interrupted before the outgoing gait
+  // reaches zero weight. Preserve its phase and cadence across that rekey.
+  const previousHz=wasMoving?previousPlan.rate/owned.get(previousPlan.clip).duration:
+   residualGait?(transition?.exitHz??0):0;
+  if(moving&&previousHz>0){
    const nextHz=plan.rate/owned.get(plan.clip).duration;
    stridePhase=wrap(stridePhase+dt/60*(previousHz+nextHz)/2);
   }else if(moving)stridePhase=0;
   if(key!==current){
-   transition={start:frame.tick,from:new Map(weights)};
+   transition={start:frame.tick,from:new Map(weights),exitHz:!moving?previousHz:0};
    current=key;loopTime=0;
   }else if(plan.mode==='loop'&&!moving)loopTime+=dt/60*plan.rate;
-  if(!moving&&wasMoving){
-   // Continue the outgoing stride clock through the locomotion-to-idle fade.
-   transition.exitHz=previousPlan.rate/owned.get(previousPlan.clip).duration;
-  }
-  if(!moving&&transition.exitHz)stridePhase=wrap(stridePhase+dt/60*transition.exitHz);
+  if(!moving&&residualGait&&transition.exitHz)stridePhase=wrap(stridePhase+dt/60*transition.exitHz);
   previousPlan=plan;
   const fade=plan.contact||!transition.from.size||plan.mode==='death'?1:smooth((frame.tick-transition.start+1)/(plan.mode==='attack'?4:7));
   weights=new Map();
