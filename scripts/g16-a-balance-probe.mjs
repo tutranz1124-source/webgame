@@ -4,7 +4,7 @@ import {BridgeboundRun,BRIDGEBOUND_V1} from '../src/core/bridgebound.ts';
 import {BRIDGEBOUND_WEAPON_ROSTER as roster} from '../src/core/bridgebound-weapon-roster.ts';
 import {G16_COMBAT,G16_BLESSINGS,chooseBlessing} from '../src/core/bridgebound-g16.ts';
 const ids=Object.keys(roster);
-function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='balanced',pacing='momentumTrial',manualPattern='immediate'){
+function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='balanced',pacing='momentumTrial',manualPattern='immediate',trace=null){
  const gauntlet=id==='warGauntlets',run=new BridgeboundRun('g16-'+seed,seed,'breach','riposte','viabilityTrial',pacing,finale,id,gauntlet?'none':'skillTrial',gauntlet?'baseline':'midgameTrial',gauntlet?'none':'specializationTrial',profile,policy);
  let xp=0,received=0,heal=0,requested=0,firstPoint=null,firstBuy=null,fullBuild=null,specialization=null,attunement=null,eventId=0,direct=0,secondary=0,miss=0,hit=0,starts=0,travel=0,uptime=0,empty=0,guard=0,grace=0,fortitude=0,fury=0,peakAttackers=0,peakActors=0,peakBurst=0,edge=0,minHp=100;
  let buff=null,lastIncoming=null,guardianSeen=null,victoryReceipt=null;const recent=[],attacks=new Map(),seen=new Set(),alive=new Set(),killed=new Set(),fatal=new Map(),offers=new Map(),choices=new Set(),choiceSources={auto:0,manual:0,expiry:0},blessings={vitality:0,fury:0,fortitude:0},milestones={};
@@ -27,6 +27,11 @@ function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='
    input.blessing={runId:p.runId,sequence:pending.sequence,choice:chooseBlessing('balanced',p.player.hp,lastIncoming!==null&&p.tick-lastIncoming<=G16_COMBAT.pressureLookback)};
   }
   const events=run.step(input),q=run.snapshot();
+  if(trace){
+   const context={tick:q.tick,hpBefore:p.player.hp,hp:q.player.hp,xp:q.xp,position:q.player.position,manual:input.movement??null,guarding:p.player.guarding,actors:q.creatures.filter(a=>a.state==='active').length,attack:q.player.attack?.id??null};
+   for(const e of events){if(e.kind==='contact'&&(e.targetId===0||e.result==='miss')||['blessingOffered','blessingChosen','skillPurchased','elementSelected','kill'].includes(e.kind))trace.push({...context,event:e});}
+   if(q.tick%120===0||q.status!=='running')trace.push({...context,status:q.status});
+  }
   for(const e of events){
    assert.equal(e.eventId,++eventId);assert.equal(e.tick,q.tick);
    if(e.kind==='ingress'&&e.state==='active')alive.add(e.actorId);
@@ -72,7 +77,22 @@ function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='
  }
  const q=run.snapshot();return {id,seed,profile,mode,limit,finale,policy,pacing,manualPattern,guardianSeen,victoryReceipt,finaleState:q.finale?.state??null,tick:q.tick,status:q.status,hp:q.player.hp,minHp,xp:q.xp,kills:q.kills,firstPoint,firstBuy,fullBuild,specialization,attunement,received,heal,overheal:requested-heal,blessings,choiceSources,direct,secondary,miss,hit,starts,travel,uptime:uptime/q.tick,empty:empty/q.tick,guard,grace,fortitude,fury,peakAttackers,peakActors,peakBurst,edge,aborted:q.aborted,dropped:q.siege.dropped,milestones};
 }
-if(process.argv.includes('--g17-open-crossing')){
+if(process.argv.includes('--g17-regression-replay')){
+ const rows=[];
+ for(const seed of [4,5,6])for(const profile of ['grandCrossingHammerTrial','g17OpenCrossing'])for(const policy of ['balanced','survival']){
+  const trace=[],row=simulate('warGauntlets',seed,profile,3600,'hybrid','none',policy,'momentumTrial','immediate',trace);
+  rows.push({row,trace});
+ }
+ const observed=rows.find(x=>x.row.seed===5&&x.row.profile==='g17OpenCrossing'&&x.row.policy==='balanced');
+ const control=rows.find(x=>x.row.seed===5&&x.row.profile==='grandCrossingHammerTrial'&&x.row.policy==='balanced');
+ assert.equal(observed.row.status,'defeat','exact previously observed geometry-only failure must reproduce');
+ assert.equal(control.row.status,'running');
+ assert.ok(observed.trace.some(x=>x.event?.kind==='contact'&&x.event.targetId===0&&x.event.result==='fatal'));
+ const summary=rows.map(({row,trace})=>({seed:row.seed,profile:row.profile,policy:row.policy,tick:row.tick,hp:row.hp,xp:row.xp,status:row.status,received:row.received,heal:row.heal,guard:row.guard,fortitude:row.fortitude,grace:row.grace,hit:row.hit,miss:row.miss,firstPoint:row.firstPoint,firstBuy:row.firstBuy,blessings:trace.filter(x=>x.event?.kind==='blessingChosen').map(x=>({tick:x.tick,choice:x.event.choice,hpBefore:x.event.hpBefore,hpAfter:x.event.hpAfter})),firstIncoming:trace.find(x=>x.event?.kind==='contact'&&x.event.targetId===0&&x.event.hpDamage>0)?.tick??null}));
+ fs.mkdirSync('preview',{recursive:true});fs.writeFileSync('preview/g17-a-regression-replay.json',JSON.stringify({schema:1,scope:'exact observed seed5 death and adjacent control seeds; legal inputs and existing policy only; no runtime tuning',rows,summary},null,2)+'\n');
+ console.log('G17_A_REGRESSION_REPLAY',JSON.stringify(summary));
+ console.log('G17_A_FATAL_TRACE',JSON.stringify(observed.trace.filter(x=>x.event?.kind==='contact'&&x.event.targetId===0&&x.event.hpDamage>0).map(x=>({tick:x.tick,hp:x.hp,xp:x.xp,position:x.position,manual:x.manual,guarding:x.guarding,actors:x.actors,damage:x.event.hpDamage,mitigated:x.event.mitigatedDamage,source:x.event.sourceId,result:x.event.result}))));
+}else if(process.argv.includes('--g17-open-crossing')){
  const rows=[];
  // Primary three starters: ten paired seeds and two input policies.
  // Remaining three: two-seed compatibility smoke (not visual approval).
