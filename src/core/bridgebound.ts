@@ -705,6 +705,10 @@ export class BridgeboundRun {
         readySince,waitedTicks:this.tick-readySince});
       return;
     }
+    // Keep a successful impact displacement through this tick's snapshot.
+    // Committed contact and in-range attack scheduling above are unchanged;
+    // only the ordinary approach step resumes on the following tick.
+    if(this.playtestFeel&&this.playtestKnockbackTicks.get(a)===this.tick)return;
     let h=heading(a.position,this.hero.position);
     if(this.formationActive()&&a.role==='flanker'&&d>=BRIDGEBOUND_FORMATION.flankMinRange&&d<=BRIDGEBOUND_FORMATION.flankMaxRange)
       h=rotated(h,a.flankSign*BRIDGEBOUND_FORMATION.flankAngle);

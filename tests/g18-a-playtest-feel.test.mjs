@@ -162,3 +162,28 @@ test('opening readiness delay requires continuous legal eligibility',()=>{
   victim.position={x:629,y:600};
   run.scheduleAttackOpportunity();assert.equal(run.attackGrant,null);
 });
+
+test('successful knockback survives the current tick without extending recovery',()=>{
+  for(const weapon of weapons){
+    const {run,victim}=fixture(weapon,true);
+    victim.attack=null;victim.position={x:633,y:600};
+    run.applyPlaytestKnockback(victim,{x:1,y:0});
+    const pushed=victim.position.x;
+    assert(pushed>633);
+    const stagger=victim.staggerUntil;
+    run.advanceCrawler(victim);
+    assert.equal(victim.position.x,pushed);
+    assert.equal(victim.staggerUntil,stagger);
+    run.tick++;
+    run.advanceCrawler(victim);
+    assert(victim.position.x<pushed);
+    assert.equal(victim.staggerUntil,stagger);
+    // A pending legal bite still resolves on its original contact tick.
+    const committed=fixture(weapon,true);
+    const attack=committed.victim.attack;
+    committed.run.tick=attack.startTick+36;
+    committed.run.applyPlaytestKnockback(committed.victim,{x:1,y:0});
+    committed.run.advanceCrawler(committed.victim);
+    assert(committed.run.events.some(e=>e.kind==='contact'&&e.sourceId===1&&e.attackId===attack.id&&e.hpDamage>0));
+  }
+});
