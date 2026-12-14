@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>BRIDGEBOUND | isolated attachment review</title><style>body{margin:0;background:#171d25;color:#fff;font:16px system-ui}canvas{display:block}</style></head><body><script type="module">
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {ARSENAL_ART_IDS} from './bridgebound-arsenal-art.mjs';
+import {createArsenalAttachment} from './bridgebound-arsenal-attachment.mjs';
+import {arsenalReviewFrame} from './bridgebound-arsenal-review-frames.mjs';
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x171d25);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(900,700);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(36,900/700,.1,600),key=new THREE.DirectionalLight(0xffe1bd,3),rim=new THREE.DirectionalLight(0x91baff,2);
+key.position.set(35,80,80);rim.position.set(-45,50,-35);scene.add(key,rim,new THREE.HemisphereLight(0xc4d7ff,0x584331,2));
+const g=new THREE.SphereGeometry(1.25,12,8),m=new THREE.MeshStandardMaterial({color:0x55c4d8,emissive:0x12536b});const markers=[new THREE.Mesh(g,m),new THREE.Mesh(g,m)];scene.add(...markers);
+let rig=null;
+window.drawAttachment=(id,index)=>{
+ if(!ARSENAL_ART_IDS.includes(id))throw Error('Unknown weapon');
+ if(rig?.id!==id){rig?.dispose();rig=createArsenalAttachment(THREE,mergeGeometries,id);scene.add(rig.root);}
+ const frame=arsenalReviewFrame(THREE,id,index),result=rig.update(frame);if(!result.ok)throw Error(result.reason);
+ for(let i=0;i<2;i++){markers[i].visible=i<rig.grips.length;if(markers[i].visible)markers[i].position.set(...frame.sockets[rig.grips[i].hand].position);}
+ const box=new THREE.Box3().setFromObject(rig.root),center=box.getCenter(new THREE.Vector3()),radius=box.getBoundingSphere(new THREE.Sphere()).radius,d=Math.max(35,radius*4.1);
+ camera.position.copy(center).add(new THREE.Vector3(d*.42,d*.17,d*.9));camera.lookAt(center);renderer.render(scene,camera);
+ return {id,index,secondaryError:result.secondaryError,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,canvas:renderer.domElement.toDataURL('image/png')};
+};
+window.drawAttachment('warGauntlets',0);document.body.dataset.ready='true';
+window.addEventListener('pagehide',()=>{rig?.dispose();g.dispose();m.dispose();renderer.dispose();},{once:true});
+</script></body></html>
