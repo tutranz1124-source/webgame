@@ -1,4 +1,4 @@
-name: G18 combined personal preview — build and stage
+name: G18 combined personal preview build and staging
 on:
   push:
     branches: [release/g18-combined-playtest-source]
