@@ -9,7 +9,9 @@ const profile='g17OpenCrossing';
 for(const weaponId of ['warGauntlets','dualBlades','claws'])test('G17 actual integrated host and authoritative core parity '+weaponId,()=>{
  const scene=new THREE.Scene(),runId='g17-integrated-'+weaponId,opts={weaponId,profile,runId,seed:0};
  const host=createThreeStarterReview(THREE,scene,opts),control=createG16Run(opts);
- let hits=0,blessings=0,earned=0,incoming=0,firstPoint=null;
+ let hits=0,blessings=0,earned=0,incoming=0,firstPoint=null,bootFrames=0,minBootY=Infinity,bootOverhang=0;
+ const root=scene.getObjectByName('bridgebound-warrior'),boots=[];root?.traverse(o=>{if(o.isMesh&&o.name==='g15-boot')boots.push(o);});assert.equal(boots.length,2);
+ const vertex=new THREE.Vector3();
  try{
   const initial=host.snapshot(),bounds=initial.bounds;
   assert.deepEqual(initial,control.snapshot());
@@ -25,6 +27,10 @@ for(const weaponId of ['warGauntlets','dualBlades','claws'])test('G17 actual int
    const events=host.step(intent),expected=control.step(intent),after=host.snapshot();
    assert.deepEqual(events,expected);assert.deepEqual(after,control.snapshot());
    assert.equal(after.tick,i+1);assert.equal(after.status,'running');
+   root.updateWorldMatrix(true,true);
+   for(const boot of boots){const a=boot.geometry.attributes.position;for(let k=0;k<a.count;k++){vertex.fromBufferAttribute(a,k).applyMatrix4(boot.matrixWorld);minBootY=Math.min(minBootY,vertex.y);bootOverhang=Math.max(bootOverhang,bounds.minX-vertex.x,vertex.x-bounds.maxX,bounds.minZ-vertex.z,vertex.z-bounds.maxZ);}}
+   bootFrames++;
+   assert.ok(minBootY>=-1e-5&&bootOverhang<=1e-5,weaponId+' actual host boot envelope at '+after.tick+': '+minBootY+'/'+bootOverhang);
    hits+=events.filter(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0).length;
    incoming+=events.filter(e=>e.kind==='contact'&&e.targetId===0&&e.hpDamage>0).length;
    blessings+=events.filter(e=>e.kind==='blessingChosen').length;
@@ -32,7 +38,7 @@ for(const weaponId of ['warGauntlets','dualBlades','claws'])test('G17 actual int
    if(firstPoint===null&&(after.skills?.some(k=>k.available)||after.weaponSkills?.some(k=>k.available)))firstPoint=after.tick;
   }
   const s=host.snapshot(),d=host.diagnostics();
-  assert.equal(s.tick,18000);assert.ok(s.xp>0&&hits>0);assert.equal(blessings,12);
+  assert.equal(s.tick,18000);assert.ok(s.xp>0&&hits>0);assert.equal(blessings,12);assert.equal(bootFrames,18000);
   assert.equal(d.visual.cursor,d.report.cursor);assert.equal(d.visual.crawlerGait.continuous,true);
   assert.ok(d.visual.warrior.frames>0&&d.visual.warrior.contactFrames>0);
   for(const aspect of [1.8,.9]){
@@ -43,7 +49,7 @@ for(const weaponId of ['warGauntlets','dualBlades','claws'])test('G17 actual int
    const x=measure(a),y=measure(b);assert.ok(x.hero?.inside&&y.hero?.inside);assert.ok(y.area>=x.area-1e-7);
    const ratio=y.hero.heightPx/x.hero.heightPx;assert.ok(ratio>.84&&ratio<.92);
   }
-  console.log('G17_D_INTEGRATED '+JSON.stringify({weaponId,tick:s.tick,hp:s.player.hp,xp:s.xp,hits,incoming,earned,firstPoint,blessings,world:d.visual.world,warrior:d.visual.warrior,crawler:d.visual.crawlerGait}));
+  console.log('G17_D_INTEGRATED '+JSON.stringify({weaponId,tick:s.tick,hp:s.player.hp,xp:s.xp,hits,incoming,earned,firstPoint,blessings,bootFrames,minBootY,bootOverhang,world:d.visual.world,warrior:d.visual.warrior,crawler:d.visual.crawlerGait}));
  }finally{host.dispose();}
  assert.equal(scene.children.length,0);
 });
