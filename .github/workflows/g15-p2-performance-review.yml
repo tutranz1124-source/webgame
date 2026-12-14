@@ -1,7 +1,7 @@
-name: G15 P2 full performance playable artifact review
+name: G15 A19 isolated mixed creature arena review
 on:
   push:
-    branches: [dev/g15-d-p2-performance-review]
+    branches: [dev/g15-d-mixed-arena-review]
 permissions:
   contents: read
 jobs:
@@ -23,11 +23,19 @@ jobs:
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Verify exact P2 base and mixed source boundary
+        run: |
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "101647b528118db92dab517c3710391de102c9d972357d5b60dadc7df8d579d0"
+          test "$(git rev-parse FETCH_HEAD)" = "101647b528118db92dab517c3710391de102c9d972357d5b60dadc7df8d579d0"
+          git diff --exit-code "101647b528118db92dab517c3710391de102c9d972357d5b60dadc7df8d579d0" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml' ':(exclude)bridgebound/MIXED_ARENA_REVIEW.md' ':(exclude)bridgebound/mixed-arena-capture.html' ':(exclude)bridgebound/mixed-arena-review.html' ':(exclude)bridgebound/mixed-arena-review.mjs' ':(exclude)bridgebound/mixed-arena.fixture.mjs' ':(exclude)bridgebound/mixed-arena.mjs' ':(exclude)bridgebound/stoneback-rig-host.mjs' ':(exclude)bridgebound/stoneback-telegraph.mjs' ':(exclude)bridgebound/stoneback-view-host.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-gait.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-ingress.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-presentation.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-stance.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-turn.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-stoneback-model.mjs' ':(exclude)experiments/three-lab/world/bridgebound-stone-bridge.mjs' ':(exclude)scripts/g15-d-mixed-arena-browser.mjs' ':(exclude)src/core/bridgebound.ts'
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "9a20aa2aca4a7a4f1740527d7a8f246d926c6f9ff223680cb35c3e9929470747"
+          test "$(git rev-parse FETCH_HEAD)" = "9a20aa2aca4a7a4f1740527d7a8f246d926c6f9ff223680cb35c3e9929470747"
+          git diff --exit-code "9a20aa2aca4a7a4f1740527d7a8f246d926c6f9ff223680cb35c3e9929470747" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml'
       - name: Verify approved C18 warrior art
         run: test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-art.mjs)" = "18ffefa9e9091aa346e43f454514167b8fb54b94fcfbe9ac5aea22e3fccae9fe"
-      - name: Verify exact approved A18 source and geometry
+      - name: Verify exact approved A19 source and geometry
         run: |
-          test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = "5f9e9ae20f961968f77ebb3730e27d257ae06f30f9d337bc729cb4c1663d6045"
+          test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = "aecc1b8cea5c3ea72f3a8e8b9faaf754b6d07c9b580590ddd218e3fcf39a4025"
           test "$(git rev-parse HEAD:src/core/feasibility.ts)" = "58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a"
           test "$(git rev-parse HEAD:tests/g15-bridgebound.test.mjs)" = "4117a54e565111d2733a28a4a71270d76705d411a027ea1c518e4556e9f560c9"
       - name: Verify approved B03 reaction source
@@ -44,7 +52,7 @@ jobs:
           test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/ik.mjs)" = "0f9834050ee3ffe350f605e46dab2552df27436c3865ce18c15c6fb386b070c2"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-model.mjs)" = "5d40c3b394238c43350d9eca347cb0a8005e06351f7fcbe814a3e88a75558b62"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-equipment-bank.mjs)" = "854409b65790fced74aff080048dfbaeeb4d9c6dfbe6ade9b78deb2113b079c3"
-          test "$(git rev-parse HEAD:experiments/three-lab/world/bridgebound-stone-bridge.mjs)" = "b71fc303a6ef28d542510bcd447759acb60c182e252d613727af494b448e26a1"
+          test "$(git rev-parse HEAD:experiments/three-lab/world/bridgebound-stone-bridge.mjs)" = "76db030df412d44a387aad3f46dcc0be7604855b688598c72405e8d7e9b65178"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/hero-render-frame.mjs)" = "9453ab13aedc3127ba62ac73697c4089184f630657e110c1923c2f75f7024eb7"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/hero-humanoid-study.mjs)" = "74b63e4e5e58d01287990003969c9755a8ceb87a49af8560df6ea0bd943827d5"
       - name: Verify C15 crawler and approved B05 ingress
@@ -65,6 +73,18 @@ jobs:
         run: test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-signatures.mjs)" = "29ab77a93682e8848c2695e3511d4201ce3472947da7912ad4b539336591fe43"
       - name: Verify B14 exact impact pair pin
         run: test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-impact-pairs.mjs)" = "1ec0f33b91308bfa1120e07ea6cca572d2c5ea9284802714bff17b19b1fa1f89"
+      - name: Verify Stoneback and warning exact pins
+        run: |
+          test "$(git rev-parse HEAD:bridgebound/stoneback-rig-host.mjs)" = "7e085661a4dadb1ce11fc9b18310f3f063962ac3c65801acff289afd5d852e12"
+          test "$(git rev-parse HEAD:bridgebound/stoneback-view-host.mjs)" = "ac063255b20268cc7de95f80e3bd98d1168b0658961bbd70261d0a84eac315b3"
+          test "$(git rev-parse HEAD:bridgebound/stoneback-telegraph.mjs)" = "7b21b8c38c4d04067ffc6d2a76fa740ae74837a6616287e472b20034732a6a4a"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-stoneback-presentation.mjs)" = "e57d1169743cc688689e1b756b0b522645673268da1bc47e5361785f09477392"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-stoneback-turn.mjs)" = "33d527deed557bf2fcc6c8437a7292617b51fe05432116417e8a560ea256e518"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-stoneback.mjs)" = "768fa3495b69b06ebcc098ffaf3e5476e3eb34d20c4c502fbc267a7b3bcd5c71"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-stoneback-gait.mjs)" = "4bcdd604d0242df092f074c6f47cf4a455a780c4c1901dacba4305df9bff5992"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-stoneback-stance.mjs)" = "eb86654cbdb75bd70abb9637e4977cbe762df9cbc6bb6bdfb0a2af99ff7e68c0"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-stoneback-ingress.mjs)" = "3bbfc8337b52a578c9a10fb375e20455bf2691ba4277130d321b968215ec0b94"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-stoneback-model.mjs)" = "678372f8aa7a91023908f4c53f01bb1a0e44420bb8fa8dca79b93c0630bf827b"
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
@@ -73,6 +93,8 @@ jobs:
         run: node --test experiments/three-lab/engine/g15-shell-isolation.test.mjs experiments/three-lab/engine/g15-preview-stage.test.mjs experiments/three-lab/engine/g15-equipment-preview.test.mjs
       - name: Authoritative host and core native acceptance
         run: node --experimental-strip-types --test bridgebound/run-host.test.mjs bridgebound/warrior-presentation.test.mjs bridgebound/crawler-ingress.test.mjs bridgebound/crawler-active.test.mjs bridgebound/run-hud.test.mjs bridgebound/run-result.test.mjs bridgebound/combat-camera.test.mjs bridgebound/elemental-combat.test.mjs bridgebound/fatal-presentation.test.mjs bridgebound/signature-presentation.test.mjs bridgebound/combat-audio.test.mjs bridgebound/paired-impact-presentation.test.mjs bridgebound/progression-guidance.test.mjs bridgebound/render-quality.test.mjs tests/g15-bridgebound.test.mjs
+      - name: Actual mixed species arena native acceptance
+        run: node --experimental-strip-types --test bridgebound/mixed-arena.fixture.mjs
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:3d:integration
@@ -80,68 +102,39 @@ jobs:
       - name: Ensure diagnostic page is excluded from production build
         run: test ! -e dist/bridgebound/simulation-review.html
       - run: npx playwright install --with-deps chromium
-      - name: Built browser acceptance
+      - name: Build isolated mixed review package
         shell: bash
         run: |
-          npm run preview -- --port 4173 > /tmp/g15-preview.log 2>&1 &
+          test ! -e dist/bridgebound/mixed-arena-review.html
+          test ! -e dist/bridgebound/mixed-arena-capture.html
+          cat > vite.mixed-review.config.mjs <<'EOF'
+          import { defineConfig } from 'vite';
+          export default defineConfig({base:'./',build:{outDir:'dist-mixed-review',emptyOutDir:true,rollupOptions:{input:{review:'bridgebound/mixed-arena-review.html',capture:'bridgebound/mixed-arena-capture.html'}}}});
+          EOF
+          npx vite build --config vite.mixed-review.config.mjs
+          test -f dist-mixed-review/bridgebound/mixed-arena-review.html
+          test -f dist-mixed-review/bridgebound/mixed-arena-capture.html
+          test ! -e dist-mixed-review/index.html
+      - name: Packaged live controls and actual mixed creature WebGL
+        shell: bash
+        run: |
+          python3 -m http.server 4174 --bind 127.0.0.1 --directory dist-mixed-review > /tmp/g15-mixed.log 2>&1 &
           pid=$!
           trap 'kill "$pid" || true' EXIT
           for attempt in $(seq 1 40); do
-            if curl -fsS http://127.0.0.1:4173/bridgebound/ >/dev/null; then break; fi
+            if curl -fsS http://127.0.0.1:4174/bridgebound/mixed-arena-review.html >/dev/null; then break; fi
             sleep 1
           done
-          curl -fsS http://127.0.0.1:4173/bridgebound/ >/dev/null
-          node scripts/g15-shell-browser.mjs
-      - name: Build isolated P2 playtest artifact
-        shell: bash
-        run: |
-          npx vite build --config vite.p2-playtest.config.ts --mode p2-playtest
-          test -f dist-p2-playtest/bridgebound/simulation-review.html
-          test ! -e dist-p2-playtest/index.html
-          test ! -e dist-p2-playtest/bridgebound/index.html
-          test ! -e dist/bridgebound/simulation-review.html
-      - name: Packaged browser acceptance at nested URL
-        shell: bash
-        run: |
-          serve_dir="$(mktemp -d)"
-          ln -s "$PWD/dist-p2-playtest" "$serve_dir/preview"
-          python3 -m http.server 4175 --bind 127.0.0.1 --directory "$serve_dir" > /tmp/g15-packaged.log 2>&1 &
-          pid=$!
-          trap 'kill "$pid" || true; rm -rf "$serve_dir"' EXIT
-          for attempt in $(seq 1 40); do
-            if curl -fsS http://127.0.0.1:4175/preview/bridgebound/simulation-review.html >/dev/null; then break; fi
-            sleep 1
-          done
-          curl -fsS http://127.0.0.1:4175/preview/bridgebound/simulation-review.html >/dev/null
-          node scripts/g15-packaged-playtest-browser.mjs
-          node scripts/g15-performance-browser.mjs
-      - name: Upload isolated P2 artifact (review only)
-        uses: actions/upload-artifact@v4
+          curl -fsS http://127.0.0.1:4174/bridgebound/mixed-arena-review.html >/dev/null
+          node scripts/g15-d-mixed-arena-browser.mjs
+      - uses: actions/upload-artifact@v4
         with:
-          name: bridgebound-p2-playtest
-          path: dist-p2-playtest/
+          name: bridgebound-a19-mixed-review
+          path: dist-mixed-review/
           if-no-files-found: error
-      - name: Real WebGL preview lifecycle and live warrior arena
-        shell: bash
-        run: |
-          npm run dev -- --port 4174 --strictPort > /tmp/g15-dev.log 2>&1 &
-          pid=$!
-          trap 'kill "$pid" || true' EXIT
-          for attempt in $(seq 1 40); do
-            if curl -fsS http://127.0.0.1:4174/bridgebound/ >/dev/null; then break; fi
-            sleep 1
-          done
-          curl -fsS http://127.0.0.1:4174/bridgebound/ >/dev/null
-          node scripts/g15-preview-stage-browser.mjs
-          node scripts/g15-simulation-browser.mjs
-          node scripts/g15-crawler-active-browser.mjs
-          node scripts/g15-terminal-browser.mjs
-          node scripts/g15-fatal-browser.mjs
-          G15_REVIEW_ELEMENT=fire node scripts/g15-elemental-browser.mjs
-          G15_REVIEW_ELEMENT=earth node scripts/g15-elemental-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: g15-shell-captures
+          name: g15-mixed-captures
           path: artifacts/g15-shell/
           if-no-files-found: warn
