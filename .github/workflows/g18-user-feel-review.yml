@@ -20,7 +20,7 @@ jobs:
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" || git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
-          test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/bridgebound.ts)" = '51313acba5a1b044f76454b1e037e53c553d30830232211567b9f009df7382ce'
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/bridgebound.ts)" = 'a4c253bb47a82c55fda479ebffecc2bb125647539f4480a0455a57a8ec464848'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = '6dad8008c636d2991268874830ec8d5ca915f279a7219e08e51ca811649c74e8'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g18-reforged-knight-art.mjs)" = 'e01441faa0d0903610de578a40cf71402f1cb67f62b7593b3ad42fe7a46c4615'
           test "$(git rev-parse HEAD:bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-renaissance-motion.mjs)" = '75212b63dbed2d1097cb0ec7c058ebc920516f61ba2fc795367c9174629dc623'
