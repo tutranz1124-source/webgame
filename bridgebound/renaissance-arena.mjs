@@ -26,7 +26,7 @@ export function mixedCameraFrame(s,aspect){
  const u=Math.max(0,Math.min(1,(90-a.d)/30)),k=.32*u,target=[p.x+(a.c.position.x-p.x)*k,19+3*u,p.y+(a.c.position.y-p.y)*k],distance=f.distance*(1+.18*u);
  return {target,position:[target[0],target[1]+.6*distance,target[2]+.8*distance],distance};
 }
-export function createRenaissanceArena(THREE,scene,{reduced=false,rules=R,layoutAnchors=anchors,worldProfile='classic',warriorSampler=sampleBridgeboundGauntletFrame,warriorSamplerOptions={},crawlerSampler=sampleBridgeboundCrawler}={}){
+export function createRenaissanceArena(THREE,scene,{reduced=false,rules=R,layoutAnchors=anchors,worldProfile='classic',warriorSampler=sampleBridgeboundGauntletFrame,warriorSamplerOptions={},crawlerSampler=sampleBridgeboundCrawler,heroFactory=createWarriorPresentation}={}){
  if(!['classic','crossing'].includes(worldProfile))throw RangeError('Invalid world profile');
  const owned=[];let disposed=false,previous=null,reaction=null,visible=new Set(),faulted=false;
  const own=x=>(owned.push(x),x);let hero,crawlers,fatal,elite,warning,paired,signature,elemental,heavy,cues,layout;
@@ -36,7 +36,7 @@ export function createRenaissanceArena(THREE,scene,{reduced=false,rules=R,layout
   layout=(crossing?grandCrossingLayout:bridgeboundStoneLayout)(rules.bounds,layoutAnchors,{holdProfile:'classic',quality:'high'});
   elite=own(createStonebackRigHost(THREE,scene,{holdProfile:'classic',turnSmoothing:true,reduced,bounds:rules.bounds,anchors:layoutAnchors,...(crossing?{bridgeFactory:createGrandCrossing}:{})}));
   cues=own(createRenaissanceCues(THREE,scene,{reduced}));
-  hero=own(createWarriorPresentation(THREE,scene,rules,{reduced,sampler:warriorSampler,samplerOptions:warriorSamplerOptions}));
+  hero=own(heroFactory(THREE,scene,rules,{reduced,sampler:warriorSampler,samplerOptions:warriorSamplerOptions}));
   crawlers=own(createCrawlerIngressPresentation(THREE,scene,layout,sampleBridgeboundIngress,{rules,reduced,activeSampler:crawlerSampler}));
   fatal=own(createFatalPresentation(THREE,scene,{reduced}));
   warning=own(createStonebackTelegraph(THREE,scene,{reduced}));
