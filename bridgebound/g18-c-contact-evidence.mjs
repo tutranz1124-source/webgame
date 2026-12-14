@@ -38,6 +38,34 @@ function weaponBounds(group,transform){
 }
 function gap(a,b){return Math.hypot(...['x','y','z'].map(k=>Math.max(0,a.min[k]-b.max[k],b.min[k]-a.max[k])));}
 function targetGap(b,p){return Math.hypot(Math.max(0,b.min.x-p.x,p.x-b.max.x),Math.max(0,b.min.z-p.y,p.y-b.max.z));}
+// Exact projected weapon triangle distance to the receipt's XZ center.
+// This is a render-envelope proxy against the authoritative actor radius,
+// not a 3D hit/collision test and never feeds back to gameplay.
+function triangleDistance(p,a,b,c){
+ const cross=(x,y,z)=>(y.x-x.x)*(z.z-x.z)-(y.z-x.z)*(z.x-x.x);
+ const area=cross(a,b,c),q={x:p.x,z:p.y};
+ if(Math.abs(area)>1e-10){
+  const s=[cross(a,b,q),cross(b,c,q),cross(c,a,q)];
+  if(s.every(x=>x>=0)||s.every(x=>x<=0))return 0;
+ }
+ const edge=(x,y)=>{const dx=y.x-x.x,dz=y.z-x.z,den=dx*dx+dz*dz;
+  const t=den?Math.max(0,Math.min(1,((q.x-x.x)*dx+(q.z-x.z)*dz)/den)):0;
+  return Math.hypot(q.x-x.x-t*dx,q.z-x.z-t*dz);};
+ return Math.min(edge(a,b),edge(b,c),edge(c,a));
+}
+function weaponTriangleGap(group,p){
+ let min=Infinity;const points=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()];
+ group.traverseVisible(o=>{
+  if(!o.isMesh)return;
+  const pos=o.geometry.getAttribute('position'),index=o.geometry.index,count=index?.count??pos.count;
+  assert(count%3===0,'non-triangle weapon stream');
+  for(let i=0;i<count;i+=3){
+   for(let k=0;k<3;k++)points[k].fromBufferAttribute(pos,index?index.getX(i+k):i+k).applyMatrix4(o.matrixWorld);
+   min=Math.min(min,triangleDistance(p,...points));
+  }
+ });
+ assert(Number.isFinite(min),'invalid triangle projection');return min;
+}
 function record(row,key,value,tick){assert(Number.isFinite(value),'nonfinite sample '+key);const r=row[key]??={min:null,max:null};if(!r.min||value<r.min.value)r.min={value,tick};if(!r.max||value>r.max.value)r.max={value,tick};}
 window.g18CContact=async()=>{
  const cache=createPinnedKnightCache({url:new URL('./g18-local-assets/Knight.glb',import.meta.url)});
@@ -59,7 +87,8 @@ window.g18CContact=async()=>{
     function capture(key,s){const name=id+'-'+key;if(images[name])return;const f=feelFirstCamera(null,s,camera.aspect,s.bounds,'default');camera.position.set(...f.position);camera.lookAt(...f.target);camera.updateMatrixWorld(true);renderer.render(scene,camera);assert(renderer.info.render.calls>0,'no WebGL draw');images[name]=renderer.domElement.toDataURL('image/png');}
     // 120s, deterministic D-style inputs; sample every sixth tick and every positive receipt.
     for(let i=0;i<7200;i++){
-     const intent={autoEngage:i>=240,...(i<240?{movement:moves[Math.floor(i/60)]}:{}),...earnedStarterIntent(host.snapshot())};
+     const before=host.snapshot();
+     const intent={autoEngage:i>=240,...(i<240?{movement:moves[Math.floor(i/60)]}:{}),...earnedStarterIntent(before)};
      const events=host.step(intent);same(events,control.step(intent),'event parity '+id+' '+i);
      const s=host.snapshot();same(s,control.snapshot(),'snapshot parity '+id+' '+i);
      const d=host.diagnostics().visual.warrior.skinned;assert(d.active&&d.frameTick===s.tick&&d.art?.stockPropsHidden,'inactive exact art '+id);
@@ -77,7 +106,19 @@ window.g18CContact=async()=>{
       // Use the authoritative receipt anchor, including lethal contacts whose target is already removed.
       const target=e.targetPosition;assert(target&&Number.isFinite(target.x)&&Number.isFinite(target.y),'missing immutable target position');
       const distances=boxes.map(b=>targetGap(b,target));
-      contacts.push({tick:s.tick,eventId:e.eventId,targetId:e.targetId,attackId:e.attackId,windowId:e.windowId,result:e.result,pose,feet,targetPosition:target,weaponToReceiptAnchorXZ:distances});
+      const actor=s.creatures.find(a=>a.id===e.targetId)??before.creatures.find(a=>a.id===e.targetId);
+      assert(actor&&Number.isFinite(actor.radius)&&actor.radius>0,'missing authoritative target radius');
+      const attack=[s.player.attack,before.player.attack,...events.filter(x=>x.kind==='attackStarted'&&x.sourceId===0).map(x=>x.attack)].find(a=>a?.id===e.attackId);
+      assert(attack,'missing authoritative attack identity');
+      const projected=held.map(g=>weaponTriangleGap(g,target)),radius=actor.radius;
+      assert(projected.every((x,j)=>x+1e-5>=distances[j]),'triangle gap smaller than envelope lower bound');
+      const receiptHand=e.hand==='left'?0:e.hand==='right'?1:null;
+      const handGap=receiptHand===null?null:projected[receiptHand]-radius;
+      const facing=new THREE.Vector3(0,0,1).applyQuaternion(group.quaternion);
+      contacts.push({tick:s.tick,eventId:e.eventId,targetId:e.targetId,attackId:e.attackId,windowId:e.windowId,result:e.result,pose,feet,targetPosition:target,weaponToReceiptAnchorXZ:distances,
+       targetRadius:radius,targetSpecies:actor.species,primaryTarget:attack.targetId===e.targetId,primaryTargetId:attack.targetId,receiptHand:e.hand,receiptDirection:e.direction,sourcePosition:e.sourcePosition,
+       visualFacingXZ:{x:facing.x,y:facing.z},weaponTriangleToReceiptAnchorXZ:projected,weaponTriangleToTargetRadiusXZ:projected.map(x=>x-radius),receiptHandToTargetRadiusXZ:handGap});
+      if([305,4506,6767].includes(s.tick))capture('prior-worst-contact-'+s.tick,s);
       capture('contact-'+pose.replace(/[^a-zA-Z0-9_-]/g,'_')+'-'+e.windowId,s);
      }
     }
@@ -88,5 +129,5 @@ window.g18CContact=async()=>{
   }
  }finally{cache.dispose();renderer.dispose();}
  window.g18CContactImages=images;
- return {reports,scope:'Deformed dominant-weight vertices; sole minimum Y relative to deck; socket-local hand/weapon AABB gap; weapon horizontal AABB to immutable receipt target anchor. Proxies only, not physical collision, planted-foot classification, precise surface contact or human approval.'};
+ return {reports,scope:'Deformed dominant-weight vertices; sole minimum Y relative to deck; socket-local hand/weapon AABB gap; weapon horizontal AABB to immutable receipt target anchor. Also exact projected weapon triangle distance to authoritative target center/radius, explicit receipt hand, primary/secondary identity and visual facing. Proxies only, not physical collision, planted-foot classification, 3D surface contact or human approval.'};
 };
