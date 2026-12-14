@@ -66,13 +66,36 @@ function transitionReview(weapon){
  driver.dispose();driver.dispose();l.mixer.uncacheRoot(l.root);
  return {switchPhase:switched.stridePhase,nextPhase:later.stridePhase,stopPhase:stopped.gaitSamples[KNIGHT_CLIPS.left],hurt: hurt.clip,terminal:terminal.clip,reset:true};
 }
+// Compare masked contact to an independently sampled, unblended rake on
+// the same pinned GLB. This tests actual lower/upper bone transforms.
+function compareClawContact(live,state){
+ const ref=lease(),clip=ref.clips.get(KNIGHT_CLIPS.rake).clone();
+ clip.tracks=clip.tracks.filter(t=>!/^root\.(position|quaternion|scale)$/.test(t.name));
+ const action=ref.mixer.clipAction(clip);action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;
+ action.play();action.paused=true;action.time=Math.min(clip.duration-1e-6,state.normalizedTime*clip.duration);
+ ref.mixer.update(0);ref.root.updateMatrixWorld(true);
+ const actual=new Map(bones(live.root).map(b=>[b.name,b])),base=new Map(bones(ref.root).map(b=>[b.name,b]));
+ const named=n=>THREE.PropertyBinding.sanitizeNodeName(n);
+ const lower=['hips',...['upperleg','lowerleg','foot','toes','IK-foot','IK-toe','control-foot-roll','control-heel-roll','control-toe-roll','heelIK','kneeIK'].flatMap(n=>[n+'.l',n+'.r'])];
+ const upper=['chest','spine',...['upperarm','lowerarm','hand','wrist'].flatMap(n=>[n+'.l',n+'.r'])];
+ function error(name){
+  const x=actual.get(named(name)),y=base.get(named(name));
+  assert(x&&y,'missing comparison bone '+name);
+  return Math.max(x.position.distanceTo(y.position),x.scale.distanceTo(y.scale),x.quaternion.angleTo(y.quaternion));
+ }
+ const lowerError=Math.max(...lower.map(error)),upperDifference=Math.max(...upper.map(error));
+ assert(lowerError<1e-5,'Claws overlay altered base local lower-body transforms '+lowerError);
+ assert(upperDifference>1e-4,'Claws upper-body overlay produced no pose difference');
+ action.stop();ref.mixer.uncacheClip(clip);ref.mixer.uncacheRoot(ref.root);
+ return {overlay:state.overlay.clip,lowerBones:lower.length,lowerError,upperDifference};
+}
 window.g18BReview=async weapon=>{
  const a=lease(),b=lease(),bs=bones(a.root),other=bones(b.root);
  assert(bs.length===41&&other.length===41&&bs[0]!==other[0],'independent skeletons');
  const restOther=pose(other),rootBone=bs.find(x=>x.name==='root');assert(rootBone,'root bone');
  const rootPose=pose([rootBone]);scene.add(a.root);
  const driver=createReforgedKnightDriver(a),run=make(weapon),control=make(weapon);
- let s=run.snapshot(),frame=createReforgedPresentation(s),hits=0,windows=new Set(),used=new Set(),contactClips=new Set(),contacts=0,changed=0,lastPose=null,images={},fps=0,clawOverlays=new Set(),secondary=0,checkpoints=[];
+ let s=run.snapshot(),frame=createReforgedPresentation(s),hits=0,windows=new Set(),used=new Set(),contactClips=new Set(),contacts=0,changed=0,lastPose=null,images={},fps=0,clawOverlays=new Set(),clawMasks=[],secondary=0,checkpoints=[];
  driver.step({frame});let begin=performance.now();
  for(let i=0;i<18000;i++){
   const input=intent(s,i),events=run.step(input),expected=control.step(input);s=run.snapshot();
@@ -82,7 +105,7 @@ window.g18BReview=async weapon=>{
   if(frame.hero.attack&&frame.tick===frame.hero.attack.contactTick){
    assert(state.contact&&state.attackId===frame.hero.attack.id&&state.windowId===frame.hero.attack.windowId,'contact clock mismatch');
    contacts++;windows.add(state.windowId);contactClips.add(state.clip);
-   if(weapon==='claws'){assert(state.overlay&&Math.abs(state.weights[state.overlay.clip]-.38)<1e-6,'claw contact blend');clawOverlays.add(state.overlay.clip);}
+   if(weapon==='claws'){assert(state.overlay&&Math.abs(state.weights[state.overlay.clip]-.38)<1e-6,'claw contact blend');assert(state.overlayMask==='upper-body','Claws mask missing');if(!clawOverlays.has(state.overlay.clip))clawMasks.push(compareClawContact(a,state));clawOverlays.add(state.overlay.clip);}
    if(!images[state.clip]){renderer.render(scene,camera);images[state.clip]=capture();}
   }
   const positives=frame.receipts.filter(e=>e.sourceId===0&&e.positiveImpact);
@@ -108,7 +131,7 @@ window.g18BReview=async weapon=>{
  renderer.render(scene,camera);assert(renderer.info.render.calls>0,'no WebGL draws');images.final=capture();
  window.g18BImages=images;
  const transitions=transitionReview(weapon);
- const result={weapon,transitions,ticks:s.tick,hp:s.player.hp,xp:s.xp,hits,contacts,windows:[...windows],used:[...used],contactClips:[...contactClips],clawOverlays:[...clawOverlays],secondary,checkpoints,changed,displayedFrames:fps,webgl2:renderer.capabilities.isWebGL2,elapsedMs:performance.now()-begin};
+ const result={weapon,transitions,ticks:s.tick,hp:s.player.hp,xp:s.xp,hits,contacts,windows:[...windows],used:[...used],contactClips:[...contactClips],clawOverlays:[...clawOverlays],clawMasks,secondary,checkpoints,changed,displayedFrames:fps,webgl2:renderer.capabilities.isWebGL2,elapsedMs:performance.now()-begin};
  driver.dispose();a.mixer.uncacheRoot(a.root);scene.remove(a.root);return result;
 };
 window.g18BReady=true;
