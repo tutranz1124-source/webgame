@@ -14,12 +14,12 @@ jobs:
         run: |
           git init --object-format=sha256 .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin ad77c07bf1044ae1845c1f919eea9bca595f6847bbe66de7ebb44b3a1f2cfbd9 d13861cb4a086dc9ffb941af3231f7d82ba44aba859f1107134abec9cce4b8c8
-          git checkout --detach ad77c07bf1044ae1845c1f919eea9bca595f6847bbe66de7ebb44b3a1f2cfbd9
-          test "$(git rev-parse HEAD)" = "ad77c07bf1044ae1845c1f919eea9bca595f6847bbe66de7ebb44b3a1f2cfbd9"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 411281d3af53644b250895d1e032b08db055ad31169950ddc93f472cf5e1ff6c d13861cb4a086dc9ffb941af3231f7d82ba44aba859f1107134abec9cce4b8c8
+          git checkout --detach 411281d3af53644b250895d1e032b08db055ad31169950ddc93f472cf5e1ff6c
+          test "$(git rev-parse HEAD)" = "411281d3af53644b250895d1e032b08db055ad31169950ddc93f472cf5e1ff6c"
       - name: Exact C source and no gameplay edits
         run: |
-          test "$(git rev-parse HEAD)" = "ad77c07bf1044ae1845c1f919eea9bca595f6847bbe66de7ebb44b3a1f2cfbd9"
+          test "$(git rev-parse HEAD)" = "411281d3af53644b250895d1e032b08db055ad31169950ddc93f472cf5e1ff6c"
           git diff --name-only d13861cb4a086dc9ffb941af3231f7d82ba44aba859f1107134abec9cce4b8c8 HEAD
           git diff --exit-code d13861cb4a086dc9ffb941af3231f7d82ba44aba859f1107134abec9cce4b8c8 HEAD -- src bridgebound/g16-pins bridgebound/g16-diagnostic.mjs bridgebound/g16-three-starter.mjs package.json package-lock.json
       - uses: actions/setup-node@v4
