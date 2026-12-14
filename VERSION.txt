@@ -1,3 +1,8 @@
+G22 verified personal playtest
+Source: 2aa56c97f6661cc474eea048c112aeeea80d8dd6596b86e281c26074c6fc61ca
+CI: 49316892618
+Parent Pages: aa0d0bcf7089d0739d35bdf5b425ade93d7f3201d84817dc6a00e31915ed159e
+
 G21 verified personal playtest
 Source: 944dedd0c5e04ffb337dec2ec1f08263589bef9257d0e475988ca06ac0974a44
 CI: 49315456419
