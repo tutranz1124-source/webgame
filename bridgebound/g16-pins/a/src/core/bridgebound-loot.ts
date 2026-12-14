@@ -36,7 +36,8 @@ export class IdleLoot{
  private nextId=1;private materials=0;private items:LootItem[]=[];
  private equipped:Partial<Record<LootSlot,number>>={};
  private autoEquip=true;private autoSalvage=true;private drops=0;
- constructor(seed:number,startingMaterials=0,private readonly expanded=false){this.seed=seed;this.materials=Math.min(LOOT_CONFIG.materialCap,Math.max(0,Math.floor(Number.isFinite(startingMaterials)?startingMaterials:0)));}
+ private readonly expanded:boolean;
+ constructor(seed:number,startingMaterials=0,expanded=false){this.expanded=expanded;this.seed=seed;this.materials=Math.min(LOOT_CONFIG.materialCap,Math.max(0,Math.floor(Number.isFinite(startingMaterials)?startingMaterials:0)));}
  private equippedItem(slot:LootSlot){return this.items.find(i=>i.id===this.equipped[slot]);}
  stat(stat:LootStat){return LOOT_SLOTS.reduce((sum,slot)=>{const i=this.equippedItem(slot);return sum+(i&&stats[slot]===stat?lootValue(i):0)+(i?.affix&&LOOT_AFFIXES[i.affix].stat===stat?LOOT_AFFIXES[i.affix].value:0);},0);}
  private score(i:LootItem){return lootPower(i)+(i.affix?2:0);}
