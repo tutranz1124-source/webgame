@@ -1,7 +1,7 @@
-name: G16 C actual contact projection and boot geometry control
+name: G16 C snapshot and crossing surface clearance
 on:
   push:
-    branches: [dev/g16-c-contact-geometry-full-review]
+    branches: [dev/g16-c-crossing-clearance-full-review]
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,9 +27,9 @@ jobs:
       - name: Verify exact source closure and approved owner pins
         shell: bash
         run: |
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin 0b47a5b420438f0333210e01bde3c6dbc37ed2bc85f64c2c8ce33a0370c97975
-          test "$(git rev-parse FETCH_HEAD)" = "0b47a5b420438f0333210e01bde3c6dbc37ed2bc85f64c2c8ce33a0370c97975"
-          git diff --exit-code "0b47a5b420438f0333210e01bde3c6dbc37ed2bc85f64c2c8ce33a0370c97975" HEAD -- . ':(exclude).github/workflows/g16-c-contact-geometry-review.yml'
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 1cabf092ab0effc1393edd67c4fdbbac8e18f57f05cddb1bb5af2de61d3565a4
+          test "$(git rev-parse FETCH_HEAD)" = "1cabf092ab0effc1393edd67c4fdbbac8e18f57f05cddb1bb5af2de61d3565a4"
+          git diff --exit-code "1cabf092ab0effc1393edd67c4fdbbac8e18f57f05cddb1bb5af2de61d3565a4" HEAD -- . ':(exclude).github/workflows/g16-c-contact-geometry-review.yml'
           test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = "498e254cafeda468e822146a2e57063645d0c3d0e2851e1ed1ee1d86e104f6a0"
           test "$(git rev-parse HEAD:src/core/bridgebound-weapon-roster.ts)" = "b6bf42a50966a73932f2145ce98140c3aad1fd37a41568e81f0d9474873e849b"
           test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-arsenal-pose.mjs)" = "93ec902e6c312d73aeb4487f9fc9623698b5b900c68152eb75f0b3d771abcaf0"
@@ -81,6 +81,8 @@ jobs:
         run: node --experimental-strip-types --test experiments/three-lab/world/g16-grand-crossing.test.mjs
       - name: G16 contact projection and actual G15 control floor metrics
         run: node --experimental-strip-types --test experiments/three-lab/creature/g16-contact-geometry-control.fixture.mjs
+      - name: G16 candidate snapshot and rigid crossing surface diagnostics
+        run: node --test experiments/three-lab/world/g16-crossing-clearance.test.mjs
       - run: npm run typecheck
       - run: npx playwright install --with-deps chromium
       - name: Actual six weapon WebGL comparisons
