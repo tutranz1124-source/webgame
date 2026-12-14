@@ -16,7 +16,7 @@ export function createBridgeboundEquipmentBank(THREE,mergeGeometries,{profile='c
    geometries.leftGauntlet=createWarGauntletGeometry(THREE,mergeGeometries,{side:-1,tier,profile});
    geometries.rightGauntlet=createWarGauntletGeometry(THREE,mergeGeometries,{side:1,tier,profile});
    if(!material)material=createBridgeboundEquipmentMaterial(THREE,{profile});
-   if(!lining)lining=new THREE.MeshStandardMaterial({color:profile==='classic'?0x34383e:0x403039,roughness:.8});
+   if(!lining)lining=new THREE.MeshStandardMaterial({color:profile==='classic'?0x34383e:profile==='feelForged'?0x59616b:0x403039,roughness:.8});
    return Object.freeze({tier,geometries:Object.freeze(geometries),material,lining});
   }catch(e){for(const g of Object.values(geometries))g.dispose();throw e;}
  }

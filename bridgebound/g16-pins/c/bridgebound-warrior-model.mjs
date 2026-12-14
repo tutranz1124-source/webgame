@@ -46,6 +46,16 @@ export function createBridgeboundWarrior(THREE,mergeGeometries,{tier='initiate',
    return {upper,lower,joint,thigh,shin,foot};
   });
   const up=new THREE.Vector3(0,1,0),a=new THREE.Vector3(),b=new THREE.Vector3(),delta=new THREE.Vector3();
+  const down=new THREE.Vector3(0,-1,0),upperDirection=new THREE.Vector3(),shoulderSwing=new THREE.Quaternion();
+  // Art-only pauldron hinge: partial, bounded swing around the existing
+  // solved shoulder center. Do not rotate or move wrist, grip or bones.
+  function followShoulder(o,r){
+   o.shoulder.quaternion.identity();if(silhouette==='classic')return;
+   upperDirection.set(...r.middle).sub(a.set(...r.start));if(upperDirection.lengthSq()<1e-12)return;
+   shoulderSwing.setFromUnitVectors(down,upperDirection.normalize());
+   const angle=2*Math.acos(Math.max(-1,Math.min(1,shoulderSwing.w)));
+   o.shoulder.quaternion.slerp(shoulderSwing,angle>1e-7?Math.min(.24,.22/angle):0);
+  }
   function segment(m,start,end,width,depth,lengthFactor){
    a.set(...start);b.set(...end);delta.subVectors(b,a);const len=delta.length();
    m.visible=len>1e-7;if(!m.visible)return;
@@ -64,7 +74,7 @@ export function createBridgeboundWarrior(THREE,mergeGeometries,{tier='initiate',
     segment(o.upper,r.start,r.middle,3.5*limbWidth,3.5*limbWidth,1);segment(o.lower,r.middle,r.end,3*limbWidth,3*limbWidth,1);
     segment(o.guard,r.middle,r.end,3.1*limbWidth,3*limbWidth,.44);
     o.joint.position.set(...r.middle);o.joint.scale.setScalar(3.2*limbWidth);
-    o.shoulder.position.set(...r.start);o.hand.position.set(...r.end);o.hand.quaternion.set(...rotations[i]);
+    o.shoulder.position.set(...r.start);followShoulder(o,r);o.hand.position.set(...r.end);o.hand.quaternion.set(...rotations[i]);
     const l=f.legs[i],q=legs[i],[h,k,e]=l.points;
     segment(q.upper,h,k,4*legWidth,4*legWidth,1);segment(q.lower,k,e,3.2*legWidth,3.2*legWidth,1);
     segment(q.thigh,h,k,4*legWidth,3.6*legWidth,.44);segment(q.shin,k,e,3.5*legWidth,3.4*legWidth,.44);
