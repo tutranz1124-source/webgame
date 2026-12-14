@@ -21,11 +21,11 @@ test('actual A27 patterned Guardian locks heavy/quick animation and terminal rec
     if(e.kind==='attackStarted'&&e.sourceId===s.finale.actorId){assert.ok(['heavy','quick'].includes(e.attack.guardianPattern));commitments.set(e.attack.id,e.attack);}
     if(e.kind==='contact'&&e.sourceId===s.finale.actorId){const a=commitments.get(e.attackId);assert.ok(a);assert.equal(s.tick,a.contactTick);stats[a.guardianPattern+'Contacts']++;}
    }
-   if(g&&['climb','crest','land','retract'].includes(g.state)){
+   if(s.status==='running'&&g&&['climb','crest','land','retract'].includes(g.state)){
     const row=n.ingress.find(p=>p.actorId===g.id);assert.ok(row);assert.equal(g.targetable,false);assert.equal(g.attack,null);assert.deepEqual(row.reservedLanding,[g.position.x,0,g.position.y]);stats.ingress++;
    }
-   if(g&&g.state==='active'){
-    const row=n.active.find(p=>p.actorId===g.id);assert.ok(row);assert.deepEqual(row.pose.root,[g.position.x,0,g.position.y]);stats.active++;
+   if(s.status==='running'&&g&&g.state==='active'){
+    const row=n.active.find(p=>p.actorId===g.id);assert.ok(row,JSON.stringify({tick:s.tick,status:s.status,attack:g.attack}));assert.deepEqual(row.pose.root,[g.position.x,0,g.position.y]);stats.active++;
     if(g.attack){const locked=commitments.get(g.attack.id);assert.ok(locked);assert.equal(row.pose.guardianPattern,locked.guardianPattern);assert.equal(g.attack.contactTick,locked.contactTick);assert.equal(g.attack.endTick,locked.endTick);stats[locked.guardianPattern+'Frames']++;assert.equal(row.pose.attackId,g.attack.id);assert.equal(row.pose.phase,g.attack.phase);assert.equal(row.pose.yaw,Math.atan2(g.attack.heading.x,g.attack.heading.y));if(g.attack.phase==='windup')stats.windup++;if(g.attack.phase==='contact')stats.contact++;if(g.attack.phase==='recovery')stats.recovery++;}
    }
    for(const e of n.accepted)if(e.actorId===(g?.id??b.finale.actorId))stats.damage++;
@@ -36,7 +36,7 @@ test('actual A27 patterned Guardian locks heavy/quick animation and terminal rec
     assert.equal(salute(v,46).salute,1);assert.equal(salute(v,46,{reduced:true}).salute,0);assert.equal(salute(v,88).finished,true);
     assert.equal(n.active.length,0);assert.equal(n.ingress.length,0);stats.guardianCaptures++;stats.victories++;stats.lateVictories+=Number(profile==='guardianPatternTrial');final=v;
     for(let j=0;j<3;j++){assert.deepEqual(run.step(),[]);assert.deepEqual(run.snapshot(),s);const q=advance(n.state,s,s,[],opts);assert.ok(q);assert.equal(q.captured.length,0);assert.deepEqual(q.state,n.state);assert.equal(capture(s,s,[],q.captured),null);stats.terminalReplays++;}
-   }else {assert.equal(v,null);if(s.status==='defeat'){assert.equal(n.active.length,0);stats.defeats++;final='defeat';}}
+   }else {assert.equal(v,null);if(s.status==='defeat'){assert.equal(n.active.length,0);assert.equal(n.ingress.length,0);assert.ok(g&&g.hp>0);assert.ok(!n.captured.some(c=>c.actorId===g.id));assert.deepEqual(run.step(),[]);assert.deepEqual(run.snapshot(),s);stats.defeats++;final='defeat';}}
    normal=n.state;reduced=r.state;
    if(s.status!=='running')break;
   }

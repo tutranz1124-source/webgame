@@ -65,7 +65,7 @@ jobs:
         if: github.ref == 'refs/heads/dev/g15-b-guardian-pattern-full-review'
         shell: bash
         env:
-          B_SOURCE: '8953905be25eac087d6577d185ddb4868624aa5c9e6f93535a397342a7555c94'
+          B_SOURCE: '023af9e965e74e40d2f7a8f36ded5efa5f1c6566837a87a62ebff346eb1cb40c'
         run: |
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
           test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
