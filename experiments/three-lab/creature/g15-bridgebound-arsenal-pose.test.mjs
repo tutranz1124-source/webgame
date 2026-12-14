@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BRIDGEBOUND_WEAPON_ROSTER as roster} from '../../../src/core/bridgebound-weapon-roster.ts';
+// Synthetic rank-one timing inputs for the plain-JS native suite.
+// The separate actual A29 fixture imports the authoritative TS roster.
+const roster=Object.fromEntries([
+ ['dualBlades','bladeCrossCut',14,10,52,14],['claws','clawRake',12,9,44,16],
+ ['warhammer','hammerCrush',32,18,100,32],['chainWhip','chainArcLash',24,15,78,12],
+ ['spear','spearThrust',20,12,70,22]
+].map(([id,attackId,windup,followThrough,duration,damage])=>[id,{id,attackId,windup,followThrough,duration,damage}]));
 import {sampleArsenalGripIntent as sample} from './animation/bridgebound-arsenal-pose.mjs';
 const ids=Object.keys(roster).filter(id=>id!=='warGauntlets');
 function snapshot(id,age){
