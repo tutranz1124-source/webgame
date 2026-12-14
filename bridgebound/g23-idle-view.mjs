@@ -10,7 +10,7 @@ export function createIdleView(document,send){
  preset.onchange=()=>send({preset:preset.value});push.onchange=()=>send({push:push.checked});cast.onchange=()=>send({autoCast:cast.checked});draft.onchange=()=>send({autoDraft:draft.checked});
  function update(s,interactive){
   const x=s?.idle;root.hidden=!x;if(!x)return;
-  set(by('idle-stage'),'Stage '+x.stage+' · '+(x.boss?'Boss gate':'Skirmish')+' · '+x.progress+'/'+x.quota+' kills');
+  set(by('idle-stage'),'Stage '+x.stage+(x.endless?'/'+x.maxStage:'')+' · '+(x.boss?'Boss gate':'Skirmish')+' · '+x.progress+'/'+x.quota+' kills');
   set(by('idle-resources'),'Lv. '+x.level+' · '+s.xp+(x.nextXp===null?' XP':' / '+x.nextXp+' XP')+' · '+x.gold+' Gold · '+x.availablePoints+' SP');
   set(by('idle-notice'),notice&&notice.runId===s.runId&&s.tick<=notice.until?notice.text:'');
   const progress=by('idle-progress');progress.max=x.quota;progress.value=x.progress;
