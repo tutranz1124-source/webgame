@@ -86,5 +86,9 @@ test('G16 candidate: six real 300-second earned-progression trajectories with pa
  }
  console.log('G16_B_CROSSING '+JSON.stringify(rows));
  mkdirSync('preview',{recursive:true});writeFileSync('preview/g16-b-crossing-motion.json',JSON.stringify({scope:'A candidate exact core; B pose diagnostic only; no mesh/host acceptance',rows,clips}));
- for(const row of rows){assert.equal(row.failures,0,JSON.stringify(row));assert.ok(row.frames>0&&row.contacts>0&&row.paired>0&&row.blessings>0,JSON.stringify(row));}
+ for(const row of rows){assert.equal(row.failures,0,JSON.stringify(row));assert.ok(row.frames>0&&row.contacts>0&&row.paired>0&&row.blessings>0,JSON.stringify(row));
+  // Exact actual paired replay gate. Keep clamped targets visible in the old control.
+  assert.equal(row.heroClamps,0,JSON.stringify(row));assert.equal(row.deadlineCorrections,0,JSON.stringify(row));
+  assert.equal(row.compactClamps,0,JSON.stringify(row));assert.ok(row.compactMaxFootDelta<=row.baselineMaxFootDelta+1e-8,JSON.stringify(row));
+ }
 });
