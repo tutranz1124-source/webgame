@@ -76,8 +76,8 @@ export function createG21Markers(T,scene){
    const h=c.hazards?.[i];warning.visible=!!h&&h.phase==='warning'&&h.kind==='guardianPulse';
    lane.visible=!!h&&h.phase==='warning'&&h.kind==='hexBolt';orb.visible=!!h&&h.phase==='flight'&&h.kind==='hexBolt';
    if(!h)return;
-   if(warning.visible){warning.position.set(h.target.x,.5,h.target.y);warning.scale.setScalar(h.radius);}
-   if(lane.visible){const dx=h.target.x-h.origin.x,dz=h.target.y-h.origin.y;lane.position.set((h.origin.x+h.target.x)/2,.45,(h.origin.y+h.target.y)/2);lane.rotation.set(-Math.PI/2,0,-Math.atan2(dz,dx));lane.scale.set(Math.hypot(dx,dz),2*h.radius,1);}
+   if(warning.visible){warning.position.set(h.target.x,.5,h.target.y);warning.scale.setScalar(h.radius+12);}
+   if(lane.visible){const dx=h.target.x-h.origin.x,dz=h.target.y-h.origin.y;lane.position.set((h.origin.x+h.target.x)/2,.45,(h.origin.y+h.target.y)/2);lane.rotation.set(-Math.PI/2,0,-Math.atan2(dz,dx));lane.scale.set(Math.hypot(dx,dz),2*(h.radius+12),1);}
    if(orb.visible){orb.position.set(h.position.x,8,h.position.y);orb.scale.setScalar(h.radius);}
   });
  }
