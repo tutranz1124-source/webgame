@@ -45,3 +45,20 @@ test('actual G16 gauntlet mitigation and natural guardian victory preserve legac
  assert.ok(rows[0].blessing>0,'actual Fortitude must be observed');
  assert.equal(rows[1].status,'victory');assert.ok(rows[1].victory);
 });
+
+test('controlled G16 grace and combined mitigation; malformed provenance fails closed',()=>{
+ const s={mode:'bridgebound',version:1,runId:'controlled',tick:1,status:'running',player:{hp:90},creatures:[{id:1,state:'active',hp:10}],g16:{contractVersion:1,flags:{arena:true,spacing:true,pressure:true,blessings:true}}};
+ const e={kind:'contact',runId:s.runId,tick:1,eventId:1,attackId:1,windowId:0,hand:null,sourceId:1,targetId:0,definitionId:'crawlerBite',element:null,sourcePosition:{x:600,y:600},targetPosition:{x:610,y:600},direction:{x:1,y:0},result:'hit',hpDamage:2,targetHp:90,guardMitigation:2,earthMitigation:1,mitigatedDamage:6,g16:{reach:40,blessingMitigation:1,graceMitigation:2,furyBonus:0}};
+ const r=advance(null,s,[e]);assert.equal(r.accepted.length,1);assert.equal(r.accepted[0].victimMode,'defended');assert.equal(r.accepted[0].blessingMitigation,1);assert.equal(r.accepted[0].graceMitigation,2);
+ for(const bad of [{...e,mitigatedDamage:5},{...e,g16:{...e.g16,graceMitigation:-1}},{...e,g16:{...e.g16,reach:9}},{...e,g16:{...e.g16,furyBonus:1}},{...e,g16:undefined}]){
+  const q=advance(null,s,[bad]);assert.ok(q&&!q.gap);assert.deepEqual(q.accepted,[]);
+ }
+ const legacy={...s};delete legacy.g16;
+ assert.deepEqual(advance(null,legacy,[e]).accepted,[]);
+ assert.equal(advance(null,{...s,status:'victory',finale:{state:'engaged',actorId:1}},[]),null);
+ const terminal={...s,status:'victory',finale:{state:'cleared',actorId:null},creatures:[]};
+ const fatal={...e,sourceId:0,targetId:1,definitionId:'gauntletStraight',hand:'left',result:'fatal',targetHp:0,hpDamage:10,mitigatedDamage:0,guardMitigation:0,earthMitigation:0,g16:{reach:40,blessingMitigation:0,graceMitigation:0,furyBonus:0}};
+ const win={kind:'victory',runId:s.runId,tick:1,eventId:2,causeEventId:1,actorId:1};
+ const v=advance(null,terminal,[fatal,win]);assert.ok(v&&!v.gap);assert.equal(v.accepted.length,1);assert.equal(v.accepted[0].victimMode,'terminal');assert.deepEqual(v.state.pairs,[]);
+ assert.equal(advance(null,terminal,[fatal,{...win,actorId:2}]),null);assert.equal(advance(null,terminal,[fatal]),null);assert.deepEqual(advance(v.state,terminal,[fatal,win]).state,v.state);
+});
