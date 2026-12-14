@@ -3,39 +3,7 @@ name: 3D regression gate
 on:
   push:
     branches:
-      - dev/g08-g13d4-receipt-host-review
-      - dev/g08-g13d6-hero-face-review
-      - dev/g08-g13d7-hero-torso-review
-      - dev/g08-g13d8-unified-hero-review
-      - dev/g08-g13d9-organ-growth-review
-      - dev/g08-g13d10-hero-animation-review
-      - dev/g08-g13d11-hero-material-review
-      - dev/g08-g13d12-minimal-enemy-review
-      - dev/g08-g13d13-hero-framing-review
-      - dev/g08-g13d14-arena-contrast-review
-      - dev/g08-g13d15-hero-form-review
-      - dev/g08-g13d16-threat-framing-review
-      - dev/g08-g13d17-combat-contrast-review
-      - dev/g08-g13d18-premium-ranks-review
-      - dev/g08-g13d19-pilot-links-review
-      - dev/g08-g13d20-warning-perimeter-review
-      - dev/g08-g13d21-art-gallery-review
-      - dev/g08-g13d22-core-compat-review
-      - dev/g08-g13d23-restart-acceptance-review
-      - dev/g08-g14d1-humanoid-camera-review
-      - dev/g08-g14d2-live-joint-review
-      - dev/engine-performance
-      - integration/g03-engine-candidate
-      - integration/g03-creature-candidate
-      - integration/g07-unified
-      - 'dev/g08-*'
-      - integration/g08
-      - prototype/g02-idle-arena
-  pull_request:
-    branches:
-      - prototype/g02-idle-arena
-      - integration/g08
-      - main
+      - dev/g17-b-stoneback-motion-review
   workflow_dispatch:
 
 permissions:
@@ -48,7 +16,7 @@ concurrency:
 jobs:
   native:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - name: Detect repository object format
         id: object-format
@@ -93,121 +61,47 @@ jobs:
           actual="$(git rev-parse HEAD)"
           echo "Expected checkout: $GITHUB_SHA; actual: $actual"
           test "$actual" = "$GITHUB_SHA"
+      - name: Verify exact isolated B source
+        shell: bash
+        env:
+          B_SOURCE: 'cef0c59ce50cfbaae3a7589d61de0e97f21493dbed1c6fba189d84e7f2fb2340'
+        run: |
+          format="$(git rev-parse --show-object-format)"
+          dir="$RUNNER_TEMP/g17-b-heavy-source"
+          git init --object-format="$format" "$dir"
+          git -C "$dir" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -C "$dir" fetch --no-tags --depth=1 origin "$B_SOURCE"
+          test "$(git -C "$dir" rev-parse FETCH_HEAD)" = "$B_SOURCE"
+          git ls-tree -r HEAD | awk -F '\t' '$2 != ".github/workflows/3d-regression.yml"' > "$RUNNER_TEMP/review-tree"
+          git -C "$dir" ls-tree -r "$B_SOURCE" | awk -F '\t' '$2 != ".github/workflows/3d-regression.yml"' > "$RUNNER_TEMP/source-tree"
+          diff -u "$RUNNER_TEMP/source-tree" "$RUNNER_TEMP/review-tree"
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Inspect committed lockfile
-        id: lock
+      - name: Locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Actual Stoneback trajectories and C rig noninferiority
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g17-b-stoneback-weight.fixture.mjs
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Actual paired Stoneback motion at simulation clock speed
         shell: bash
         run: |
-          if git ls-files --error-unmatch package-lock.json >/dev/null 2>&1 && test -f package-lock.json; then
-            echo "committed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "committed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::No committed lockfile. Bootstrap is diagnostic only."
-          fi
-      - name: Resolve initial lockfile
-        if: steps.lock.outputs.committed == 'false'
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Export candidate lockfile for review
-        if: steps.lock.outputs.committed == 'false'
-        uses: actions/upload-artifact@v4
-        with:
-          name: candidate-package-lock
-          path: package-lock.json
-          if-no-files-found: error
-          retention-days: 7
-      - name: Install locked dependencies
-        run: npm ci --no-audit --no-fund
-      - name: TypeScript
-        run: npm run typecheck
-      - name: Native gameplay regression
-        run: npm test
-      - name: Native 3D and engine regression
-        run: npm run test:3d
-      - name: Required combined B/D contract
-        if: contains(fromJSON('["refs/heads/dev/g08-g13d3-hero-camera-review","refs/heads/dev/g08-g13d4-receipt-host-review","refs/heads/dev/g08-g13d6-hero-face-review","refs/heads/dev/g08-g13d7-hero-torso-review","refs/heads/dev/g08-g13d8-unified-hero-review","refs/heads/dev/g08-g13d9-organ-growth-review","refs/heads/dev/g08-g13d10-hero-animation-review","refs/heads/dev/g08-g13d11-hero-material-review","refs/heads/dev/g08-g13d12-minimal-enemy-review","refs/heads/dev/g08-g13d13-hero-framing-review","refs/heads/dev/g08-g13d14-arena-contrast-review","refs/heads/dev/g08-g13d15-hero-form-review","refs/heads/dev/g08-g13d16-threat-framing-review","refs/heads/dev/g08-g13d17-combat-contrast-review","refs/heads/dev/g08-g13d18-premium-ranks-review","refs/heads/dev/g08-g13d19-pilot-links-review","refs/heads/dev/g08-g13d20-warning-perimeter-review","refs/heads/dev/g08-g13d21-art-gallery-review","refs/heads/dev/g08-g13d22-core-compat-review","refs/heads/dev/g08-g14d1-humanoid-camera-review","refs/heads/dev/g08-g14d2-live-joint-review","refs/heads/dev/g08-g14d3-joint-contract-review","refs/heads/dev/g08-g14d4-joint-compat-review","refs/heads/dev/g08-g14d5-combat-wrist-review","refs/heads/dev/g08-g14d6-attachment-review","refs/heads/dev/g08-g14d7-live-torso-review","refs/heads/dev/g08-g14d8-biped-review","refs/heads/dev/g08-g14d9-live-arms-review","refs/heads/dev/g08-g14d10-live-head-review","refs/heads/dev/g08-g14d11-talons-review","refs/heads/dev/g08-g14d12-palette-review","refs/heads/dev/g08-g14d13-joint-deformation-review","refs/heads/dev/g08-g14d14-posed-clearance-review","refs/heads/dev/g08-g14d15-clearance-evidence-review","refs/heads/dev/g08-g14d16-attachment-acceptance-review","refs/heads/dev/g08-g14d17-crowded-hero-review","refs/heads/dev/g08-g14d18-crowded-init-review","refs/heads/dev/g08-g14d19-piston-live-review","refs/heads/dev/g08-g14d20-duel-camera-review","refs/heads/dev/g08-g14d21-spine-live-review","refs/heads/dev/g08-g14d23-bridge-live-review","refs/heads/dev/g08-g14d24-spine-yaw-review","refs/heads/dev/g08-g14d25-grounded-bridge-review","refs/heads/dev/g08-g14d26-combat-consolidation-review","refs/heads/dev/g08-g14d27-focused-enemy-bridge-review","refs/heads/dev/g08-g14d28-anchored-combat-review","refs/heads/dev/g08-g14d29-paced-combat-review","refs/heads/dev/g08-g14d30-combat-trace-review","refs/heads/dev/g08-g14d31-compact-combat-review","refs/heads/dev/g08-g14d32-contact-trace-host-review","refs/heads/dev/g08-g14d33-linked-contact-review","refs/heads/dev/g08-g13d23-restart-acceptance-review","refs/heads/dev/g08-g13d2-quality-review","refs/heads/dev/g08-g13d1-visual-review","refs/heads/dev/g08-d24-archive-integration-review","refs/heads/dev/g08-integration-review","refs/heads/integration/g08","refs/heads/dev/g08-4-engine-experience","refs/heads/integration/g07-unified","refs/heads/integration/g03-creature-candidate","refs/heads/integration/g03-engine-candidate","refs/heads/prototype/g02-idle-arena","refs/heads/dev/g08-g14d34-living-contact-review","refs/heads/dev/g08-g14d35-contact-choreography-review","refs/heads/dev/g08-g14d36-piston-wrist-review"]'), github.ref) || github.base_ref == 'main'
-        run: npm run test:3d:integration
-      - name: Production build
-        run: npm run build
-      - name: Deterministic gameplay smoke
-        if: contains(fromJSON('["refs/heads/dev/g08-g13d3-hero-camera-review","refs/heads/dev/g08-g13d4-receipt-host-review","refs/heads/dev/g08-g13d6-hero-face-review","refs/heads/dev/g08-g13d7-hero-torso-review","refs/heads/dev/g08-g13d8-unified-hero-review","refs/heads/dev/g08-g13d9-organ-growth-review","refs/heads/dev/g08-g13d10-hero-animation-review","refs/heads/dev/g08-g13d11-hero-material-review","refs/heads/dev/g08-g13d12-minimal-enemy-review","refs/heads/dev/g08-g13d13-hero-framing-review","refs/heads/dev/g08-g13d14-arena-contrast-review","refs/heads/dev/g08-g13d15-hero-form-review","refs/heads/dev/g08-g13d16-threat-framing-review","refs/heads/dev/g08-g13d17-combat-contrast-review","refs/heads/dev/g08-g13d18-premium-ranks-review","refs/heads/dev/g08-g13d19-pilot-links-review","refs/heads/dev/g08-g13d20-warning-perimeter-review","refs/heads/dev/g08-g13d21-art-gallery-review","refs/heads/dev/g08-g13d22-core-compat-review","refs/heads/dev/g08-g14d1-humanoid-camera-review","refs/heads/dev/g08-g14d2-live-joint-review","refs/heads/dev/g08-g14d3-joint-contract-review","refs/heads/dev/g08-g14d4-joint-compat-review","refs/heads/dev/g08-g14d5-combat-wrist-review","refs/heads/dev/g08-g14d6-attachment-review","refs/heads/dev/g08-g14d7-live-torso-review","refs/heads/dev/g08-g14d8-biped-review","refs/heads/dev/g08-g14d9-live-arms-review","refs/heads/dev/g08-g14d10-live-head-review","refs/heads/dev/g08-g14d11-talons-review","refs/heads/dev/g08-g14d12-palette-review","refs/heads/dev/g08-g14d13-joint-deformation-review","refs/heads/dev/g08-g14d14-posed-clearance-review","refs/heads/dev/g08-g14d15-clearance-evidence-review","refs/heads/dev/g08-g14d16-attachment-acceptance-review","refs/heads/dev/g08-g14d17-crowded-hero-review","refs/heads/dev/g08-g14d18-crowded-init-review","refs/heads/dev/g08-g14d19-piston-live-review","refs/heads/dev/g08-g14d20-duel-camera-review","refs/heads/dev/g08-g14d21-spine-live-review","refs/heads/dev/g08-g14d23-bridge-live-review","refs/heads/dev/g08-g14d24-spine-yaw-review","refs/heads/dev/g08-g14d25-grounded-bridge-review","refs/heads/dev/g08-g14d26-combat-consolidation-review","refs/heads/dev/g08-g14d27-focused-enemy-bridge-review","refs/heads/dev/g08-g14d28-anchored-combat-review","refs/heads/dev/g08-g14d29-paced-combat-review","refs/heads/dev/g08-g14d30-combat-trace-review","refs/heads/dev/g08-g14d31-compact-combat-review","refs/heads/dev/g08-g14d32-contact-trace-host-review","refs/heads/dev/g08-g14d33-linked-contact-review","refs/heads/dev/g08-g13d23-restart-acceptance-review","refs/heads/dev/g08-g13d2-quality-review","refs/heads/dev/g08-g13d1-visual-review","refs/heads/dev/g08-d24-archive-integration-review","refs/heads/dev/g08-integration-review","refs/heads/integration/g08","refs/heads/dev/g08-4-engine-experience","refs/heads/integration/g07-unified","refs/heads/integration/g03-creature-candidate","refs/heads/integration/g03-engine-candidate","refs/heads/prototype/g02-idle-arena","refs/heads/dev/g08-g14d34-living-contact-review","refs/heads/dev/g08-g14d35-contact-choreography-review","refs/heads/dev/g08-g14d36-piston-wrist-review"]'), github.ref) || github.base_ref == 'main'
-        run: |
           mkdir -p preview
-          node --experimental-strip-types scripts/balance-probe.mjs 60 ranged-xp-only > preview/probe-a.json
-          node --experimental-strip-types scripts/balance-probe.mjs 60 ranged-xp-only > preview/probe-b.json
-          cmp preview/probe-a.json preview/probe-b.json
-          node --experimental-strip-types scripts/balance-probe.mjs 180 experimental-ecosystem > preview/ecosystem-a.json
-          node --experimental-strip-types scripts/balance-probe.mjs 180 experimental-ecosystem > preview/ecosystem-b.json
-          cmp preview/ecosystem-a.json preview/ecosystem-b.json
-      - name: Install browser
-        if: contains(fromJSON('["refs/heads/dev/g08-g13d3-hero-camera-review","refs/heads/dev/g08-g13d4-receipt-host-review","refs/heads/dev/g08-g13d6-hero-face-review","refs/heads/dev/g08-g13d7-hero-torso-review","refs/heads/dev/g08-g13d8-unified-hero-review","refs/heads/dev/g08-g13d9-organ-growth-review","refs/heads/dev/g08-g13d10-hero-animation-review","refs/heads/dev/g08-g13d11-hero-material-review","refs/heads/dev/g08-g13d12-minimal-enemy-review","refs/heads/dev/g08-g13d13-hero-framing-review","refs/heads/dev/g08-g13d14-arena-contrast-review","refs/heads/dev/g08-g13d15-hero-form-review","refs/heads/dev/g08-g13d16-threat-framing-review","refs/heads/dev/g08-g13d17-combat-contrast-review","refs/heads/dev/g08-g13d18-premium-ranks-review","refs/heads/dev/g08-g13d19-pilot-links-review","refs/heads/dev/g08-g13d20-warning-perimeter-review","refs/heads/dev/g08-g13d21-art-gallery-review","refs/heads/dev/g08-g13d22-core-compat-review","refs/heads/dev/g08-g14d1-humanoid-camera-review","refs/heads/dev/g08-g14d2-live-joint-review","refs/heads/dev/g08-g14d3-joint-contract-review","refs/heads/dev/g08-g14d4-joint-compat-review","refs/heads/dev/g08-g14d5-combat-wrist-review","refs/heads/dev/g08-g14d6-attachment-review","refs/heads/dev/g08-g14d7-live-torso-review","refs/heads/dev/g08-g14d8-biped-review","refs/heads/dev/g08-g14d9-live-arms-review","refs/heads/dev/g08-g14d10-live-head-review","refs/heads/dev/g08-g14d11-talons-review","refs/heads/dev/g08-g14d12-palette-review","refs/heads/dev/g08-g14d13-joint-deformation-review","refs/heads/dev/g08-g14d14-posed-clearance-review","refs/heads/dev/g08-g14d15-clearance-evidence-review","refs/heads/dev/g08-g14d16-attachment-acceptance-review","refs/heads/dev/g08-g14d17-crowded-hero-review","refs/heads/dev/g08-g14d18-crowded-init-review","refs/heads/dev/g08-g14d19-piston-live-review","refs/heads/dev/g08-g14d20-duel-camera-review","refs/heads/dev/g08-g14d21-spine-live-review","refs/heads/dev/g08-g14d23-bridge-live-review","refs/heads/dev/g08-g14d24-spine-yaw-review","refs/heads/dev/g08-g14d25-grounded-bridge-review","refs/heads/dev/g08-g14d26-combat-consolidation-review","refs/heads/dev/g08-g14d27-focused-enemy-bridge-review","refs/heads/dev/g08-g14d28-anchored-combat-review","refs/heads/dev/g08-g14d29-paced-combat-review","refs/heads/dev/g08-g14d30-combat-trace-review","refs/heads/dev/g08-g14d31-compact-combat-review","refs/heads/dev/g08-g14d32-contact-trace-host-review","refs/heads/dev/g08-g14d33-linked-contact-review","refs/heads/dev/g08-g13d23-restart-acceptance-review","refs/heads/dev/g08-g13d2-quality-review","refs/heads/dev/g08-g13d1-visual-review","refs/heads/dev/g08-d24-archive-integration-review","refs/heads/dev/g08-integration-review","refs/heads/integration/g08","refs/heads/dev/g08-4-engine-experience","refs/heads/integration/g07-unified","refs/heads/integration/g03-creature-candidate","refs/heads/integration/g03-engine-candidate","refs/heads/prototype/g02-idle-arena","refs/heads/dev/g08-g14d34-living-contact-review","refs/heads/dev/g08-g14d35-contact-choreography-review","refs/heads/dev/g08-g14d36-piston-wrist-review"]'), github.ref) || github.base_ref == 'main'
-        run: npm exec -- playwright install --with-deps chromium
-      - name: Browser acceptance
-        if: contains(fromJSON('["refs/heads/dev/g08-g13d3-hero-camera-review","refs/heads/dev/g08-g13d4-receipt-host-review","refs/heads/dev/g08-g13d6-hero-face-review","refs/heads/dev/g08-g13d7-hero-torso-review","refs/heads/dev/g08-g13d8-unified-hero-review","refs/heads/dev/g08-g13d9-organ-growth-review","refs/heads/dev/g08-g13d10-hero-animation-review","refs/heads/dev/g08-g13d11-hero-material-review","refs/heads/dev/g08-g13d12-minimal-enemy-review","refs/heads/dev/g08-g13d13-hero-framing-review","refs/heads/dev/g08-g13d14-arena-contrast-review","refs/heads/dev/g08-g13d15-hero-form-review","refs/heads/dev/g08-g13d16-threat-framing-review","refs/heads/dev/g08-g13d17-combat-contrast-review","refs/heads/dev/g08-g13d18-premium-ranks-review","refs/heads/dev/g08-g13d19-pilot-links-review","refs/heads/dev/g08-g13d20-warning-perimeter-review","refs/heads/dev/g08-g13d21-art-gallery-review","refs/heads/dev/g08-g13d22-core-compat-review","refs/heads/dev/g08-g14d1-humanoid-camera-review","refs/heads/dev/g08-g14d2-live-joint-review","refs/heads/dev/g08-g14d3-joint-contract-review","refs/heads/dev/g08-g14d4-joint-compat-review","refs/heads/dev/g08-g14d5-combat-wrist-review","refs/heads/dev/g08-g14d6-attachment-review","refs/heads/dev/g08-g14d7-live-torso-review","refs/heads/dev/g08-g14d8-biped-review","refs/heads/dev/g08-g14d9-live-arms-review","refs/heads/dev/g08-g14d10-live-head-review","refs/heads/dev/g08-g14d11-talons-review","refs/heads/dev/g08-g14d12-palette-review","refs/heads/dev/g08-g14d13-joint-deformation-review","refs/heads/dev/g08-g14d14-posed-clearance-review","refs/heads/dev/g08-g14d15-clearance-evidence-review","refs/heads/dev/g08-g14d16-attachment-acceptance-review","refs/heads/dev/g08-g14d17-crowded-hero-review","refs/heads/dev/g08-g14d18-crowded-init-review","refs/heads/dev/g08-g14d19-piston-live-review","refs/heads/dev/g08-g14d20-duel-camera-review","refs/heads/dev/g08-g14d21-spine-live-review","refs/heads/dev/g08-g14d23-bridge-live-review","refs/heads/dev/g08-g14d24-spine-yaw-review","refs/heads/dev/g08-g14d25-grounded-bridge-review","refs/heads/dev/g08-g14d26-combat-consolidation-review","refs/heads/dev/g08-g14d27-focused-enemy-bridge-review","refs/heads/dev/g08-g14d28-anchored-combat-review","refs/heads/dev/g08-g14d29-paced-combat-review","refs/heads/dev/g08-g14d30-combat-trace-review","refs/heads/dev/g08-g14d31-compact-combat-review","refs/heads/dev/g08-g14d32-contact-trace-host-review","refs/heads/dev/g08-g14d33-linked-contact-review","refs/heads/dev/g08-g13d23-restart-acceptance-review","refs/heads/dev/g08-g13d2-quality-review","refs/heads/dev/g08-g13d1-visual-review","refs/heads/dev/g08-d24-archive-integration-review","refs/heads/dev/g08-integration-review","refs/heads/integration/g08","refs/heads/dev/g08-4-engine-experience","refs/heads/integration/g07-unified","refs/heads/integration/g03-creature-candidate","refs/heads/integration/g03-engine-candidate","refs/heads/prototype/g02-idle-arena","refs/heads/dev/g08-g14d34-living-contact-review","refs/heads/dev/g08-g14d35-contact-choreography-review","refs/heads/dev/g08-g14d36-piston-wrist-review"]'), github.ref) || github.base_ref == 'main'
-        run: npm run test:browser
-      - name: Export diagnostic evidence
+          npm run dev -- --port 4174 > preview/g17-b-stoneback-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..50}; do
+            if curl -fsS http://127.0.0.1:4174/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4174/ >/dev/null
+          node --experimental-strip-types experiments/three-lab/creature/g17-b-stoneback-motion.fixture.mjs
+      - name: Export heavy pose evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: g03-validation
+          name: g17-b-stoneback-motion
           path: preview/
-          if-no-files-found: ignore
+          if-no-files-found: warn
           retention-days: 7
-      - name: Verify release reproducibility
-        shell: bash
-        env:
-          LOCK_COMMITTED: ${{ steps.lock.outputs.committed }}
-        run: |
-          test -f dist/index.html
-          if [ "$LOCK_COMMITTED" != true ]; then
-            echo "::error::Commit the reviewed candidate lockfile and rerun. Diagnostic build is not a release gate pass."
-            exit 1
-          fi
-          git diff --exit-code -- package.json package-lock.json
-
-      - name: Export approved Pages build
-        if: github.event_name == 'push' && github.ref == 'refs/heads/integration/g07-unified'
-        uses: actions/upload-artifact@v4
-        with:
-          name: g07-pages-dist
-          path: dist/
-          if-no-files-found: error
-          retention-days: 7
-
-  stage-pages:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/integration/g07-unified'
-    needs: native
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: g07-pages-dist
-          path: site
-      - name: Stage tested static build
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OLD_PAGES: '4ec13c892ece66b85927f6d190776b0f26820dd7cf5c8cc0f2d5258eee71e81e'
-        run: |
-          set -eu
-          test -f site/index.html
-          test -f site/experiments/three-lab/creature/preview.html
-          cd site
-          git init --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin refs/heads/gh-pages
-          test "$(git rev-parse FETCH_HEAD)" = "$OLD_PAGES"
-          touch .nojekyll
-          printf 'G07 test build\nSource: %s\nCI run: %s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > VERSION.txt
-          git add -A
-          tree=$(git write-tree)
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          commit=$(printf 'deploy: G07 tested preview %s\n' "$GITHUB_SHA" | git commit-tree "$tree" -p "$OLD_PAGES")
-          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          echo "::add-mask::$auth"
-          git -c "http.extraheader=AUTHORIZATION: basic $auth" push origin "$commit:refs/heads/release/g07-pages-preview"
-          echo "Staged $commit"
