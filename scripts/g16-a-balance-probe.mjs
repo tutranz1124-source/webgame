@@ -7,12 +7,16 @@ const ids=Object.keys(roster);
 function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='balanced',pacing='momentumTrial',manualPattern='immediate',trace=null){
  const gauntlet=id==='warGauntlets',run=new BridgeboundRun('g16-'+seed,seed,'breach','riposte','viabilityTrial',pacing,finale,id,gauntlet?'none':'skillTrial',gauntlet?'baseline':'midgameTrial',gauntlet?'none':'specializationTrial',profile,policy);
  let xp=0,received=0,heal=0,requested=0,firstPoint=null,firstBuy=null,fullBuild=null,specialization=null,attunement=null,eventId=0,direct=0,secondary=0,miss=0,hit=0,starts=0,travel=0,uptime=0,empty=0,guard=0,grace=0,fortitude=0,fury=0,peakAttackers=0,peakActors=0,peakBurst=0,edge=0,minHp=100;
+ let mixedActiveTicks=0;
  let buff=null,lastIncoming=null,guardianSeen=null,victoryReceipt=null,lastEnemyStart=null;const recent=[],attacks=new Map(),seen=new Set(),alive=new Set(),killed=new Set(),fatal=new Map(),offers=new Map(),choices=new Set(),choiceSources={auto:0,manual:0,expiry:0},blessings={vitality:0,fury:0,fortitude:0},milestones={};
  for(let i=0;i<limit;i++){
   const p=run.snapshot();const skill=gauntlet?['doubleStrike','ironGuard','resonantImpact','counterPunch'].find(id=>p.skills.some(s=>s.id===id&&s.available)):p.weaponSkills?.find(s=>s.available)?.id;
   const input={autoEngage:mode==='auto',...(mode==='idle'?{}:skill?(gauntlet?{purchase:{runId:p.runId,skillId:skill}}:{weaponPurchase:{runId:p.runId,skillId:skill}}):{}),...(mode!=='idle'&&gauntlet&&p.attunementAvailable?{attune:{runId:p.runId,element:mode==='graceExposure'?'earth':'fire'}}:{}),...(mode!=='idle'&&p.weaponSpecialization?.available?{specialize:{runId:p.runId,specialization:'resolve'}}:{})};
   // Diagnostic only: normal auto opening, then legal stationary/auto intervals.
   if(mode==='graceExposure'){input.autoEngage=i<3600||(i-3600)%600>=300;}
+  // Preserve normal earned opening and let real queued/active elite and crawler approach.
+  // Stop exposing at low HP; auto engagement resumes through the public input.
+  if(mode==='eliteGrace'){input.autoEngage=p.elite.actorId===null||p.player.hp<=35;}
   if(mode==='circle'){const angle=Math.floor(i/90)*Math.PI/4;input.movement={x:Math.cos(angle),y:Math.sin(angle)};}
   if(mode==='hybrid'){const segment=i%600;input.autoEngage=segment>=120;if(segment<120){const angle=Math.floor(i/600)*Math.PI/2;input.movement={x:Math.cos(angle),y:Math.sin(angle)};}}
   if(mode==='orbit'){
@@ -29,9 +33,11 @@ function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='
    input.blessing={runId:p.runId,sequence:pending.sequence,choice:mode==='graceExposure'?'fortitude':chooseBlessing('balanced',p.player.hp,lastIncoming!==null&&p.tick-lastIncoming<=G16_COMBAT.pressureLookback)};
   }
   const events=run.step(input),q=run.snapshot();
+  const mixed=q.creatures.some(a=>a.state==='active'&&a.species==='stoneback')&&q.creatures.some(a=>a.state==='active'&&a.species==='abyssCrawler');
+  if(mixed)mixedActiveTicks++;
   if(trace){
    const context={tick:q.tick,hpBefore:p.player.hp,hp:q.player.hp,xp:q.xp,position:q.player.position,manual:input.movement??null,guarding:p.player.guarding,actors:q.creatures.filter(a=>a.state==='active').length,attack:q.player.attack?.id??null};
-   for(const e of events){if(e.kind==='contact'&&(e.targetId===0||e.result==='miss')||['blessingOffered','blessingChosen','skillPurchased','elementSelected','kill'].includes(e.kind))trace.push({...context,event:e});}
+   for(const e of events){if(e.kind==='contact'&&(e.targetId===0||e.result==='miss')||['blessingOffered','blessingChosen','skillPurchased','elementSelected','kill','eliteBreach'].includes(e.kind))trace.push({...context,event:e});}
    if(q.tick%120===0||q.status!=='running')trace.push({...context,status:q.status});
   }
   for(const e of events){
@@ -85,9 +91,41 @@ function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='
   if([3600,7200,18000].includes(q.tick))milestones[q.tick]={hp:q.player.hp,xp:q.xp,kills:q.kills};
   if(q.status!=='running'){const s=q;assert.equal(victoryReceipt!==null,q.status==='victory');if(q.g16?.blessings){assert.equal(q.g16.blessings.offer,null);assert.equal(q.g16.blessings.buff,null);}run.setPaused(true);assert.deepEqual(run.step(),[]);assert.deepEqual(run.snapshot(),s);run.setPaused(false);assert.deepEqual(run.step({autoEngage:true,blessing:{runId:q.runId,sequence:Math.floor(q.tick/G16_BLESSINGS.interval),choice:'vitality'}}),[]);assert.deepEqual(run.snapshot(),s);break;}
  }
- const q=run.snapshot();return {id,seed,profile,mode,limit,finale,policy,pacing,manualPattern,guardianSeen,victoryReceipt,finaleState:q.finale?.state??null,tick:q.tick,status:q.status,hp:q.player.hp,minHp,xp:q.xp,kills:q.kills,firstPoint,firstBuy,fullBuild,specialization,attunement,received,heal,overheal:requested-heal,blessings,choiceSources,direct,secondary,miss,hit,starts,travel,uptime:uptime/q.tick,empty:empty/q.tick,guard,grace,fortitude,fury,peakAttackers,peakActors,peakBurst,edge,aborted:q.aborted,dropped:q.siege.dropped,milestones};
+ const q=run.snapshot();return {id,seed,profile,mode,limit,finale,policy,pacing,manualPattern,guardianSeen,victoryReceipt,finaleState:q.finale?.state??null,tick:q.tick,status:q.status,hp:q.player.hp,minHp,xp:q.xp,kills:q.kills,firstPoint,firstBuy,fullBuild,specialization,attunement,received,heal,overheal:requested-heal,blessings,choiceSources,direct,secondary,miss,hit,starts,travel,uptime:uptime/q.tick,empty:empty/q.tick,guard,grace,fortitude,fury,peakAttackers,peakActors,peakBurst,edge,aborted:q.aborted,dropped:q.siege.dropped,milestones,...(mode==='eliteGrace'?{mixedActiveTicks}:{})};
 }
-if(process.argv.includes('--g17-grace-evidence')){
+if(process.argv.includes('--g17-mixed-grace')){
+ const rows=[];
+ // Focus on actual mixed elite/crawler encounters, not a repeated opening matrix.
+ // Auto-survival policy retains earned progression; stationary exposure is diagnostic.
+ for(const id of ['warGauntlets','dualBlades','claws'])for(const seed of [0,1,2]){
+  const trace=[],row=simulate(id,seed,'g17OpenCrossing',27000,'eliteGrace','none','survival','momentumTrial','immediate',trace);
+  let previous=null;const receipts=[],incoming=[],eliteBreaches=[];
+  for(const t of trace){
+   const e=t.event;
+   if(e?.kind==='eliteBreach'){eliteBreaches.push({tick:e.tick,eventId:e.eventId,actorId:e.actorId});continue;}
+   if(e?.kind!=='contact'||e.targetId!==0||e.hpDamage<=0)continue;
+   const current={tick:e.tick,eventId:e.eventId,attackId:e.attackId,windowId:e.windowId,sourceId:e.sourceId,definitionId:e.definitionId,hpDamage:e.hpDamage,targetHp:e.targetHp,guard:e.guardMitigation,earth:e.earthMitigation,fortitude:e.g16.blessingMitigation,grace:e.g16.graceMitigation,total:e.mitigatedDamage};
+   incoming.push(current);
+   if(current.grace>0){
+    assert.ok(previous&&current.tick-previous.tick<G16_COMBAT.graceTicks);
+    assert.equal(current.definitionId,'crawlerBite');
+    receipts.push({previous,current,gap:current.tick-previous.tick});
+   }
+   previous=current;
+  }
+  assert.equal(receipts.reduce((n,r)=>n+r.current.grace,0),row.grace);
+  const mixedPairs=receipts.filter(r=>r.previous.definitionId==='stonebackSlam');
+  rows.push({row,eliteBreaches,incoming,receipts,mixedPairs});
+ }
+ assert.equal(rows.length,9);
+ const summary={runs:rows.length,eliteRuns:rows.filter(x=>x.eliteBreaches.length>0).length,mixedRuns:rows.filter(x=>x.row.mixedActiveTicks>0).length,stonebackHitRuns:rows.filter(x=>x.incoming.some(e=>e.definitionId==='stonebackSlam')).length,positiveRuns:rows.filter(x=>x.receipts.length>0).length,mixedPairs:rows.reduce((n,x)=>n+x.mixedPairs.length,0),grace:rows.reduce((n,x)=>n+x.row.grace,0),defeats:rows.filter(x=>x.row.status==='defeat').length};
+ const report={schema:1,scope:'natural elite grace diagnostic only; auto until natural elite queued, then stationary unless HP <=35; survival blessings and earned purchases only; no injected state, no runtime changes',summary,rows};
+ fs.mkdirSync('preview',{recursive:true});
+ fs.writeFileSync('preview/g17-a-mixed-grace.json',JSON.stringify(report,null,2)+'\n');
+ console.log('G17_A_MIXED_GRACE',JSON.stringify(summary));
+ for(const {row,eliteBreaches,mixedPairs} of rows)console.log('G17_A_MIXED_GRACE_ARM',JSON.stringify({id:row.id,seed:row.seed,tick:row.tick,hp:row.hp,xp:row.xp,mixedActiveTicks:row.mixedActiveTicks,eliteBreaches:eliteBreaches.length,firstMixedPair:mixedPairs[0]??null,positiveMixedPairs:mixedPairs.length}));
+ console.log('G17_A_MIXED_GRACE_OBSERVED',summary.mixedPairs>0?'YES':'NO');
+}else if(process.argv.includes('--g17-grace-evidence')){
  const rows=[];
  // Prespecified paired profiles, three seeds and three starter weapons.
  // No state injection; stationary periods and Fortitude choices use public input.
