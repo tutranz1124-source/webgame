@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>G17 B matched animation replay</title>
+<style>html,body{margin:0;background:#141922;color:#eef3f7;font:16px system-ui;overflow:hidden}header{height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:#202735}canvas{display:block}.label{position:absolute;background:#111b27d9;padding:4px 10px;border-radius:4px;font-size:14px;pointer-events:none}</style>
+<header><strong>BRIDGEBOUND · G17 animation-only comparison</strong><span id="time">Loading actual replay</span><span>G16 pose / G17 pose · same world and camera</span></header>
+<script type="module">
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {createArsenalCombatRig} from './bridgebound-arsenal-combat-rig.mjs';
+import {createBridgeboundCrawler} from './bridgebound-crawler-model.mjs';
+import {createGrandCrossingFromSnapshot} from '../world/bridgebound-grand-crossing-snapshot.mjs';
+const clips=await (await fetch('/preview/g17-b-feel-frames.json')).json();
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+const W=1280,H=840,cellW=W/2,cellH=H/3;renderer.setSize(W,H,false);renderer.setPixelRatio(1);renderer.setScissorTest(true);document.body.append(renderer.domElement);
+const views=[],labels=['Gauntlets','Dual Blades','Claws'];
+for(let i=0;i<clips.length;i++)for(let j=0;j<2;j++){
+ const clip=clips[i],scene=new THREE.Scene();scene.background=new THREE.Color(0x182332);
+ scene.add(new THREE.HemisphereLight(0xd9e6ff,0x746453,2.2));
+ const light=new THREE.DirectionalLight(0xffdfba,2.5);light.position.set(300,750,100);scene.add(light);
+ const floor=createGrandCrossingFromSnapshot(THREE,scene,clip.world,{quality:'high'});
+ const rig=createArsenalCombatRig(THREE,mergeGeometries,{id:clip.id,bootProfile:'compact'});scene.add(rig.root);
+ const camera=new THREE.PerspectiveCamera(40,cellW/cellH,1,1600);
+ const enemies=new Map(),label=document.createElement('div');label.className='label';label.style.left=(j*cellW+10)+'px';label.style.top=(52+i*cellH+10)+'px';label.textContent=labels[i]+' · '+(j?'G17 authored':'G16 control');document.body.append(label);
+ views.push({i,j,clip,scene,floor,rig,camera,enemies});
+}
+let presented=0,firstFrame=null,lastIndex=-1,lastClip=null,failed=null;
+function draw(section,index){
+ for(const v of views){
+  const row=v.clip[section][index],data=row[v.j?'candidate':'baseline'],hero=data.hero;
+  if(!v.rig.update(hero).ok)throw Error('hero render rejected '+v.clip.id+'/'+row.tick);
+  const live=new Set();
+  for(const f of data.enemies){
+   live.add(f.actorId);let e=v.enemies.get(f.actorId);
+   if(!e){e=createBridgeboundCrawler(THREE,mergeGeometries);v.enemies.set(f.actorId,e);v.scene.add(e.root);}
+   if(!e.update(f))throw Error('crawler render rejected '+f.actorId+'/'+row.tick);
+  }
+  for(const [id,e] of v.enemies)if(!live.has(id)){e.dispose();v.enemies.delete(id);}
+  // Matched fixed diagnostic camera; D owns the actual host camera.
+  const [x,,z]=hero.root;v.camera.position.set(x,114,z+152);v.camera.lookAt(x,17,z);
+  const X=v.j*cellW,Y=H-(v.i+1)*cellH;renderer.setViewport(X,Y,cellW,cellH);renderer.setScissor(X,Y,cellW,cellH);renderer.render(v.scene,v.camera);
+ }
+ presented++;lastIndex=index;lastClip=section;
+}
+draw('first',0);
+window.g17Ready=true;
+window.g17Start=()=>{
+ const start=performance.now(),firstCount=clips[0].first.length,earnedCount=clips[0].earned.length,total=(firstCount+earnedCount)/60;
+ firstFrame=start;
+ function next(now){
+  try{
+   const elapsed=(now-start)/1000,n=Math.min(firstCount+earnedCount-1,Math.floor(elapsed*60)),section=n<firstCount?'first':'earned',index=section==='first'?n:n-firstCount;
+   if(lastIndex!==index||lastClip!==section)draw(section,index);
+   document.getElementById('time').textContent=section.toUpperCase()+' · tick '+clips[0][section][index].tick+' · '+elapsed.toFixed(1)+' s';
+   if(elapsed<total)requestAnimationFrame(next);
+   else window.g17Result={presented,wallSeconds:elapsed,totalSeconds:total,firstCount,earnedCount,lastIndex,lastClip,renderer:renderer.getContext().getParameter(renderer.getContext().VERSION)};
+  }catch(e){window.g17Error=String(e);}
+ }
+ requestAnimationFrame(next);
+};
+</script></html>
