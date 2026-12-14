@@ -90,13 +90,14 @@ export function sampleArsenalGripIntent(snapshot,roster,{idleHeading=0,reduced=f
   if(snapshot.weaponId==='spear')return [v[0],v[1],v[2]+(i===1?-1:i===2?2:0),v[3],v[4]];
   return v;
  }):p.keys;
- const u=smooth(q.u),k=mix(keys[q.from],keys[q.to],u);
+ // Canonical combo endpoints: guard/contact keys are identical across windows.
+ const u=smooth(q.u),k=q.combo&&u===1?keys[q.to]:q.combo&&u===0?keys[q.from]:mix(keys[q.from],keys[q.to],u);
  let sockets;
  if(p.gap){
   const axis=unit(k[3],k[4]),center=k.slice(0,3),right=center.map((x,i)=>x-axis[i]*p.gap/2),left=center.map((x,i)=>x+axis[i]*p.gap/2),rotation=quat(axis);
   sockets={right:{position:right,quaternion:rotation},left:{position:left,quaternion:[...rotation]}};
  }else sockets={right:socket(k.slice(0,3),k[3],k[4]),left:socket(k.slice(5,8),k[8],k[9])};
- const gain=reduced?.35:1,bodyKeys=[0,...p.body],pitch=(bodyKeys[q.from]+(bodyKeys[q.to]-bodyKeys[q.from])*u)*gain;
+ const gain=reduced?.35:1,bodyKeys=[0,...p.body],pitch=(q.combo&&u===1?bodyKeys[q.to]:q.combo&&u===0?bodyKeys[q.from]:bodyKeys[q.from]+(bodyKeys[q.to]-bodyKeys[q.from])*u)*gain;
  const bends=[.65,-.72,.04,.8];
  const chainPoints=snapshot.weaponId==='chainWhip'?chain(bends[q.from]+(bends[q.to]-bends[q.from])*u):null;
  return {runId:snapshot.runId,tick:snapshot.tick,weaponId:snapshot.weaponId,attackId:q.attackId,windowId:q.windowId,phase:q.phase,contact:q.phase==='contact',
