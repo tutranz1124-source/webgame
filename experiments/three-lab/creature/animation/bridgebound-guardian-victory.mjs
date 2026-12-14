@@ -31,6 +31,6 @@ export function sampleGuardianVictory(capture,age,{reduced=false}={}){
  const settle=smooth(age/24),raise=smooth((age-24)/22),lower=smooth((age-64)/24);
  const salute=reduced?0:raise*(1-lower);
  return {runId:capture.runId,actorId:capture.actorId,eventId:capture.eventId,position:{...capture.position},
-  settle,salute,bodyPitch:-.035*salute,bodyY:.2*salute,wristOffsets:[[0,.24*salute,-.06*salute],[0,.08*salute,0]],
+  settle,salute,bodyPitch:-.035*salute,bodyY:.2*salute,wristOffsets:salute===0?[[0,0,0],[0,0,0]]:[[0,.24*salute,-.06*salute],[0,.08*salute,0]],
   finished:age>=88};
 }
