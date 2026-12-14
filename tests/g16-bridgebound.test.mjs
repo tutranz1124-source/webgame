@@ -103,3 +103,31 @@ test('guard and Fortitude cap plus grace retain positive HP damage; terminal bea
  const es=run.step();assert.equal(run.snapshot().status,'defeat');assert.equal(es.at(-1).kind,'defeat');assert.ok(!es.some(e=>e.kind.startsWith('blessing')));assert.equal(run.snapshot().g16.blessings.offer,null);
  const s=run.snapshot();assert.deepEqual(run.step(),[]);assert.deepEqual(run.snapshot(),s);
 });
+
+test('hammer calibration is opt-in, locks reduced starter damage and preserves earned one-shot',()=>{
+ const control=quiet(make('warhammer')),trial=quiet(make('warhammer','grandCrossingHammerTrial'));
+ assert.equal(control.snapshot().weaponRules.damage,36);
+ assert.equal(trial.snapshot().weaponRules.damage,32);
+ assert.deepEqual({...trial.snapshot().weaponRules,damage:36},control.snapshot().weaponRules);
+ for(const run of [control,trial]){
+  const p=run.snapshot().player.position;
+  const target=fixture(run,p.x+35,p.y);
+  const a=run.step({autoEngage:false}).find(e=>e.kind==='attackStarted'&&e.sourceId===0);
+  assert.equal(a.attack.windows[0].damage,run===control?36:32);
+  let e;for(let i=0;i<150&&!e;i++)e=run.step({autoEngage:false}).find(e=>e.kind==='contact'&&e.sourceId===0);
+  assert.ok(e);assert.equal(e.hpDamage,run===control?36:32);assert.equal(target.hp,run===control?0:4);
+ }
+ // Explicit controlled boundary: legal purchase must not retime or mutate a prior attack.
+ const run=quiet(make('warhammer','grandCrossingHammerTrial'));
+ const p=run.snapshot().player.position;fixture(run,p.x+35,p.y);
+ const committed=run.step({autoEngage:false}).find(e=>e.kind==='attackStarted'&&e.sourceId===0);
+ run.xp=120;
+ const es=run.step({autoEngage:false,weaponPurchase:{runId:'test',skillId:'overheadCrush'}});
+ assert.ok(es.some(e=>e.kind==='weaponSkillPurchased'));
+ assert.equal(run.snapshot().weaponRules.damage,40);
+ assert.deepEqual(run.snapshot().player.attack.windows,committed.attack.windows);
+ for(const id of Object.keys(roster).filter(id=>id!=='warhammer')){
+  const a=make(id),b=make(id,'grandCrossingHammerTrial');
+  for(let i=0;i<1800;i++){assert.deepEqual(a.step(),b.step());const x=a.snapshot(),y=b.snapshot();assert.deepEqual(x,{...y,g16:{...y.g16,profile:'grandCrossing'}});}
+ }
+});
