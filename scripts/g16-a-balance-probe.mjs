@@ -10,7 +10,9 @@ function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='
  let buff=null,lastIncoming=null,guardianSeen=null,victoryReceipt=null,lastEnemyStart=null;const recent=[],attacks=new Map(),seen=new Set(),alive=new Set(),killed=new Set(),fatal=new Map(),offers=new Map(),choices=new Set(),choiceSources={auto:0,manual:0,expiry:0},blessings={vitality:0,fury:0,fortitude:0},milestones={};
  for(let i=0;i<limit;i++){
   const p=run.snapshot();const skill=gauntlet?['doubleStrike','ironGuard','resonantImpact','counterPunch'].find(id=>p.skills.some(s=>s.id===id&&s.available)):p.weaponSkills?.find(s=>s.available)?.id;
-  const input={autoEngage:mode==='auto',...(mode==='idle'?{}:skill?(gauntlet?{purchase:{runId:p.runId,skillId:skill}}:{weaponPurchase:{runId:p.runId,skillId:skill}}):{}),...(mode!=='idle'&&gauntlet&&p.attunementAvailable?{attune:{runId:p.runId,element:'fire'}}:{}),...(mode!=='idle'&&p.weaponSpecialization?.available?{specialize:{runId:p.runId,specialization:'resolve'}}:{})};
+  const input={autoEngage:mode==='auto',...(mode==='idle'?{}:skill?(gauntlet?{purchase:{runId:p.runId,skillId:skill}}:{weaponPurchase:{runId:p.runId,skillId:skill}}):{}),...(mode!=='idle'&&gauntlet&&p.attunementAvailable?{attune:{runId:p.runId,element:mode==='graceExposure'?'earth':'fire'}}:{}),...(mode!=='idle'&&p.weaponSpecialization?.available?{specialize:{runId:p.runId,specialization:'resolve'}}:{})};
+  // Diagnostic only: normal auto opening, then legal stationary/auto intervals.
+  if(mode==='graceExposure'){input.autoEngage=i<3600||(i-3600)%600>=300;}
   if(mode==='circle'){const angle=Math.floor(i/90)*Math.PI/4;input.movement={x:Math.cos(angle),y:Math.sin(angle)};}
   if(mode==='hybrid'){const segment=i%600;input.autoEngage=segment>=120;if(segment<120){const angle=Math.floor(i/600)*Math.PI/2;input.movement={x:Math.cos(angle),y:Math.sin(angle)};}}
   if(mode==='orbit'){
@@ -23,8 +25,8 @@ function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='
    }
   }
   const pending=p.g16?.blessings?.offer;
-  if(policy==='manual'&&mode==='auto'&&pending&&p.tick+1<pending.expiresTick&&(manualPattern==='immediate'||(manualPattern==='alternateExpiry'&&pending.sequence%2===1))){
-   input.blessing={runId:p.runId,sequence:pending.sequence,choice:chooseBlessing('balanced',p.player.hp,lastIncoming!==null&&p.tick-lastIncoming<=G16_COMBAT.pressureLookback)};
+  if(policy==='manual'&&(mode==='auto'||mode==='graceExposure')&&pending&&p.tick+1<pending.expiresTick&&(manualPattern==='immediate'||(manualPattern==='alternateExpiry'&&pending.sequence%2===1))){
+   input.blessing={runId:p.runId,sequence:pending.sequence,choice:mode==='graceExposure'?'fortitude':chooseBlessing('balanced',p.player.hp,lastIncoming!==null&&p.tick-lastIncoming<=G16_COMBAT.pressureLookback)};
   }
   const events=run.step(input),q=run.snapshot();
   if(trace){
@@ -47,6 +49,14 @@ function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='
     }
     if(e.sourceId===0){direct+=e.hpDamage;if(e.result==='miss')miss++;else hit++;fury+=e.g16?.furyBonus??0;if(e.hpDamage>0&&e.g16)assert.equal(e.g16.furyBonus,a.g16Fury?Math.floor(w.damage*.25):0);}
     if(e.targetId===0){received+=e.hpDamage;guard+=e.guardMitigation+e.earthMitigation;grace+=e.g16?.graceMitigation??0;fortitude+=e.g16?.blessingMitigation??0;
+     if(profile!==null&&e.g16){
+      const remaining=w.damage-e.guardMitigation-e.earthMitigation-e.g16.blessingMitigation;
+      const eligible=e.hpDamage>0&&e.definitionId==='crawlerBite'&&q.g16?.flags.pressure&&lastIncoming!==null&&e.tick-lastIncoming<G16_COMBAT.graceTicks;
+      const expected=eligible?Math.max(0,Math.min(remaining-1,Math.floor(remaining*G16_COMBAT.graceReduction))):0;
+      assert.equal(e.g16.graceMitigation,expected,'exact grace receipt');
+      assert.equal(e.mitigatedDamage,e.guardMitigation+e.earthMitigation+e.g16.blessingMitigation+e.g16.graceMitigation,'mitigation breakdown');
+      if(e.hpDamage>0)assert.equal(e.hpDamage,Math.min(e.targetHp+e.hpDamage,w.damage-e.mitigatedDamage),'HP receipt conservation');
+     }
      if(e.g16?.graceMitigation>0){assert.ok(lastIncoming!==null&&e.tick-lastIncoming<G16_COMBAT.graceTicks);assert.equal(e.definitionId,'crawlerBite');}
      if(e.hpDamage>0){lastIncoming=e.tick;recent.push([e.tick,e.hpDamage]);while(recent[0][0]<=e.tick-60)recent.shift();peakBurst=Math.max(peakBurst,recent.reduce((s,x)=>s+x[1],0));}
     }
@@ -77,7 +87,37 @@ function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='
  }
  const q=run.snapshot();return {id,seed,profile,mode,limit,finale,policy,pacing,manualPattern,guardianSeen,victoryReceipt,finaleState:q.finale?.state??null,tick:q.tick,status:q.status,hp:q.player.hp,minHp,xp:q.xp,kills:q.kills,firstPoint,firstBuy,fullBuild,specialization,attunement,received,heal,overheal:requested-heal,blessings,choiceSources,direct,secondary,miss,hit,starts,travel,uptime:uptime/q.tick,empty:empty/q.tick,guard,grace,fortitude,fury,peakAttackers,peakActors,peakBurst,edge,aborted:q.aborted,dropped:q.siege.dropped,milestones};
 }
-if(process.argv.includes('--g17-regression-replay')){
+if(process.argv.includes('--g17-grace-evidence')){
+ const rows=[];
+ // Prespecified paired profiles, three seeds and three starter weapons.
+ // No state injection; stationary periods and Fortitude choices use public input.
+ for(const id of ['warGauntlets','dualBlades','claws'])for(const seed of [0,1,2])for(const profile of ['grandCrossingHammerTrial','g17OpenCrossing'])for(const [mode,policy] of [['auto','balanced'],['hybrid','balanced'],['graceExposure','manual']]){
+  const trace=[],row=simulate(id,seed,profile,18000,mode,'none',policy,'momentumTrial','alternateExpiry',trace);
+  let previous=null;const receipts=[];
+  for(const t of trace){
+   const e=t.event;
+   if(e?.kind!=='contact'||e.targetId!==0||e.hpDamage<=0)continue;
+   if(e.g16?.graceMitigation>0){
+    assert.ok(previous&&e.tick-previous.tick<G16_COMBAT.graceTicks);
+    receipts.push({eventId:e.eventId,tick:e.tick,attackId:e.attackId,windowId:e.windowId,sourceId:e.sourceId,definitionId:e.definitionId,previousEventId:previous.eventId,previousTick:previous.tick,gap:e.tick-previous.tick,hpDamage:e.hpDamage,guard:e.guardMitigation,earth:e.earthMitigation,fortitude:e.g16.blessingMitigation,grace:e.g16.graceMitigation,total:e.mitigatedDamage,targetHp:e.targetHp});
+   }
+   previous=e;
+  }
+  assert.equal(receipts.reduce((n,r)=>n+r.grace,0),row.grace);
+  rows.push({row,receipts});
+ }
+ assert.equal(rows.length,54);
+ const summary=['grandCrossingHammerTrial','g17OpenCrossing'].map(profile=>{
+  const rs=rows.filter(x=>x.row.profile===profile);
+  return {profile,runs:rs.length,observedRuns:rs.filter(x=>x.receipts.length>0).length,receipts:rs.reduce((n,x)=>n+x.receipts.length,0),grace:rs.reduce((n,x)=>n+x.row.grace,0),fortitude:rs.reduce((n,x)=>n+x.row.fortitude,0),defeats:rs.filter(x=>x.row.status==='defeat').length};
+ });
+ const report={schema:1,scope:'natural public-input grace receipt diagnostic, not balance or human acceptance; no state injection; explicit stationary exposure and manual Fortitude are diagnostic policies',summary,rows};
+ fs.mkdirSync('preview',{recursive:true});
+ fs.writeFileSync('preview/g17-a-grace-evidence.json',JSON.stringify(report,null,2)+'\n');
+ console.log('G17_A_GRACE_EVIDENCE',JSON.stringify(summary));
+ for(const {row,receipts} of rows)if(receipts.length)console.log('G17_A_GRACE_RECEIPTS',JSON.stringify({id:row.id,seed:row.seed,profile:row.profile,mode:row.mode,policy:row.policy,first:receipts[0],count:receipts.length}));
+ console.log('G17_A_GRACE_G17_OBSERVED',summary[1].receipts>0?'YES':'NO');
+}else if(process.argv.includes('--g17-regression-replay')){
  const rows=[];
  for(const seed of [4,5,6])for(const profile of ['grandCrossingHammerTrial','g17OpenCrossing'])for(const policy of ['balanced','survival']){
   const trace=[],row=simulate('warGauntlets',seed,profile,3600,'hybrid','none',policy,'momentumTrial','immediate',trace);
