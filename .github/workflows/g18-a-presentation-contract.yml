@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - name: Exact A source and D host checkout
+      - name: Exact A source and staged playtest host checkout
         shell: bash
         run: |
           git init --object-format=sha256 .
@@ -17,10 +17,10 @@ jobs:
           git -c protocol.version=2 fetch --no-tags --depth=1 origin 2d2cc7146f2a9c15f97dfb01f4bb7fcd176b6106c5b0242bcd40c76785afd25d
           test "$(git rev-parse FETCH_HEAD)" = "2d2cc7146f2a9c15f97dfb01f4bb7fcd176b6106c5b0242bcd40c76785afd25d"
           git checkout --detach FETCH_HEAD
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin 940503e5fa43c800c56f1b57eb7cfe4ab7b369d70d6d5860c537b7633942e6c8
-          test "$(git rev-parse FETCH_HEAD)" = "940503e5fa43c800c56f1b57eb7cfe4ab7b369d70d6d5860c537b7633942e6c8"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin f984571a327ac5fb03f40dcbe4d66b53a8f7cdbdb701878f85eccd4436ba109e
+          test "$(git rev-parse FETCH_HEAD)" = "f984571a327ac5fb03f40dcbe4d66b53a8f7cdbdb701878f85eccd4436ba109e"
           git worktree add --detach "$RUNNER_TEMP/g18-host" FETCH_HEAD
-          test "$(git -C "$RUNNER_TEMP/g18-host" rev-parse HEAD)" = "940503e5fa43c800c56f1b57eb7cfe4ab7b369d70d6d5860c537b7633942e6c8"
+          test "$(git -C "$RUNNER_TEMP/g18-host" rev-parse HEAD)" = "f984571a327ac5fb03f40dcbe4d66b53a8f7cdbdb701878f85eccd4436ba109e"
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
