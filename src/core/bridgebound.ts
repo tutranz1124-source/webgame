@@ -134,7 +134,7 @@ type Actor = { bleed?:Burn; guardian?:true; id:number; species:BridgeboundSpecie
   staggerUntil:number; staggerUsed:boolean; burn:Burn|null; preferredAnchor:number|null; siegeOrderId:number|null; role:BridgeboundCreatureRole; flankSign:-1|1; readySince:number|null };
 export type BridgeboundAttackView = Readonly<Attack & { phase:BridgeboundPhase; contactTick:number; endTick:number; windowId:0|1; phaseStartTick:number; windows:readonly ContactWindow[] }>;
 export type BridgeboundActorView = Readonly<Omit<Actor,'attack'> & {
-  attack:BridgeboundAttackView|null; targetable:boolean; stageDuration:number|null; maxHp:number; radius:number }>;
+  attack:BridgeboundAttackView|null; targetable:boolean; stageDuration:number|null; maxHp:number; radius:number; motion?:Readonly<{delta:Point;velocity:Point}> }>;
 export type BridgeboundEvent = Readonly<{
   runId:string; eventId:number; tick:number;
 } & (
@@ -395,7 +395,7 @@ export class BridgeboundRun {
     }
     if(!this.blessingOffer)return;
     if(this.blessingPolicy!=='manual')this.resolveBlessing(chooseBlessing(this.blessingPolicy,this.hero.hp,underPressure),'auto');
-    else if(input.blessing?.runId===this.runId&&input.blessing.sequence===this.blessingOffer.sequence&&validBlessing(input.blessing.choice))this.resolveBlessing(input.blessing.choice,'manual');
+    else if(input.blessing?.runId===this.runId&&input.blessing.sequence===this.blessingOffer.sequence&&this.blessingOffer.offeredTick<this.tick&&validBlessing(input.blessing.choice))this.resolveBlessing(input.blessing.choice,'manual');
   }
   snapshot() {
     return { mode:R.mode, version:R.version, runId:this.runId, tick:this.tick,
@@ -404,7 +404,7 @@ export class BridgeboundRun {
       paused:this.paused, status:this.defeated?'defeat' as const:this.victorious?'victory' as const:'running' as const,
       ...(this.finaleProfile==='none'?{}:{finale:{profile:this.finaleProfile,eligibleTick:practiceFinale(this.finaleProfile)?BRIDGEBOUND_GUARDIAN.practiceTick:BRIDGEBOUND_GUARDIAN.eligibleTick,actorId:this.guardianId,state:this.victorious?'cleared' as const:this.defeated?'failed' as const:this.guardianId!==null?'engaged' as const:'waiting' as const}}),
       bounds:this.bounds, weaponId:this.weapon.id, encounterProfile:this.encounterProfile,
-      ...(this.g16===null?{}:{g16:{profile:this.g16,flags:G16_PROFILES[this.g16],reach:this.playerReach(),acquireRange:this.enabled('spacing')?G16_COMBAT.acquireRange:R.player.acquireRange,anchors:BRIDGEBOUND_ANCHORS.map(a=>({...a,landing:anchorPoint(a.index,this.bounds,this.enabled('arena')?G16_COMBAT.landingInset:R.crawler.radius+4),edgeZ:a.index<3?this.bounds.minZ:this.bounds.maxZ,normal:{x:0,y:a.index<3?1:-1},tangent:{x:1,y:0},floorY:0})),blessings:this.enabled('blessings')?{policy:this.blessingPolicy,nextTick:this.nextBlessingTick,offer:this.blessingOffer,buff:this.blessingBuff}:null}}),
+      ...(this.g16===null?{}:{g16:{contractVersion:1 as const,profile:this.g16,combat:G16_COMBAT,flags:G16_PROFILES[this.g16],reach:this.playerReach(),acquireRange:this.enabled('spacing')?G16_COMBAT.acquireRange:R.player.acquireRange,anchors:BRIDGEBOUND_ANCHORS.map(a=>({...a,landing:anchorPoint(a.index,this.bounds,this.enabled('arena')?G16_COMBAT.landingInset:R.crawler.radius+4),edgeZ:a.index<3?this.bounds.minZ:this.bounds.maxZ,normal:{x:0,y:a.index<3?1:-1},tangent:{x:1,y:0},floorY:0})),blessings:this.enabled('blessings')?{policy:this.blessingPolicy,config:G16_BLESSINGS,nextTick:this.nextBlessingTick,offer:this.blessingOffer,buff:this.blessingBuff}:null}}),
       ...(this.weapon.id==='warGauntlets'?{}:{weaponTrial:{rank:1,attackId:this.weapon.attackId,maxTargets:this.weapon.maxTargets,progressionEnabled:this.weaponProgression==='skillTrial'}}),
       ...(this.weaponOpening==='baseline'?{}:{weaponOpening:this.weaponOpening}),
       ...(this.specializationProfile==='none'?{}:{weaponSpecialization:{profile:this.specializationProfile,selected:this.specialization,available:this.canSpecialize(),options:Object.values(WEAPON_SPECIALIZATIONS).map(x=>({...x,available:this.canSpecialize()}))}}),
