@@ -11,20 +11,30 @@ const stances={
  claws:{width:8.7,stagger:3.5,lead:1,forward:2.5,body:[-2.0,.105,-.035],lean:.085,bank:.055,drop:1.0}
 };
 export const feelFirstFootprint=id=>stances[id]?{id,width:stances[id].width,stagger:stances[id].stagger,lead:stances[id].lead,forward:stances[id].forward}:null;
+// Continuous signed transfer toward the planted side, derived only from the
+// active swing's measured progress. Zero at liftoff/landing, no oscillator.
+export function feelFirstSupport(feet){
+ const group=feet?.group;
+ if(group!==0&&group!==1)return 0;
+ const step=feet.feet?.[group]?.step;
+ if(!step||step.landed||!Number.isFinite(step.age)||!(step.duration>0))return 0;
+ const u=clamp(step.age/step.duration,0,1);
+ return u===0||u===1?0:(group===0?-1:1)*4*u*(1-u);
+}
 // Actual phase blend: guard fades into the contact key and returns smoothly.
 // Preserve the accepted exact contact pose. First combo follow returns to guard.
-export function feelFirstLocomotion(id,motion,{free=1,reduced=false,feet=null}={}){
+export function feelFirstLocomotion(id,motion,{free=1,reduced=false,feet=null,supportWeight=null}={}){
  const p=stances[id];if(!p)return null;
  const gain=(reduced?.35:1)*clamp(free,0,1),m=motion??{},weight=clamp(m.motionWeight??0,0,1),speed=clamp((m.blendedSpeed??0)/5,0,1);
  const x=m.localX??0,z=m.localZ??0;
  // Counterbalance over the currently planted side; use the actual swing group.
- const support=feet?.group===0?-1:feet?.group===1?1:0;
+ const support=clamp(supportWeight??feelFirstSupport(feet),-1,1);
  const braking=m.mode==='stop'||m.mode==='backstep';
  const bodyY=(p.body[0]-p.drop*speed*weight-(braking?.25:0)*weight)*gain;
  const pitch=(p.body[1]+p.lean*z*weight-(braking?.035:0)*weight)*gain;
  const roll=(p.body[2]-p.bank*x*weight+.018*support*weight)*gain;
  const shoulderDeltas=[[0,-.4*support*weight,1.5*support*weight],[0,.4*support*weight,-1.5*support*weight]].map(v=>v.map(n=>n*gain));
- return {bodyY,pitch,roll,shoulderDeltas,weight:weight*gain,style:id,mode:m.mode??'idle'};
+ return {bodyY,pitch,roll,shoulderDeltas,weight:weight*gain,style:id,mode:m.mode??'idle',supportTransfer:support};
 }
 // Deltas at guard/load/contact/follow. Striking hand returns to exactly the G16
 // contact endpoint; the opposite hand stays in a compact cheek/rib guard.
