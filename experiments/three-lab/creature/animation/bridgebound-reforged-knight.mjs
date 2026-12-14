@@ -9,6 +9,7 @@ const clips = Object.freeze({
  rake:'1H_Melee_Attack_Slice_Diagonal', hitA:'Hit_A', hitB:'Hit_B', death:'Death_A'
 });
 export const KNIGHT_CLIPS=clips;
+const gait=new Set([clips.walk,clips.run,clips.back,clips.left,clips.right]);
 const clamp=(x)=>Math.max(0,Math.min(1,x));
 const mix=(a,b,t)=>a+(b-a)*clamp(t);
 const dot=(a,b)=>a.x*b.x+a.y*b.y;
@@ -94,7 +95,6 @@ export function createReforgedKnightDriver(lease){
   else if(hurt&&frame.tick-hurt.tick<16)plan={clip:hurt.clip,u:clamp((frame.tick-hurt.tick)/15),mode:'hurt'};
   else plan=locomotion(frame,facing);
   const key=plan.mode+':'+plan.clip+':'+(plan.key??'');
-  const gait=new Set([clips.walk,clips.run,clips.back,clips.left,clips.right]);
   if(key!==current){
    transition={start:frame.tick,from:new Map(weights)};
    // Preserve normalized stride phase across directional gait changes;
