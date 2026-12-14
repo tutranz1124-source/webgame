@@ -10,7 +10,7 @@ const smooth=x=>{const t=Math.max(0,Math.min(1,x));return t*t*(3-2*t);};
 const clone=x=>JSON.parse(JSON.stringify(x));
 const live=a=>a?.species==='stoneback'&&a.state==='active'&&a.targetable===true&&a.hp>0;
 const valid=s=>s?.mode==='bridgebound'&&s.version===1&&typeof s.runId==='string'&&s.runId&&int(s.tick)&&
- ['running','defeat'].includes(s.status)&&Array.isArray(s.creatures);
+ ['running','defeat','victory'].includes(s.status)&&Array.isArray(s.creatures);
 const positive=e=>['hit','fatal'].includes(e?.result)&&Number.isFinite(e.hpDamage)&&e.hpDamage>0&&
  Number.isFinite(e.targetHp)&&e.targetHp>=0&&(e.result==='fatal')===(e.targetHp===0)&&int(e.attackId)&&e.attackId>0;
 const direct=e=>positive(e)&&e.kind==='contact'&&e.sourceId===0&&e.definitionId==='gauntletStraight'&&
