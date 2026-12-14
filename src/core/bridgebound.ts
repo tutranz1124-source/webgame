@@ -1,13 +1,12 @@
 import { battlefieldBounds, clampBattlefield, normalize, STEP, type Vec } from './feasibility.ts';
+import {BRIDGEBOUND_GAUNTLET_STARTER,weaponSpec,previewWeaponTargets,type WeaponId,type WeaponAttackId,type WeaponSpec} from './bridgebound-weapon-roster.ts';
 
 // G15 is opt-in and does not construct or mutate a legacy run or profile.
 // All timings are integer simulation ticks; these are initial tuning hypotheses.
 export const BRIDGEBOUND_V1 = Object.freeze({
   mode: 'bridgebound', version: 1, tickSeconds: STEP,
   bounds: battlefieldBounds('bridge','extended'),
-  weapon: Object.freeze({ id: 'warGauntlets', name: 'War Gauntlets', rank: 1,
-    attackId: 'gauntletStraight', reach: 38, arcCos: 0.5, damage: 20,
-    windup: 18, followThrough: 12, duration: 60 }),
+  weapon: BRIDGEBOUND_GAUNTLET_STARTER,
   ingress: Object.freeze({ climb: 60, crest: 18, land: 18, retract: 36,
     maxActors: 8, maxCommitted: 4, maxAttempts: 3, queueTimeout: 360,
     spawnInterval: 150, pressureStart: 3601, pressureInterval: 135 }),
@@ -125,7 +124,7 @@ const opposite=(hand:Hand):Hand=>hand==='left'?'right':hand==='right'?'left':nul
 type Point = Readonly<Vec>;
 export type BridgeboundIngress = 'queued'|'climb'|'crest'|'land'|'retract'|'active';
 export type BridgeboundPhase = 'windup'|'contact'|'followThrough'|'recovery';
-type Attack = { guardianPattern?:BridgeboundGuardianPattern; id:number; definitionId:'gauntletStraight'|'crawlerBite'|'stonebackSlam'; targetId:number;
+type Attack = { guardianPattern?:BridgeboundGuardianPattern; weaponId?:Exclude<WeaponId,'warGauntlets'>; id:number; definitionId:WeaponAttackId|'crawlerBite'|'stonebackSlam'; targetId:number;
   startTick:number; heading:Vec; hand:Hand; doubleStrike:boolean; element:BridgeboundElementId|null; resonant:boolean; counterOriginEventId:number|null; counterLeadTicks:number };
 type Actor = { guardian?:true; id:number; species:BridgeboundSpecies; hp:number; position:Vec; state:BridgeboundIngress;
   stageTick:number; queuedTick:number; anchor:number|null; attempts:number; attack:Attack|null;
@@ -190,7 +189,7 @@ export function bridgeboundCrowdStep(from:Point,h:Point,travel:number,radius:num
   }
   return copy(from);
 }
-const rules=(a:Attack)=>a.guardianPattern?BRIDGEBOUND_GUARDIAN_PATTERNS[a.guardianPattern]:a.definitionId==='gauntletStraight'?R.weapon:a.definitionId==='stonebackSlam'?BRIDGEBOUND_ELITE:R.crawler;
+const rules=(a:Attack)=>a.weaponId?weaponSpec(a.weaponId):a.guardianPattern?BRIDGEBOUND_GUARDIAN_PATTERNS[a.guardianPattern]:a.definitionId==='gauntletStraight'?R.weapon:a.definitionId==='stonebackSlam'?BRIDGEBOUND_ELITE:R.crawler;
 const creatureRules=(a:Actor)=>a.guardian?BRIDGEBOUND_GUARDIAN:a.species==='stoneback'?BRIDGEBOUND_ELITE:R.crawler;
 function windows(a:Attack,balance:BalanceRules):ContactWindow[] {
   const r=rules(a);
@@ -229,6 +228,7 @@ function duration(state:BridgeboundIngress):number|null {
 }
 export class BridgeboundRun {
   readonly runId:string;
+  private readonly weapon:WeaponSpec;
   private readonly balanceProfile:BridgeboundBalanceProfile;
   private readonly balance:BalanceRules;
   private readonly pacingProfile:BridgeboundPacingProfile;
@@ -274,7 +274,8 @@ export class BridgeboundRun {
   private events:BridgeboundEvent[]=[];
   private engagement:{id:number;distance:number}|null=null;
   private nextHand:'left'|'right'='left';
-  constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady',counterStyle:BridgeboundCounterStyle='classic',balanceProfile:BridgeboundBalanceProfile='baseline',pacingProfile:BridgeboundPacingProfile='baseline',finaleProfile:BridgeboundFinaleProfile='none') {
+  constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady',counterStyle:BridgeboundCounterStyle='classic',balanceProfile:BridgeboundBalanceProfile='baseline',pacingProfile:BridgeboundPacingProfile='baseline',finaleProfile:BridgeboundFinaleProfile='none',weaponId:WeaponId='warGauntlets') {
+    this.weapon=weaponSpec(weaponId);
     if(typeof runId!=='string'||!runId.trim()||!Number.isSafeInteger(seed))throw new RangeError('Invalid run identity or seed');
     if(encounterProfile!=='steady'&&encounterProfile!=='siege'&&encounterProfile!=='formation'&&encounterProfile!=='coordinated'&&encounterProfile!=='breach')throw new RangeError('Invalid encounter profile');
     if(counterStyle!=='classic'&&counterStyle!=='riposte')throw new RangeError('Invalid counter style');
@@ -292,7 +293,7 @@ export class BridgeboundRun {
     return Math.floor(this.xp/R.xpPerLevel)-[...this.skills].reduce((sum,id)=>sum+BRIDGEBOUND_SKILLS[id].cost,0);
   }
   private skillAvailable(id:BridgeboundSkillId):boolean {
-    return !this.paused&&!this.terminal&&!this.skills.has(id)&&this.availablePoints()>=BRIDGEBOUND_SKILLS[id].cost&&
+    return this.weapon.id==='warGauntlets'&&!this.paused&&!this.terminal&&!this.skills.has(id)&&this.availablePoints()>=BRIDGEBOUND_SKILLS[id].cost&&
       (id!=='counterPunch'||this.skills.has('ironGuard'))&&
       (id!=='resonantImpact'||(this.element!==null&&1+Math.floor(this.xp/R.xpPerLevel)>=BRIDGEBOUND_SKILLS.resonantImpact.requiredLevel));
   }
@@ -304,7 +305,7 @@ export class BridgeboundRun {
     this.emit({kind:'skillPurchased',skillId:id,cost:skill.cost,availableSkillPoints:this.availablePoints()});
   }
   private canAttune():boolean {
-    return !this.element&&!this.paused&&!this.terminal&&1+Math.floor(this.xp/R.xpPerLevel)>=BRIDGEBOUND_ATTUNEMENT_LEVEL;
+    return this.weapon.id==='warGauntlets'&&!this.element&&!this.paused&&!this.terminal&&1+Math.floor(this.xp/R.xpPerLevel)>=BRIDGEBOUND_ATTUNEMENT_LEVEL;
   }
   private attune(command:BridgeboundInput['attune']):void {
     if(!command||command.runId!==this.runId||!this.canAttune()||!Object.hasOwn(BRIDGEBOUND_ELEMENTS,command.element))return;
@@ -316,7 +317,8 @@ export class BridgeboundRun {
       ...(this.pacingProfile==='baseline'?{}:{pacingProfile:this.pacingProfile,pacing:{...this.pacing}}),
       paused:this.paused, status:this.defeated?'defeat' as const:this.victorious?'victory' as const:'running' as const,
       ...(this.finaleProfile==='none'?{}:{finale:{profile:this.finaleProfile,eligibleTick:practiceFinale(this.finaleProfile)?BRIDGEBOUND_GUARDIAN.practiceTick:BRIDGEBOUND_GUARDIAN.eligibleTick,actorId:this.guardianId,state:this.victorious?'cleared' as const:this.defeated?'failed' as const:this.guardianId!==null?'engaged' as const:'waiting' as const}}),
-      bounds:R.bounds, weaponId:R.weapon.id, encounterProfile:this.encounterProfile,
+      bounds:R.bounds, weaponId:this.weapon.id, encounterProfile:this.encounterProfile,
+      ...(this.weapon.id==='warGauntlets'?{}:{weaponTrial:{rank:1,attackId:this.weapon.attackId,maxTargets:this.weapon.maxTargets,progressionEnabled:false}}),
       elite:{enabled:this.encounterProfile==='breach',nextEligibleTick:this.nextEliteTick,actorId:this.actors.find(a=>a.species==='stoneback')?.id??null},
       attackPressure:{enabled:this.coordinationActive(),lastStartTick:this.lastEnemyStartTick,
         nextStartTick:this.lastEnemyStartTick===null?0:this.lastEnemyStartTick+BRIDGEBOUND_ATTACK_PRESSURE.minStartGap,
@@ -329,9 +331,9 @@ export class BridgeboundRun {
         originEventId:this.counterOriginEventId,expiresTick:this.counterUntil,cooldownUntil:this.counterCooldownUntil},
       signature:this.element?{...BRIDGEBOUND_SIGNATURES[this.element],unlocked:this.skills.has('resonantImpact'),charge:this.signatureCharge}:null,
       element:this.element,attunementAvailable:this.canAttune(),attunementLevel:BRIDGEBOUND_ATTUNEMENT_LEVEL,
-      elements:Object.values(BRIDGEBOUND_ELEMENTS).map(e=>({...e,
+      elements:(this.weapon.id==='warGauntlets'?Object.values(BRIDGEBOUND_ELEMENTS):[]).map(e=>({...e,
         ...(e.id==='earth'&&(this.balanceProfile==='viabilityTrial'||this.balanceProfile==='riposteTrial')?{description:'Single punches retain normal recovery; Double Strike adds 11 ticks. Land a punch to ready a 4-second ward absorbing up to 4 damage from the next stationary hit.',singleExtraRecovery:0,wardMitigation:4}:e.id==='earth'&&this.balanceProfile!=='baseline'?{description:'Single punches keep their normal recovery. Double Strike adds 11 ticks. Land a punch to ready a stone ward for 4 seconds; absorbs up to 3 damage from the next stationary hit.',singleExtraRecovery:this.balance.earthSingleRecovery}:{}),selected:this.element===e.id,available:this.canAttune()})),
-      skills:Object.values(BRIDGEBOUND_SKILLS).map(skill=>({...skill,...(skill.id==='doubleStrike'&&(this.balanceProfile==='viabilityTrial'||this.balanceProfile==='riposteTrial')?{secondDamage:20,description:'Add an opposite-hand follow-up: 20 damage at tick 42; the complete combo lasts 84 ticks.'}:skill.id==='ironGuard'&&(this.balanceProfile==='viabilityTrial'||this.balanceProfile==='riposteTrial')?{mitigation:7,description:'Land a punch to ready a 4-second guard charge reducing the next stationary melee hit by up to 7 (at least one HP damage remains).'}:skill.id==='ironGuard'&&this.balanceProfile!=='baseline'?{mitigation:this.balance.guardMitigation,description:'Land a punch to ready one guard charge for 4 seconds. The next stationary melee hit consumes it and reduces damage by up to 6 (at least one HP damage remains).'}:{}),...(skill.id==='counterPunch'&&this.balanceProfile==='riposteTrial'?{bonusDamage:16,cooldownTicks:180,description:'After Iron Guard absorbs a real melee hit, prime your next newly committed punch for up to 16 extra damage. Four-second charge, three-second cooldown.'+(this.counterStyle==='riposte'?' The first new commitment per charge also starts 0.1 seconds faster.':'')}:skill.id==='counterPunch'&&this.counterStyle==='riposte'?{description:skill.description+' The first new commitment per charge also starts 0.1 seconds faster.'}:{}),owned:this.skills.has(skill.id),
+      skills:(this.weapon.id==='warGauntlets'?Object.values(BRIDGEBOUND_SKILLS):[]).map(skill=>({...skill,...(skill.id==='doubleStrike'&&(this.balanceProfile==='viabilityTrial'||this.balanceProfile==='riposteTrial')?{secondDamage:20,description:'Add an opposite-hand follow-up: 20 damage at tick 42; the complete combo lasts 84 ticks.'}:skill.id==='ironGuard'&&(this.balanceProfile==='viabilityTrial'||this.balanceProfile==='riposteTrial')?{mitigation:7,description:'Land a punch to ready a 4-second guard charge reducing the next stationary melee hit by up to 7 (at least one HP damage remains).'}:skill.id==='ironGuard'&&this.balanceProfile!=='baseline'?{mitigation:this.balance.guardMitigation,description:'Land a punch to ready one guard charge for 4 seconds. The next stationary melee hit consumes it and reduces damage by up to 6 (at least one HP damage remains).'}:{}),...(skill.id==='counterPunch'&&this.balanceProfile==='riposteTrial'?{bonusDamage:16,cooldownTicks:180,description:'After Iron Guard absorbs a real melee hit, prime your next newly committed punch for up to 16 extra damage. Four-second charge, three-second cooldown.'+(this.counterStyle==='riposte'?' The first new commitment per charge also starts 0.1 seconds faster.':'')}:skill.id==='counterPunch'&&this.counterStyle==='riposte'?{description:skill.description+' The first new commitment per charge also starts 0.1 seconds faster.'}:{}),owned:this.skills.has(skill.id),
         available:this.skillAvailable(skill.id)})),
       player:{id:0,guarding:!this.paused&&!this.terminal&&this.guarding,guardUntil:this.guardUntil,wardUntil:this.wardUntil,
         warding:!this.paused&&!this.terminal&&this.stationary&&this.tick<this.wardUntil,position:copy(this.hero.position),hp:this.hero.hp,maxHp:R.player.hp,
@@ -467,13 +469,14 @@ export class BridgeboundRun {
     }
   }
   private startAttack(sourceId:number,targetId:number,from:Point,to:Point):Attack {
-    const hand=sourceId===0?this.nextHand:null;
+    const hand=sourceId===0&&this.weapon.id==='warGauntlets'?this.nextHand:null;
     const doubleStrike=sourceId===0&&this.skills.has('doubleStrike');
     if(hand&&!doubleStrike)this.nextHand=opposite(hand) as 'left'|'right';
     // Two hands in a combo leave the same lead hand for the next full cycle.
-    const a:Attack={id:this.nextAttack++,definitionId:sourceId===0?'gauntletStraight':this.actors.find(b=>b.id===sourceId)?.species==='stoneback'?'stonebackSlam':'crawlerBite',
+    const a:Attack={id:this.nextAttack++,definitionId:sourceId===0?this.weapon.attackId:this.actors.find(b=>b.id===sourceId)?.species==='stoneback'?'stonebackSlam':'crawlerBite',
       targetId,startTick:this.tick,heading:heading(from,to),hand,doubleStrike,element:sourceId===0?this.element:null,resonant:sourceId===0&&this.skills.has('resonantImpact'),
       counterOriginEventId:sourceId===0&&this.tick<this.counterUntil?this.counterOriginEventId:null,counterLeadTicks:0};
+    if(sourceId===0&&this.weapon.id!=='warGauntlets')a.weaponId=this.weapon.id;
     // Lock the guardian pattern at commitment; crossing the HP threshold cannot retime an existing attack.
     const source=this.actors.find(b=>b.id===sourceId);
     if(source?.guardian&&patternFinale(this.finaleProfile))a.guardianPattern=source.hp*2>BRIDGEBOUND_GUARDIAN.hp?'heavy':'quick';
@@ -498,7 +501,10 @@ export class BridgeboundRun {
   private advanceHero(auto:boolean):void {
     const attack=this.hero.attack;
     if(attack){
-      for(const w of windows(attack,this.balance))if(this.tick===w.tick){this.resolve(0,attack,w);if(this.terminal)return;}
+      for(const w of windows(attack,this.balance))if(this.tick===w.tick){
+        if(attack.weaponId)this.resolveWeaponWindow(attack,w);else this.resolve(0,attack,w);
+        if(this.terminal)return;
+      }
       if(this.tick<attackEnd(attack,this.balance))return;
       this.hero.attack=null;
     }
@@ -507,11 +513,11 @@ export class BridgeboundRun {
       .sort((a,b)=>gap(p,a.position)-gap(p,b.position)||a.id-b.id)[0];
     if(!target){this.engagement=null;return;}
     const d=gap(p,target.position);
-    if(d<=R.weapon.reach){this.hero.attack=this.startAttack(0,target.id,p,target.position);return;}
+    if(d<=this.weapon.reach){this.hero.attack=this.startAttack(0,target.id,p,target.position);return;}
     if(!auto)return;
     if(this.engagement?.id!==target.id)this.engagement={id:target.id,distance:0};
     const h=heading(p,target.position);
-    const travel=Math.max(0,Math.min(R.player.autoSpeed*STEP,d-R.weapon.reach+3,
+    const travel=Math.max(0,Math.min(R.player.autoSpeed*STEP,d-this.weapon.reach+3,
       R.player.approachBudget-this.engagement.distance));
     const next=this.moveActor(0,p,h,travel,R.player.radius);
     this.engagement.distance+=gap(p,next);this.hero.position=next;
@@ -627,13 +633,26 @@ export class BridgeboundRun {
       }
     }
   }
+  // One authoritative window, bounded and deterministic target set selected at contact.
+  // Never rewrite the committed primary target or mutate the public attack view.
+  private resolveWeaponWindow(a:Attack,w:ContactWindow):void {
+    if(!a.weaponId)return;
+    const spec=weaponSpec(a.weaponId);
+    const ids=previewWeaponTargets({weaponId:a.weaponId,attackId:a.definitionId,startTick:a.startTick,
+      contactTick:w.tick,followThroughEnd:w.tick+spec.followThrough,endTick:attackEnd(a,this.balance),
+      heading:a.heading,origin:this.hero.position},this.tick,this.hero.position,
+      this.actors.map(b=>({id:b.id,position:b.position,active:b.state==='active',hp:b.hp})),a.targetId);
+    // A complete whiff retains the original primary target for the diagnostic miss receipt.
+    if(ids.length===0){this.resolve(0,a,w);return;}
+    for(const targetId of ids){this.resolve(0,{...a,targetId},w);if(this.terminal)return;}
+  }
   private resolve(sourceId:number,a:Attack,w:ContactWindow):void {
     const source=sourceId===0?this.hero:this.actors.find(b=>b.id===sourceId&&b.state==='active');
     const target=a.targetId===0?this.hero:this.actors.find(b=>b.id===a.targetId&&b.state==='active');
     if(!source)return;
     const r=rules(a),p=source.position,q=target?.position??p;
     const h=heading(p,q),d=gap(p,q);
-    const hit=!!target&&d<=r.reach&&(d===0||h.x*a.heading.x+h.y*a.heading.y>=R.weapon.arcCos);
+    const hit=!!target&&d<=r.reach&&(d===0||h.x*a.heading.x+h.y*a.heading.y>=(a.weaponId?weaponSpec(a.weaponId).arcCos:R.weapon.arcCos));
     const guardMitigation=hit&&a.targetId===0&&this.guarding?Math.min(w.damage-1,this.balance.guardMitigation):0;
     const earthMitigation=hit&&a.targetId===0&&this.stationary&&this.tick<this.wardUntil?Math.min(w.damage-guardMitigation-1,'wardMitigation' in this.balance?this.balance.wardMitigation:BRIDGEBOUND_ELEMENTS.earth.wardMitigation):0;
     const mitigatedDamage=guardMitigation+earthMitigation;
@@ -671,7 +690,7 @@ export class BridgeboundRun {
     if(result==='hit'&&sourceId===0){
       const victim=this.actors.find(b=>b.id===a.targetId&&b.state==='active');
       const interrupted=victim?.attack;
-      if(victim&&victim.species!=='stoneback'&&interrupted&&!victim.staggerUsed&&this.tick<interrupted.startTick+rules(interrupted).windup){
+      if(victim&&(!a.weaponId||a.weaponId==='warhammer')&&victim.species!=='stoneback'&&interrupted&&!victim.staggerUsed&&this.tick<interrupted.startTick+rules(interrupted).windup){
         const causedByEventId=contactEventId;
         victim.attack=null;victim.staggerUsed=true;victim.staggerUntil=this.tick+creatureRules(victim).interruptRecovery;
         this.emit({kind:'attackInterrupted',actorId:victim.id,attackId:interrupted.id,
