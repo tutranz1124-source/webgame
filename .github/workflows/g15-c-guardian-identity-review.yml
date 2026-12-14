@@ -1,0 +1,75 @@
+name: G15 C A27 Guardian visual identity review
+on:
+  push:
+    branches: [dev/g15-c-guardian-identity-full-review]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Exact SHA-256 checkout
+        shell: bash
+        run: |
+          case "${#GITHUB_SHA}" in
+            40) format=sha1 ;;
+            64) format=sha256 ;;
+            *) exit 1 ;;
+          esac
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" || git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+      - name: Exact source and approved A27 B C pins
+        shell: bash
+        run: |
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin c48cf3eee1542eb990506835ca09f22e921628a15bdf7cdde83d0234adc7100b
+          test "$(git rev-parse FETCH_HEAD)" = "c48cf3eee1542eb990506835ca09f22e921628a15bdf7cdde83d0234adc7100b"
+          git diff --exit-code "c48cf3eee1542eb990506835ca09f22e921628a15bdf7cdde83d0234adc7100b" HEAD -- . ':(exclude).github/workflows/g15-c-guardian-identity-review.yml'
+          test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = "4b8fc1261714d3b3b22381d9d75632adc6842e5e2930923cfec10a41563888ca"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-stoneback.mjs)" = "51203a6313d2cf01f70198a8f1e152806b8abbd104da970396c24dd99955c22c"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-stoneback-presentation.mjs)" = "685c51b0242790941c93c9b1d706e47f20097881925b9e8a022f607645b6d4a1"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-guardian-victory.mjs)" = "bbe5289d2d831cebfdca02c21e36f8029e84bf253297414466457e02e1ef10a0"
+          test "$(git rev-parse HEAD:src/core/feasibility.ts)" = "58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-stoneback-gait.mjs)" = "4bcdd604d0242df092f074c6f47cf4a455a780c4c1901dacba4305df9bff5992"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-stoneback-ingress.mjs)" = "3bbfc8337b52a578c9a10fb375e20455bf2691ba4277130d321b968215ec0b94"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-stoneback-stance.mjs)" = "eb86654cbdb75bd70abb9637e4977cbe762df9cbc6bb6bdfb0a2af99ff7e68c0"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-stoneback-model.mjs)" = "dd7c1d835d5ae12d2ae10e70571357ef5bd631239f5c364c8626e935bc6180e3"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - name: Actual Guardian geometry and terminal receipt validation
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-guardian-rig.fixture.mjs experiments/three-lab/creature/g15-bridgebound-guardian-identity.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-lifecycle-rig.test.mjs experiments/three-lab/world/g15-bridgebound-stone-bridge.test.mjs
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Actual Guardian WebGL
+        shell: bash
+        run: |
+          npm run dev -- --port 4173 --strictPort > /tmp/g15-guardian-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:4173/experiments/three-lab/creature/bridgebound-guardian-rig-gallery.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4173/experiments/three-lab/creature/bridgebound-guardian-rig-gallery.html >/dev/null
+          node scripts/g15-guardian-rig-capture.mjs
+          node scripts/g15-guardian-identity-capture.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g15-c-guardian-rig-captures
+          path: preview/g15-guardian-rig/
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g15-c-guardian-identity-captures
+          path: preview/g15-guardian-identity/
+          if-no-files-found: warn
