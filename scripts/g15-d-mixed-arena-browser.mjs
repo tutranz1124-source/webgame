@@ -11,6 +11,28 @@ try{
  await page.locator('#quality').selectOption('light');const light=await dims();assert.equal(light.w,light.cw);assert.equal(light.h,light.ch);assert.deepEqual(await read(),paused);
  await page.locator('#quality').selectOption('standard');assert.deepEqual(await dims(),standard);assert.deepEqual(await read(),paused);
  await page.locator('#retry').click();assert.notEqual((await read()).runId,paused.runId);
+ const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,isMobile:true});
+ try{
+  mobile.on('pageerror',e=>errors.push(e.message));
+  await mobile.goto(base+'mixed-arena-review.html');await mobile.locator('#auto').uncheck();await mobile.locator('#start').tap();
+  const mr=()=>mobile.locator('#telemetry').textContent().then(JSON.parse);
+  await mobile.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).tick>=5);
+  const before=await mr(),right=mobile.getByRole('button',{name:'Move right'});await right.scrollIntoViewIfNeeded();
+  assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  const b=await right.boundingBox(),session=await mobile.context().newCDPSession(mobile);
+  await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:b.x+b.width/2,y:b.y+b.height/2,id:1}]});
+  await mobile.waitForFunction(x=>JSON.parse(document.querySelector('#telemetry').textContent).position.x>x+5,before.position.x);
+  assert.equal(await right.getAttribute('aria-pressed'),'true');
+  await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await mobile.waitForFunction(()=>document.querySelector('[data-move=ArrowRight]').getAttribute('aria-pressed')==='false');
+  const released=await mr();await mobile.waitForFunction(t=>JSON.parse(document.querySelector('#telemetry').textContent).tick>=t+12,released.tick);
+  assert.equal((await mr()).position.x,released.position.x);
+  const meter=await mobile.locator('#hp-meter').evaluate(el=>el.value);assert.equal(meter,(await mr()).hp);
+  await mobile.locator('#pause').tap();const p=await mr();await mobile.waitForTimeout(200);assert.deepEqual(await mr(),p);
+  await mobile.screenshot({path:dir+'/mixed-mobile.png'});
+  console.log('G15_D_MOBILE '+JSON.stringify({before:before.position,released:released.position,pausedTick:p.tick,viewport:390}));
+ }finally{await mobile.close();}
+ await page.bringToFront();
  await page.goto(base+'mixed-arena-capture.html');await page.waitForFunction(()=>document.body.dataset.ready==='true');const rows=[],performance=[];
  for(const kind of ['mixed','warning','death','heavy','signature','elemental']){const r=await page.evaluate(k=>window.captureMixed(k),kind);assert.equal(r.kind,kind);assert.ok(r.drawCalls>0&&r.triangles>0);
   if(kind==='mixed')assert.ok(r.visual.warrior.visible&&r.visual.crawlers.visible&&r.visual.elite.actors.some(a=>a.kind==='active'));
