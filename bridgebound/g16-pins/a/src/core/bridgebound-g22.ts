@@ -64,8 +64,8 @@ export class G22Expedition{
   emit({kind:'g22Purchase',sequence:m.sequence,item:command.id,cost:item.cost,balance:this.coins,rank:rank+1});
   if(command.id==='mend')heal(18);return true;
  }
- advance(tick:number,p:Point,bounds:BattlefieldBounds,playerRadius:number,emit:(e:G22Event)=>void,hit:(v:Vent)=>boolean){
-  let next=0;for(let i=1;i<G22_REGIONS.length;i++)if(tick>=G22_REGIONS[i]!.tick)next=i;
+ advance(tick:number,p:Point,bounds:BattlefieldBounds,playerRadius:number,emit:(e:G22Event)=>void,hit:(v:Vent)=>boolean,progressTick=tick){
+  let next=0;for(let i=1;i<G22_REGIONS.length;i++)if(progressTick>=G22_REGIONS[i]!.tick)next=i;
   if(next!==this.regionIndex){this.regionIndex=next;emit({kind:'g22RegionEntered',region:G22_REGIONS[next]!.id});}
   if(this.merchant&&tick>=this.merchant.expiresTick){emit({kind:'g22MerchantClosed',sequence:this.merchant.sequence});this.merchant=null;}
   const due=merchantTicks[this.nextMerchant];
@@ -83,7 +83,7 @@ export class G22Expedition{
    emit({kind:'g22VentEnded',id:v.id,hit:landed});
    if(landed&&hit(v))return;
   }
-  if(!this.vent&&tick>=this.nextVent&&tick<32401){
+  if(!this.vent&&tick>=this.nextVent&&progressTick>=5700&&progressTick<32401){
    const radius=24,margin=radius+playerRadius;
    const position={x:Math.max(bounds.minX+margin,Math.min(bounds.maxX-margin,p.x)),y:Math.max(bounds.minZ+margin,Math.min(bounds.maxZ-margin,p.y))};
    this.vent={id:++this.ventId,position,releaseTick:tick+90,radius};

@@ -1,0 +1,155 @@
+// G23–25 opt-in incremental expedition. All currencies and choices are run-local.
+export const IDLE_CONFIG=Object.freeze({maxStage:50,maxLevel:200,healPercent:25,retreatTicks:1200,workshopCap:40,skillCap:3,autoBuyInterval:60});
+export const IDLE_WORKSHOP=Object.freeze({
+ attack:{name:'Attack Power',base:20,effect:'Attack +2/rank'},
+ vitality:{name:'Vitality',base:15,effect:'Max HP +10/rank'},
+ regen:{name:'Regeneration',base:35,effect:'0.2 HP/s per rank'},
+ defense:{name:'Defense',base:30,effect:'Armor +1/rank'},
+ gold:{name:'Gold Find',base:50,effect:'Gold +5%/rank'},
+ art:{name:'Art Mastery',base:45,effect:'Art first contact +2/rank'}
+} as const);
+export type WorkshopId=keyof typeof IDLE_WORKSHOP;
+type Stat='attack'|'hp'|'regen'|'armor'|'gold'|'xp'|'heal'|'brace'|'dash'|'art'|'execute'|'boss';
+type Node=Readonly<{name:string;branch:string;level:number;cost:number;stat:Stat;value:number;requires?:string}>;
+export const IDLE_SKILLS={
+ power:{name:'Power',branch:'Combat',level:1,cost:1,stat:'attack',value:2},
+ precision:{name:'Precision',branch:'Combat',level:10,cost:2,stat:'attack',value:4,requires:'power'},
+ execution:{name:'Execution',branch:'Combat',level:20,cost:3,stat:'execute',value:5,requires:'precision'},
+ devastation:{name:'Devastation',branch:'Combat',level:35,cost:5,stat:'attack',value:8,requires:'execution'},
+ vitality:{name:'Vitality',branch:'Survival',level:1,cost:1,stat:'hp',value:10},
+ resilience:{name:'Resilience',branch:'Survival',level:10,cost:2,stat:'armor',value:1,requires:'vitality'},
+ recovery:{name:'Recovery',branch:'Survival',level:20,cost:3,stat:'regen',value:3,requires:'resilience'},
+ rebirth:{name:'Rebirth',branch:'Survival',level:35,cost:5,stat:'heal',value:5,requires:'recovery'},
+ guard:{name:'Guard Discipline',branch:'Defense',level:1,cost:1,stat:'brace',value:1},
+ bulwark:{name:'Bulwark',branch:'Defense',level:10,cost:2,stat:'armor',value:2,requires:'guard'},
+ bastion:{name:'Bastion',branch:'Defense',level:20,cost:3,stat:'brace',value:3,requires:'bulwark'},
+ fortress:{name:'Fortress',branch:'Defense',level:35,cost:5,stat:'hp',value:30,requires:'bastion'},
+ step:{name:'Quick Step',branch:'Utility',level:1,cost:1,stat:'dash',value:15},
+ momentum:{name:'Momentum',branch:'Utility',level:10,cost:2,stat:'dash',value:25,requires:'step'},
+ fieldcraft:{name:'Fieldcraft',branch:'Utility',level:20,cost:3,stat:'heal',value:5,requires:'momentum'},
+ endurance:{name:'Endurance',branch:'Utility',level:35,cost:5,stat:'regen',value:5,requires:'fieldcraft'},
+ prospect:{name:'Prospecting',branch:'Economy',level:1,cost:1,stat:'gold',value:10},
+ scholarship:{name:'Scholarship',branch:'Economy',level:10,cost:2,stat:'xp',value:8,requires:'prospect'},
+ fortune:{name:'Fortune',branch:'Economy',level:20,cost:3,stat:'gold',value:20,requires:'scholarship'},
+ wisdom:{name:'Wisdom',branch:'Economy',level:35,cost:5,stat:'xp',value:15,requires:'fortune'},
+ focus:{name:'Art Focus',branch:'Weapon',level:1,cost:1,stat:'art',value:3},
+ hunter:{name:'Boss Hunter',branch:'Weapon',level:10,cost:2,stat:'boss',value:5,requires:'focus'},
+ mastery:{name:'Art Mastery',branch:'Weapon',level:20,cost:3,stat:'art',value:6,requires:'hunter'},
+ slayer:{name:'Guardian Slayer',branch:'Weapon',level:35,cost:5,stat:'boss',value:12,requires:'mastery'},
+ sundering:{name:'Sundering Force',branch:'Combat',level:50,cost:8,stat:'execute',value:12,requires:'devastation'},
+ annihilation:{name:'Annihilation',branch:'Combat',level:70,cost:10,stat:'attack',value:18,requires:'sundering'},
+ renewal:{name:'Renewal',branch:'Survival',level:50,cost:8,stat:'heal',value:8,requires:'rebirth'},
+ immortality:{name:'Undying Resolve',branch:'Survival',level:70,cost:10,stat:'regen',value:12,requires:'renewal'},
+ aegis:{name:'Aegis',branch:'Defense',level:50,cost:8,stat:'armor',value:4,requires:'fortress'},
+ guardian:{name:'Guardian Wall',branch:'Defense',level:70,cost:10,stat:'brace',value:8,requires:'aegis'},
+ horizon:{name:'Beyond Horizon',branch:'Utility',level:50,cost:8,stat:'dash',value:30,requires:'endurance'},
+ restoration:{name:'Restoration',branch:'Utility',level:70,cost:10,stat:'heal',value:8,requires:'horizon'},
+ alchemy:{name:'Gold Alchemy',branch:'Economy',level:50,cost:8,stat:'gold',value:30,requires:'wisdom'},
+ enlightenment:{name:'Enlightenment',branch:'Economy',level:70,cost:10,stat:'xp',value:25,requires:'alchemy'},
+ weaponLegend:{name:'Weapon Legend',branch:'Weapon',level:50,cost:8,stat:'art',value:14,requires:'slayer'},
+ titanHunter:{name:'Titan Hunter',branch:'Weapon',level:70,cost:10,stat:'boss',value:25,requires:'weaponLegend'}
+} as const satisfies Record<string,Node>;
+export type IdleSkillId=keyof typeof IDLE_SKILLS;
+export type IdlePreset='manual'|'balanced'|'attack'|'survival';
+export type IdleInput=Readonly<{runId:string;buy?:WorkshopId;skill?:IdleSkillId;preset?:IdlePreset;push?:boolean;autoCast?:boolean;autoDraft?:boolean}>;
+export type IdleEvent=
+ | {kind:'idleLevelUp';level:number;maxHp:number;requestedHeal:number;actualHeal:number;skillPoints:number}
+ | {kind:'idleGold';amount:number;balance:number;actorId:number}
+ | {kind:'idleWorkshop';item:WorkshopId;rank:number;cost:number;balance:number}
+ | {kind:'idleSkill';skill:IdleSkillId;rank:number;cost:number}
+ | {kind:'idleStage';stage:number;cleared:number;boss:boolean;reward:number}
+ | {kind:'idleRetreat';stage:number;retryTick:number;actualHeal:number}
+ | {kind:'idleRecovery';actualHeal:number};
+export function idleLevel(xp:number){
+ // Level 2 at 30 XP, then marginal requirements increase by 12 XP per level.
+ let level=1,threshold=30;while(level<IDLE_CONFIG.maxLevel&&xp>=threshold){level++;threshold+=30+12*(level-1);}return {level,nextXp:level===IDLE_CONFIG.maxLevel?null:threshold};
+}
+const workshopIds=Object.keys(IDLE_WORKSHOP) as WorkshopId[];
+const skillIds=Object.keys(IDLE_SKILLS) as IdleSkillId[];
+const order:Record<Exclude<IdlePreset,'manual'>,readonly WorkshopId[]>={balanced:['attack','vitality','defense','regen','gold','art'],attack:['attack','art','gold','vitality','defense','regen'],survival:['vitality','defense','regen','attack','gold','art']};
+export class IdleProgression{
+ private level=1;private xp=0;private gold=0;private stage=1;private cleared=0;private progress=0;private retryTick=0;private retreats=0;
+ private push=true;private autoCast=true;private autoDraft=true;private preset:IdlePreset='balanced';
+ private workshop:Partial<Record<WorkshopId,number>>={};private skills:Partial<Record<IdleSkillId,number>>={};
+ private spent=0;private regenCarry=0;
+ constructor(privateBaseHp:number){this.baseHp=privateBaseHp;}
+ private readonly baseHp:number;
+ rank(id:WorkshopId){return this.workshop[id]??0;}
+ skillRank(id:IdleSkillId){return this.skills[id]??0;}
+ stat(stat:Stat){return skillIds.reduce((n,id)=>{const d:Node=IDLE_SKILLS[id];return n+(d.stat===stat?d.value*this.skillRank(id):0);},0);}
+ maxHp(){return this.baseHp+5*(this.level-1)+10*this.rank('vitality')+this.stat('hp');}
+ earnedPoints(){return Math.floor(this.level/3);}
+ spentPoints(){return this.spent;}
+ playerLevel(){return this.level;}
+ currentStage(){return this.stage;}
+ enemyBonus(stage:number){return Math.min(60,Math.floor((stage-1)*1.5));}
+ enemyHp(base:number,stage:number,boss:boolean){const n=Math.max(0,stage-1);return Math.ceil(base*(1+n*(boss?.09:.055)+n*n*(boss?.003:.002)));}
+ contentTick(){return (this.stage-1)*650;}
+ attackBonus(){return this.level-1+2*this.rank('attack')+this.stat('attack');}
+ artBonus(){return 2*this.rank('art')+this.stat('art');}
+ armor(){return this.rank('defense')+this.stat('armor');}
+ dashReduction(){return this.stat('dash');}
+ braceBonus(){return this.stat('brace');}
+ xpReward(base:number,stage:number){return base+Math.floor(base*(Math.min(100,(stage-1)*3)+this.stat('xp'))/100);}
+ quota(){return Math.min(12,4+Math.floor((this.stage-1)/3));}
+ bossDue(tick:number){return this.stage%5===0&&this.progress>=this.quota()&&this.push&&tick>=this.retryTick;}
+ canPush(tick:number){return this.push&&tick>=this.retryTick;}
+ autoAbilities(){return this.autoCast;}
+ autoDrafts(){return this.autoDraft;}
+ isRecovering(tick:number){return tick<this.retryTick;}
+ cost(id:WorkshopId){return Math.ceil(IDLE_WORKSHOP[id].base*Math.pow(1.18,this.rank(id)));}
+ skillCost(id:IdleSkillId){return IDLE_SKILLS[id].cost+this.skillRank(id);}
+ skillAvailable(id:IdleSkillId,points:number){
+  const d:Node=IDLE_SKILLS[id];return this.level>=d.level&&this.skillRank(id)<IDLE_CONFIG.skillCap&&points>=this.skillCost(id)&&(!d.requires||this.skillRank(d.requires as IdleSkillId)>0);
+ }
+ buy(id:WorkshopId,emit:(e:IdleEvent)=>void){
+  if(!Object.hasOwn(IDLE_WORKSHOP,id)||this.rank(id)>=IDLE_CONFIG.workshopCap||this.gold<this.cost(id))return false;
+  const cost=this.cost(id),rank=this.rank(id)+1;this.gold-=cost;this.workshop[id]=rank;
+  emit({kind:'idleWorkshop',item:id,rank,cost,balance:this.gold});return true;
+ }
+ command(input:IdleInput,points:number,emit:(e:IdleEvent)=>void){
+  if(typeof input.push==='boolean')this.push=input.push;
+  if(typeof input.autoCast==='boolean')this.autoCast=input.autoCast;
+  if(typeof input.autoDraft==='boolean')this.autoDraft=input.autoDraft;
+  if(input.preset==='manual'||Object.hasOwn(order,input.preset??''))this.preset=input.preset!;
+  if(input.buy)this.buy(input.buy,emit);
+  if(input.skill&&Object.hasOwn(IDLE_SKILLS,input.skill)&&this.skillAvailable(input.skill,points)){
+   const id=input.skill,cost=this.skillCost(id),rank=this.skillRank(id)+1;this.spent+=cost;this.skills[id]=rank;emit({kind:'idleSkill',skill:id,rank,cost});
+  }
+ }
+ onKill(tick:number,actorId:number,actorStage:number,boss:boolean,xp:number,heal:(n:number)=>number,emit:(e:IdleEvent)=>void){
+  const base=(boss?24:6)+Math.min(30,actorStage*2),amount=Math.floor(base*(100+5*this.rank('gold')+this.stat('gold'))/100);
+  this.gold=Math.min(1e9,this.gold+amount);emit({kind:'idleGold',amount,balance:this.gold,actorId});
+  this.xp=xp;const next=idleLevel(xp).level;
+  while(this.level<next){this.level++;const maxHp=this.maxHp(),requestedHeal=Math.floor(maxHp*Math.min(60,IDLE_CONFIG.healPercent+this.stat('heal'))/100);
+   const actualHeal=heal(requestedHeal);emit({kind:'idleLevelUp',level:this.level,maxHp,requestedHeal,actualHeal,skillPoints:this.earnedPoints()});}
+  if(actorStage!==this.stage||tick<this.retryTick||(!boss&&!this.push))return;
+  if(boss&&(this.stage%5!==0||this.progress<this.quota()))return;
+  if(!boss)this.progress=Math.min(this.quota(),this.progress+1);
+  if((!boss&&this.progress<this.quota())||this.stage%5===0&&!boss)return;
+  const cleared=this.stage;this.cleared=Math.max(this.cleared,cleared);const reward=cleared*3+(boss?25:0);
+  this.gold=Math.min(1e9,this.gold+reward);if(boss)heal(Math.floor(this.maxHp()*.20));
+  if(this.stage<IDLE_CONFIG.maxStage)this.stage++;this.progress=0;
+  emit({kind:'idleStage',stage:this.stage,cleared,boss,reward});
+ }
+ retreat(tick:number,heal:(n:number)=>number,emit:(e:IdleEvent)=>void){
+  this.retreats++;this.retryTick=tick+IDLE_CONFIG.retreatTicks;this.progress=0;
+  const actualHeal=heal(Math.ceil(this.maxHp()*.6));emit({kind:'idleRetreat',stage:this.stage,retryTick:this.retryTick,actualHeal});
+ }
+ advance(tick:number,heal:(n:number)=>number,emit:(e:IdleEvent)=>void){
+  // One integer HP at a time; no fractional receipt drift.
+  this.regenCarry+=this.rank('regen')+this.stat('regen');
+  if(this.regenCarry>=300){const n=Math.floor(this.regenCarry/300);this.regenCarry%=300;const actualHeal=heal(n);if(actualHeal)emit({kind:'idleRecovery',actualHeal});}
+  if(this.preset==='manual'||tick%IDLE_CONFIG.autoBuyInterval!==0)return;
+  const list=order[this.preset];
+  const weight=(id:WorkshopId)=>this.preset==='attack'?(id==='attack'||id==='art'?2:id==='gold'?1.4:1):this.preset==='survival'?(id==='vitality'||id==='defense'||id==='regen'?2:1):1;
+  // Save for the lowest weighted rank instead of repeatedly buying the cheapest stat.
+  const next=list.filter(id=>this.rank(id)<IDLE_CONFIG.workshopCap).sort((a,b)=>this.rank(a)/weight(a)-this.rank(b)/weight(b)||list.indexOf(a)-list.indexOf(b))[0];
+  if(next)this.buy(next,emit);
+ }
+ snapshot(tick:number,points:number){
+  return {profile:'idle' as const,stage:this.stage,cleared:this.cleared,progress:this.progress,quota:this.quota(),boss:this.stage%5===0,bossDue:this.bossDue(tick),push:this.push,retryTick:this.retryTick,retreats:this.retreats,gold:this.gold,preset:this.preset,autoCast:this.autoCast,autoDraft:this.autoDraft,level:this.level,nextXp:idleLevel(this.xp).nextXp,earnedPoints:this.earnedPoints(),spentPoints:this.spent,availablePoints:points,
+   workshop:workshopIds.map(id=>({id,...IDLE_WORKSHOP[id],rank:this.rank(id),cost:this.cost(id),available:this.rank(id)<IDLE_CONFIG.workshopCap&&this.gold>=this.cost(id)})),
+   skills:skillIds.map(id=>({...IDLE_SKILLS[id],id,rank:this.skillRank(id),nextCost:this.skillCost(id),available:this.skillAvailable(id,points)}))};
+ }
+}
