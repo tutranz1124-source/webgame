@@ -17,8 +17,8 @@ import {renderedWeaponProjection} from './bridgebound-contact-geometry.mjs';
 
 const strike=m=>['hammer-striking-head','hammer-striking-face'].includes(m.name);
 const stat=()=>({frames:0,hits:0,gaps:0,sumGap:0,maxGap:0,primaryHits:0,primaryGaps:0,primarySumGap:0,primaryMaxGap:0,headGaps:0,headSumGap:0,maxForward:0,torsoSAT:0,armSAT:0,maxDepth:0,gripCorrection:0,legClamps:0,deadlineCorrections:0,sweepSumGap:0,sweepGaps:0,maxLocalAngle:0});
-const ids=['warhammer','chainWhip'];
-test('paired exact G16 hammer and whip contact choreography, actual C geometry',()=>{
+const ids=['warhammer','spear'];
+test('paired exact G16 refined hammer and spear contact choreography, actual C geometry',()=>{
  const bank=createBridgeboundEquipmentBank(THREE,mergeGeometries,{profile:'abyssForged'}),rows=[],clips=[];
  try{
   for(const id of ids)for(const earned of [false,true]){
