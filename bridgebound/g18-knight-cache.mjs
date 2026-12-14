@@ -19,7 +19,7 @@ function checkGlb(bytes){
 function resources(root){
  const geometries=new Set(),materials=new Set(),textures=new Set(),skeletons=new Set();
  root.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.skeleton)skeletons.add(o.skeleton);
- for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m){materials.add(m);for(const value of Object.values(m))if(value?.isTexture)textures.add(value);}});
+ for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m&&!materials.has(m)){materials.add(m);for(const value of Object.values(m))if(value?.isTexture)textures.add(value);}});
  return {geometries,materials,textures,skeletons};
 }
 function releaseTemplate(root){const r=resources(root);for(const s of r.skeletons)s.dispose();for(const m of r.materials)m.dispose();for(const g of r.geometries)g.dispose();for(const t of r.textures){t.dispose();t.source?.data?.close?.();}}
@@ -48,10 +48,12 @@ export function createPinnedKnightCache({url,fetcher=globalThis.fetch.bind(globa
     const skinned=[];gltf.scene.traverse(o=>{if(o.isSkinnedMesh)skinned.push(o);});
     const names=new Set(skinned.flatMap(o=>o.skeleton.bones.map(b=>b.name)));
     const original=doc.skins[0].joints.map(i=>doc.nodes[i].name);
-    const expected=new Set(original.map(n=>THREE.PropertyBinding.sanitizeNodeName(n)));
-    const clips=new Set(gltf.animations.map(c=>c.name));
+    const boneNames=new Map(original.map(n=>[n,THREE.PropertyBinding.sanitizeNodeName(n)]));
+    const expected=new Set(boneNames.values());
+    const clips=new Map(gltf.animations.map(c=>[c.name,c]));
     if(!skinned.length||names.size!==KNIGHT_SOURCE.bones||expected.size!==KNIGHT_SOURCE.bones||[...expected].some(n=>!names.has(n))||!['root','hips','handslot.l','handslot.r'].every(n=>original.includes(n))||clips.size!==KNIGHT_SOURCE.clips||doc.animations.some(a=>!clips.has(a.name)))throw Error('Decoded Knight inventory mismatch: '+JSON.stringify({names:[...names],expected:[...expected],clips:clips.size,meshes:skinned.length}));
-    template.originalBoneNames=original;
+    template.boneNames=boneNames;
+    template.clips=clips;
     if(closed)throw Error('Cache closed during load');
     return true;
    }catch(e){reason=String(e?.message??e);if(template){releaseTemplate(template.scene);template=null;}throw e;}
@@ -60,12 +62,13 @@ export function createPinnedKnightCache({url,fetcher=globalThis.fetch.bind(globa
  }
  function acquire(){
   if(closed||!template)throw Error('Knight cache not ready');
-  const root=clone(template.scene),mixer=new THREE.AnimationMixer(root),skeletons=resources(root).skeletons;
+  const root=clone(template.scene),mixer=new THREE.AnimationMixer(root),skeletons=new Set(),byName=new Map();
+  root.traverse(o=>{if(o.skeleton)skeletons.add(o.skeleton);if(o.isBone)byName.set(o.name,o);});
   // Each actor owns its skeleton/mixer; geometry, materials and textures are cache-owned.
   active++;let released=false;
-  const bones=new Map();const all=new Map();root.traverse(o=>{if(o.isBone)all.set(o.name,o);});
-  for(const name of template.originalBoneNames)bones.set(name,all.get(THREE.PropertyBinding.sanitizeNodeName(name)));
-  return {root,mixer,bones,clips:new Map(template.animations.map(c=>[c.name,c])),release(){if(released)return;released=true;mixer.stopAllAction();mixer.uncacheRoot(root);root.removeFromParent();for(const s of skeletons)s.dispose();active--;cleanup();}};
+  const bones=new Map();
+  for(const [name,sanitized] of template.boneNames)bones.set(name,byName.get(sanitized));
+  return {root,mixer,bones,clips:new Map(template.clips),release(){if(released)return;released=true;mixer.stopAllAction();mixer.uncacheRoot(root);root.removeFromParent();for(const s of skeletons)s.dispose();active--;cleanup();}};
  }
  return {load,acquire,dispose(){if(closed)return;closed=true;abort.abort();cleanup();},diagnostics:()=>({ready:!!template&&!closed,active,closed,reason})};
 }

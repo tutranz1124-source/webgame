@@ -59,7 +59,9 @@ export function createRenaissanceArena(THREE,scene,{reduced=false,rules=R,layout
    let cursor=reaction?.cursor??0;
    for(const e of events)if(e.runId!==s.runId||e.tick!==s.tick||e.eventId!==++cursor)throw Error('Mixed receipt discontinuity');
    const next=reactionReducer(reaction,s,events);if(!next||next.gap)throw Error('Reaction discontinuity');
-   fatal.step(previous,s,events,[...hero.poseRows(),...crawlers.poseRows()]);
+   // Capture reads the previous poses only on a kill or defeat receipt.
+   const fatalFrames=events.some(e=>e.kind==='kill'||e.kind==='defeat')?[...hero.poseRows(),...crawlers.poseRows()]:[];
+   fatal.step(previous,s,events,fatalFrames);
    elite.step(s,events);warning.update(s);
    const releases=signature.update(s,events);paired.update(s,events,releases);
    elemental.root.visible=true;elemental.update(s,events,{reduced});heavy.update(s,events);cues.update(s,events);

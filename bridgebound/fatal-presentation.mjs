@@ -35,8 +35,11 @@ export function createFatalPresentation(THREE,scene,{reduced=false,heroFatalFact
    row.overlay?.setElement(q.frame.element??null);
    root.position.set(q.position.x,0,q.position.y);
    root.rotation.set(0,q.heading,0);root.quaternion.multiply(localTilt.setFromEuler(euler.set(q.tilt.pitch,0,q.tilt.roll,'XYZ')));
-   const min=lowest(root);root.position.y-=min;root.updateMatrixWorld(true);
-   row.floor=lowest(root);row.age=age;row.finished=q.finished;row.fade=q.deathFade;
+   const min=lowest(root),beforeY=root.matrixWorld.elements[13];
+   root.position.y-=min;root.updateMatrixWorld(true);
+   // Only the root's translation changes, so every vertex has the same world Y delta.
+   row.floor=min+(root.matrixWorld.elements[13]-beforeY);
+   row.age=age;row.finished=q.finished;row.fade=q.deathFade;
  }
  function sampleAll(){for(const row of [...rows.values()])apply(row,Math.min(row.c.actorId===0?72:60,tick-row.c.tick+terminalAge));}
  function step(previous,s,events,frames){
