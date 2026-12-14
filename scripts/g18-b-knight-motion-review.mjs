@@ -14,7 +14,7 @@ try{
    await page.goto('http://127.0.0.1:4173/experiments/three-lab/creature/g18-knight-motion-review.html');
    await page.waitForFunction(()=>window.g18BReady===true,{},{timeout:45000});
    const result=await page.evaluate(w=>window.g18BReview(w),weapon);
-   assert.equal(result.ticks,7200);assert.ok(result.webgl2);
+   assert.equal(result.ticks,18000);assert.ok(result.webgl2);
    assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
    results.push(result);console.log('G18_B_ACTUAL '+JSON.stringify(result));
    for(const [name,url] of Object.entries(await page.evaluate(()=>window.g18BImages))){
