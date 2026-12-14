@@ -2,7 +2,7 @@ import { battlefieldBounds, clampBattlefield, normalize, STEP, type Vec, type Ba
 import {BRIDGEBOUND_GAUNTLET_STARTER,weaponSpec,previewWeaponTargets,type WeaponId,type WeaponAttackId,type WeaponSpec} from './bridgebound-weapon-roster.ts';
 import {WEAPON_SKILL_TRIAL,WEAPON_BLEED,type TrialWeaponId,type WeaponSkillId,type WeaponSkillRules,type WeaponOpeningProfile,WEAPON_SPECIALIZATIONS,type WeaponSpecialization,type WeaponSpecializationProfile,midgameSkillDescription} from './bridgebound-weapon-skills.ts';
 
-import {GRAND_CROSSING_BOUNDS,OPEN_CROSSING_BOUNDS,G16_COMBAT,G16_PROFILES,g16WeaponSkillRules,G16_BLESSINGS,BLESSING_OPTIONS,g16Reach,g16Mitigation,chooseBlessing,validPolicy,validBlessing,type G16Profile,type BlessingPolicy,type BlessingOffer,type BlessingBuff,type BlessingCommand,type BlessingId} from './bridgebound-g16.ts';
+import {GRAND_CROSSING_BOUNDS,OPEN_CROSSING_BOUNDS,G16_COMBAT,G17_OPENING_PACING,G16_PROFILES,g16WeaponSkillRules,G16_BLESSINGS,BLESSING_OPTIONS,g16Reach,g16Mitigation,chooseBlessing,validPolicy,validBlessing,type G16Profile,type BlessingPolicy,type BlessingOffer,type BlessingBuff,type BlessingCommand,type BlessingId} from './bridgebound-g16.ts';
 
 // G15 is opt-in and does not construct or mutate a legacy run or profile.
 // All timings are integer simulation ticks; these are initial tuning hypotheses.
@@ -372,6 +372,12 @@ export class BridgeboundRun {
     if(!command||command.runId!==this.runId||!this.canAttune()||!Object.hasOwn(BRIDGEBOUND_ELEMENTS,command.element))return;
     this.element=command.element;this.emit({kind:'elementSelected',element:this.element});
   }
+  private nextEnemyStartTick():number {
+    const last=this.lastEnemyStartTick;if(last===null)return 0;
+    // An early commitment earns its full breathing interval, even across tick 3600.
+    const gap=this.g16==='g17OpenCrossing'&&last<=G16_COMBAT.earlyUntil?G17_OPENING_PACING.minEnemyStartGap:BRIDGEBOUND_ATTACK_PRESSURE.minStartGap;
+    return last+gap;
+  }
   private enabled(key:'arena'|'spacing'|'pressure'|'blessings'):boolean {return this.g16!==null&&G16_PROFILES[this.g16][key];}
   private playerReach():number {const reach=this.trialRules()?.reach??this.weapon.reach;return this.enabled('spacing')?g16Reach(this.weapon.id,reach):reach;}
   private motion(id:number,p:Point){const prev=this.movementPrevious.get(id)??p;return {delta:{x:p.x-prev.x,y:p.y-prev.y},velocity:{x:(p.x-prev.x)/STEP,y:(p.y-prev.y)/STEP}};}
@@ -414,7 +420,7 @@ export class BridgeboundRun {
       ...(this.weaponProgression==='skillTrial'?{weaponSkills:this.trialCatalog().map(n=>({...n,...(this.weaponOpening==='midgameTrial'?{description:midgameSkillDescription(this.weapon.id as TrialWeaponId,n.id,n.description)}:{}),owned:this.trialSkills.has(n.id),available:this.trialAvailable(n.id)})),weaponRules:this.trialRules()}:{}),
       elite:{enabled:this.encounterProfile==='breach',nextEligibleTick:this.nextEliteTick,actorId:this.actors.find(a=>a.species==='stoneback')?.id??null},
       attackPressure:{enabled:this.coordinationActive(),lastStartTick:this.lastEnemyStartTick,
-        nextStartTick:this.lastEnemyStartTick===null?0:this.lastEnemyStartTick+BRIDGEBOUND_ATTACK_PRESSURE.minStartGap,
+        nextStartTick:this.nextEnemyStartTick(),
         waiting:this.actors.filter(a=>a.readySince!==null).length,maxWindups:BRIDGEBOUND_ATTACK_PRESSURE.maxWindups},
       siege:{issued:this.siegeIssued,dropped:this.siegeDropped,accepted:this.siegeIssued-this.siegeDropped,nextOrderTick:this.nextSpawnTick,
         motif:this.siegeIssued?bridgeboundSiegeOrder(this.seed,this.siegeIssued-1).motif:null}, xp:this.xp, kills:this.kills, aborted:this.aborted,
@@ -635,7 +641,7 @@ export class BridgeboundRun {
       a.readySince=ready?(a.readySince??this.tick):null;
       return ready;
     });
-    if(this.lastEnemyStartTick!==null&&this.tick-this.lastEnemyStartTick<BRIDGEBOUND_ATTACK_PRESSURE.minStartGap)return;
+    if(this.tick<this.nextEnemyStartTick())return;
     const windups=this.actors.filter(a=>a.state==='active'&&a.attack&&this.tick<a.attack.startTick+rules(a.attack).windup).length;
     if(windups>=BRIDGEBOUND_ATTACK_PRESSURE.maxWindups)return;
     // Oldest continuously eligible creature wins; deterministic identity tie-break.
