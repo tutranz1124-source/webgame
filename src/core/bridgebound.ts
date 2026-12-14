@@ -1,5 +1,6 @@
 import { battlefieldBounds, clampBattlefield, normalize, STEP, type Vec } from './feasibility.ts';
 import {BRIDGEBOUND_GAUNTLET_STARTER,weaponSpec,previewWeaponTargets,type WeaponId,type WeaponAttackId,type WeaponSpec} from './bridgebound-weapon-roster.ts';
+import {WEAPON_SKILL_TRIAL,WEAPON_BLEED,weaponSkillRules,type TrialWeaponId,type WeaponSkillId,type WeaponSkillRules} from './bridgebound-weapon-skills.ts';
 
 // G15 is opt-in and does not construct or mutate a legacy run or profile.
 // All timings are integer simulation ticks; these are initial tuning hypotheses.
@@ -124,9 +125,9 @@ const opposite=(hand:Hand):Hand=>hand==='left'?'right':hand==='right'?'left':nul
 type Point = Readonly<Vec>;
 export type BridgeboundIngress = 'queued'|'climb'|'crest'|'land'|'retract'|'active';
 export type BridgeboundPhase = 'windup'|'contact'|'followThrough'|'recovery';
-type Attack = { guardianPattern?:BridgeboundGuardianPattern; weaponId?:Exclude<WeaponId,'warGauntlets'>; id:number; definitionId:WeaponAttackId|'crawlerBite'|'stonebackSlam'; targetId:number;
+type Attack = { weaponSkills?:WeaponSkillRules; guardianPattern?:BridgeboundGuardianPattern; weaponId?:Exclude<WeaponId,'warGauntlets'>; id:number; definitionId:WeaponAttackId|'crawlerBite'|'stonebackSlam'; targetId:number;
   startTick:number; heading:Vec; hand:Hand; doubleStrike:boolean; element:BridgeboundElementId|null; resonant:boolean; counterOriginEventId:number|null; counterLeadTicks:number };
-type Actor = { guardian?:true; id:number; species:BridgeboundSpecies; hp:number; position:Vec; state:BridgeboundIngress;
+type Actor = { bleed?:Burn; guardian?:true; id:number; species:BridgeboundSpecies; hp:number; position:Vec; state:BridgeboundIngress;
   stageTick:number; queuedTick:number; anchor:number|null; attempts:number; attack:Attack|null;
   staggerUntil:number; staggerUsed:boolean; burn:Burn|null; preferredAnchor:number|null; siegeOrderId:number|null; role:BridgeboundCreatureRole; flankSign:-1|1; readySince:number|null };
 export type BridgeboundAttackView = Readonly<Attack & { phase:BridgeboundPhase; contactTick:number; endTick:number; windowId:0|1; phaseStartTick:number; windows:readonly ContactWindow[] }>;
@@ -146,6 +147,9 @@ export type BridgeboundEvent = Readonly<{
   { kind:'attackInterrupted'; actorId:number; attackId:number; causedByEventId:number; untilTick:number } |
   { kind:'counterPrimed'; originEventId:number; expiresTick:number; cooldownUntil:number } |
   { kind:'counterConsumed'; originEventId:number; contactEventId:number; attackId:number; hpDamage:number } |
+  { kind:'weaponSkillPurchased'; weaponId:TrialWeaponId; skillId:WeaponSkillId; cost:1; availableSkillPoints:number } |
+  { kind:'bleedApplied'; actorId:number; attackId:number; originEventId:number; nextTick:number; remaining:number } |
+  { kind:'bleedDamage'; actorId:number; sourceId:0; attackId:number; originEventId:number; hpDamage:number; targetHp:number; result:'hit'|'fatal' } |
   { kind:'skillPurchased'; skillId:BridgeboundSkillId; cost:number; availableSkillPoints:number } |
   { kind:'elementSelected'; element:BridgeboundElementId } |
   { kind:'burnApplied'; actorId:number; attackId:number; originEventId:number; nextTick:number; remaining:number } |
@@ -160,7 +164,7 @@ export type BridgeboundEvent = Readonly<{
 )>;
 type EventBody = BridgeboundEvent extends infer E ? E extends BridgeboundEvent ?
   Omit<E,'runId'|'eventId'|'tick'> : never : never;
-export type BridgeboundInput = Readonly<{ movement?:Point; autoEngage?:boolean; purchase?:Readonly<{runId:string;skillId:BridgeboundSkillId}>; attune?:Readonly<{runId:string;element:BridgeboundElementId}> }>;
+export type BridgeboundInput = Readonly<{ movement?:Point; autoEngage?:boolean; weaponPurchase?:Readonly<{runId:string;skillId:WeaponSkillId}>; purchase?:Readonly<{runId:string;skillId:BridgeboundSkillId}>; attune?:Readonly<{runId:string;element:BridgeboundElementId}> }>;
 const gap=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const heading=(a:Point,b:Point):Vec=>{const d=gap(a,b);return d>0?{x:(b.x-a.x)/d,y:(b.y-a.y)/d}:{x:1,y:0};};
 const copy=(p:Point):Vec=>({...p});
@@ -189,11 +193,12 @@ export function bridgeboundCrowdStep(from:Point,h:Point,travel:number,radius:num
   }
   return copy(from);
 }
-const rules=(a:Attack)=>a.weaponId?weaponSpec(a.weaponId):a.guardianPattern?BRIDGEBOUND_GUARDIAN_PATTERNS[a.guardianPattern]:a.definitionId==='gauntletStraight'?R.weapon:a.definitionId==='stonebackSlam'?BRIDGEBOUND_ELITE:R.crawler;
+const rules=(a:Attack)=>a.weaponId?{...weaponSpec(a.weaponId),...a.weaponSkills}:a.guardianPattern?BRIDGEBOUND_GUARDIAN_PATTERNS[a.guardianPattern]:a.definitionId==='gauntletStraight'?R.weapon:a.definitionId==='stonebackSlam'?BRIDGEBOUND_ELITE:R.crawler;
 const creatureRules=(a:Actor)=>a.guardian?BRIDGEBOUND_GUARDIAN:a.species==='stoneback'?BRIDGEBOUND_ELITE:R.crawler;
 function windows(a:Attack,balance:BalanceRules):ContactWindow[] {
   const r=rules(a);
   const first:ContactWindow={windowId:0,tick:a.startTick+r.windup-a.counterLeadTicks,hand:a.hand,damage:r.damage};
+  if(a.weaponSkills?.secondDamage)return [first,{windowId:1,tick:a.startTick+a.weaponSkills.secondContact,hand:null,damage:a.weaponSkills.secondDamage}];
   return a.doubleStrike?[first,{windowId:1,tick:a.startTick+BRIDGEBOUND_SKILLS.doubleStrike.secondContact-a.counterLeadTicks,
     hand:opposite(a.hand),damage:'secondDamage' in balance?balance.secondDamage:BRIDGEBOUND_SKILLS.doubleStrike.secondDamage}]:[first];
 }
@@ -204,7 +209,7 @@ function attackEnd(a:Attack,balance:BalanceRules):number {
 function attackView(a:Attack,tick:number,balance:BalanceRules):BridgeboundAttackView {
   const r=rules(a), all=windows(a,balance);
   // Finish the first follow-through before starting the opposite-hand windup.
-  const second=a.doubleStrike&&tick>all[0].tick+r.followThrough;
+  const second=all.length>1&&tick>all[0].tick+r.followThrough;
   const w=all[second?1:0], contactTick=w.tick;
   const phase:BridgeboundPhase=tick<contactTick?'windup':tick===contactTick?'contact':
     tick<=contactTick+r.followThrough?'followThrough':'recovery';
@@ -257,6 +262,9 @@ export class BridgeboundRun {
   readonly encounterProfile:BridgeboundEncounterProfile;
   private readonly seed:number;
   private skills=new Set<BridgeboundSkillId>();
+  private readonly weaponProgression:'none'|'skillTrial';
+  private trialSkills=new Set<WeaponSkillId>();
+  private trialGuard=0;
   private guarding=false;
   private stationary=true;
   private guardUntil=0;
@@ -274,8 +282,10 @@ export class BridgeboundRun {
   private events:BridgeboundEvent[]=[];
   private engagement:{id:number;distance:number}|null=null;
   private nextHand:'left'|'right'='left';
-  constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady',counterStyle:BridgeboundCounterStyle='classic',balanceProfile:BridgeboundBalanceProfile='baseline',pacingProfile:BridgeboundPacingProfile='baseline',finaleProfile:BridgeboundFinaleProfile='none',weaponId:WeaponId='warGauntlets') {
+  constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady',counterStyle:BridgeboundCounterStyle='classic',balanceProfile:BridgeboundBalanceProfile='baseline',pacingProfile:BridgeboundPacingProfile='baseline',finaleProfile:BridgeboundFinaleProfile='none',weaponId:WeaponId='warGauntlets',weaponProgression:'none'|'skillTrial'='none') {
     this.weapon=weaponSpec(weaponId);
+    if((weaponProgression!=='none'&&weaponProgression!=='skillTrial')||(weaponProgression==='skillTrial'&&weaponId==='warGauntlets'))throw new RangeError('Invalid weapon progression profile');
+    this.weaponProgression=weaponProgression;
     if(typeof runId!=='string'||!runId.trim()||!Number.isSafeInteger(seed))throw new RangeError('Invalid run identity or seed');
     if(encounterProfile!=='steady'&&encounterProfile!=='siege'&&encounterProfile!=='formation'&&encounterProfile!=='coordinated'&&encounterProfile!=='breach')throw new RangeError('Invalid encounter profile');
     if(counterStyle!=='classic'&&counterStyle!=='riposte')throw new RangeError('Invalid counter style');
@@ -290,7 +300,22 @@ export class BridgeboundRun {
   }
   setPaused(paused:boolean):void { if(!this.terminal)this.paused=paused; }
   private availablePoints():number {
-    return Math.floor(this.xp/R.xpPerLevel)-[...this.skills].reduce((sum,id)=>sum+BRIDGEBOUND_SKILLS[id].cost,0);
+    return Math.floor(this.xp/R.xpPerLevel)-this.trialSkills.size-[...this.skills].reduce((sum,id)=>sum+BRIDGEBOUND_SKILLS[id].cost,0);
+  }
+  private trialCatalog(){
+    return this.weaponProgression==='skillTrial'?WEAPON_SKILL_TRIAL[this.weapon.id as TrialWeaponId]:[];
+  }
+  private trialAvailable(id:WeaponSkillId):boolean {
+    const node=this.trialCatalog().find(n=>n.id===id);
+    return !!node&&!this.paused&&!this.terminal&&!this.trialSkills.has(id)&&this.availablePoints()>=node.cost&&(!node.requires||this.trialSkills.has(node.requires));
+  }
+  private purchaseTrial(command:BridgeboundInput['weaponPurchase']):void {
+    if(!command||command.runId!==this.runId||!this.trialAvailable(command.skillId))return;
+    this.trialSkills.add(command.skillId);
+    this.emit({kind:'weaponSkillPurchased',weaponId:this.weapon.id as TrialWeaponId,skillId:command.skillId,cost:1,availableSkillPoints:this.availablePoints()});
+  }
+  private trialRules():WeaponSkillRules|undefined {
+    return this.weaponProgression==='skillTrial'?weaponSkillRules(this.weapon.id as TrialWeaponId,this.trialSkills):undefined;
   }
   private skillAvailable(id:BridgeboundSkillId):boolean {
     return this.weapon.id==='warGauntlets'&&!this.paused&&!this.terminal&&!this.skills.has(id)&&this.availablePoints()>=BRIDGEBOUND_SKILLS[id].cost&&
@@ -318,7 +343,8 @@ export class BridgeboundRun {
       paused:this.paused, status:this.defeated?'defeat' as const:this.victorious?'victory' as const:'running' as const,
       ...(this.finaleProfile==='none'?{}:{finale:{profile:this.finaleProfile,eligibleTick:practiceFinale(this.finaleProfile)?BRIDGEBOUND_GUARDIAN.practiceTick:BRIDGEBOUND_GUARDIAN.eligibleTick,actorId:this.guardianId,state:this.victorious?'cleared' as const:this.defeated?'failed' as const:this.guardianId!==null?'engaged' as const:'waiting' as const}}),
       bounds:R.bounds, weaponId:this.weapon.id, encounterProfile:this.encounterProfile,
-      ...(this.weapon.id==='warGauntlets'?{}:{weaponTrial:{rank:1,attackId:this.weapon.attackId,maxTargets:this.weapon.maxTargets,progressionEnabled:false}}),
+      ...(this.weapon.id==='warGauntlets'?{}:{weaponTrial:{rank:1,attackId:this.weapon.attackId,maxTargets:this.weapon.maxTargets,progressionEnabled:this.weaponProgression==='skillTrial'}}),
+      ...(this.weaponProgression==='skillTrial'?{weaponSkills:this.trialCatalog().map(n=>({...n,owned:this.trialSkills.has(n.id),available:this.trialAvailable(n.id)})),weaponRules:this.trialRules()}:{}),
       elite:{enabled:this.encounterProfile==='breach',nextEligibleTick:this.nextEliteTick,actorId:this.actors.find(a=>a.species==='stoneback')?.id??null},
       attackPressure:{enabled:this.coordinationActive(),lastStartTick:this.lastEnemyStartTick,
         nextStartTick:this.lastEnemyStartTick===null?0:this.lastEnemyStartTick+BRIDGEBOUND_ATTACK_PRESSURE.minStartGap,
@@ -339,7 +365,7 @@ export class BridgeboundRun {
         warding:!this.paused&&!this.terminal&&this.stationary&&this.tick<this.wardUntil,position:copy(this.hero.position),hp:this.hero.hp,maxHp:R.player.hp,
         attack:this.hero.attack?attackView(this.hero.attack,this.tick,this.balance):null},
       creatures:this.actors.map((a):BridgeboundActorView=>({...a,maxHp:creatureRules(a).hp,radius:creatureRules(a).radius,position:copy(a.position),burn:a.burn?{...a.burn}:null,
-        attack:a.attack?attackView(a.attack,this.tick,this.balance):null,targetable:a.state==='active',
+        ...(a.bleed?{bleed:{...a.bleed}}:{}),attack:a.attack?attackView(a.attack,this.tick,this.balance):null,targetable:a.state==='active',
         stageDuration:duration(a.state)})) };
   }
   /** Exactly one 1/60s simulation tick. Host must not replay returned events. */
@@ -349,11 +375,13 @@ export class BridgeboundRun {
     this.tick++;
     if(this.counterOriginEventId!==null&&this.tick>=this.counterUntil){this.counterOriginEventId=null;this.counterUntil=0;}
     this.purchase(input.purchase);
+    this.purchaseTrial(input.weaponPurchase);
     this.attune(input.attune);
     const previous=copy(this.hero.position);
     this.advanceSpawn();
     this.advanceIngress();
     this.advanceBurns();
+    if(!this.terminal&&this.weaponProgression==='skillTrial')this.advanceBleeds();
     if(this.terminal)return this.events.slice();
     const manual=normalize(input.movement??{x:0,y:0});
     if(manual.x||manual.y){
@@ -476,7 +504,7 @@ export class BridgeboundRun {
     const a:Attack={id:this.nextAttack++,definitionId:sourceId===0?this.weapon.attackId:this.actors.find(b=>b.id===sourceId)?.species==='stoneback'?'stonebackSlam':'crawlerBite',
       targetId,startTick:this.tick,heading:heading(from,to),hand,doubleStrike,element:sourceId===0?this.element:null,resonant:sourceId===0&&this.skills.has('resonantImpact'),
       counterOriginEventId:sourceId===0&&this.tick<this.counterUntil?this.counterOriginEventId:null,counterLeadTicks:0};
-    if(sourceId===0&&this.weapon.id!=='warGauntlets')a.weaponId=this.weapon.id;
+    if(sourceId===0&&this.weapon.id!=='warGauntlets'){a.weaponId=this.weapon.id;const spec=this.trialRules();if(spec)a.weaponSkills=spec;}
     // Lock the guardian pattern at commitment; crossing the HP threshold cannot retime an existing attack.
     const source=this.actors.find(b=>b.id===sourceId);
     if(source?.guardian&&patternFinale(this.finaleProfile))a.guardianPattern=source.hp*2>BRIDGEBOUND_GUARDIAN.hp?'heavy':'quick';
@@ -513,11 +541,12 @@ export class BridgeboundRun {
       .sort((a,b)=>gap(p,a.position)-gap(p,b.position)||a.id-b.id)[0];
     if(!target){this.engagement=null;return;}
     const d=gap(p,target.position);
-    if(d<=this.weapon.reach){this.hero.attack=this.startAttack(0,target.id,p,target.position);return;}
+    const reach=this.trialRules()?.reach??this.weapon.reach;
+    if(d<=reach){this.hero.attack=this.startAttack(0,target.id,p,target.position);return;}
     if(!auto)return;
     if(this.engagement?.id!==target.id)this.engagement={id:target.id,distance:0};
     const h=heading(p,target.position);
-    const travel=Math.max(0,Math.min(R.player.autoSpeed*STEP,d-this.weapon.reach+3,
+    const travel=Math.max(0,Math.min(R.player.autoSpeed*STEP,d-reach+3,
       R.player.approachBudget-this.engagement.distance));
     const next=this.moveActor(0,p,h,travel,R.player.radius);
     this.engagement.distance+=gap(p,next);this.hero.position=next;
@@ -577,6 +606,17 @@ export class BridgeboundRun {
     if(victim.guardian){
       this.victorious=true;this.guarding=false;this.guardUntil=0;this.wardUntil=0;this.signatureCharge=0;this.counterOriginEventId=null;this.counterUntil=0;this.counterCooldownUntil=0;this.counterTempoOrigin=null;this.hero.attack=null;this.engagement=null;
       this.emit({kind:'victory',actorId,causeEventId});
+    }
+  }
+  private advanceBleeds():void {
+    for(const a of [...this.actors]){
+      const b=a.bleed;
+      if(a.state!=='active'||!b||this.tick<b.nextTick)continue;
+      const hpDamage=Math.min(a.hp,WEAPON_BLEED.damage);a.hp-=hpDamage;
+      const result=a.hp===0?'fatal':'hit';
+      this.emit({kind:'bleedDamage',actorId:a.id,sourceId:0,attackId:b.attackId,originEventId:b.originEventId,hpDamage,targetHp:a.hp,result});
+      if(result==='fatal'){this.killCreature(a.id,b.attackId,this.nextEvent-1);if(this.terminal)return;continue;}
+      if(b.remaining>1)a.bleed={...b,remaining:b.remaining-1,nextTick:this.tick+WEAPON_BLEED.interval};else delete a.bleed;
     }
   }
   private advanceBurns():void {
@@ -641,7 +681,7 @@ export class BridgeboundRun {
     const ids=previewWeaponTargets({weaponId:a.weaponId,attackId:a.definitionId,startTick:a.startTick,
       contactTick:w.tick,followThroughEnd:w.tick+spec.followThrough,endTick:attackEnd(a,this.balance),
       heading:a.heading,origin:this.hero.position},this.tick,this.hero.position,
-      this.actors.map(b=>({id:b.id,position:b.position,active:b.state==='active',hp:b.hp})),a.targetId);
+      this.actors.map(b=>({id:b.id,position:b.position,active:b.state==='active',hp:b.hp})),a.targetId,a.weaponSkills);
     // A complete whiff retains the original primary target for the diagnostic miss receipt.
     if(ids.length===0){this.resolve(0,a,w);return;}
     for(const targetId of ids){this.resolve(0,{...a,targetId},w);if(this.terminal)return;}
@@ -652,8 +692,8 @@ export class BridgeboundRun {
     if(!source)return;
     const r=rules(a),p=source.position,q=target?.position??p;
     const h=heading(p,q),d=gap(p,q);
-    const hit=!!target&&d<=r.reach&&(d===0||h.x*a.heading.x+h.y*a.heading.y>=(a.weaponId?weaponSpec(a.weaponId).arcCos:R.weapon.arcCos));
-    const guardMitigation=hit&&a.targetId===0&&this.guarding?Math.min(w.damage-1,this.balance.guardMitigation):0;
+    const hit=!!target&&d<=r.reach&&(d===0||h.x*a.heading.x+h.y*a.heading.y>=(a.weaponSkills?.arcCos??(a.weaponId?weaponSpec(a.weaponId).arcCos:R.weapon.arcCos)));
+    const guardMitigation=hit&&a.targetId===0&&this.guarding?Math.min(w.damage-1,this.weaponProgression==='skillTrial'?this.trialGuard:this.balance.guardMitigation):0;
     const earthMitigation=hit&&a.targetId===0&&this.stationary&&this.tick<this.wardUntil?Math.min(w.damage-guardMitigation-1,'wardMitigation' in this.balance?this.balance.wardMitigation:BRIDGEBOUND_ELEMENTS.earth.wardMitigation):0;
     const mitigatedDamage=guardMitigation+earthMitigation;
     if(guardMitigation){this.guardUntil=0;this.guarding=false;}
@@ -682,6 +722,7 @@ export class BridgeboundRun {
     if(earthMitigation&&result!=='fatal'&&this.skills.has('resonantImpact'))this.chargeSignature('earth',contactEventId);
     if(sourceId===0&&damage>0){
       if(this.skills.has('ironGuard'))this.guardUntil=this.tick+BRIDGEBOUND_SKILLS.ironGuard.chargeTicks;
+      if(a.weaponSkills?.guard){this.trialGuard=a.weaponSkills.guard;this.guardUntil=this.tick+WEAPON_BLEED.guardTicks;}
       if(a.element==='earth')this.wardUntil=this.tick+BRIDGEBOUND_ELEMENTS.earth.wardTicks;
     }
     // A real nonlethal gauntlet contact can interrupt an ordinary crawler's
@@ -690,11 +731,15 @@ export class BridgeboundRun {
     if(result==='hit'&&sourceId===0){
       const victim=this.actors.find(b=>b.id===a.targetId&&b.state==='active');
       const interrupted=victim?.attack;
-      if(victim&&(!a.weaponId||a.weaponId==='warhammer')&&victim.species!=='stoneback'&&interrupted&&!victim.staggerUsed&&this.tick<interrupted.startTick+rules(interrupted).windup){
+      if(victim&&(!a.weaponId||a.weaponId==='warhammer'||a.weaponSkills?.interrupt)&&victim.species!=='stoneback'&&interrupted&&!victim.staggerUsed&&this.tick<interrupted.startTick+rules(interrupted).windup){
         const causedByEventId=contactEventId;
         victim.attack=null;victim.staggerUsed=true;victim.staggerUntil=this.tick+creatureRules(victim).interruptRecovery;
         this.emit({kind:'attackInterrupted',actorId:victim.id,attackId:interrupted.id,
           causedByEventId,untilTick:victim.staggerUntil});
+      }
+      if(victim&&a.weaponSkills?.bleed&&!victim.bleed){
+        victim.bleed={originEventId:contactEventId,attackId:a.id,nextTick:this.tick+WEAPON_BLEED.interval,remaining:WEAPON_BLEED.ticks};
+        this.emit({kind:'bleedApplied',actorId:victim.id,...victim.bleed});
       }
       if(victim&&a.element==='fire'&&!victim.burn){
         const f=BRIDGEBOUND_ELEMENTS.fire;
@@ -707,7 +752,7 @@ export class BridgeboundRun {
       return;
     }
     if(a.targetId===0){
-      this.defeated=true;this.guarding=false;this.guardUntil=0;this.wardUntil=0;this.signatureCharge=0;this.counterOriginEventId=null;this.counterUntil=0;this.counterCooldownUntil=0;this.counterTempoOrigin=null;this.hero.attack=null;for(const b of this.actors){b.attack=null;b.burn=null;b.readySince=null;}
+      this.defeated=true;this.guarding=false;this.guardUntil=0;this.wardUntil=0;this.signatureCharge=0;this.counterOriginEventId=null;this.counterUntil=0;this.counterCooldownUntil=0;this.counterTempoOrigin=null;this.hero.attack=null;for(const b of this.actors){b.attack=null;b.burn=null;delete b.bleed;b.readySince=null;}
       this.emit({kind:'defeat'});return;
     }
     this.killCreature(a.targetId,a.id,contactEventId);

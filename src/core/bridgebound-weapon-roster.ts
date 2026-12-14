@@ -28,8 +28,8 @@ export function previewWeaponCommitment(id:WeaponId,startTick:number,origin:Poin
 }
 // Shared pure candidate geometry. Core alone owns actor mutation, XP and receipts.
 // Current origin is passed separately so committed heading does not imply root lock.
-export function previewWeaponTargets(commit:WeaponCommitment,tick:number,origin:Point,candidates:readonly Candidate[],preferredId?:number):readonly number[] {
- const w=weaponSpec(commit.weaponId);
+export function previewWeaponTargets(commit:WeaponCommitment,tick:number,origin:Point,candidates:readonly Candidate[],preferredId?:number,geometry?:Readonly<Pick<WeaponSpec,'reach'|'arcCos'|'maxTargets'>>):readonly number[] {
+ const w=geometry??weaponSpec(commit.weaponId);
  if(tick!==commit.contactTick||!finite(origin))return Object.freeze([]);
  const ids=new Set<number>(),eligible:{id:number;distance:number}[]=[];
  for(const a of candidates){
