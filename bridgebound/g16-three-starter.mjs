@@ -9,10 +9,12 @@ import {BRIDGEBOUND_WEAPON_ROSTER as roster} from './g16-pins/a/src/core/bridgeb
 import {WEAPON_SKILL_TRIAL} from './g16-pins/a/src/core/bridgebound-weapon-skills.ts';
 import {g16WeaponSkillRules} from './g16-pins/a/src/core/bridgebound-g16.ts';
 import {createG16Diagnostic} from './g16-diagnostic.mjs';
+import {advanceBridgeboundStonebackPresentation,sampleStonebackHeavyDeath} from './g16-pins/guardian/bridgebound-stoneback-presentation.mjs';
 export const REVIEW_STARTERS=Object.freeze(['warGauntlets','dualBlades','claws']);
-export function createThreeStarterReview(THREE,scene,{weaponId='warGauntlets',profile='grandCrossingHammerTrial',...options}={}){
+export function createThreeStarterReview(THREE,scene,{weaponId='warGauntlets',profile='grandCrossingHammerTrial',finale='none',...options}={}){
  if(!REVIEW_STARTERS.includes(weaponId))throw RangeError('Starter held for visual alignment');
- if(weaponId==='warGauntlets')return createG16Diagnostic(THREE,scene,{...options,weaponId,profile});
+ if(!['none','guardianTrial'].includes(finale)||finale!=='none'&&weaponId!=='warGauntlets')throw RangeError('Guardian host candidate is gauntlet-only');
+ if(weaponId==='warGauntlets')return createG16Diagnostic(THREE,scene,{...options,weaponId,profile,finale,...(finale==='guardianTrial'?{elitePresentation:{advancePresentation:advanceBridgeboundStonebackPresentation,deathSampler:sampleStonebackHeavyDeath}}:{})});
  const variants=buildRenaissanceSkillVariants({weaponId,catalog:WEAPON_SKILL_TRIAL,ruleFactory:(id,owned,opening,choice)=>g16WeaponSkillRules(id,owned,opening,choice,profile),opening:'midgameTrial',specializationProfile:'specializationTrial'});
  if(!variants?.length)throw Error('Missing legal historical variants');
  const heroFactory=(THREE,scene,rules,{reduced})=>{
