@@ -16,7 +16,7 @@ test('actual G16 gauntlet mitigation and natural guardian victory preserve legac
    const input={autoEngage:true,...(skill?{purchase:{runId,skillId:skill}}:{}),...(prev.attunementAvailable?{attune:{runId,element:scenario.element}}:{})};
    if(scenario.policy==='manual'&&offer&&offer.sequence%2===1)input.blessing={runId,sequence:offer.sequence,choice:prev.player.hp<=65?'vitality':'fortitude'};
    const events=run.step(input),s=run.snapshot(),r=advance(state,s,events),q=renaissance(rx,s,events);
-   assert.ok(r&&!r.gap&&q&&!q.gap,`${scenario.name} tick ${s.tick} status ${s.status}`);
+   assert.ok(r&&!r.gap&&q&&!q.gap,`${scenario.name} tick ${s.tick} status ${s.status} ${JSON.stringify({finale:s.finale,events:s.status==='running'?[]:events})}`);
    state=r.state;rx=q.state;row.tick=s.tick;row.status=s.status;row.hp=s.player.hp;row.xp=s.xp;
    assert.equal(state.cursor,rx.cursor);assert.deepEqual(r.accepted.map(e=>e.eventId),events.filter(acceptedKind).map(e=>e.eventId));
    for(const p of r.accepted){
@@ -56,7 +56,7 @@ test('controlled G16 grace and combined mitigation; malformed provenance fails c
  const legacy={...s};delete legacy.g16;
  assert.deepEqual(advance(null,legacy,[e]).accepted,[]);
  assert.equal(advance(null,{...s,status:'victory',finale:{state:'engaged',actorId:1}},[]),null);
- const terminal={...s,status:'victory',finale:{state:'cleared',actorId:null},creatures:[]};
+ const terminal={...s,status:'victory',finale:{state:'cleared',actorId:1},creatures:[]};
  const fatal={...e,sourceId:0,targetId:1,definitionId:'gauntletStraight',hand:'left',result:'fatal',targetHp:0,hpDamage:10,mitigatedDamage:0,guardMitigation:0,earthMitigation:0,g16:{reach:40,blessingMitigation:0,graceMitigation:0,furyBonus:0}};
  const win={kind:'victory',runId:s.runId,tick:1,eventId:2,causeEventId:1,actorId:1};
  const v=advance(null,terminal,[fatal,win]);assert.ok(v&&!v.gap);assert.equal(v.accepted.length,1);assert.equal(v.accepted[0].victimMode,'terminal');assert.deepEqual(v.state.pairs,[]);
