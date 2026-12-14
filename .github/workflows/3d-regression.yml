@@ -3,7 +3,7 @@ name: 3D regression gate
 on:
   push:
     branches:
-      - dev/g15-b-warrior-attack-turn-full-review
+      - dev/g15-b-advanced-warrior-full-review
   workflow_dispatch:
 
 permissions:
@@ -62,17 +62,17 @@ jobs:
           echo "Expected checkout: $GITHUB_SHA; actual: $actual"
           test "$actual" = "$GITHUB_SHA"
       - name: Verify pinned owner candidate source parity
-        if: github.ref == 'refs/heads/dev/g15-b-warrior-attack-turn-full-review'
+        if: github.ref == 'refs/heads/dev/g15-b-advanced-warrior-full-review'
         shell: bash
         env:
-          B_SOURCE: '352f21041816bd740b06bef9ad7f14310460b221ed584cd5b2132b6f5e2e4fe3'
+          B_SOURCE: 'be726425d1cf52ac8b44a84ff00d6e4bee91c9bcf29e8f5702d1a83307209a23'
         run: |
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
           test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
           git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml'
-          test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = 'b6447b56f86f0c8461258fd52e17ba774fa17172745d7218eedfdb936641dcba'
+          test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = '9de094e9eb4c962826254c47fe685db895c750b8ed848ed1ef1d06ea6a1c9cbe'
           test "$(git rev-parse HEAD:src/core/feasibility.ts)" = '58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a'
-          echo "Exact B source and approved A20/A45 dependency blobs verified"
+          echo "Exact B source and approved A22/A45 dependency blobs verified"
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
@@ -101,9 +101,9 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: TypeScript
         run: npm run typecheck
-      - name: G15 actual A20 warrior attack turn and inherited combat presentation
-        if: github.ref == 'refs/heads/dev/g15-b-warrior-attack-turn-full-review'
-        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-elemental-frame.fixture.mjs experiments/three-lab/creature/g15-bridgebound-natural-ingress.fixture.mjs experiments/three-lab/creature/g15-bridgebound-crawler-combat.fixture.mjs experiments/three-lab/creature/g15-bridgebound-death.fixture.mjs experiments/three-lab/creature/g15-bridgebound-signatures.fixture.mjs experiments/three-lab/creature/g15-bridgebound-combo-rhythm.fixture.mjs experiments/three-lab/creature/g15-bridgebound-combo-rhythm.test.mjs experiments/three-lab/creature/g15-bridgebound-impact-pairs.test.mjs experiments/three-lab/creature/g15-bridgebound-impact-pairs.fixture.mjs experiments/three-lab/creature/g15-bridgebound-mastery-motion.fixture.mjs experiments/three-lab/creature/g15-bridgebound-gauntlet-weighted.test.mjs experiments/three-lab/creature/g15-bridgebound-gauntlet-weighted.fixture.mjs experiments/three-lab/creature/g15-bridgebound-warrior-locomotion.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-locomotion.fixture.mjs experiments/three-lab/creature/g15-bridgebound-warrior-footwork.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-footwork.fixture.mjs experiments/three-lab/creature/g15-bridgebound-warrior-attack-turn.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-attack-turn.fixture.mjs
+      - name: G15 actual A22 advanced warrior and inherited synthetic presentation
+        if: github.ref == 'refs/heads/dev/g15-b-advanced-warrior-full-review'
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-combo-rhythm.test.mjs experiments/three-lab/creature/g15-bridgebound-impact-pairs.test.mjs experiments/three-lab/creature/g15-bridgebound-gauntlet-weighted.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-locomotion.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-footwork.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-attack-turn.test.mjs experiments/three-lab/creature/g15-bridgebound-advanced-warrior.test.mjs experiments/three-lab/creature/g15-bridgebound-advanced-warrior.fixture.mjs
       - name: Native gameplay regression
         run: npm test
       - name: Native 3D and engine regression
