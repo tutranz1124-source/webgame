@@ -9,6 +9,8 @@ import {WEAPON_SKILL_TRIAL} from '../../../src/core/bridgebound-weapon-skills.ts
 import {g16WeaponSkillRules} from '../../../src/core/bridgebound-g16.ts';
 import {sampleBridgeboundGauntletFrame as gauntlet} from './animation/bridgebound-gauntlet-frame.mjs';
 import {sampleArsenalKinematics as arsenal} from './animation/bridgebound-arsenal-kinematics.mjs';
+import {sampleBridgeboundIngress as ingress} from './animation/bridgebound-ingress.mjs';
+import {grandCrossingLayout} from '../world/bridgebound-grand-crossing.mjs';
 import {sampleBridgeboundCrawler as crawler} from './animation/bridgebound-crawler-frame.mjs';
 import {advanceBridgeboundReactions as reactions} from './animation/bridgebound-reactions.mjs';
 import {advanceRenaissanceImpacts as impacts} from './animation/bridgebound-renaissance-impacts.mjs';
@@ -31,8 +33,8 @@ test('G17 actual three-starter feel-first replay preserves contact and emits mat
   const g=id==='warGauntlets',runId='g17-feel-'+profile+'-'+id,run=new BridgeboundRun(runId,0,'breach','riposte','viabilityTrial','momentumTrial','none',id,g?'none':'skillTrial',g?'baseline':'midgameTrial',g?'none':'specializationTrial',profile,'balanced');
   const variants=g?null:buildRenaissanceSkillVariants({weaponId:id,catalog:WEAPON_SKILL_TRIAL,ruleFactory:(w,o,p,c)=>g16WeaponSkillRules(w,o,p,c,profile),opening:'midgameTrial',specializationProfile:'specializationTrial'});
   if(!g)assert.ok(variants?.length);
-  const row={profile,id,tick:0,hp:100,xp:0,contacts:0,secondContacts:0,blessings:0,damage:0,heal:0,heroClamps:[0,0,0],heroStretch:[0,0,0],crawlerClamps:[0,0],contactParity:0,repeat:0,reactions:0,enemyReactions:0,phases:{},maxWristStep:[0,0],plantedChecks:0,plantedDrift:0,frameCount:0};
-  const initial=run.snapshot(),clip={id,profile,runId,seed:0,tickSeconds:rules.tickSeconds,world:{bounds:initial.bounds,g16:initial.g16},first:[],earned:[]};
+  const row={profile,id,tick:0,hp:100,xp:0,contacts:0,secondContacts:0,blessings:0,damage:0,heal:0,heroClamps:[0,0,0],heroStretch:[0,0,0],crawlerClamps:[0,0],contactParity:0,repeat:0,reactions:0,enemyReactions:0,phases:{},maxWristStep:[0,0],maxWristAt:[null,null],ingressFrames:0,plantedChecks:0,plantedDrift:0,frameCount:0};
+  const initial=run.snapshot(),layout=grandCrossingLayout(initial.bounds,initial.g16.anchors,{quality:'high',style:profile==='g17OpenCrossing'?'openCrossing':'grandCrossing'}),entries=new Map(layout.entries.map(e=>[e.index,e])),clip={id,profile,runId,seed:0,tickSeconds:rules.tickSeconds,world:{bounds:initial.bounds,g16:initial.g16},first:[],earned:[]};
   let rx=null,ix=null,states=[null,null,null],lastFrames=[null,null],enemies=[new Map(),new Map()];
   for(let i=0;i<18000;i++){
    const prev=run.snapshot(),angle=i<240?Math.floor(i/60)*Math.PI/2:i>=1200&&i%900<120?(i%120)*Math.PI/60:null;
@@ -53,7 +55,7 @@ test('G17 actual three-starter feel-first replay preserves contact and emits mat
     const f=p.frame;assert.equal(f.attackId,s.player.attack?.id??null);assert.equal(f.windowId,s.player.attack?.windowId??null);
     row.heroClamps[j]+=limbs(f).filter(l=>l.clamped).length;row.heroStretch[j]=Math.max(row.heroStretch[j],...limbs(f).map(l=>l.stretch??1));
     if(j===1&&states[j]?.kinematics?.feet){const old=states[j].kinematics.feet,now=p.state.kinematics.feet;if(!old.reduced&&!now.reduced&&!now.resetReason)for(let k=0;k<2;k++){if(!old.feet[k].step&&!now.feet[k].step){row.plantedChecks++;if(Math.hypot(old.feet[k].x-now.feet[k].x,old.feet[k].z-now.feet[k].z)>1e-8)row.plantedDrift++;}}}
-    if(j<2&&lastFrames[j])row.maxWristStep[j]=Math.max(row.maxWristStep[j],...f.arms.map((l,k)=>dist(l.end,lastFrames[j].arms[k].end)));
+    if(j<2&&lastFrames[j]){const old=lastFrames[j],d=Math.max(...f.arms.map((l,k)=>dist(l.end,old.arms[k].end)));if(d>row.maxWristStep[j]){row.maxWristStep[j]=d;row.maxWristAt[j]={tick:s.tick,phase:f.phase,oldPhase:old.phase,attackId:f.attackId,windowId:f.windowId,reaction:f.reactionEventId,oldReaction:old.reactionEventId,delta:d};}}
     if(j===1&&s.tick%41===0){const again=sample(p.state,true,false);assert.ok(again);assert.deepEqual(again.frame,p.frame,`repeat ${id}/${s.tick}`);row.repeat++;}
    }
    const [a,b]=frames.map(p=>p.frame);
@@ -64,9 +66,13 @@ test('G17 actual three-starter feel-first replay preserves contact and emits mat
    if(b.reactionEventId!==null)row.reactions++;
    phaseMetric(row.phases,a,b);states=frames.map(p=>p.state);lastFrames=[a,b];row.frameCount++;
    const next=[new Map(),new Map()];
-   for(const actor of s.creatures.filter(a=>a.species==='abyssCrawler'&&a.state==='active')){
+   for(const actor of s.creatures.filter(a=>a.species==='abyssCrawler'&&a.state!=='queued')){
+    if(actor.state!=='active'){
+     const frame=ingress(s,actor.id,entries.get(actor.anchor));assert.ok(frame&&finite(frame));row.ingressFrames++;
+     next[0].set(actor.id,{state:null,frame});next[1].set(actor.id,{state:null,frame});continue;
+    }
     for(let j=0;j<2;j++){
-     const p=crawler(enemies[j].get(actor.id)?.state,{snapshot:s,actorId:actor.id,rules,reactionState:rx,renaissanceMotion:true,renaissanceCrawlerCompactGait:true,renaissanceCrawlerContinuousGait:true,feelFirst:j===1});
+     const p=crawler(enemies[j].get(actor.id)?.state,{snapshot:s,actorId:actor.id,rules,reactionState:rx,idleHeading:enemies[j].get(actor.id)?.frame.yaw??0,renaissanceMotion:true,renaissanceCrawlerCompactGait:true,renaissanceCrawlerContinuousGait:true,feelFirst:j===1});
      assert.ok(p&&finite(p.frame));assert.deepEqual(p.frame.root,[actor.position.x,0,actor.position.y]);assert.equal(p.frame.attackId,actor.attack?.id??null);
      row.crawlerClamps[j]+=p.frame.unreachable;if(j===1&&p.frame.reactionEventId!==null)row.enemyReactions++;next[j].set(actor.id,p);
     }
