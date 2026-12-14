@@ -1,0 +1,31 @@
+name: G18 C indexed crossing surface
+on:
+  push:
+    branches: [dev/g18-c-indexed-surface-review]
+permissions:
+  contents: read
+jobs:
+  surface:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Exact SHA256 source checkout
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 8b17590045dff17efacfc16b44dc01f27f18ae103b4442bea26b19787a72278e 43ba37608d30f3df4a2e9b8fbf706261d4d6ec483bd1fb20c3d83d23299c28d9
+          git checkout --detach 8b17590045dff17efacfc16b44dc01f27f18ae103b4442bea26b19787a72278e
+          test "$(git rev-parse HEAD)" = "8b17590045dff17efacfc16b44dc01f27f18ae103b4442bea26b19787a72278e"
+          git diff --name-only 43ba37608d30f3df4a2e9b8fbf706261d4d6ec483bd1fb20c3d83d23299c28d9 HEAD
+          git diff --exit-code 43ba37608d30f3df4a2e9b8fbf706261d4d6ec483bd1fb20c3d83d23299c28d9 HEAD -- src package.json package-lock.json experiments/three-lab/creature
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: |
+          node --check bridgebound/world-pins/g18-reforged-crossing.mjs
+          node --check bridgebound/g18-c-surface-review.mjs
+          node --check scripts/g18-c-surface-review.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/g18-c-surface-review.mjs
