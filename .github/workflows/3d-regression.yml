@@ -3,7 +3,7 @@ name: 3D regression gate
 on:
   push:
     branches:
-      - dev/g15-b-arsenal-animation-full-review
+      - dev/g15-b-arsenal-kinematics-full-review
   workflow_dispatch:
 
 permissions:
@@ -62,14 +62,14 @@ jobs:
           echo "Expected checkout: $GITHUB_SHA; actual: $actual"
           test "$actual" = "$GITHUB_SHA"
       - name: Verify pinned owner candidate source parity
-        if: github.ref == 'refs/heads/dev/g15-b-arsenal-animation-full-review'
+        if: github.ref == 'refs/heads/dev/g15-b-arsenal-kinematics-full-review'
         shell: bash
         env:
-          B_SOURCE: '1a73e8712452ac4029fcdcd6781fad9fadbd5f7492db71c12616f4176be13b6a'
+          B_SOURCE: 'd3416bea19b25d65db3f19d2828e45deac8806cc633b307edec01dcaefecdfd0'
         run: |
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
           test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
-          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)src/core/bridgebound.ts' ':(exclude)src/core/bridgebound-weapon-roster.ts'
+          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml'
           test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = '498e254cafeda468e822146a2e57063645d0c3d0e2851e1ed1ee1d86e104f6a0'
           test "$(git rev-parse HEAD:src/core/feasibility.ts)" = '58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a'
           test "$(git rev-parse HEAD:src/core/bridgebound-weapon-roster.ts)" = 'b6bf42a50966a73932f2145ce98140c3aad1fd37a41568e81f0d9474873e849b'
@@ -103,8 +103,8 @@ jobs:
       - name: TypeScript
         run: npm run typecheck
       - name: G15 actual A22 advanced warrior and inherited synthetic presentation
-        if: github.ref == 'refs/heads/dev/g15-b-arsenal-animation-full-review'
-        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-combo-rhythm.test.mjs experiments/three-lab/creature/g15-bridgebound-impact-pairs.test.mjs experiments/three-lab/creature/g15-bridgebound-gauntlet-weighted.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-locomotion.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-footwork.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-attack-turn.test.mjs experiments/three-lab/creature/g15-bridgebound-advanced-warrior.test.mjs experiments/three-lab/creature/g15-bridgebound-advanced-warrior.fixture.mjs experiments/three-lab/creature/g15-bridgebound-warrior-gait.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-gait.fixture.mjs experiments/three-lab/creature/g15-bridgebound-arsenal-pose.test.mjs experiments/three-lab/creature/g15-bridgebound-arsenal-pose.fixture.mjs
+        if: github.ref == 'refs/heads/dev/g15-b-arsenal-kinematics-full-review'
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-combo-rhythm.test.mjs experiments/three-lab/creature/g15-bridgebound-impact-pairs.test.mjs experiments/three-lab/creature/g15-bridgebound-gauntlet-weighted.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-locomotion.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-footwork.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-attack-turn.test.mjs experiments/three-lab/creature/g15-bridgebound-advanced-warrior.test.mjs experiments/three-lab/creature/g15-bridgebound-advanced-warrior.fixture.mjs experiments/three-lab/creature/g15-bridgebound-warrior-gait.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-gait.fixture.mjs experiments/three-lab/creature/g15-bridgebound-arsenal-pose.test.mjs experiments/three-lab/creature/g15-bridgebound-arsenal-pose.fixture.mjs experiments/three-lab/creature/g15-bridgebound-arsenal-kinematics.test.mjs experiments/three-lab/creature/g15-bridgebound-arsenal-kinematics.fixture.mjs
       - name: Native gameplay regression
         run: npm test
       - name: Native 3D and engine regression
