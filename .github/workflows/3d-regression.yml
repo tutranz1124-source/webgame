@@ -65,7 +65,7 @@ jobs:
         if: github.ref == 'refs/heads/dev/g15-b-arsenal-kinematics-full-review'
         shell: bash
         env:
-          B_SOURCE: 'd3416bea19b25d65db3f19d2828e45deac8806cc633b307edec01dcaefecdfd0'
+          B_SOURCE: 'afc49792210c6a48b53b04faa759309b3fd2df49ccb391a7a0104d7a6440f340'
         run: |
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
           test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
