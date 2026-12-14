@@ -21,7 +21,7 @@ export const BRIDGEBOUND_V1 = Object.freeze({
 } as const);
 const R = BRIDGEBOUND_V1;
 // Opt-in personal playtest tuning; the frozen G17/G18 control remains the default.
-export const G18_PLAYTEST_FEEL=Object.freeze({firstPointXp:110,openingInterruptUntil:1800,knockback:Object.freeze({warGauntlets:4,dualBlades:3,claws:2.5})} as const);
+export const G18_PLAYTEST_FEEL=Object.freeze({firstPointXp:110,openingInterruptUntil:1800,openingReadyUntil:900,openingReadyDelay:18,knockbackCooldown:60,knockback:Object.freeze({warGauntlets:4,dualBlades:3,claws:2.5})} as const);
 // Opt-in encounter profile: preserve the verified steady opening as a control.
 // Each 540-tick cycle issues four orders, equal to steady late-game demand.
 export const BRIDGEBOUND_SIEGE=Object.freeze({
@@ -304,6 +304,7 @@ export class BridgeboundRun {
   private engagement:{id:number;distance:number}|null=null;
   private nextHand:'left'|'right'='left';
   private readonly playtestFeel:boolean;
+  private readonly playtestKnockbackTicks=new WeakMap<Actor,number>();
   constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady',counterStyle:BridgeboundCounterStyle='classic',balanceProfile:BridgeboundBalanceProfile='baseline',pacingProfile:BridgeboundPacingProfile='baseline',finaleProfile:BridgeboundFinaleProfile='none',weaponId:WeaponId='warGauntlets',weaponProgression:'none'|'skillTrial'='none',weaponOpening:WeaponOpeningProfile='baseline',specializationProfile:WeaponSpecializationProfile='none',g16:G16Profile|null=null,blessingPolicy:BlessingPolicy='balanced',playtestFeel=false) {
     if(g16!==null&&!Object.hasOwn(G16_PROFILES,g16))throw new RangeError('Invalid G16 profile');
     if(typeof playtestFeel!=='boolean'||playtestFeel&&(g16!=='g17OpenCrossing'||!Object.hasOwn(G18_PLAYTEST_FEEL.knockback,weaponId)))throw new RangeError('Playtest feel tuning requires an Open Crossing starter');
@@ -616,12 +617,23 @@ export class BridgeboundRun {
   private applyPlaytestKnockback(victim:Actor,direction:Point):void {
     if(!this.playtestFeel||victim.species!=='abyssCrawler'||victim.guardian||victim.hp<=0)return;
     const distances=G18_PLAYTEST_FEEL.knockback;
-    const distance=distances[this.weapon.id as keyof typeof distances];
-    if(!distance)return;
+    let distance:number=distances[this.weapon.id as keyof typeof distances];
+    if(!distance||this.tick-(this.playtestKnockbackTicks.get(victim)??-Infinity)<G18_PLAYTEST_FEEL.knockbackCooldown)return;
+    // A small impact must not automatically invalidate every pending bite. If
+    // an earned interruption already cleared it, the full push remains legal.
+    const attack=victim.attack;
+    if(attack){
+      const committed=rules(attack),currentGap=gap(victim.position,this.hero.position);
+      if(this.tick<=attack.startTick+committed.windup&&currentGap<=committed.reach){
+        distance=Math.min(distance,Math.max(0,committed.reach-currentGap-.05));
+      }
+    }
+    if(distance<=1e-6)return;
     const obstacles:Obstacle[]=this.actors.filter(a=>a.state==='active'&&a.id!==victim.id).map(a=>({position:a.position,radius:creatureRules(a).radius}));
     obstacles.push({position:this.hero.position,radius:R.player.radius});
     // Use the same swept clearance as locomotion, without sideways collision detours.
-    victim.position=bridgeboundCrowdStep(victim.position,direction,distance,creatureRules(victim).radius,obstacles,1,this.bounds,true,true);
+    const next=bridgeboundCrowdStep(victim.position,direction,distance,creatureRules(victim).radius,obstacles,1,this.bounds,true,true);
+    if(gap(next,victim.position)>1e-6){victim.position=next;this.playtestKnockbackTicks.set(victim,this.tick);}
   }
   private advanceHero(auto:boolean):void {
     const attack=this.hero.attack;
@@ -658,7 +670,9 @@ export class BridgeboundRun {
       const ready=a.state==='active'&&a.stageTick<this.tick&&this.tick>=a.staggerUntil&&
         (!a.attack||this.tick>=attackEnd(a.attack,this.balance))&&gap(a.position,this.hero.position)<=creatureRules(a).reach;
       a.readySince=ready?(a.readySince??this.tick):null;
-      return ready;
+      // A brief opening breath before commitment, never a retime of an attack.
+      const openingDelay=this.playtestFeel&&this.tick<=G18_PLAYTEST_FEEL.openingReadyUntil&&a.species==='abyssCrawler'&&!a.guardian;
+      return ready&&(!openingDelay||this.tick-(a.readySince??this.tick)>=G18_PLAYTEST_FEEL.openingReadyDelay);
     });
     if(this.tick<this.nextEnemyStartTick())return;
     const windups=this.actors.filter(a=>a.state==='active'&&a.attack&&this.tick<a.attack.startTick+rules(a.attack).windup).length;
