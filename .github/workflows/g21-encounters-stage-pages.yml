@@ -1,0 +1,84 @@
+name: G21.6 verified encounters staging
+on:
+  push:
+    branches: [release/g21-encounters-source]
+    paths: ['.github/workflows/g21-encounters-stage-pages.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE: 'da07e58da20e11aa142a9f41529fdac5192dcef50f8ca55f61e5a6c327989c98'
+      OLD_PAGES: '667a86a88e48316a7c2baf29c2fd1c9278cbefe92d60a529b17af292cd650b0d'
+      VALIDATION_RUN: '49313789893'
+    steps:
+      - name: Verify successful source run and pinned artifact metadata
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VALIDATION_RUN" > "$RUNNER_TEMP/run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16766536439" > "$RUNNER_TEMP/artifact.json"
+          python3 - <<'PY'
+          import os,json,pathlib
+          t=pathlib.Path(os.environ['RUNNER_TEMP'])
+          r=json.loads((t/'run.json').read_text())
+          a=json.loads((t/'artifact.json').read_text())
+          assert r['head_sha']==os.environ['SOURCE'] and r['conclusion']=='success'
+          assert a['name']=='g21-content-build' and not a['expired']
+          assert str(a['workflow_run']['id'])==os.environ['VALIDATION_RUN']
+          assert a['digest']=='sha256:ae3e264cfa6ca903c357cd7005a16d3b8f0feefd0d2df561dce328f588f4be65'
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          name: g21-content-build
+          run-id: '49313789893'
+          github-token: ${{ github.token }}
+          path: verified-build
+      - name: Stage exact tested build alongside prior playtests
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 "$RUNNER_TEMP/pages"
+          git -C "$RUNNER_TEMP/pages" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -C "$RUNNER_TEMP/pages" -c protocol.version=2 fetch --no-tags --depth=1 origin refs/heads/gh-pages
+          test "$(git -C "$RUNNER_TEMP/pages" rev-parse FETCH_HEAD)" = "$OLD_PAGES"
+          git -C "$RUNNER_TEMP/pages" checkout --detach FETCH_HEAD
+          test -f "$RUNNER_TEMP/pages/.nojekyll"
+          test ! -e "$RUNNER_TEMP/pages/playtest/g21-encounters"
+          mkdir -p "$RUNNER_TEMP/pages/playtest/g21-encounters"
+          cp -a verified-build/. "$RUNNER_TEMP/pages/playtest/g21-encounters/"
+          cd "$RUNNER_TEMP/pages"
+          python3 - <<'PY'
+          import os,pathlib,json,hashlib,re
+          d=pathlib.Path('playtest/g21-encounters')
+          h=d/'bridgebound/g18-reforged-review.html'
+          assert h.is_file() and 'damage-layer' in h.read_text() and 'resume-menu' in h.read_text() and 'g21-choices' in h.read_text() and 'g21-actions' in h.read_text()
+          for link in re.findall(r'<script[^>]+src="([^"]+)"',h.read_text()):
+              assert (h.parent/link).resolve().is_relative_to(d.resolve()) and (h.parent/link).is_file()
+          glbs=list(d.rglob('*.glb'))
+          assert len(glbs)==1 and hashlib.sha256(glbs[0].read_bytes()).hexdigest()=='e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a'
+          assert sum(p.stat().st_size for p in d.rglob('*') if p.is_file())<=25*1024*1024
+          assert not any(p.is_symlink() for p in d.rglob('*'))
+          files={str(p.relative_to(d)):hashlib.sha256(p.read_bytes()).hexdigest() for p in d.rglob('*') if p.is_file()}
+          (d/'CANDIDATE.json').write_text(json.dumps({'source':os.environ['SOURCE'],'workflowRun':int(os.environ['VALIDATION_RUN']),'artifactId':16766536439,'status':'experimental G21.6 encounters playtest; automated and browser checks pass; G21 matched performance and human acceptance remain open; Guardian finale enabled; full boss run remains unverified','files':files},indent=2))
+          p=pathlib.Path('index.html')
+          old=p.read_text()
+          assert old.count('</header>')==1 and 'playtest/g21-encounters/' not in old
+          card='<section><h2>G21.6 — Ranged Encounters &amp; Guardian</h2><p>Hexcaster projectiles, dodge telegraphs and a two-phase Guardian finale. Includes all nine evolutions. Experimental playtest.</p><a href="./playtest/g21-encounters/bridgebound/g18-reforged-review.html?g21=1">Play G21.6</a></section>'
+          p.write_text(old.replace('</header>','</header>'+card,1).replace('G20 / REFORGED PLAYTEST','G21 / REFORGED PLAYTEST',1))
+          v=pathlib.Path('VERSION.txt')
+          v.write_text('G21 verified personal playtest\nSource: '+os.environ['SOURCE']+'\nCI: '+os.environ['VALIDATION_RUN']+'\nParent Pages: '+os.environ['OLD_PAGES']+'\n\n'+v.read_text())
+          PY
+          git add -A
+          git diff --cached --check -- index.html VERSION.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          tree=$(git write-tree)
+          commit=$(printf 'deploy: stage verified G21.6 ranged encounters personal playtest\n' | git commit-tree "$tree" -p "$OLD_PAGES")
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" push origin "$commit:refs/heads/release/g21-encounters-pages-preview"
+          echo "G21_STAGED $commit"
