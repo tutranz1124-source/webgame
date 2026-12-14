@@ -12,7 +12,8 @@ import {advanceBridgeboundReactions as reactions} from './animation/bridgebound-
 import {bridgeboundWarriorAnchors,BRIDGEBOUND_WARRIOR_JOINTS as joints} from './bridgebound-warrior-model.mjs';
 import {grandCrossingSnapshotInput} from '../world/bridgebound-grand-crossing-snapshot.mjs';
 import {grandCrossingLayout} from '../world/bridgebound-grand-crossing.mjs';
-export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,earned=false,compareCrawlerCompact=false,profile='grandCrossing',compareContactAlignment=false},visit){
+export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,earned=false,compareCrawlerCompact=false,profile='grandCrossing',compareContactAlignment=false,compareHammerSideCarry=false},visit){
+ if(compareHammerSideCarry&&(id!=='warhammer'||compareContactAlignment))throw RangeError('Side carry is an exclusive hammer comparison');
  // Rank-one art diagnostic: no purchases, forced HP/XP or guardian.
  if(!['grandCrossing','grandCrossingHammerTrial'].includes(profile)||profile==='grandCrossingHammerTrial'&&typeof g16Rules.g16WeaponSkillRules!=='function')throw RangeError('Unsupported exact G16 profile');
  const ruleFactory=profile==='grandCrossingHammerTrial'?(id,owned,opening,choice)=>g16Rules.g16WeaponSkillRules(id,owned,opening,choice,profile):weaponSkillRules;
@@ -36,6 +37,7 @@ export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,ea
   const frame=id==='warGauntlets'?{...q.frame,weaponId:id,root:[snapshot.player.position.x,0,snapshot.player.position.y]}:q.frame;
   let aligned=null;
   if(compareContactAlignment){if(!['warhammer','spear'].includes(id))throw RangeError('Unsupported paired contact weapon');const alt=arsenal(alignedPrevious,{...args,...(earned?{skillChoreography:true,g16SkillVariants:variants}:{}),renaissanceContactAlignment:true});if(!alt||alt.state.renaissanceContactAlignment!==true)throw Error('Rejected exact alignment candidate');alignedPrevious=alt.state;aligned=alt.frame;}
+  if(compareHammerSideCarry){const alt=arsenal(alignedPrevious,{...args,...(earned?{skillChoreography:true,g16SkillVariants:variants}:{}),renaissanceHammerSideCarry:true});if(!alt||alt.state.renaissanceHammerSideCarry!==true)throw Error('Rejected exact hammer side carry');alignedPrevious=alt.state;aligned=alt.frame;}
   const actors=[],next=new Map(),compactNext=new Map();
   for(const a of snapshot.creatures.filter(a=>a.species==='abyssCrawler')){
    if(a.state==='queued')continue;
