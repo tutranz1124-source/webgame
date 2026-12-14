@@ -90,5 +90,8 @@ test('G17 actual three-starter feel-first replay preserves contact and emits mat
  console.log('G17_B_FEEL '+JSON.stringify(rows));
  mkdirSync('preview',{recursive:true});writeFileSync('preview/g17-b-feel-metrics.json',JSON.stringify(rows));writeFileSync('preview/g17-b-feel-frames.json',JSON.stringify(clips));
  assert.equal(rows.length,6);
+ const prior={grandCrossingHammerTrial:{warGauntlets:8.535308133812434,dualBlades:4.899668242712291,claws:7.697402159170327},g17OpenCrossing:{warGauntlets:8.760956518348761,dualBlades:4.899668242712291,claws:7.697402159170327}};
+ for(const r of rows){assert.ok(r.maxWristStep[1]<=prior[r.profile][r.id]+1e-8,JSON.stringify({id:r.id,profile:r.profile,old:prior[r.profile][r.id],now:r.maxWristStep[1],at:r.maxWristAt[1]}));assert.equal(r.heroClamps[1],0);assert.equal(r.heroStretch[1],1);}
+ for(const r of rows.filter(r=>r.id!=='dualBlades'))assert.ok(r.maxWristStep[1]<prior[r.profile][r.id]-1e-6,JSON.stringify(r.maxWristAt));
  for(const r of rows){assert.ok(r.contacts>0&&r.contactParity>0&&r.repeat>0&&r.frameCount>0);assert.equal(r.plantedDrift,0);assert.ok(r.phases.guard?.wristDelta>0);assert.ok(r.phases.windup?.wristDelta>0);}
 });
