@@ -24,6 +24,35 @@ const R = BRIDGEBOUND_V1;
 export const G18_PLAYTEST_FEEL=Object.freeze({firstPointXp:110,openingInterruptUntil:1800,openingReadyUntil:900,openingReadyDelay:6,knockbackCooldown:60,knockback:Object.freeze({warGauntlets:4,dualBlades:1.5,claws:2.5})} as const);
 // Opt-in encounter profile: preserve the verified steady opening as a control.
 // Each 540-tick cycle issues four orders, equal to steady late-game demand.
+// G20 is an isolated candidate: no change to G19 defaults or historical profiles.
+// Integer active ticks, never wall clock. All values are initial playtest tuning.
+export const G20_EVOLUTION=Object.freeze({
+  openingUntil:1800,rampUntil:3600,rampGap:72,cycleTicks:3000,assaultTicks:2400,
+  respiteGap:72,crossCutEchoDamage:6,crossCutExtraCycle:12
+} as const);
+export function g20PressureAt(tick:number){
+  if(!Number.isSafeInteger(tick)||tick<0)throw new RangeError('Invalid G20 active tick');
+  if(tick<=G20_EVOLUTION.openingUntil)return {stage:'opening' as const,gap:G17_OPENING_PACING.minEnemyStartGap,cap:G16_COMBAT.earlyAttackers};
+  if(tick<=G20_EVOLUTION.rampUntil)return {stage:'ramp' as const,gap:G20_EVOLUTION.rampGap,cap:G16_COMBAT.laterAttackers};
+  const assault=(tick-G20_EVOLUTION.rampUntil-1)%G20_EVOLUTION.cycleTicks<G20_EVOLUTION.assaultTicks;
+  return assault?{stage:'assault' as const,gap:BRIDGEBOUND_ATTACK_PRESSURE.minStartGap,cap:G16_COMBAT.laterAttackers}:
+    {stage:'respite' as const,gap:G20_EVOLUTION.respiteGap,cap:G16_COMBAT.earlyAttackers};
+}
+/** Derive from legal, committed skill ownership; never use presentation callbacks. */
+export function g20WeaponEvolution(id:TrialWeaponId,owned:ReadonlySet<WeaponSkillId>,base:WeaponSkillRules):WeaponSkillRules{
+  if(id==='dualBlades'&&owned.has('crossCut')){
+    const w=weaponSpec(id);
+    return Object.freeze({...base,secondDamage:G20_EVOLUTION.crossCutEchoDamage,
+      secondContact:w.windup+w.followThrough+8,duration:base.duration+G20_EVOLUTION.crossCutExtraCycle});
+  }
+  if(id==='claws'&&owned.has('predatorStep'))return Object.freeze({...base,interrupt:true});
+  return base;
+}
+function g20SkillDescription(id:TrialWeaponId,skill:WeaponSkillId,description:string):string{
+  if(id==='dualBlades'&&skill==='crossCut')return description+' Add a separate '+G20_EVOLUTION.crossCutEchoDamage+'-damage follow-up window; cycle increases by '+G20_EVOLUTION.crossCutExtraCycle+' ticks.';
+  if(id==='claws'&&skill==='predatorStep')return description+' A nonlethal hit can interrupt one ordinary crawler windup per enemy lifetime.';
+  return description;
+}
 export const BRIDGEBOUND_SIEGE=Object.freeze({
   startTick:7201,cycleTicks:540,
   motifs:Object.freeze({
@@ -304,11 +333,14 @@ export class BridgeboundRun {
   private engagement:{id:number;distance:number}|null=null;
   private nextHand:'left'|'right'='left';
   private readonly playtestFeel:boolean;
+  private readonly combatEvolution:boolean;
   private readonly playtestKnockbackTicks=new WeakMap<Actor,number>();
-  constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady',counterStyle:BridgeboundCounterStyle='classic',balanceProfile:BridgeboundBalanceProfile='baseline',pacingProfile:BridgeboundPacingProfile='baseline',finaleProfile:BridgeboundFinaleProfile='none',weaponId:WeaponId='warGauntlets',weaponProgression:'none'|'skillTrial'='none',weaponOpening:WeaponOpeningProfile='baseline',specializationProfile:WeaponSpecializationProfile='none',g16:G16Profile|null=null,blessingPolicy:BlessingPolicy='balanced',playtestFeel=false) {
+  constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady',counterStyle:BridgeboundCounterStyle='classic',balanceProfile:BridgeboundBalanceProfile='baseline',pacingProfile:BridgeboundPacingProfile='baseline',finaleProfile:BridgeboundFinaleProfile='none',weaponId:WeaponId='warGauntlets',weaponProgression:'none'|'skillTrial'='none',weaponOpening:WeaponOpeningProfile='baseline',specializationProfile:WeaponSpecializationProfile='none',g16:G16Profile|null=null,blessingPolicy:BlessingPolicy='balanced',playtestFeel=false,combatEvolution=false) {
     if(g16!==null&&!Object.hasOwn(G16_PROFILES,g16))throw new RangeError('Invalid G16 profile');
     if(typeof playtestFeel!=='boolean'||playtestFeel&&(g16!=='g17OpenCrossing'||!Object.hasOwn(G18_PLAYTEST_FEEL.knockback,weaponId)))throw new RangeError('Playtest feel tuning requires an Open Crossing starter');
     this.playtestFeel=playtestFeel;
+    if(typeof combatEvolution!=='boolean'||combatEvolution&&(!playtestFeel||(weaponId!=='warGauntlets'&&weaponProgression!=='skillTrial')))throw new RangeError('G20 requires the Open Crossing playtest starter with weapon progression');
+    this.combatEvolution=combatEvolution;
     if(!validPolicy(blessingPolicy))throw new RangeError('Invalid blessing policy');
     if(g16!==null&&G16_PROFILES[g16].blessings&&practiceFinale(finaleProfile))throw new RangeError('Blessings unavailable in guardian practice');
     this.g16=g16;this.bounds=g16==='g17OpenCrossing'?OPEN_CROSSING_BOUNDS:g16!==null&&G16_PROFILES[g16].arena?GRAND_CROSSING_BOUNDS:R.bounds;this.blessingPolicy=blessingPolicy;
@@ -361,7 +393,9 @@ export class BridgeboundRun {
   }
   private trialRules():WeaponSkillRules|undefined {
     if(this.weaponProgression!=='skillTrial')return undefined;
-    return g16WeaponSkillRules(this.weapon.id as TrialWeaponId,this.trialSkills,this.weaponOpening,this.specialization,this.g16);
+    const id=this.weapon.id as TrialWeaponId;
+    const base=g16WeaponSkillRules(id,this.trialSkills,this.weaponOpening,this.specialization,this.g16);
+    return this.combatEvolution?g20WeaponEvolution(id,this.trialSkills,base):base;
   }
   private skillAvailable(id:BridgeboundSkillId):boolean {
     return this.weapon.id==='warGauntlets'&&!this.paused&&!this.terminal&&!this.skills.has(id)&&this.availablePoints()>=BRIDGEBOUND_SKILLS[id].cost&&
@@ -385,7 +419,7 @@ export class BridgeboundRun {
   private nextEnemyStartTick():number {
     const last=this.lastEnemyStartTick;if(last===null)return 0;
     // An early commitment earns its full breathing interval, even across tick 3600.
-    const gap=this.g16==='g17OpenCrossing'&&last<=G16_COMBAT.earlyUntil?G17_OPENING_PACING.minEnemyStartGap:BRIDGEBOUND_ATTACK_PRESSURE.minStartGap;
+    const gap=this.combatEvolution?g20PressureAt(last).gap:this.g16==='g17OpenCrossing'&&last<=G16_COMBAT.earlyUntil?G17_OPENING_PACING.minEnemyStartGap:BRIDGEBOUND_ATTACK_PRESSURE.minStartGap;
     return last+gap;
   }
   private enabled(key:'arena'|'spacing'|'pressure'|'blessings'):boolean {return this.g16!==null&&G16_PROFILES[this.g16][key];}
@@ -420,6 +454,7 @@ export class BridgeboundRun {
     return { mode:R.mode, version:R.version, runId:this.runId, tick:this.tick,
       ...(this.balanceProfile==='baseline'?{}:{balanceProfile:this.balanceProfile}),
       ...(this.pacingProfile==='baseline'?{}:{pacingProfile:this.pacingProfile,pacing:{...this.pacing}}),
+      ...(this.combatEvolution?{combatEvolution:{profile:'g20' as const,pressure:g20PressureAt(this.tick)}}:{}),
       paused:this.paused, status:this.defeated?'defeat' as const:this.victorious?'victory' as const:'running' as const,
       ...(this.finaleProfile==='none'?{}:{finale:{profile:this.finaleProfile,eligibleTick:practiceFinale(this.finaleProfile)?BRIDGEBOUND_GUARDIAN.practiceTick:BRIDGEBOUND_GUARDIAN.eligibleTick,actorId:this.guardianId,state:this.victorious?'cleared' as const:this.defeated?'failed' as const:this.guardianId!==null?'engaged' as const:'waiting' as const}}),
       bounds:this.bounds, weaponId:this.weapon.id, encounterProfile:this.encounterProfile,
@@ -427,7 +462,7 @@ export class BridgeboundRun {
       ...(this.weapon.id==='warGauntlets'?{}:{weaponTrial:{rank:1,attackId:this.weapon.attackId,maxTargets:this.weapon.maxTargets,progressionEnabled:this.weaponProgression==='skillTrial'}}),
       ...(this.weaponOpening==='baseline'?{}:{weaponOpening:this.weaponOpening}),
       ...(this.specializationProfile==='none'?{}:{weaponSpecialization:{profile:this.specializationProfile,selected:this.specialization,available:this.canSpecialize(),options:Object.values(WEAPON_SPECIALIZATIONS).map(x=>({...x,available:this.canSpecialize()}))}}),
-      ...(this.weaponProgression==='skillTrial'?{weaponSkills:this.trialCatalog().map(n=>({...n,...(this.weaponOpening==='midgameTrial'?{description:midgameSkillDescription(this.weapon.id as TrialWeaponId,n.id,n.description)}:{}),owned:this.trialSkills.has(n.id),available:this.trialAvailable(n.id)})),weaponRules:this.trialRules()}:{}),
+      ...(this.weaponProgression==='skillTrial'?{weaponSkills:this.trialCatalog().map(n=>({...n,...(this.combatEvolution?{description:g20SkillDescription(this.weapon.id as TrialWeaponId,n.id,this.weaponOpening==='midgameTrial'?midgameSkillDescription(this.weapon.id as TrialWeaponId,n.id,n.description):n.description)}:this.weaponOpening==='midgameTrial'?{description:midgameSkillDescription(this.weapon.id as TrialWeaponId,n.id,n.description)}:{}),owned:this.trialSkills.has(n.id),available:this.trialAvailable(n.id)})),weaponRules:this.trialRules()}:{}),
       elite:{enabled:this.encounterProfile==='breach',nextEligibleTick:this.nextEliteTick,actorId:this.actors.find(a=>a.species==='stoneback')?.id??null},
       attackPressure:{enabled:this.coordinationActive(),lastStartTick:this.lastEnemyStartTick,
         nextStartTick:this.nextEnemyStartTick(),
@@ -681,7 +716,7 @@ export class BridgeboundRun {
     candidates.sort((a,b)=>(a.readySince??this.tick)-(b.readySince??this.tick)||a.id-b.id);
     if(this.enabled('pressure')){
       const committed=this.actors.filter(a=>a.state==='active'&&a.attack&&this.tick<attackEnd(a.attack,this.balance));
-      const cap=this.tick<=G16_COMBAT.earlyUntil?G16_COMBAT.earlyAttackers:G16_COMBAT.laterAttackers;
+      const cap=this.combatEvolution?g20PressureAt(this.tick).cap:this.tick<=G16_COMBAT.earlyUntil?G16_COMBAT.earlyAttackers:G16_COMBAT.laterAttackers;
       this.attackGrant=candidates.find(a=>a.species==='stoneback'?!committed.some(b=>b.species==='stoneback'):committed.filter(b=>b.species!=='stoneback').length<cap)?.id??null;
     }else this.attackGrant=candidates[0]?.id??null;
   }
