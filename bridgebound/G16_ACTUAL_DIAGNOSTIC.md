@@ -24,3 +24,6 @@ Opt-in Gauntlets-only guardianTrial using unchanged calibrated core and exact G1
 
 ## Guardian terminal boundary correction
 Prior guardian review CI49210305947 failed at legacy paired impact reducer on the victory snapshot; 14 other native tests passed. D terminal adapter now verifies actual contiguous victory batch and fatal cause/actor join, advances visual cursor and clears transient pairs without rewriting authoritative status or touching B code. Guardian native test checks paired cursor and zero active cues. New CI pending; no Guardian acceptance yet.
+
+## G16 defense receipt coverage
+D-owned validation checks all four mitigation components against authoritative total without altering B14 or any gameplay receipt. Existing victim mitigation ring uses exact contact position and provenance; legacy-skipped crawler source streak is supplemented without duplicate target accent. Report retains legacy mitigated field and adds totalMitigated, HUD names actual Fortitude/Grace only on verified receipt. Natural survival-policy and synthetic malformed/Grace contract tests added; synthetic Grace is not natural gameplay evidence. Separate from continuous gait branch.
