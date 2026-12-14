@@ -15,7 +15,7 @@ jobs:
         run: |
           git init --object-format=sha256 .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin feeb1df86403103c219bc9e2d5bf49cb6c66e765971acbc5d399a71fedb19532 98dc9f84c8c72131395e08e8aca7bc72fc77ae5507b9b6a4208b6ec1f1e96a05
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin feeb1df86403103c219bc9e2d5bf49cb6c66e765971acbc5d399a71fedb19532 1cb38e7cbf8f8b65aa99798976547249ea58c6066b0887b0f29d40ad2118b7ca
           git checkout --detach feeb1df86403103c219bc9e2d5bf49cb6c66e765971acbc5d399a71fedb19532
           test "$(git rev-parse HEAD)" = "feeb1df86403103c219bc9e2d5bf49cb6c66e765971acbc5d399a71fedb19532"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g18-reforged-knight-art.mjs)" = ac9a1e7e189bd03ff23c0f20b124b65dd56f72551c0b68b81d1480158ab5e633
@@ -24,7 +24,7 @@ jobs:
           test "$(git rev-parse HEAD:src/core/g18-presentation-contract.mjs)" = edabac978bdc7e6aa5a4299a912da117a7c9964812e754554d9cf3a7e3bddbef
           for p in bridgebound/g18-c-contact-evidence.mjs scripts/g18-c-contact-evidence.mjs; do
             test ! -e "$p"
-            git show "98dc9f84c8c72131395e08e8aca7bc72fc77ae5507b9b6a4208b6ec1f1e96a05:$p" > "$p"
+            git show "1cb38e7cbf8f8b65aa99798976547249ea58c6066b0887b0f29d40ad2118b7ca:$p" > "$p"
             node --check "$p"
           done
           git diff --exit-code
