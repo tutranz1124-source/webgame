@@ -58,13 +58,13 @@ export function solveArsenalGrips(intent,posture,{offset=[0,0,0]}={}){
 // Exact rank-one intent -> observed movement -> posed shoulders -> coupled
 // fixed-length arms and existing bounded feet. C still owns wrist roll,
 // geometry and actual clearance; orientation is the requested art basis.
-export function sampleArsenalKinematics(previous,{snapshot,roster,rules,joints,anchors,idleHeading=0,reduced=false,reactionState=null,scale=1,world=Infinity,skillChoreography=false,renaissanceMotion=false,g16SkillVariants=null}={}){
- const intent=sampleArsenalGripIntent(snapshot,roster,{idleHeading,reduced,skillChoreography,gripRefinement:renaissanceMotion,g16SkillVariants});
- if(typeof renaissanceMotion!=='boolean'||renaissanceMotion&&!validRenaissanceBounds(snapshot?.bounds)||!intent||rules?.mode!=='bridgebound'||rules.version!==1||!Number.isFinite(rules.tickSeconds)||rules.tickSeconds<=0||!Number.isFinite(scale)||scale<=0)return null;
+export function sampleArsenalKinematics(previous,{snapshot,roster,rules,joints,anchors,idleHeading=0,reduced=false,reactionState=null,scale=1,world=Infinity,skillChoreography=false,renaissanceMotion=false,g16SkillVariants=null,renaissanceHammerSideCarry=false}={}){
+ const intent=sampleArsenalGripIntent(snapshot,roster,{idleHeading,reduced,skillChoreography,gripRefinement:renaissanceMotion,g16SkillVariants,hammerSideCarry:renaissanceHammerSideCarry});
+ if(typeof renaissanceHammerSideCarry!=='boolean'||renaissanceHammerSideCarry&&!renaissanceMotion||typeof renaissanceMotion!=='boolean'||renaissanceMotion&&!validRenaissanceBounds(snapshot?.bounds)||!intent||rules?.mode!=='bridgebound'||rules.version!==1||!Number.isFinite(rules.tickSeconds)||rules.tickSeconds<=0||!Number.isFinite(scale)||scale<=0)return null;
  const {runId,tick,weaponId}=intent,{x,y:z}=snapshot.player.position;
  const old=previous?.runId===runId&&previous.weaponId===weaponId&&tick>=previous.tick&&tick-previous.tick<=1?previous:null;
- if(old&&Boolean(old.renaissanceMotion)!==renaissanceMotion)return null;
- const key=JSON.stringify([intent,reduced,scale,world,joints,anchors,reactionState,renaissanceMotion]);
+ if(old&&(Boolean(old.renaissanceMotion)!==renaissanceMotion||Boolean(old.renaissanceHammerSideCarry)!==renaissanceHammerSideCarry))return null;
+ const key=JSON.stringify([intent,reduced,scale,world,joints,anchors,reactionState,renaissanceMotion,renaissanceHammerSideCarry]);
  if(old?.tick===tick)return old.key===key?{state:old,frame:old.frame}:null;
  const motionArgs={runId,tick,x,z,heading:intent.heading,attack:snapshot.player.attack,reduced};
  const focus=renaissanceMotion&&!snapshot.player.attack?renaissanceFocus(snapshot,old?.motion?.frame?.focusId):null;
@@ -83,6 +83,6 @@ export function sampleArsenalKinematics(previous,{snapshot,roster,rules,joints,a
  if(renaissanceMotion&&weaponId==='chainWhip'&&!chain)return null;
  const frame={...intent,...(chain?{chainPoints:chain.points}:{}),heading:m.heading,body:posture.body,arms:grip.arms,legs:solved.pose.legs,sockets:grip.sockets,gripCorrection:grip.correction,rigidGap:grip.rigidGap,
   locomotion:m,reactionEventId:react?.eventId??null,unreachable:solved.pose.legs.filter(a=>a.clamped).length};
- const state={runId,tick,weaponId,key,motion:motion.state,kinematics:solved.state,frame,...(renaissanceMotion?{renaissanceMotion:true}:{}),...(chain?{chain:chain.state}:{})};
+ const state={runId,tick,weaponId,key,motion:motion.state,kinematics:solved.state,frame,...(renaissanceMotion?{renaissanceMotion:true}:{}),...(renaissanceHammerSideCarry?{renaissanceHammerSideCarry:true}:{}),...(chain?{chain:chain.state}:{})};
  return {state,frame};
 }
