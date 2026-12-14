@@ -1,5 +1,5 @@
 {
-  "scope": "A approved technical transfer, B native-tested candidate for isolated diagnostics only",
+  "scope": "A4a25cc2 approved core, exact B7c2914a compact runtime delta on B e14f52f closure; isolated diagnostic only",
   "pins": [
     {
       "owner": "4a25cc2dff64b4c3f29432006ce8a1fad17bbec142f1876056b156671ea5d93d",
@@ -38,10 +38,10 @@
       "blob": "de30aa051a2841ef93e557e620973f25f3dbf26b58d142284020e3fc24fa3d97"
     },
     {
-      "owner": "e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff",
+      "owner": "7c2914a585ba232bf7724ce22f6bee05446ff352f0a1aba0b1b2d575573ea34b",
       "source": "experiments/three-lab/creature/animation/bridgebound-crawler-frame.mjs",
       "target": "bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-crawler-frame.mjs",
-      "blob": "348fe4182f492a2f4da47f9c47c926ef22a4d8446f3e51e616bd4b08331cc3aa"
+      "blob": "46c67ec811964de635f72004a059f3bd6664aed2f0847ff72b037bd05b38114a"
     },
     {
       "owner": "e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff",
@@ -116,10 +116,10 @@
       "blob": "d8e341109c01dab9ecc18bd99cb0007a3e582d92ddae3152f6cbafba2807c082"
     },
     {
-      "owner": "e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff",
+      "owner": "7c2914a585ba232bf7724ce22f6bee05446ff352f0a1aba0b1b2d575573ea34b",
       "source": "experiments/three-lab/ik.mjs",
       "target": "bridgebound/g16-pins/b/experiments/three-lab/ik.mjs",
-      "blob": "0f9834050ee3ffe350f605e46dab2552df27436c3865ce18c15c6fb386b070c2"
+      "blob": "f9ba967f7583326f0930e042c59e2edbb3adfbb2aa2aa6c8af9a93c4ac915c82"
     }
   ]
 }
