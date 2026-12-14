@@ -27,20 +27,20 @@ jobs:
       - name: Verify exact source closure and approved owner pins
         shell: bash
         run: |
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin da66886aa43f2ed1b365c728a679642cd209983684241edb953c16516a031f68
-          test "$(git rev-parse FETCH_HEAD)" = "da66886aa43f2ed1b365c728a679642cd209983684241edb953c16516a031f68"
-          git diff --exit-code "da66886aa43f2ed1b365c728a679642cd209983684241edb953c16516a031f68" HEAD -- . ':(exclude)src/core/bridgebound.ts' ':(exclude)bridgebound/owner-pins/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs' ':(exclude)bridgebound/owner-pins/three-lab/creature/animation/bridgebound-gauntlet-weighted.mjs' ':(exclude).github/workflows/g15-c-weighted-warrior-review.yml'
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 529de3e1c1796729b31343a3865366268b0f919887da428a37f95c071f5950e7
+          test "$(git rev-parse FETCH_HEAD)" = "529de3e1c1796729b31343a3865366268b0f919887da428a37f95c071f5950e7"
+          git diff --exit-code "529de3e1c1796729b31343a3865366268b0f919887da428a37f95c071f5950e7" HEAD -- . ':(exclude)src/core/bridgebound.ts' ':(exclude)bridgebound/owner-pins/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs' ':(exclude)bridgebound/owner-pins/three-lab/creature/animation/bridgebound-gauntlet-weighted.mjs' ':(exclude).github/workflows/g15-c-weighted-warrior-review.yml'
           test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = "b6447b56f86f0c8461258fd52e17ba774fa17172745d7218eedfdb936641dcba"
           test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs)" = "7e5be0fa6e651bc3015ac46163f900433cadc72675021ce8e717788a05f5de41"
           test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-gauntlet-weighted.mjs)" = "d220459d5f789e5f48a5e9782cc46eda81eb478e9a08d37e9e79c617835a9b07"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-weighted-replay.mjs)" = "e50a07ee988755230693bbf5762c3a011b5561603b724bdb0fb29c9f3e293527"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-warrior-weighted-rig.fixture.mjs)" = "3ef450d586b9f07127a643af9942bc9f6da669ebab1ba924db3a7a957ddc8e8f"
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-weighted-gallery.html)" = "64a693f6304b1b81c180d3c00b6796a1de7cda4e9873511ef439963d22a70380"
-          test "$(git rev-parse HEAD:scripts/g15-warrior-weighted-capture.mjs)" = "f9050f43ff113e90d3bddce143d25e761f2b77f954a9079f00c916f26c3afd05"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-weighted-gallery.html)" = "393e40c1c43a7f5630009a2be9195ee5baa00761210df98996b548002be922fa"
+          test "$(git rev-parse HEAD:scripts/g15-warrior-weighted-capture.mjs)" = "7ebb4d4a7d4736b25771177ef3d8b23968cd9d51c63b612c0cedda3fc5f0f3a8"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-art.mjs)" = "50a5d4daddfe84161692b5f7815fd0fdacf67c13820068005365510685800d66"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-equipment-bank.mjs)" = "d129d3831d63a4a6879d275edf669d7021171bf29ab718ecd9cb06ef9724d572"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-model.mjs)" = "5d40c3b394238c43350d9eca347cb0a8005e06351f7fcbe814a3e88a75558b62"
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-gauntlet-attunement.mjs)" = "05c96b283324a26ef74f93b9928591a767d9874a5590cf10bdf3e23a35bd60ec"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-gauntlet-attunement.mjs)" = "375b39999f19e68c15175a3d0cabb5ea74b38dd9b8336fdb74a739dce2c4fd53"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/hero-render-frame.mjs)" = "9453ab13aedc3127ba62ac73697c4089184f630657e110c1923c2f75f7024eb7"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/hero-humanoid-study.mjs)" = "74b63e4e5e58d01287990003969c9755a8ceb87a49af8560df6ea0bd943827d5"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reactions.mjs)" = "6e5dcd2ac15deb944d8d98ba3c90e6fa992eb6288fa69475a285671ed570af3e"
@@ -52,12 +52,13 @@ jobs:
           test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/starter-motion.mjs)" = "288d3721a60fd07a77ce1bb099105caa2495b0adcdebb38223064307075c7724"
           test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/weapon-choreography.mjs)" = "d8e341109c01dab9ecc18bd99cb0007a3e582d92ddae3152f6cbafba2807c082"
           test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/ik.mjs)" = "0f9834050ee3ffe350f605e46dab2552df27436c3865ce18c15c6fb386b070c2"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-warrior-elemental-art.fixture.mjs)" = "b7730e8460f0e5141492caefc9339895d63cd9f3d864c63cac76c702d75176cf"
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
       - run: npm ci --no-audit --no-fund
       - name: Actual A20 weighted warrior mesh and attachment checks
-        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-warrior-weighted-rig.fixture.mjs
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-warrior-weighted-rig.fixture.mjs experiments/three-lab/creature/g15-bridgebound-warrior-elemental-art.fixture.mjs
       - run: npm run typecheck
       - run: npx playwright install --with-deps chromium
       - name: Actual weighted Fire and Earth WebGL comparisons
