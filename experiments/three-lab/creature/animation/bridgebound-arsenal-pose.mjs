@@ -1,5 +1,6 @@
 // A29 rank-one choreography candidate. Target sockets are NOT solved wrists.
 // Root-local +X right, +Y up, +Z forward; art-local +Y weapon axis.
+import {FEEL_FIRST_IDS,feelFirstArsenalKeys,feelFirstArsenalBody} from './bridgebound-feel-first.mjs';
 import {renaissanceContract,matchesCommittedSkillRules} from './bridgebound-renaissance-contract.mjs';
 import {sampleBridgeboundGauntletFrame} from './bridgebound-gauntlet-frame.mjs';
 const smooth=x=>{const t=Math.max(0,Math.min(1,x));return t*t*(3-2*t);};
@@ -77,17 +78,18 @@ function chain(key){
  }
  return pts;
 }
-export function sampleArsenalGripIntent(snapshot,roster,{idleHeading=0,reduced=false,skillChoreography=false,gripRefinement=false,g16SkillVariants=null}={}){
+export function sampleArsenalGripIntent(snapshot,roster,{idleHeading=0,reduced=false,skillChoreography=false,gripRefinement=false,g16SkillVariants=null,feelFirst=false}={}){
  if(snapshot?.mode!=='bridgebound'||snapshot.version!==1||snapshot.status!=='running'||typeof snapshot.runId!=='string'||
  !Number.isSafeInteger(snapshot.tick)||snapshot.tick<0||!finitePoint(snapshot.player?.position)||!Number.isFinite(idleHeading)||typeof reduced!=='boolean'||typeof skillChoreography!=='boolean'||typeof gripRefinement!=='boolean'||
  !Object.hasOwn(profiles,snapshot.weaponId)||!roster||!Object.hasOwn(roster,snapshot.weaponId))return null;
  const p=profiles[snapshot.weaponId],w=roster[snapshot.weaponId];
  if(w.id!==snapshot.weaponId||w.attackId!==p.id||![w.windup,w.followThrough,w.duration].every(Number.isSafeInteger)||w.windup<2||w.followThrough<1||w.duration<=w.windup+w.followThrough+1)return null;
  if(g16SkillVariants!==null&&(!renaissanceContract(snapshot)||!skillChoreography||!Array.isArray(g16SkillVariants)))return null;
+ if(typeof feelFirst!=='boolean'||feelFirst&&(!gripRefinement||!FEEL_FIRST_IDS.includes(snapshot.weaponId)))return null;
  const q=sampleWindow(snapshot,w,skillChoreography,g16SkillVariants);if(!q)return null;
  // Second claw rake mirrors the active-side bias; second spear thrust uses a
  // tighter retraction and a slightly longer extension, same rigid axis.
- const authored=gripRefinement&&snapshot.weaponId==='warhammer'?[[0,37,11,-1.2,.5],[0,47,3,-1.3,1.1],[0,34,18,-1.4,-.35],[0,32,13,-1.6,-.55]]:p.keys;
+ const authored=feelFirst?feelFirstArsenalKeys(snapshot.weaponId,p.keys):gripRefinement&&snapshot.weaponId==='warhammer'?[[0,37,11,-1.2,.5],[0,47,3,-1.3,1.1],[0,34,18,-1.4,-.35],[0,32,13,-1.6,-.55]]:p.keys;
  const keys=q.windowId===1?authored.map((v,i)=>{
   if(i===0)return v;
   if(snapshot.weaponId==='claws')return [-v[5],v[6],v[7],-v[8],v[9],-v[0],v[1],v[2],-v[3],v[4]];
@@ -102,10 +104,11 @@ export function sampleArsenalGripIntent(snapshot,roster,{idleHeading=0,reduced=f
   sockets={right:{position:right,quaternion:rotation},left:{position:left,quaternion:[...rotation]}};
  }else sockets={right:socket(k.slice(0,3),k[3],k[4]),left:socket(k.slice(5,8),k[8],k[9])};
  const gain=reduced?.35:1,bodyKeys=[0,...p.body],pitch=(q.combo&&u===1?bodyKeys[q.to]:q.combo&&u===0?bodyKeys[q.from]:bodyKeys[q.from]+(bodyKeys[q.to]-bodyKeys[q.from])*u)*gain;
+ const feelBody=feelFirst?feelFirstArsenalBody(snapshot.weaponId,q,reduced):null;
  const bends=[.65,-.72,.04,.8];
  const chainPoints=snapshot.weaponId==='chainWhip'?chain(bends[q.from]+(bends[q.to]-bends[q.from])*u):null;
  return {runId:snapshot.runId,tick:snapshot.tick,weaponId:snapshot.weaponId,attackId:q.attackId,windowId:q.windowId,phase:q.phase,contact:q.phase==='contact',
-  root:[snapshot.player.position.x,0,snapshot.player.position.y],heading:q.heading??idleHeading,bodyPitch:pitch,targetSockets:sockets,chainPoints,...(skillChoreography?{combo:q.combo,skillChoreography:true}:{})};
+  root:[snapshot.player.position.x,0,snapshot.player.position.y],heading:q.heading??idleHeading,bodyPitch:pitch,...(feelBody?{feelBody}:{}),targetSockets:sockets,chainPoints,...(skillChoreography?{combo:q.combo,skillChoreography:true}:{})};
 }
 // Six-way dispatch. Gauntlets retain the existing actual IK frame, other
 // five expose intent only until C validates solved wrist bases/clearance.
