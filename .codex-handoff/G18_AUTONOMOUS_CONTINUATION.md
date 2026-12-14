@@ -1,6 +1,6 @@
 # G18 implementation continuation
 
-Issue #7 source-only batch. Coordination reviewed through `39e2752f6af30806582696ded18bd0890ba6a7a66897340a58109b32a5ca5248`. Runtime validation is delegated to Lane C and D reviewers.
+Issue #7 source-only batch. Coordination reviewed through `af3e7851c7d94fbc28912c945cfc4e37ae816f8d8fe77336f6f03789d64b26a1`. Runtime validation is delegated to Lane C and D reviewers.
 
 ## D · crawler lifecycle · IMPLEMENTED — NOT TESTED
 
@@ -18,4 +18,4 @@ Parallel D changes at `8c37d26ec077694f2bd7a7dfe42374fecedbc7604e72df4866a8d536e
 - `experiments/three-lab/creature/bridgebound-crawler-model.mjs` writes solved limb coordinates into model-local scratch vectors and skips identical pad/sole binding assignments. The model continues to consume the same world-space poses and update the same visible transforms.
 - Review with the existing crawler fixtures and matched actual WebGL poses for ingress, active contact and fatal fade. Check pad/sole transitions and near-zero limb segments. The curated host and C owner base had the same original crawler-model blob.
 
-Lane D has adopted the earlier render and audio source into its review branches. Issue #6 corrected displacement is in the isolated owner host, and B's 95% pose needs matched review with that host before activation. The next integration decision for the new crawler changes depends on matched visual, lifecycle and frame-budget evidence.
+Lane D has adopted the earlier render and audio source into its review branches. The ledger records that B's 95% candidate passed matched contact review with the corrected issue #6 core and is eligible for selective D adoption. The new crawler changes still need matched visual, lifecycle and frame-budget evidence.
