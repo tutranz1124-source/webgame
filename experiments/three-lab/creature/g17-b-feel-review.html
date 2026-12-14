@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><title>G17 B matched animation replay</title>
-<style>html,body{margin:0;background:#141922;color:#eef3f7;font:16px system-ui;overflow:hidden}header{height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:#202735}canvas{display:block}.label{position:absolute;background:#111b27d9;padding:4px 10px;border-radius:4px;font-size:14px;pointer-events:none}</style>
+<style>html,body{margin:0;background:#141922;color:#eef3f7;font:13px system-ui;overflow:hidden}header{height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:#202735}canvas{display:block}.label{position:absolute;background:#111b27d9;padding:4px 10px;border-radius:4px;font-size:12px;pointer-events:none}</style>
 <header><strong>BRIDGEBOUND · G17 animation-only comparison</strong><span id="time">Loading actual replay</span><span>G16 pose / G17 pose · same world and camera</span></header>
 <script type="module">
 import * as THREE from 'three';
@@ -9,7 +9,7 @@ import {createBridgeboundCrawler} from './bridgebound-crawler-model.mjs';
 import {createGrandCrossingFromSnapshot} from '../world/bridgebound-grand-crossing-snapshot.mjs';
 const clips=await (await fetch('/preview/g17-b-feel-frames.json')).json();
 const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
-const W=1280,H=840,cellW=W/2,cellH=H/3;renderer.setSize(W,H,false);renderer.setPixelRatio(1);renderer.setScissorTest(true);document.body.append(renderer.domElement);
+const W=960,H=630,cellW=W/2,cellH=H/3;renderer.setSize(W,H,false);renderer.setPixelRatio(1);renderer.setScissorTest(true);document.body.append(renderer.domElement);
 const views=[],labels=['Gauntlets','Dual Blades','Claws'];
 for(let i=0;i<clips.length;i++)for(let j=0;j<2;j++){
  const clip=clips[i],scene=new THREE.Scene();scene.background=new THREE.Color(0x182332);
