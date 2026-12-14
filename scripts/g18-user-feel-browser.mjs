@@ -13,7 +13,7 @@ try{
   try{
    await page.goto(url);await page.bringToFront();assert(await page.locator('#playtest-feel').isChecked());
    await page.locator('#starter').selectOption(weapon);await page.locator('#start').click({timeout:30000});
-   await page.waitForFunction(()=>{try{const s=JSON.parse(document.querySelector('#telemetry').textContent);return s.tick>=60&&s.visual.warrior.skinned.active;}catch{return false;}},{},{timeout:60000});
+   await page.waitForFunction(()=>{try{const s=JSON.parse(document.querySelector('#telemetry').textContent);return s.visual.warrior.skinned.active&&s.recentReceipts.some(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0);}catch{return false;}},{},{timeout:60000});
    const read=()=>page.evaluate(()=>JSON.parse(document.querySelector('#telemetry').textContent));
    const s=await read();assert.equal(s.weaponId,weapon);assert.equal(s.visual.warrior.skinned.visualScale,.9);assert.equal(errors.length,0,errors.join('\n'));
    assert((await page.locator('#deck-profile').textContent()).includes('Tuned playtest'));

@@ -20,7 +20,7 @@ jobs:
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" || git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
-          test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/bridgebound.ts)" = '974a659e2c19b0e0c97a1e1c5677f39075647115fbd05578df07c97c38929b8c'
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/bridgebound.ts)" = 'ad9d25db41a6036f201990380a458b7a1947d0b2470ec76f030cc95ede93ab0b'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = '5fb2c280ff7e2cc64367f4d58a019dcbb3525234fa3c12c470e3405d4bde3488'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g18-reforged-knight-art.mjs)" = 'e01441faa0d0903610de578a40cf71402f1cb67f62b7593b3ad42fe7a46c4615'
       - uses: actions/setup-node@v4

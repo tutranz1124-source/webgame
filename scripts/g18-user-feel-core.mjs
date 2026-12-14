@@ -44,7 +44,23 @@ for(const weapon of weapons)for(const tuned of [false,true]){
  const end=run.snapshot();
  assert(firstPoint,'no first upgrade in trace');
  assert.equal(firstPoint.xp,tuned?110:120);
- if(tuned)assert(knockSamples>0,'no observable hit displacement');
+ if(tuned){assert(knockSamples>0,'no observable hit displacement');assert(firstDamage,'fixed seed idle trace became entirely damage-free; retune push');}
  results.push({weapon,tuned,firstDamage,firstPoint,earlyInterrupts,knockSamples,endTick:end.tick,hp:end.player.hp,xp:end.xp,status:end.status});
 }
 console.log('G18_USER_FEEL_CORE '+JSON.stringify(results));
+const manual=[];
+for(const weapon of weapons)for(const tuned of [false,true]){
+ const run=construct('manual-'+weapon+'-'+tuned,weapon,tuned);let firstDamage=null,retreatTicks=0;
+ for(let n=0;n<900;n++){
+  const s=run.snapshot();if(s.status!=='running')break;
+  const p=s.player.position;
+  const threats=s.creatures.filter(a=>a.state==='active'&&a.attack?.phase==='windup'&&a.attack.contactTick-s.tick<=12&&Math.hypot(p.x-a.position.x,p.y-a.position.y)<45)
+    .sort((a,b)=>a.attack.contactTick-b.attack.contactTick||a.id-b.id);
+  let movement;
+  if(threats.length){const q=threats[0].position,dx=p.x-q.x,dy=p.y-q.y;if(Math.hypot(dx,dy)>0){movement={x:dx,y:dy};retreatTicks++;}}
+  const events=run.step({autoEngage:true,...(movement?{movement}:{})});
+  if(firstDamage===null&&events.some(e=>e.kind==='contact'&&e.targetId===0&&e.hpDamage>0))firstDamage=run.snapshot().tick;
+ }
+ const end=run.snapshot();manual.push({weapon,tuned,firstDamage,retreatTicks,hp:end.player.hp,kills:end.kills,xp:end.xp});
+}
+console.log('G18_USER_FEEL_MANUAL '+JSON.stringify(manual));
