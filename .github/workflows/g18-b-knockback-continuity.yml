@@ -1,0 +1,41 @@
+name: G18 B receipt-gated knockback continuity
+on:
+  push:
+    branches: [dev/g18-b-knockback-continuity]
+    paths: ['.github/workflows/g18-b-knockback-continuity.yml']
+permissions:
+  contents: read
+jobs:
+  actual-receipts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Exact isolated D candidate and B owner pins
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" ee058189f74237288b0a022d2e10a4e44684dfdf5639119977c9f79bcae2ecba
+          git checkout --detach ee058189f74237288b0a022d2e10a4e44684dfdf5639119977c9f79bcae2ecba
+          test "$(git rev-parse HEAD)" = ee058189f74237288b0a022d2e10a4e44684dfdf5639119977c9f79bcae2ecba
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/bridgebound.ts)" = ad9d25db41a6036f201990380a458b7a1947d0b2470ec76f030cc95ede93ab0b
+          p=experiments/three-lab/creature/animation
+          d=bridgebound/g16-pins/b/$p
+          test "$(git hash-object "$d/bridgebound-crawler-frame.mjs")" = 2388886134732f8fb0c62da9315e46b4d6f95fb475b4f6ee2cd4067a0152f33d
+          test "$(git hash-object "$d/bridgebound-renaissance-motion.mjs")" = b55bbe9379ffe4711960a1f656b31e32d53c419001f9a78f1c39d98cd975abca
+          test "$(git hash-object "$d/bridgebound-reactions.mjs")" = 22bc1bd3496c5638ee85362a6379b0bfaf7b1958e893acd7210fb17cb9a9a63e
+          cp "$d/bridgebound-renaissance-motion.mjs" "$d/g18-b-control-motion.mjs"
+          sed "s|./bridgebound-renaissance-motion.mjs|./g18-b-control-motion.mjs|" "$d/bridgebound-crawler-frame.mjs" > "$d/g18-b-control-crawler.mjs"
+          for name in bridgebound-crawler-frame.mjs bridgebound-renaissance-motion.mjs; do
+            git show "$GITHUB_SHA:$p/$name" > "$d/$name"
+            test "$(git hash-object "$d/$name")" = "$(git rev-parse "$GITHUB_SHA:$p/$name")"
+            node --check "$d/$name"
+          done
+          git show "$GITHUB_SHA:scripts/g18-b-knockback-continuity.mjs" > scripts/g18-b-knockback-continuity.mjs
+          node --check scripts/g18-b-knockback-continuity.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm ci --no-audit --no-fund
+      - run: node --experimental-strip-types scripts/g18-b-knockback-continuity.mjs
