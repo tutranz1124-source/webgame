@@ -3,7 +3,7 @@ name: 3D regression gate
 on:
   push:
     branches:
-      - dev/g15-b-advanced-warrior-full-review
+      - dev/g15-b-warrior-gait-full-review
   workflow_dispatch:
 
 permissions:
@@ -62,10 +62,10 @@ jobs:
           echo "Expected checkout: $GITHUB_SHA; actual: $actual"
           test "$actual" = "$GITHUB_SHA"
       - name: Verify pinned owner candidate source parity
-        if: github.ref == 'refs/heads/dev/g15-b-advanced-warrior-full-review'
+        if: github.ref == 'refs/heads/dev/g15-b-warrior-gait-full-review'
         shell: bash
         env:
-          B_SOURCE: 'be726425d1cf52ac8b44a84ff00d6e4bee91c9bcf29e8f5702d1a83307209a23'
+          B_SOURCE: '3a6bc556370d0369d1619a6448738a9cd6a44af69f6d8a7fc8f5bb94fdaf8553'
         run: |
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
           test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
@@ -102,8 +102,8 @@ jobs:
       - name: TypeScript
         run: npm run typecheck
       - name: G15 actual A22 advanced warrior and inherited synthetic presentation
-        if: github.ref == 'refs/heads/dev/g15-b-advanced-warrior-full-review'
-        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-combo-rhythm.test.mjs experiments/three-lab/creature/g15-bridgebound-impact-pairs.test.mjs experiments/three-lab/creature/g15-bridgebound-gauntlet-weighted.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-locomotion.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-footwork.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-attack-turn.test.mjs experiments/three-lab/creature/g15-bridgebound-advanced-warrior.test.mjs experiments/three-lab/creature/g15-bridgebound-advanced-warrior.fixture.mjs
+        if: github.ref == 'refs/heads/dev/g15-b-warrior-gait-full-review'
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-combo-rhythm.test.mjs experiments/three-lab/creature/g15-bridgebound-impact-pairs.test.mjs experiments/three-lab/creature/g15-bridgebound-gauntlet-weighted.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-locomotion.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-footwork.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-attack-turn.test.mjs experiments/three-lab/creature/g15-bridgebound-advanced-warrior.test.mjs experiments/three-lab/creature/g15-bridgebound-advanced-warrior.fixture.mjs experiments/three-lab/creature/g15-bridgebound-warrior-gait.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-gait.fixture.mjs
       - name: Native gameplay regression
         run: npm test
       - name: Native 3D and engine regression
