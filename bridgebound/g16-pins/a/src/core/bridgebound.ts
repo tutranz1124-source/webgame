@@ -1023,7 +1023,7 @@ export class BridgeboundRun {
     this.encounters?.removeSource(actorId,e=>this.emit(e));
     this.kills++;this.xp+=xp;
     this.emit({kind:'kill',actorId,attackId,xp,causeEventId});
-    if(this.idle)this.idle.onKill(this.tick,actorId,victim.idleStage??this.idle.currentStage(),!!victim.idleBoss,this.xp,n=>this.idleHeal(n),e=>this.emit(e));
+    if(this.idle){this.idle.onKill(this.tick,actorId,victim.idleStage??this.idle.currentStage(),!!victim.idleBoss,this.xp,n=>this.idleHeal(n),e=>this.emit(e));this.hero.hp=Math.min(this.hero.hp,this.maxHeroHp());}
     if(this.expedition&&!victim.guardian)this.expedition.onKill(actorId,victim.species==='stoneback',victim.g22Modifier==='champion',e=>this.emit(e));
     if(this.content&&!victim.guardian)this.content.onKill(this.kills,attackId,contentAttack,(n,source)=>this.contentHeal(n,source));
     this.ultimate?.kill(attackId,!!ultimateAttack,ultimateAttack?.heal??0,n=>this.idleHeal(n));
