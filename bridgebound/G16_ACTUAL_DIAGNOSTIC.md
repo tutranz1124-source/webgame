@@ -9,3 +9,6 @@ B final 7c2914a technical GO and C sampled sole diagnostic GO permit isolated A4
 
 ## Calibrated A transfer
 Exact approved A163529d changes only two core runtime blobs; keep original A4a25cc2 unchanged dependencies and approved B compact closure. Default diagnostic uses grandCrossingHammerTrial, explicit grandCrossing control retained on same exact calibrated code. Host session requires explicit expected profile, still gauntlets only. Native paired profile replay requires same gauntlet events and snapshots except profile label for 300s. Browser asserts calibrated profile; export includes provenance. No hammer/spear/whip visual transfer, no new weapon selector.
+
+## Three-starter diagnostic
+Gauntlets remain the existing control. Dual Blades and Claws are isolated diagnostic candidates using exact B historical skill variants and C classic rig with no new geometry. The extra owner files are staged only in the review workflow (source-only checkout needs that pin staging to run the new review). The next-run selector excludes Hammer/Spear/Whip. Weapon skills and specialization use authoritative input; auto policy chooses Resolve. Non-gauntlet fatal presentation is intentionally omitted rather than showing a false gauntlet corpse. Native 300s and browser actual contact/blessing/earned skill gates added. No visual acceptance or production release implied.
