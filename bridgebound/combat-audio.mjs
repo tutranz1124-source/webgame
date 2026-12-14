@@ -22,6 +22,7 @@ export function synthCombatSound(kind,sampleRate){
  const p=Object.hasOwn(presets,kind)?presets[kind]:null;
  if(!p||!Number.isInteger(sampleRate)||sampleRate<8000||sampleRate>192000)throw RangeError('Invalid audio preset');
  const [duration,start,end,noiseMix,level]=p,count=Math.ceil(duration*sampleRate);
+ const metal=kind==='guard'||kind==='guardWard'||kind==='bladeSlash';
  const samples=new Float32Array(count);let phase=0,noiseState=0x6d2b79f5,low=0;
  for(let i=0;i<count;i++){
    const t=i/sampleRate,u=t/duration,frequency=end+(start-end)*Math.exp(-7*u);
@@ -29,7 +30,6 @@ export function synthCombatSound(kind,sampleRate){
    noiseState^=noiseState<<13;noiseState^=noiseState>>>17;noiseState^=noiseState<<5;
    const noise=(noiseState>>>0)/2147483648-1;
    low+=.14*(noise-low);
-   const metal=['guard','guardWard','bladeSlash'].includes(kind);
    const tone=.72*Math.sin(phase)+.28*Math.sin(phase*(metal?2.71:1.5));
    const envelope=Math.min(1,t/.004)*Math.min(1,(duration-t)/.018)*Math.exp(-5*u);
    samples[i]=Math.max(-.5,Math.min(.5,level*envelope*((1-noiseMix)*tone+noiseMix*(.55*low+.45*noise))));
@@ -38,10 +38,10 @@ export function synthCombatSound(kind,sampleRate){
  samples[0]=0;samples[count-1]=0;
  return samples;
 }
-export function createCombatAudio({feelFirst=false,createContext=()=>new (globalThis.AudioContext??globalThis.webkitAudioContext)()}={}){
+export function createCombatAudio({feelFirst=false,sampleBank=null,createContext=()=>new (globalThis.AudioContext??globalThis.webkitAudioContext)()}={}){
  let context=null,master=null,enabled=false,volume=.5,disposed=false,unavailable=false,runId=null,signature=null,cursor=0,played=0,dropped=0,muted=0,paused=false;
- const buffers=new Map(),voices=new Set(),counts={};
- function stop(){for(const v of [...voices]){voices.delete(v);v.onended=null;try{v.stop();}catch{}try{v.disconnect();}catch{}}}
+ const buffers=new Map(),voices=new Set(),counts={};let bankLoad=null,unlockRequest=0;
+ function stop(){for(const v of voices){v.onended=null;try{v.stop();}catch{}try{v.disconnect();}catch{}}voices.clear();}
  function setGain(){if(master&&context)master.gain.setValueAtTime(enabled&&!paused?volume*.35:0,context.currentTime);}
  function reset(id=null){stop();runId=id;signature=null;cursor=played=dropped=muted=0;for(const k of Object.keys(counts))delete counts[k];}
  function failure(){enabled=false;unavailable=true;stop();try{setGain();}catch{}}
@@ -49,14 +49,28 @@ export function createCombatAudio({feelFirst=false,createContext=()=>new (global
  // Call only from explicit user gesture. No promise rejection escapes into gameplay.
  async function setEnabled(value){
    if(disposed)return false;
+   const request=++unlockRequest;
    enabled=!!value;
    if(!enabled){stop();try{setGain();}catch{failure();}return false;}
    try{
-     if(!context){context=createContext();master=context.createGain();master.connect(context.destination);}
+     if(!context){
+       const nextContext=createContext();
+       try{
+         const gain=nextContext.createGain();
+         gain.connect(nextContext.destination);
+         master=gain;
+         context=nextContext;
+       }catch(error){try{nextContext.close()?.catch(()=>{});}catch{}throw error;}
+     }
      setGain();await context.resume();
-     if(disposed||!enabled)return false;
-     unavailable=context.state!=='running';if(unavailable){enabled=false;setGain();}return enabled;
-   }catch{failure();return false;}
+     if(disposed||request!==unlockRequest||!enabled)return false;
+     unavailable=context.state!=='running';
+     if(unavailable){enabled=false;setGain();}
+     else if(sampleBank&&!bankLoad){
+       bankLoad=Promise.resolve().then(()=>{if(!disposed)return sampleBank.load(context);}).catch(()=>{});
+     }
+     return enabled;
+   }catch{if(!disposed&&request===unlockRequest)failure();return false;}
  }
  function setRun(s){
    if(disposed)return;
@@ -64,16 +78,36 @@ export function createCombatAudio({feelFirst=false,createContext=()=>new (global
    const next=!!s?.paused||!s;
    if(next!==paused){paused=next;if(paused)stop();try{setGain();}catch{failure();}}
  }
+ function synthBuffer(kind){
+   let buffer=buffers.get(kind);
+   if(!buffer){
+     const pcm=synthCombatSound(kind,context.sampleRate);
+     buffer=context.createBuffer(1,pcm.length,context.sampleRate);
+     buffer.getChannelData(0).set(pcm);
+     buffers.set(kind,buffer);
+   }
+   return buffer;
+ }
+ function startVoice(buffer){
+   const v=context.createBufferSource();
+   try{
+     v.buffer=buffer;v.connect(master);voices.add(v);
+     v.onended=()=>{voices.delete(v);try{v.disconnect();}catch{}};
+     v.start();
+   }catch(error){v.onended=null;voices.delete(v);try{v.disconnect();}catch{}throw error;}
+ }
  function play(kind){
    if(!enabled||paused||volume===0||context?.state!=='running'){muted++;return;}
    if(voices.size>=MAX_VOICES){dropped++;return;}
-   let v=null;
+   let sampled=false;
    try{
-     if(!buffers.has(kind)){const pcm=synthCombatSound(kind,context.sampleRate),buffer=context.createBuffer(1,pcm.length,context.sampleRate);buffer.getChannelData(0).set(pcm);buffers.set(kind,buffer);}
-     v=context.createBufferSource();v.buffer=buffers.get(kind);v.connect(master);voices.add(v);
-     v.onended=()=>{voices.delete(v);try{v.disconnect();}catch{}};
-     v.start();played++;counts[kind]=(counts[kind]??0)+1;
-   }catch{if(v){voices.delete(v);try{v.disconnect();}catch{}}failure();}
+     const sample=sampleBank?.get(kind);
+     if(sample){startVoice(sample);sampled=true;}
+   }catch{} // Optional sample failures fall through to the same cue's synth.
+   try{
+     if(!sampled)startVoice(synthBuffer(kind));
+     played++;counts[kind]=(counts[kind]??0)+1;
+   }catch{failure();}
  }
  function consume(s,events){
    if(disposed||!s||!Array.isArray(events))return;
@@ -81,6 +115,7 @@ export function createCombatAudio({feelFirst=false,createContext=()=>new (global
    const n=advanceBridgeboundSignatures(signature,s,events);
    if(!n||n.gap){signature=n?.state??null;cursor=signature?.cursor??cursor;stop();return;}
    signature=n.state;
+   if(events.length===0&&n.released.length===0){cursor=n.state.cursor;return;}
    const fresh=events.filter(e=>e.runId===runId&&e.tick===s.tick&&e.eventId>cursor);
    cursor=n.state.cursor;
    // A signature replaces its originating ordinary hit sound, not a second fake hit.
@@ -91,7 +126,7 @@ export function createCombatAudio({feelFirst=false,createContext=()=>new (global
    cues.sort((a,b)=>(priority(b)-priority(a)));for(const k of cues)play(k);
  }
  function priority(k){return ['infernoFist','seismicFist','defeat'].includes(k)?3:['ward','guard','guardWard'].includes(k)?2:1;}
- function dispose(){if(disposed)return;disposed=true;enabled=false;stop();buffers.clear();try{master?.disconnect();}catch{}try{context?.close()?.catch(()=>{});}catch{}}
+ function dispose(){if(disposed)return;disposed=true;enabled=false;stop();buffers.clear();try{sampleBank?.dispose();}catch{}try{master?.disconnect();}catch{}try{context?.close()?.catch(()=>{});}catch{}}
  function diagnostics(){return {enabled,volume,unavailable,contextState:context?.state??'none',cursor,played,dropped,muted,active:voices.size,counts:{...counts}};}
  return {setEnabled,setVolume,setRun,consume,dispose,diagnostics};
 }

@@ -1,11 +1,12 @@
 // D-only visual adapter. B provides driver; C provides normalization.
  // Existing procedural presentation still owns pose rows/fatal fallback and authoritative projection.
 import * as THREE from 'three';
-export function createSkinnedHeroDecorator({cache,createDriver,normalize,createFrame=null,reduced=false}){
+export function createSkinnedHeroDecorator({cache,createDriver,normalize,createFrame=null,reduced=false,heroScale=1}){
  if(typeof createDriver!=='function'||typeof normalize!=='function')throw TypeError('Explicit animation and normalization adapters required');
+ if(!Number.isFinite(heroScale)||heroScale<.8||heroScale>1.2)throw RangeError('Invalid visual hero scale');
  return (fallback,scene)=>{
   let lease=null,driver=null,art=null,frame=null,failed=null,disposed=false,active=false,terminalFrame=null;
-  const group=new THREE.Group();group.name='g18-skinned-hero';
+  const group=new THREE.Group();group.name='g18-skinned-hero';group.scale.setScalar(heroScale);
   function drop(error){failed=String(error?.message??error);active=false;terminalFrame=null;group.visible=false;try{driver?.dispose?.();}catch{}finally{driver=null;try{art?.dispose?.();}catch{}finally{art=null;lease?.release();lease=null;}}}
   try{lease=cache.acquire();group.visible=false;scene.add(group);}
   catch(e){drop(e);}
@@ -34,6 +35,6 @@ export function createSkinnedHeroDecorator({cache,createDriver,normalize,createF
    if(!terminalFrame||terminalFrame.complete||!Number.isFinite(seconds)||seconds<=0)return false;
    try{const elapsedSeconds=terminalFrame.elapsedSeconds+Math.min(.1,seconds);const next=driver.sampleTerminal({elapsedSeconds,reducedMotion:reduced});if(!next?.terminal)throw Error('Missing skeletal terminal sample');terminalFrame=next.terminal;return true;}catch(e){drop(e);return true;}
   }
-  return {...fallback,get root(){return active?group:fallback.root;},step,advanceTerminal,hasSkeletalTerminal:()=>!!terminalFrame,reset(){frame=null;terminalFrame=null;fallback.reset();group.visible=false;active=false;try{driver?.reset?.();}catch(e){drop(e);}},dispose(){if(disposed)return;disposed=true;drop('disposed');group.removeFromParent();fallback.dispose();},diagnostics:()=>({...fallback.diagnostics(),skinned:{active,failed,terminal:terminalFrame,frameTick:frame?.tick??null,frameCursor:frame?.cursor??null,art:art?.diagnostics?.()??null,driver:driver?.diagnostics?.()??null}})};
+  return {...fallback,get root(){return active?group:fallback.root;},step,advanceTerminal,hasSkeletalTerminal:()=>!!terminalFrame,reset(){frame=null;terminalFrame=null;fallback.reset();group.visible=false;active=false;try{driver?.reset?.();}catch(e){drop(e);}},dispose(){if(disposed)return;disposed=true;drop('disposed');group.removeFromParent();fallback.dispose();},diagnostics:()=>({...fallback.diagnostics(),skinned:{active,failed,visualScale:heroScale,terminal:terminalFrame,frameTick:frame?.tick??null,frameCursor:frame?.cursor??null,art:art?.diagnostics?.()??null,driver:driver?.diagnostics?.()??null}})};
  };
 }

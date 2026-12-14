@@ -1,0 +1,7 @@
+# User-authorized combined G18 preview
+Render base c64e788779e6dbc0d42ca8385d05c8cc8e91ca338ca90491f9c9964dffa87c05
+Feel source 890d4038e6725e07dc404088558fd6fe6e077db5ec2f68663139e4a604425d9e
+Matched B source 7d48a49f5a49f727b3315234bca2c54378ae9c9643b7b3944b167f5d6f513665
+Audio source 126a43292fba13d175a8dddc8ce5b5d4b7a078b7293cddd333cffd52e8b26feb
+Old Pages 0b0e1ae07fc4236d043c9a80344a64fba146cf24b1c71fea03e35653f64388e7
+This is a personal experimental playtest, not final product acceptance. Unreviewed crawler and other Codex candidates excluded. Existing G17 and G18 builds retained.

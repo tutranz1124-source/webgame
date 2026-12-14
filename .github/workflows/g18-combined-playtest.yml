@@ -1,0 +1,98 @@
+name: G18 combined user playtest build and stage
+on:
+  push:
+    branches: [release/g18-combined-playtest-source]
+    paths: ['.github/workflows/g18-combined-playtest.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  build-stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      OLD_PAGES: '0b0e1ae07fc4236d043c9a80344a64fba146cf24b1c71fea03e35653f64388e7'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Exact SHA256 source checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" || git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/bridgebound.ts)" = a4c253bb47a82c55fda479ebffecc2bb125647539f4480a0455a57a8ec464848
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = b0ce29f939f9d692daf613906407a580f6c5442d40bde77a3a284127f23e94bd
+          test "$(git rev-parse HEAD:bridgebound/world-pins/g18-reforged-crossing.mjs)" = 06111594d633c645098b4650f8946b5217d5bd62cc166988d016cd6b630c19d3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: g18-c-lossless-knight-candidate
+          run-id: '49246254173'
+          github-token: ${{ github.token }}
+          path: bridgebound/g18-local-assets
+      - name: Verify curated assets
+        run: |
+          cd bridgebound/g18-local-assets
+          echo 'e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a  Knight.glb' | sha256sum -c -
+          echo 'ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629  LICENSE.txt' | sha256sum -c -
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: node --experimental-strip-types --test bridgebound/g18-impact-vfx.test.mjs bridgebound/g18-render-scale.test.mjs bridgebound/combat-audio.test.mjs bridgebound/g18-local-impact-bank.test.mjs
+      - run: node --experimental-strip-types scripts/g18-user-feel-core.mjs
+      - run: npx vite build --config vite.g18.config.mjs
+      - run: node scripts/g18-d-build-check.mjs
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/g18-user-feel-browser.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g18-combined-user-playtest
+          path: dist-g18/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Stage new playtest while retaining all previous builds
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/pages"
+          git -C "$RUNNER_TEMP/pages" init --object-format=sha256
+          git -C "$RUNNER_TEMP/pages" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -C "$RUNNER_TEMP/pages" -c protocol.version=2 fetch --no-tags --depth=1 origin "$OLD_PAGES"
+          test "$(git -C "$RUNNER_TEMP/pages" rev-parse FETCH_HEAD)" = "$OLD_PAGES"
+          git -C "$RUNNER_TEMP/pages" checkout --detach FETCH_HEAD
+          test -f "$RUNNER_TEMP/pages/.nojekyll"
+          test ! -e "$RUNNER_TEMP/pages/playtest/g18-combined"
+          mkdir -p "$RUNNER_TEMP/pages/playtest/g18-combined"
+          cp -a dist-g18/. "$RUNNER_TEMP/pages/playtest/g18-combined/"
+          cd "$RUNNER_TEMP/pages"
+          python3 - <<'PY'
+          import json,os,pathlib,hashlib
+          dest=pathlib.Path('playtest/g18-combined')
+          assert (dest/'bridgebound/g18-reforged-review.html').is_file()
+          glbs=list(dest.rglob('*.glb'))
+          assert len(glbs)==1 and hashlib.sha256(glbs[0].read_bytes()).hexdigest()=='e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a'
+          assert sum(p.stat().st_size for p in dest.rglob('*') if p.is_file())<=25*1024*1024
+          files={str(p.relative_to(dest)):hashlib.sha256(p.read_bytes()).hexdigest() for p in dest.rglob('*') if p.is_file()}
+          (dest/'CANDIDATE.json').write_text(json.dumps({'source':os.environ['GITHUB_SHA'],'workflowRun':int(os.environ['GITHUB_RUN_ID']),'status':'user-authorized experimental playtest; performance and human acceptance not established','files':files},indent=2))
+          p=pathlib.Path('index.html')
+          old=p.read_text()
+          assert '</header>' in old
+          card='<section><h2>G18 — Combined Reforged Playtest</h2><p>New integrated gameplay tuning, 95% Knight scale, contact animation, rendering and audio resilience. Experimental; performance and visual acceptance remain open.</p><a href="./playtest/g18-combined/bridgebound/g18-reforged-review.html?feel=1">Play latest G18</a></section>'
+          p.write_text(old.replace('</header>','</header>'+card,1))
+          v=pathlib.Path('VERSION.txt')
+          v.write_text('G18 combined personal playtest\nSource: '+os.environ['GITHUB_SHA']+'\nCI: '+os.environ['GITHUB_RUN_ID']+'\nParent Pages: '+os.environ['OLD_PAGES']+'\n\n'+v.read_text())
+          PY
+          git add -A
+          git diff --cached --check -- index.html VERSION.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          tree=$(git write-tree)
+          commit=$(printf 'deploy: stage combined G18 personal playtest\n' | git commit-tree "$tree" -p "$OLD_PAGES")
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" push origin "$commit:refs/heads/release/g18-combined-pages-preview"
+          echo "Staged $commit"
