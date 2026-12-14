@@ -54,7 +54,7 @@ export function createReforgedImpacts(T,scene,{reduced=false,deferDraw=false}={}
  function setQuality(q){if(!['standard','light'].includes(q))throw RangeError('Unknown VFX quality');if(q===quality)return;quality=q;if(rows.length)invalidate();}
  function update(s,events){
   if(disposed)throw Error('VFX disposed');
-  if(s.runId!==runId){reset();runId=s.runId;}
+  if(s.runId!==runId){reset();runId=s.runId;if(s.checkpointRestored&&events.length===0)tick=s.tick-1;}
   if(s.tick===tick){if(events.some(e=>e.runId!==runId||e.tick!==tick||e.eventId>cursor))throw Error('VFX replay gap');return;}
   if(s.tick!==tick+1)throw Error('VFX tick gap');
   let next=cursor;
