@@ -46,9 +46,34 @@ function reviewArchitectureBatch(s,world,quality){
   world.group.add(batch);
  }
 }
+// Compare the single-channel texture against the former RGBA height texture
+// using the same actual source heights, sampler, material and camera.
+function reviewReliefPacking(s,mat,quality){
+ const packed=mat.bumpMap;
+ if(!packed)return null;
+ const {data,width,height}=packed.image;
+ assert(packed.format===THREE.RedFormat&&packed.type===THREE.UnsignedByteType&&data.byteLength===width*height,'single-channel relief '+quality);
+ assert(packed.unpackAlignment===1,'relief unpack alignment');
+ const rgba=new Uint8Array(width*height*4);
+ for(let i=0;i<data.length;i++){rgba[i*4]=rgba[i*4+1]=rgba[i*4+2]=data[i];rgba[i*4+3]=255;}
+ const prior=new THREE.DataTexture(rgba,width,height,THREE.RGBAFormat,packed.type);
+ for(const key of ['colorSpace','wrapS','wrapT','magFilter','minFilter','generateMipmaps','unpackAlignment','flipY','anisotropy'])prior[key]=packed[key];
+ prior.needsUpdate=true;
+ const canvas=document.createElement('canvas');canvas.width=render.domElement.width;canvas.height=render.domElement.height;
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});assert(ctx,'relief pixel comparison context');
+ const capture=()=>{render.render(s,camera);ctx.drawImage(render.domElement,0,0);return ctx.getImageData(0,0,canvas.width,canvas.height).data;};
+ try{
+  const current=capture();mat.bumpMap=prior;mat.needsUpdate=true;
+  const previous=capture();let sum=0,changed=0;
+  for(let i=0;i<current.length;i+=4){let max=0;for(let c=0;c<3;c++){const d=Math.abs(current[i+c]-previous[i+c]);sum+=d;max=Math.max(max,d);}if(max>3)changed++;}
+  const meanRgbDelta=sum/(canvas.width*canvas.height*3),changedPixelFraction=changed/(canvas.width*canvas.height);
+  assert(meanRgbDelta<=.25&&changedPixelFraction<=.005,'relief visual parity '+quality+' '+meanRgbDelta+' '+changedPixelFraction);
+  return {priorReliefBytes:rgba.byteLength,packedReliefBytes:data.byteLength,meanRgbDelta,changedPixelFraction};
+ }finally{mat.bumpMap=packed;mat.needsUpdate=true;prior.dispose();}
+}
 function reviewQuality(snap,images){
  const reports=[],matrix=new THREE.Matrix4(),box=new THREE.Box3(),unit=new THREE.Box3(new THREE.Vector3(-.5,-.5,-.5),new THREE.Vector3(.5,.5,.5));
- const expected={low:[64,16384,false],medium:[128,131072,true],high:[256,524288,true]};
+ const expected={low:[64,16384,false],medium:[128,81920,true],high:[256,327680,true]};
  for(const quality of ['low','medium','high']){
   const s=scene(),world=createReforgedCrossing(s,snap.bounds,snap.g16.anchors,{quality});
   const stats=world.diagnostics(),surface=world.base.group.getObjectByName('grand-crossing-surface'),mat=surface.material;
@@ -60,6 +85,7 @@ function reviewQuality(snap,images){
   assert(stats.additionalDrawCalls===1,'quality draw budget '+quality);
   assert(stats.additionalInstances==={low:70,medium:128,high:196}[quality],'architecture instance count '+quality);
   const batchEvidence=reviewArchitectureBatch(s,world,quality);
+  const reliefEvidence=reviewReliefPacking(s,mat,quality);
   const colors=surface.geometry.getAttribute('color'),positions=surface.geometry.getAttribute('position');
   const paving=world.layout.cells.filter(c=>c.kind==='stone'),joints=world.layout.cells.filter(c=>c.kind==='joint');
   assert(stats.pavingCells===paving.length&&stats.jointCells===joints.length&&joints.length===2*paving.length,'paving cell inventory '+quality);
@@ -88,7 +114,7 @@ function reviewQuality(snap,images){
   resources.forEach(o=>o.addEventListener('dispose',()=>released++));
   world.dispose();world.dispose();
   assert(released===resources.length&&world.diagnostics().disposed,'quality resources not released exactly once');
-  reports.push({...stats,batchEvidence});
+  reports.push({...stats,batchEvidence,reliefEvidence});
  }
  assert(reports[0].archBlocks===0&&reports[1].archBlocks>0&&reports[2].archBlocks>reports[1].archBlocks,'arcade quality progression');
  assert(reports[0].additionalInstances<reports[1].additionalInstances&&reports[1].additionalInstances<reports[2].additionalInstances,'architecture quality progression');

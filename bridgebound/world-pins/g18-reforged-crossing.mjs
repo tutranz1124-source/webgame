@@ -10,7 +10,7 @@ const profiles=Object.freeze({
 });
 
 function stoneTextures(profile,own){
- const n=profile.resolution,data=new Uint8Array(n*n*4),relief=profile.bump?new Uint8Array(n*n*4):null;
+ const n=profile.resolution,data=new Uint8Array(n*n*4),relief=profile.bump?new Uint8Array(n*n):null;
  let seed=0x18c0ffee;
  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
  // Periodic lattice avoids a hard discontinuity at repeated UV boundaries.
@@ -22,10 +22,11 @@ function stoneTextures(profile,own){
   const i=(y*n+x)*4,g=grain(x,y),fine=random(),pit=fine<.025?8:0;
   const c=Math.round(214+g*23+fine*5-pit);
   data[i]=c;data[i+1]=Math.max(0,c-2);data[i+2]=Math.max(0,c-4);data[i+3]=255;
-  if(relief){const h=Math.round(118+g*38+fine*6-pit);relief[i]=relief[i+1]=relief[i+2]=h;relief[i+3]=255;}
+  if(relief)relief[y*n+x]=Math.round(118+g*38+fine*6-pit);
  }
- function texture(bytes,colorSpace){const t=own(new THREE.DataTexture(bytes,n,n,THREE.RGBAFormat));t.colorSpace=colorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return t;}
- return {map:texture(data,THREE.SRGBColorSpace),bumpMap:relief?texture(relief,THREE.NoColorSpace):null,bytes:data.byteLength+(relief?.byteLength??0)};
+ function texture(bytes,colorSpace,format=THREE.RGBAFormat){const t=own(new THREE.DataTexture(bytes,n,n,format));t.colorSpace=colorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return t;}
+ return {map:texture(data,THREE.SRGBColorSpace),// Three r180 bump shader samples only .x; retain the same height in R8.
+ bumpMap:relief?texture(relief,THREE.NoColorSpace,THREE.RedFormat):null,bytes:data.byteLength+(relief?.byteLength??0)};
 }
 
 export function createReforgedCrossing(scene,bounds,anchors,{quality='medium'}={}){
