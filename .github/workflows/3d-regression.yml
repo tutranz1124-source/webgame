@@ -3,7 +3,7 @@ name: 3D regression gate
 on:
   push:
     branches:
-      - dev/g15-b-arsenal-skill-animation-full-review
+      - dev/g17-b-support-transfer-review
   workflow_dispatch:
 
 permissions:
@@ -61,93 +61,81 @@ jobs:
           actual="$(git rev-parse HEAD)"
           echo "Expected checkout: $GITHUB_SHA; actual: $actual"
           test "$actual" = "$GITHUB_SHA"
-      - name: Verify pinned owner candidate source parity
-        if: github.ref == 'refs/heads/dev/g15-b-arsenal-skill-animation-full-review'
+      - name: Verify exact B source and isolated A/C diagnostic pins
         shell: bash
         env:
-          B_SOURCE: '87b18b5b2d73938bc0b13a7bfcf4d92416e95df2ebd5e3c2d40070a9fa8467b0'
+          B_SOURCE: '0d2677153c5cfa5d30775b37aa041c6b88e3ffdf798c1cd02f73b20fe1d687c8'
+          A_SOURCE: 'b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970'
+          C_SOURCE: '12bf07e3c16df3bdd2e5c5c02e4bb0f0e5516187c33e42142f5a40586b2938d5'
         run: |
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
-          test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
-          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)src/core/bridgebound.ts' ':(exclude)src/core/bridgebound-weapon-roster.ts' ':(exclude)src/core/bridgebound-weapon-skills.ts'
-          test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = '5ccf06006bc204832ea184875a8209c985f743392146a40a0550218fc19e462b'
-          test "$(git rev-parse HEAD:src/core/feasibility.ts)" = '58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a'
-          test "$(git rev-parse HEAD:src/core/bridgebound-weapon-roster.ts)" = '6f3461b8d6e9de51b4491e11b4e485892227de2654f10f692e3aa56f256a08aa'
-          test "$(git rev-parse HEAD:src/core/bridgebound-weapon-skills.ts)" = '495dcfd08c017aade62004fe02dbea6460bffc7e35e2020317fbc99ff74cb928'
-          echo "Exact B source and isolated A29/A45 dependency blobs verified"
+          format="$(git rev-parse --show-object-format)"
+          fetch_pin() {
+            local name="$1" pin="$2" target="$RUNNER_TEMP/g17-b-pin-$1"
+            git init --object-format="$format" "$target"
+            git -C "$target" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+            git -C "$target" -c protocol.version=2 fetch --no-tags --depth=1 origin "$pin"
+            test "$(git -C "$target" rev-parse FETCH_HEAD)" = "$pin"
+            git -C "$target" checkout --detach FETCH_HEAD
+          }
+          fetch_pin b "$B_SOURCE"
+          fetch_pin a "$A_SOURCE"
+          fetch_pin c "$C_SOURCE"
+          git ls-tree -r HEAD | awk -F '\t' '$2 != ".github/workflows/3d-regression.yml"' > "$RUNNER_TEMP/g17-review-tree"
+          git -C "$RUNNER_TEMP/g17-b-pin-b" ls-tree -r "$B_SOURCE" | awk -F '\t' '$2 != ".github/workflows/3d-regression.yml"' > "$RUNNER_TEMP/g17-source-tree"
+          diff -u "$RUNNER_TEMP/g17-source-tree" "$RUNNER_TEMP/g17-review-tree"
+          dir="$RUNNER_TEMP/g16-contact-diagnostic"
+          git -C "$RUNNER_TEMP/g17-b-pin-a" worktree add --detach "$dir" "$A_SOURCE"
+          git -C "$RUNNER_TEMP/g17-b-pin-c" archive "$C_SOURCE" experiments/three-lab | tar -x -C "$dir"
+          git -C "$RUNNER_TEMP/g17-b-pin-b" archive "$B_SOURCE" experiments/three-lab/creature/animation experiments/three-lab/ik.mjs experiments/three-lab/creature/g17-b-feel-first.fixture.mjs experiments/three-lab/creature/g17-b-feel-review.html experiments/three-lab/creature/g17-b-feel-capture.fixture.mjs | tar -x -C "$dir"
+          git -C "$dir" diff --exit-code -- src/core package.json package-lock.json
+          echo "Exact A core and C art with B animation overlay only; no owner adoption or deployment."
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Inspect committed lockfile
-        id: lock
+      - name: Install isolated locked dependencies
+        run: |
+          cd "$RUNNER_TEMP/g16-contact-diagnostic"
+          npm ci --no-audit --no-fund
+      - name: Actual G17 paired starter feel replay
         shell: bash
         run: |
-          if git ls-files --error-unmatch package-lock.json >/dev/null 2>&1 && test -f package-lock.json; then
-            echo "committed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "committed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::No committed lockfile. Bootstrap is diagnostic only."
-          fi
-      - name: Resolve initial lockfile
-        if: steps.lock.outputs.committed == 'false'
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Export candidate lockfile for review
-        if: steps.lock.outputs.committed == 'false'
-        uses: actions/upload-artifact@v4
-        with:
-          name: candidate-package-lock
-          path: package-lock.json
-          if-no-files-found: error
-          retention-days: 7
-      - name: Install locked dependencies
-        run: npm ci --no-audit --no-fund
-      - name: TypeScript
-        run: npm run typecheck
-      - name: G15 actual A22 advanced warrior and inherited synthetic presentation
-        if: github.ref == 'refs/heads/dev/g15-b-arsenal-skill-animation-full-review'
-        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-combo-rhythm.test.mjs experiments/three-lab/creature/g15-bridgebound-impact-pairs.test.mjs experiments/three-lab/creature/g15-bridgebound-gauntlet-weighted.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-locomotion.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-footwork.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-attack-turn.test.mjs experiments/three-lab/creature/g15-bridgebound-advanced-warrior.test.mjs experiments/three-lab/creature/g15-bridgebound-advanced-warrior.fixture.mjs experiments/three-lab/creature/g15-bridgebound-warrior-gait.test.mjs experiments/three-lab/creature/g15-bridgebound-warrior-gait.fixture.mjs experiments/three-lab/creature/g15-bridgebound-arsenal-pose.test.mjs experiments/three-lab/creature/g15-bridgebound-arsenal-pose.fixture.mjs experiments/three-lab/creature/g15-bridgebound-arsenal-kinematics.test.mjs experiments/three-lab/creature/g15-bridgebound-arsenal-kinematics.fixture.mjs experiments/three-lab/creature/g15-bridgebound-arsenal-skill-animation.test.mjs experiments/three-lab/creature/g15-bridgebound-arsenal-skill-animation.fixture.mjs
-      - name: Native gameplay regression
-        run: npm test
-      - name: Native 3D and engine regression
-        run: npm run test:3d
-      - name: Required combined B/D contract
-        if: github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
-        run: npm run test:3d:integration
-      - name: Production build
-        run: npm run build
-      - name: Deterministic gameplay smoke
-        if: github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
-        run: |
+          set +e
+          (cd "$RUNNER_TEMP/g16-contact-diagnostic" && node --experimental-strip-types --test experiments/three-lab/creature/g17-b-feel-first.fixture.mjs)
+          status=$?
+          set -e
           mkdir -p preview
-          node --experimental-strip-types scripts/balance-probe.mjs 60 ranged-xp-only > preview/probe-a.json
-          node --experimental-strip-types scripts/balance-probe.mjs 60 ranged-xp-only > preview/probe-b.json
-          cmp preview/probe-a.json preview/probe-b.json
-          node --experimental-strip-types scripts/balance-probe.mjs 180 experimental-ecosystem > preview/ecosystem-a.json
-          node --experimental-strip-types scripts/balance-probe.mjs 180 experimental-ecosystem > preview/ecosystem-b.json
-          cmp preview/ecosystem-a.json preview/ecosystem-b.json
-      - name: Install browser
-        if: github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
-        run: npm exec -- playwright install --with-deps chromium
-      - name: Browser acceptance
-        if: github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
-        run: npm run test:browser
+          if test -f "$RUNNER_TEMP/g16-contact-diagnostic/preview/g17-b-feel-metrics.json"; then
+            cp "$RUNNER_TEMP/g16-contact-diagnostic/preview/"g17-b-feel-*.json preview/
+          fi
+          git -C "$RUNNER_TEMP/g16-contact-diagnostic" diff --exit-code -- src/core
+          exit "$status"
+      - name: Install chromium for actual WebGL comparison
+        run: |
+          cd "$RUNNER_TEMP/g16-contact-diagnostic"
+          npx playwright install --with-deps chromium
+      - name: Record actual 25-second paired animation playback
+        shell: bash
+        run: |
+          set -e
+          dir="$RUNNER_TEMP/g16-contact-diagnostic"
+          (
+            cd "$dir"
+            npm run dev -- --port 4174 > "$RUNNER_TEMP/g17-b-vite.log" 2>&1 &
+            server=$!
+            trap 'kill "$server" 2>/dev/null || true' EXIT
+            for i in {1..50}; do
+              if curl -fsS http://127.0.0.1:4174/experiments/three-lab/creature/g17-b-feel-review.html >/dev/null; then break; fi
+              sleep 1
+            done
+            curl -fsS http://127.0.0.1:4174/experiments/three-lab/creature/g17-b-feel-review.html >/dev/null
+            node experiments/three-lab/creature/g17-b-feel-capture.fixture.mjs
+          )
+          cp -r "$dir/preview/g17-b-feel-video" preview/
       - name: Export diagnostic evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: g03-validation
+          name: g17-b-support-transfer
           path: preview/
-          if-no-files-found: ignore
+          if-no-files-found: warn
           retention-days: 7
-      - name: Verify release reproducibility
-        shell: bash
-        env:
-          LOCK_COMMITTED: ${{ steps.lock.outputs.committed }}
-        run: |
-          test -f dist/index.html
-          if [ "$LOCK_COMMITTED" != true ]; then
-            echo "::error::Commit the reviewed candidate lockfile and rerun. Diagnostic build is not a release gate pass."
-            exit 1
-          fi
-          git diff --exit-code -- package.json package-lock.json
-
