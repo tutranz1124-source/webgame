@@ -3,18 +3,22 @@
 import {solveTwoLink} from '../ik.mjs';
 const channels=['brace','armRaise','slamDrive','recoveryExposure','stagger','step'];
 const phases=new Set(['idle','move','waiting','windup','contact','followThrough','recovery','stagger']);
-export function createBridgeboundStoneback(THREE){
+// Explicit art selection only; no HP, phase, difficulty or Guardian inference.
+export const STONEBACK_ART_PROFILES=Object.freeze(['classic','guardianForged']);
+export function createBridgeboundStoneback(THREE,{profile='classic'}={}){
+ if(!STONEBACK_ART_PROFILES.includes(profile))throw new RangeError('Unknown Stoneback art profile');
+ const guardian=profile==='guardianForged';
  const root=new THREE.Group(),owned=[];root.name='bridgebound-stoneback';root.visible=false;let disposed=false;
  const own=r=>(owned.push(r),r);
  function dispose(){if(disposed)return;disposed=true;root.removeFromParent();root.clear();for(const r of owned)r.dispose();}
  try{
   // Original mineral/forged-metal palette. Faceted surfaces use existing
   // geometry; shared materials retain the original per-actor resource budget.
-  const stone=own(new THREE.MeshStandardMaterial({color:0x84917c,roughness:.93,flatShading:true}));
-  const plate=own(new THREE.MeshStandardMaterial({color:0x50677a,roughness:.63,metalness:.18,flatShading:true}));
-  const edge=own(new THREE.MeshStandardMaterial({color:0xd3a35b,roughness:.72,metalness:.1,flatShading:true}));
-  const flesh=own(new THREE.MeshStandardMaterial({color:0x685044,roughness:.94}));
-  const eye=own(new THREE.MeshStandardMaterial({color:0xffce80,roughness:.6}));
+  const stone=own(new THREE.MeshStandardMaterial({color:guardian?0x4d5669:0x84917c,roughness:.93,flatShading:true}));
+  const plate=own(new THREE.MeshStandardMaterial({color:guardian?0x283945:0x50677a,roughness:.63,metalness:.18,flatShading:true}));
+  const edge=own(new THREE.MeshStandardMaterial({color:guardian?0xd6a34b:0xd3a35b,roughness:.72,metalness:.1,flatShading:true}));
+  const flesh=own(new THREE.MeshStandardMaterial({color:guardian?0x554044:0x685044,roughness:.94}));
+  const eye=own(new THREE.MeshStandardMaterial({color:guardian?0xffad54:0xffce80,roughness:.6,emissive:guardian?0x8c3908:0x000000,emissiveIntensity:guardian?.65:0}));
   // All materials are per instance, shared only by this actor's meshes.
   const materials=[stone,plate,edge,flesh,eye];
   function opacity(value){for(const mat of materials){const transparent=value<1;if(mat.transparent!==transparent){mat.transparent=transparent;mat.needsUpdate=true;}mat.opacity=value;mat.depthWrite=!transparent;}}
@@ -23,10 +27,10 @@ export function createBridgeboundStoneback(THREE){
   // radius to 2.08 at a solved foot center of 2.4 above the floor.
   const shinRod=own(new THREE.CylinderGeometry(.65,1,1,10));
   const mesh=(g,m,name,scale)=>{const o=new THREE.Mesh(g,m);o.name='stoneback-'+name;o.scale.set(...scale);root.add(o);return o;};
-  const torso=mesh(rock,stone,'torso',[11,10,9]),shell=mesh(rock,plate,'carapace',[12,9,9.5]),head=mesh(rock,stone,'head',[5.6,4.5,5.8]);
-  const brow=mesh(rock,plate,'brow',[5.8,2.1,3.8]);
+  const torso=mesh(rock,stone,'torso',[11,10,9]),shell=mesh(rock,plate,'carapace',guardian?[12,9,8.5]:[12,9,9.5]),head=mesh(rock,stone,'head',[5.6,4.5,5.8]);
+  const brow=mesh(rock,plate,'brow',guardian?[5.8,2.1,3.2]:[5.8,2.1,3.8]);
   const eyes=[-1,1].map(i=>mesh(ball,eye,'eye-'+i,[.85,.55,.55]));
-  const ridges=[-1,0,1].map(i=>mesh(rock,edge,'ridge-'+i,[2.3,2.5,3.8]));
+  const ridges=[-1,0,1].map(i=>mesh(rock,edge,'ridge-'+i,guardian?(i===0?[1.8,4.6,2.8]:[1.8,3.2,2.8]):[2.3,2.5,3.8]));
   const arms=[-1,1].map(side=>({side,upper:mesh(rod,flesh,'arm-'+side+'-upper',[1,1,1]),lower:mesh(rod,stone,'arm-'+side+'-lower',[1,1,1]),joint:mesh(ball,stone,'arm-'+side+'-joint',[3.3,3.3,3.3]),shoulder:mesh(rock,plate,'arm-'+side+'-shoulder',[4.5,5.1,4.8]),fist:mesh(rock,plate,'arm-'+side+'-fist',[4.3,3.5,4.5])}));
   const legs=[-1,1].map(side=>({side,upper:mesh(rod,flesh,'leg-'+side+'-upper',[1,1,1]),lower:mesh(shinRod,stone,'leg-'+side+'-lower',[1,1,1]),joint:mesh(ball,stone,'leg-'+side+'-joint',[2.7,2.7,2.7]),foot:mesh(rock,plate,'leg-'+side+'-foot',[4.2,2.4,5.1])}));
   const up=new THREE.Vector3(0,1,0),a=new THREE.Vector3(),b=new THREE.Vector3(),d=new THREE.Vector3();
@@ -138,6 +142,6 @@ export function createBridgeboundStoneback(THREE){
    root.position.y-=low;root.updateMatrixWorld(true);opacity(1-death.deathFade);
    return true;
   }
-  return {root,update,updateIngress,updateReaction,updateDeath,dispose};
+  return {root,profile,update,updateIngress,updateReaction,updateDeath,dispose};
  }catch(e){dispose();throw e;}
 }
