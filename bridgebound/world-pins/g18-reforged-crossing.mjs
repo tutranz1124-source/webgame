@@ -101,13 +101,22 @@ export function createReforgedCrossing(scene,bounds,anchors,{quality='medium'}={
    }
   }
   const box=own(new THREE.BoxGeometry(1,1,1)),tmp=new THREE.Object3D();
+  // Same opaque material properties, original linear colors and matrix order.
+  // Consolidate the three exterior batches without dropping any architecture.
+  const palette={stone:0x4c5459,trim:0x84745d,ruin:0x303b45};
+  const count=Object.values(groups).reduce((n,rows)=>n+rows.length,0);
+  const mat=own(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.95}));
+  const mesh=own(new THREE.InstancedMesh(box,mat,count));mesh.name='reforged-architecture';
+  const color=new THREE.Color();let index=0;
   for(const [part,rows] of Object.entries(groups)){
-   if(!rows.length)continue;
-   const mat=own(new THREE.MeshStandardMaterial({color:{stone:0x4c5459,trim:0x84745d,ruin:0x303b45}[part],roughness:.95}));
-   const mesh=own(new THREE.InstancedMesh(box,mat,rows.length));mesh.name='reforged-'+part;
-   rows.forEach((r,i)=>{tmp.position.set(r.x,r.y,r.z);tmp.rotation.set(0,0,r.rotation);tmp.scale.set(r.w,r.h,r.d);tmp.updateMatrix();mesh.setMatrixAt(i,tmp.matrix);});
-   mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingBox();mesh.computeBoundingSphere();group.add(mesh);
+   color.setHex(palette[part]);
+   for(const r of rows){
+    tmp.position.set(r.x,r.y,r.z);tmp.rotation.set(0,0,r.rotation);tmp.scale.set(r.w,r.h,r.d);tmp.updateMatrix();
+    mesh.setMatrixAt(index,tmp.matrix);mesh.setColorAt(index,color);index++;
+   }
   }
+  mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
+  mesh.computeBoundingBox();mesh.computeBoundingSphere();group.add(mesh);
   scene.add(group);return Object.freeze({group,base,layout:base.layout,dispose,diagnostics:()=>({area:base.layout.area,anchors:base.layout.entries.length,additionalInstances:Object.values(groups).reduce((n,g)=>n+g.length,0),additionalDrawCalls:group.children.length,textureBytes:textures.bytes,textureResolution:profile.resolution,bump:profile.bump,archBlocks,pavingCells,jointCells,quality,disposed})});
  }catch(e){dispose();throw e;}
 }

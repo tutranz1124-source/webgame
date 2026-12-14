@@ -12,6 +12,40 @@ const camera=new THREE.PerspectiveCamera(40,960/540,1,3000);
 function scene(){const s=new THREE.Scene();s.background=new THREE.Color(0x1b232d);s.fog=new THREE.FogExp2(0x1b232d,.0017);s.add(new THREE.HemisphereLight(0xd5eaff,0x514039,2.1));const key=new THREE.DirectionalLight(0xffe4c4,2.6);key.position.set(100,180,60);s.add(key);return s;}
 const weapons={warGauntlets:'Unarmed_Melee_Attack_Punch_A',dualBlades:'Dualwield_Melee_Attack_Slice',claws:'1H_Melee_Attack_Slice_Diagonal'};
 function draw(s){render.render(s,camera);return render.domElement.toDataURL('image/png');}
+// Reconstruct the prior three-material split with identical geometry and colors.
+function reviewArchitectureBatch(s,world,quality){
+ const batch=world.group.getObjectByName('reforged-architecture'),matrix=new THREE.Matrix4(),color=new THREE.Color();
+ assert(batch?.isInstancedMesh&&batch.instanceColor?.count===batch.count,'missing architecture instance colors');
+ const palette=[0x4c5459,0x84745d,0x303b45].map(hex=>new THREE.Color(hex)),parts=palette.map(()=>[]);
+ for(let i=0;i<batch.count;i++){
+  batch.getColorAt(i,color);const p=palette.findIndex(c=>Math.abs(c.r-color.r)<1e-6&&Math.abs(c.g-color.g)<1e-6&&Math.abs(c.b-color.b)<1e-6);
+  assert(p>=0,'unexpected architecture palette');batch.getMatrixAt(i,matrix);parts[p].push(matrix.clone());
+ }
+ assert(parts.every(p=>p.length>0),'missing architecture color group');
+ const canvas=document.createElement('canvas');canvas.width=render.domElement.width;canvas.height=render.domElement.height;
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});assert(ctx,'pixel comparison context');
+ const capture=()=>{render.render(s,camera);ctx.drawImage(render.domElement,0,0);return {pixels:ctx.getImageData(0,0,canvas.width,canvas.height).data,calls:render.info.render.calls,triangles:render.info.render.triangles};};
+ const combined=capture(),split=[];
+ try{
+  batch.removeFromParent();
+  for(let i=0;i<parts.length;i++){
+   const mat=new THREE.MeshStandardMaterial({color:palette[i],roughness:.95}),m=new THREE.InstancedMesh(batch.geometry,mat,parts[i].length);
+   split.push(m);parts[i].forEach((v,j)=>m.setMatrixAt(j,v));m.instanceMatrix.needsUpdate=true;m.computeBoundingBox();m.computeBoundingSphere();world.group.add(m);
+  }
+  const previous=capture();let sum=0,changed=0;
+  for(let i=0;i<combined.pixels.length;i+=4){
+   let max=0;for(let c=0;c<3;c++){const d=Math.abs(combined.pixels[i+c]-previous.pixels[i+c]);sum+=d;max=Math.max(max,d);}if(max>3)changed++;
+  }
+  const meanRgbDelta=sum/(canvas.width*canvas.height*3),changedPixelFraction=changed/(canvas.width*canvas.height);
+  assert(previous.calls-combined.calls===2,'actual architecture draw savings '+quality);
+  assert(previous.triangles===combined.triangles,'architecture triangle parity '+quality);
+  assert(meanRgbDelta<=.25&&changedPixelFraction<=.005,'architecture visual parity '+quality+' '+meanRgbDelta+' '+changedPixelFraction);
+  return {previousCalls:previous.calls,combinedCalls:combined.calls,triangles:combined.triangles,meanRgbDelta,changedPixelFraction,colorCounts:parts.map(p=>p.length)};
+ }finally{
+  for(const m of split){m.removeFromParent();m.material.dispose();m.dispose();}
+  world.group.add(batch);
+ }
+}
 function reviewQuality(snap,images){
  const reports=[],matrix=new THREE.Matrix4(),box=new THREE.Box3(),unit=new THREE.Box3(new THREE.Vector3(-.5,-.5,-.5),new THREE.Vector3(.5,.5,.5));
  const expected={low:[64,16384,false],medium:[128,131072,true],high:[256,524288,true]};
@@ -23,7 +57,9 @@ function reviewQuality(snap,images){
   assert(stats.textureResolution===resolution&&stats.textureBytes===bytes&&stats.bump===bump,'quality texture budget '+quality);
   assert(mat.map.image.width===resolution&&Boolean(mat.bumpMap)===bump,'actual texture profile '+quality);
   assert(!bump||mat.bumpMap.colorSpace===THREE.NoColorSpace,'relief map must be linear data');
-  assert(stats.additionalDrawCalls<=3,'quality draw budget '+quality);
+  assert(stats.additionalDrawCalls===1,'quality draw budget '+quality);
+  assert(stats.additionalInstances==={low:70,medium:128,high:196}[quality],'architecture instance count '+quality);
+  const batchEvidence=reviewArchitectureBatch(s,world,quality);
   const colors=surface.geometry.getAttribute('color'),positions=surface.geometry.getAttribute('position');
   const paving=world.layout.cells.filter(c=>c.kind==='stone'),joints=world.layout.cells.filter(c=>c.kind==='joint');
   assert(stats.pavingCells===paving.length&&stats.jointCells===joints.length&&joints.length===2*paving.length,'paving cell inventory '+quality);
@@ -52,7 +88,7 @@ function reviewQuality(snap,images){
   resources.forEach(o=>o.addEventListener('dispose',()=>released++));
   world.dispose();world.dispose();
   assert(released===resources.length&&world.diagnostics().disposed,'quality resources not released exactly once');
-  reports.push(stats);
+  reports.push({...stats,batchEvidence});
  }
  assert(reports[0].archBlocks===0&&reports[1].archBlocks>0&&reports[2].archBlocks>reports[1].archBlocks,'arcade quality progression');
  assert(reports[0].additionalInstances<reports[1].additionalInstances&&reports[1].additionalInstances<reports[2].additionalInstances,'architecture quality progression');
