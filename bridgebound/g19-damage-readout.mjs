@@ -1,0 +1,61 @@
+// G19 presentation only: authoritative damage receipts, bounded readout, active ticks.
+export const DAMAGE_READOUT_CAP=12;
+export const DAMAGE_READOUT_TICKS=36;
+const finite=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y);
+export function createDamageReadout(){
+ let runId=null,tick=-1,cursor=0,lastIncoming=-Infinity,rows=[];
+ function reset(s){runId=s.runId;tick=s.tick;cursor=0;lastIncoming=-Infinity;rows.length=0;}
+ function consume(s,events){
+  if(s.runId!==runId)throw Error('Damage readout run mismatch');
+  if(s.tick===tick){if(events.some(e=>e.runId!==runId||e.tick!==tick||e.eventId>cursor))throw Error('Damage readout replay gap');return;}
+  if(s.tick!==tick+1)throw Error('Damage readout tick gap');
+  let next=cursor;for(const e of events)if(e.runId!==runId||e.tick!==s.tick||e.eventId!==++next)throw Error('Damage readout receipt gap');
+  tick=s.tick;cursor=next;
+  while(rows.length&&tick-rows[0].tick>=DAMAGE_READOUT_TICKS)rows.shift();
+  if(s.status!=='running'){rows.length=0;lastIncoming=-Infinity;return;}
+  for(const e of events){
+   if(e.kind!=='contact'||!['hit','fatal'].includes(e.result)||!Number.isFinite(e.hpDamage)||e.hpDamage<=0)continue;
+   const incoming=e.targetId===0&&Number.isSafeInteger(e.sourceId)&&e.sourceId>0;
+   const outgoing=e.sourceId===0&&Number.isSafeInteger(e.targetId)&&e.targetId>0;
+   if(!incoming&&!outgoing)continue;
+   if(incoming)lastIncoming=tick;
+   if(!finite(e.targetPosition))continue;
+   rows.push({eventId:e.eventId,tick,amount:e.hpDamage,x:e.targetPosition.x,z:e.targetPosition.y,incoming,fatal:e.result==='fatal'});
+   if(rows.length>DAMAGE_READOUT_CAP)rows.shift();
+  }
+ }
+ function read(){
+  const age=tick-lastIncoming;
+  return {rows:rows.map(r=>({...r,age:(tick-r.tick)/DAMAGE_READOUT_TICKS})),danger:age<18?Math.max(0,1-age/18):0};
+ }
+ return {reset,consume,read};
+}
+
+// Reuse DOM elements and one scratch vector; no extra Three.js draws or timers.
+export function createDamageOverlay(T,layer,vignette,{reduced=false}={}){
+ const nodes=Array.from({length:DAMAGE_READOUT_CAP},()=>{
+  const el=layer.ownerDocument.createElement('span');el.className='damage-number';el.hidden=true;layer.append(el);return el;
+ });
+ const v=new T.Vector3();
+ function clear(){for(const el of nodes)el.hidden=true;vignette.style.opacity='0';}
+ function draw(model,camera,enabled){
+  if(!enabled){clear();return;}
+  const {rows,danger}=model.read();
+  vignette.style.opacity=String(reduced?0:danger*.48);
+  for(let i=0;i<nodes.length;i++){
+   const el=nodes[i],r=rows[i];if(!r){el.hidden=true;continue;}
+   v.set(r.x,r.incoming?14:9,r.z).project(camera);
+   if(![v.x,v.y,v.z].every(Number.isFinite)||Math.abs(v.x)>1||Math.abs(v.y)>1||v.z< -1||v.z>1){el.hidden=true;continue;}
+   const text=(r.incoming?'−':'')+String(r.amount);
+   if(el.textContent!==text)el.textContent=text;
+   el.dataset.incoming=String(r.incoming);el.dataset.fatal=String(r.fatal);
+   el.style.left=((v.x+1)*50)+'%';el.style.top=((1-v.y)*50)+'%';
+   // Screen-relative rise, not a world/actor movement or hitbox correction.
+   el.style.transform='translate(-50%, '+(-8-(reduced?0:r.age*26))+'px)';
+   el.style.opacity=String(reduced?1:Math.min(1,(1-r.age)*2));
+   el.hidden=false;
+  }
+ }
+ function dispose(){clear();for(const el of nodes)el.remove();}
+ return {draw,clear,dispose};
+}
