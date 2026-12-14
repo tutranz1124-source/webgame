@@ -156,10 +156,11 @@ function terminalLoop(now){
 const planSelect=$('investment-plan'),elementSelect=$('investment-element');
 function renderInvestment(s){
   const p=host.diagnostics().investment;
+  if(s){setProperty(planSelect,'value',p?'technique':'off');setProperty(elementSelect,'value',p?.element??'');}
   setProperty(planSelect,'disabled',!!s);
   setProperty(elementSelect,'disabled',!!s||planSelect.value==='off');
   setProperty($('investment-stop'),'hidden',!p||s?.status!=='running');
-  setText($('investment-status'),p?'Technique active · '+(p.element??'manual element'):s?'Manual spending for this run.':'Manual spending unless you select a plan before starting.');
+  setText($('investment-status'),s?.status==='defeat'?'Run ended. Retry defaults to manual.':p?'Technique active · '+(p.element??'manual element'):s?'Manual spending for this run.':'Manual spending unless you select a plan before starting.');
 }
 planSelect.onchange=()=>{if(planSelect.value==='off')elementSelect.value='';renderInvestment(host.snapshot());};
 $('investment-stop').onclick=()=>{const s=host.snapshot();if(s)host.stopInvestment(s.runId);};
@@ -197,8 +198,8 @@ function fresh(){
 }
 renderGuide(null);updateSkills(null);updateElements(null);renderInvestment(null);
 $('start').onclick=fresh;
-$('restart').onclick=()=>{if(confirm('Discard this diagnostic run and restart?')){host.end();fresh();}};
-$('result-retry').onclick=()=>{if(result.diagnostics()?.runId===host.snapshot()?.runId&&host.snapshot()?.status==='defeat'){host.end();fresh();}};
+$('restart').onclick=()=>{if(confirm('Discard this diagnostic run and restart?')){host.end();planSelect.value='off';elementSelect.value='';fresh();}};
+$('result-retry').onclick=()=>{if(result.diagnostics()?.runId===host.snapshot()?.runId&&host.snapshot()?.status==='defeat'){host.end();planSelect.value='off';elementSelect.value='';fresh();}};
 $('pause').onclick=()=>{
   manualPaused=!manualPaused;clearMovement();host.setPause('manual',manualPaused);
   $('pause').textContent=manualPaused?'Resume':'Pause';

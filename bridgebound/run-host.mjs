@@ -17,7 +17,7 @@ export function createRunHost({onStep=()=>{},onState=()=>{},onError=()=>{}}={}){
   function publish(){onState(snapshot());}
   function running(){return !disposed&&!faulted&&run&&pauses.size===0&&snapshot().status==='running';}
   function fail(error){
-    faulted=true;purchase=null;attune=null;cancel();run?.setPaused(true);onError(error);
+    faulted=true;purchase=null;attune=null;policy=null;cancel();run?.setPaused(true);onError(error);
   }
   function schedule(){
     if(useFrames&&frame===null&&running())frame=requestAnimationFrame(loop);
