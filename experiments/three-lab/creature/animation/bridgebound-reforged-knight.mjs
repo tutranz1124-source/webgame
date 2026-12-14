@@ -14,7 +14,6 @@ const mix=(a,b,t)=>a+(b-a)*clamp(t);
 const dot=(a,b)=>a.x*b.x+a.y*b.y;
 const heading=(p)=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.hypot(p.x,p.y)>1e-8
  ? {x:p.x/Math.hypot(p.x,p.y),y:p.y/Math.hypot(p.x,p.y)}:null;
-const attackClips=new Set([clips.punchR,clips.punchL,clips.cross,clips.chop,clips.rake]);
 const contactAt=Object.freeze({[clips.punchR]:.34,[clips.punchL]:.20,[clips.cross]:.57,[clips.chop]:.36,[clips.rake]:.33});
 
 // Fractions are starting calibration from decoded source hand/socket motion, not hit geometry.
@@ -25,14 +24,13 @@ export function sampleAttack(frame){
  const index=windows.findIndex(w=>w.windowId===a.windowId);
  if(index<0)throw Error('Missing authoritative window');
  const w=windows[index],prior=windows[index-1],next=windows[index+1];
- const start=prior?Math.floor((prior.tick+w.tick)/2):a.startTick;
- const end=next?Math.floor((w.tick+next.tick)/2):a.endTick;
+ const start=prior&&a.phase==='windup'?a.phaseStartTick:prior?Math.min(w.tick-1,Math.floor((prior.tick+w.tick)/2)):a.startTick;
+ const end=next?next.tick:a.endTick;
  const clip=frame.weaponId==='warGauntlets'?(w.hand==='left'?clips.punchL:clips.punchR)
  :frame.weaponId==='dualBlades'?(index===0?clips.cross:clips.chop)
  :frame.weaponId==='claws'?clips.rake:null;
  if(!clip)throw Error('Unsupported starter');
- // Hold the first window through the midpoint if the authoritative window switches early.
- // Never place a second animation contact before its scheduled simulation tick.
+ // The window and contact tick are authoritative; the provisional recovery segment never emits a hit.
  const pivot=contactAt[clip],t=frame.tick;
  const u=t<=w.tick?mix(0,pivot,(t-start)/Math.max(1,w.tick-start))
  :mix(pivot,1,(t-w.tick)/Math.max(1,end-w.tick));
@@ -85,7 +83,7 @@ export function createReforgedKnightDriver(lease){
    hurt={tick:frame.tick,clip:d&&f.x*d.y-f.y*d.x<0?clips.hitB:clips.hitA};
   }
   let plan;
-  if(frame.hero.hp<=0){deathTick??=frame.tick;plan={clip:clips.death,u:clamp((frame.tick-deathTick)/48),mode:'death'};}
+  if(frame.hero.hp<=0){deathTick??=frame.tick;plan={clip:clips.death,u:frame.status==='running'?clamp((frame.tick-deathTick)/48):1,mode:'death'};}
   else if(frame.hero.attack)plan=sampleAttack(frame);
   else if(hurt&&frame.tick-hurt.tick<16)plan={clip:hurt.clip,u:clamp((frame.tick-hurt.tick)/15),mode:'hurt'};
   else plan=locomotion(frame,facing);
