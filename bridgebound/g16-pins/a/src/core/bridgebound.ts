@@ -1,8 +1,8 @@
 import { battlefieldBounds, clampBattlefield, normalize, STEP, type Vec, type BattlefieldBounds } from './feasibility.ts';
 import {BRIDGEBOUND_GAUNTLET_STARTER,weaponSpec,previewWeaponTargets,type WeaponId,type WeaponAttackId,type WeaponSpec} from './bridgebound-weapon-roster.ts';
-import {WEAPON_SKILL_TRIAL,WEAPON_BLEED,weaponSkillRules,type TrialWeaponId,type WeaponSkillId,type WeaponSkillRules,type WeaponOpeningProfile,WEAPON_SPECIALIZATIONS,type WeaponSpecialization,type WeaponSpecializationProfile,midgameSkillDescription} from './bridgebound-weapon-skills.ts';
+import {WEAPON_SKILL_TRIAL,WEAPON_BLEED,type TrialWeaponId,type WeaponSkillId,type WeaponSkillRules,type WeaponOpeningProfile,WEAPON_SPECIALIZATIONS,type WeaponSpecialization,type WeaponSpecializationProfile,midgameSkillDescription} from './bridgebound-weapon-skills.ts';
 
-import {GRAND_CROSSING_BOUNDS,G16_COMBAT,G16_PROFILES,G16_BLESSINGS,BLESSING_OPTIONS,g16Reach,g16Mitigation,chooseBlessing,validPolicy,validBlessing,type G16Profile,type BlessingPolicy,type BlessingOffer,type BlessingBuff,type BlessingCommand,type BlessingId} from './bridgebound-g16.ts';
+import {GRAND_CROSSING_BOUNDS,G16_COMBAT,G16_PROFILES,g16WeaponSkillRules,G16_BLESSINGS,BLESSING_OPTIONS,g16Reach,g16Mitigation,chooseBlessing,validPolicy,validBlessing,type G16Profile,type BlessingPolicy,type BlessingOffer,type BlessingBuff,type BlessingCommand,type BlessingId} from './bridgebound-g16.ts';
 
 // G15 is opt-in and does not construct or mutate a legacy run or profile.
 // All timings are integer simulation ticks; these are initial tuning hypotheses.
@@ -350,7 +350,8 @@ export class BridgeboundRun {
     this.emit({kind:'weaponSpecialized',weaponId:this.weapon.id as TrialWeaponId,specialization:this.specialization,cost:1,availableSkillPoints:this.availablePoints()});
   }
   private trialRules():WeaponSkillRules|undefined {
-    return this.weaponProgression==='skillTrial'?weaponSkillRules(this.weapon.id as TrialWeaponId,this.trialSkills,this.weaponOpening,this.specialization):undefined;
+    if(this.weaponProgression!=='skillTrial')return undefined;
+    return g16WeaponSkillRules(this.weapon.id as TrialWeaponId,this.trialSkills,this.weaponOpening,this.specialization,this.g16);
   }
   private skillAvailable(id:BridgeboundSkillId):boolean {
     return this.weapon.id==='warGauntlets'&&!this.paused&&!this.terminal&&!this.skills.has(id)&&this.availablePoints()>=BRIDGEBOUND_SKILLS[id].cost&&
