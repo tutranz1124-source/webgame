@@ -48,6 +48,11 @@ test('expanded radius clamp and motion are fixed-step, no teleport, pause freeze
    assert.ok(Math.abs(q.motion.delta.x-(q.position.x-p.x))<1e-8);assert.ok(Math.abs(q.motion.delta.y-(q.position.y-p.y))<1e-8);
   }
   assert.ok(Math.abs(run.snapshot().player.position.x-x)<1e-8);assert.ok(Math.abs(run.snapshot().player.position.y-y)<1e-8);
+  // Holding outward intent at a fully clamped corner must not rotate into a reverse step.
+  for(let i=0;i<30;i++){
+   run.step({movement:{x:dx,y:dy},autoEngage:false});const q=run.snapshot().player;
+   assert.deepEqual(q.position,{x,y});assert.deepEqual(q.motion.delta,{x:0,y:0});
+  }
  }
  run.setPaused(true);const p=run.snapshot();for(let i=0;i<100;i++)assert.deepEqual(run.step({movement:{x:1,y:0}}),[]);assert.deepEqual(run.snapshot(),p);
 });
