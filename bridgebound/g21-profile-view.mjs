@@ -13,7 +13,6 @@ export function createG21ProfileView(document,storage){
   text(by('g21-save-state'),p.error??(p.persistent?'Saved in this browser only':'Session-only profile'));
   text(by('g21-records'),'Best: '+Math.floor(p.bestTicks/60)+'s · '+p.bestXp+' XP · Evolutions '+p.evolutions.length+'/9 · Bestiary '+p.bestiary.length+'/6');
   text(by('g21-collection'),[...p.evolutions.map(id=>G21_EVOLUTIONS[id].name),...p.bestiary.map(id=>enemyNames[id])].join(' · ')||'Complete expeditions to discover entries.');
-  const selected=charm.value;
   if([...charm.options].map(o=>o.value).join('|')!==p.unlocked.join('|')){
    charm.replaceChildren();for(const id of p.unlocked){const o=document.createElement('option');o.value=id;o.textContent=G21_CHARMS[id].name;charm.append(o);}
   }
