@@ -1,86 +1,75 @@
-name: G18 B exact Claws contact acceptance
+name: G18 B 95 percent primary contact pose review
 on:
   push:
-    branches: [dev/g18-b-claws-contact-candidate]
+    branches: [dev/g18-b-scale-contact-pose]
+    paths: ['.github/workflows/g18-b-skeletal-driver.yml']
 permissions:
   contents: read
+  actions: read
 jobs:
-  actual-motion:
+  scale-contact:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
-      - name: Exact source and review-only delta
+      - name: Exact combined host, B candidate and C probe
         shell: bash
         run: |
+          set -euo pipefail
           git init --object-format=sha256 .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA"
-          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
-          git checkout --detach FETCH_HEAD
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin 2f56d0a02391795f86d98582d77ac4dddbed4e6f0c445a44de9992af2dc2e5dd
-          test "$(git rev-parse FETCH_HEAD)" = "2f56d0a02391795f86d98582d77ac4dddbed4e6f0c445a44de9992af2dc2e5dd"
-          git diff --exit-code 2f56d0a02391795f86d98582d77ac4dddbed4e6f0c445a44de9992af2dc2e5dd HEAD -- . ':(exclude).github/workflows/g18-b-skeletal-driver.yml' ':(exclude)experiments/three-lab/creature/g18-knight-motion-review.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs' ':(exclude)scripts/g18-b-compare-claw-contact.mjs'
-      - name: Exact accepted C art adopted by D (review only)
-        shell: bash
-        run: |
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin f984571a327ac5fb03f40dcbe4d66b53a8f7cdbdb701878f85eccd4436ba109e
-          test "$(git rev-parse FETCH_HEAD)" = "f984571a327ac5fb03f40dcbe4d66b53a8f7cdbdb701878f85eccd4436ba109e"
-          test "$(git rev-parse FETCH_HEAD:experiments/three-lab/creature/g18-reforged-knight-art.mjs)" = "ac9a1e7e189bd03ff23c0f20b124b65dd56f72551c0b68b81d1480158ab5e633"
-          git show "FETCH_HEAD:experiments/three-lab/creature/g18-reforged-knight-art.mjs" > "experiments/three-lab/creature/g18-reforged-knight-art.mjs"
-          test "$(git hash-object "experiments/three-lab/creature/g18-reforged-knight-art.mjs")" = "ac9a1e7e189bd03ff23c0f20b124b65dd56f72551c0b68b81d1480158ab5e633"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.16.0'
-      - run: npm ci --no-audit --no-fund
-      - name: Exact source asset, local only
-        run: |
-          mkdir -p public/g18-b-local
-          curl -fL --retry 3 --max-time 120 --max-filesize 4000000 'https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb' -o public/g18-b-local/Knight.glb
-          echo '60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168  public/g18-b-local/Knight.glb' | sha256sum -c
-      - run: node --check experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs && node --check experiments/three-lab/creature/g18-knight-motion-review.mjs
-      - run: npm run typecheck
-      - run: npx playwright install --with-deps chromium
-      - run: npx playwright install ffmpeg
-      - name: Actual skinned WebGL and tick parity
-        shell: bash
-        run: |
-          npx vite --host 127.0.0.1 --port 4173 --strictPort > /tmp/g18-b-vite.log 2>&1 &
-          server=$!
-          trap 'kill "$server" || true' EXIT
-          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:4173/experiments/three-lab/creature/g18-knight-motion-review.html >/dev/null && break; sleep 1; done
-          G18_B_MATCHED_ART=1 node scripts/g18-b-knight-motion-review.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: g18-b-knight-motion-evidence
-          path: g18-b-evidence
-          retention-days: 7
-
-  matched-host-contact:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - name: Exact D host, B baseline and candidate, C probe
-        shell: bash
-        run: |
-          git init --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" 940503e5fa43c800c56f1b57eb7cfe4ab7b369d70d6d5860c537b7633942e6c8 bc76b4a30a52641ec51e6060656b89688c0a8345e0c54d5bea7a83099eaee37b 2f56d0a02391795f86d98582d77ac4dddbed4e6f0c445a44de9992af2dc2e5dd
-          git checkout --detach 940503e5fa43c800c56f1b57eb7cfe4ab7b369d70d6d5860c537b7633942e6c8
-          test "$(git rev-parse HEAD)" = 940503e5fa43c800c56f1b57eb7cfe4ab7b369d70d6d5860c537b7633942e6c8
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" 49be462cd916466e10dd3b55741bf0b40b448f5401eb938c1a253a66cea661cc 906a8647ced211677c6fc5d91ab8db2a7488a24c5a7d5016fd5eaeb552504b2e 77a88d1292bbc6dcaa5944b8b7c258bc4a381b0b3bc098f664d8393103430326 0d97aa4a0be62d1be8edea2cdc67c15a80282d6ef80deb214f7fa63c613de6e9
+          git checkout --detach 49be462cd916466e10dd3b55741bf0b40b448f5401eb938c1a253a66cea661cc
+          test "$(git rev-parse HEAD)" = 49be462cd916466e10dd3b55741bf0b40b448f5401eb938c1a253a66cea661cc
+          p=experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs
+          test "$(git rev-parse HEAD:$p)" = 6dad8008c636d2991268874830ec8d5ca915f279a7219e08e51ca811649c74e8
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g18-reforged-knight-art.mjs)" = e01441faa0d0903610de578a40cf71402f1cb67f62b7593b3ad42fe7a46c4615
-          test "$(git rev-parse HEAD:bridgebound/world-pins/g18-reforged-crossing.mjs)" = 8daca84057dccc327ef753cbbfa4c5100bd10a15a8991aeb3d44caba2c3be677
+          test "$(git rev-parse HEAD:bridgebound/world-pins/g18-reforged-crossing.mjs)" = 06111594d633c645098b4650f8946b5217d5bd62cc166988d016cd6b630c19d3
           test "$(git rev-parse HEAD:src/core/g18-presentation-contract.mjs)" = edabac978bdc7e6aa5a4299a912da117a7c9964812e754554d9cf3a7e3bddbef
-          test "$(git rev-parse 2f56d0a02391795f86d98582d77ac4dddbed4e6f0c445a44de9992af2dc2e5dd:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = 5fb2c280ff7e2cc64367f4d58a019dcbb3525234fa3c12c470e3405d4bde3488
-          for p in bridgebound/g18-c-contact-evidence.mjs scripts/g18-c-contact-evidence.mjs; do
-            git show "bc76b4a30a52641ec51e6060656b89688c0a8345e0c54d5bea7a83099eaee37b:$p" > "$p"
-            node --check "$p"
-          done
-          git show "$GITHUB_SHA:scripts/g18-b-compare-claw-contact.mjs" > "scripts/g18-b-compare-claw-contact.mjs"
-          git show "2f56d0a02391795f86d98582d77ac4dddbed4e6f0c445a44de9992af2dc2e5dd:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs" > "experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs"
+          pin() {
+            local ref="$1" path="$2" sha="$3"
+            test "$(git rev-parse "$ref:$path")" = "$sha"
+            git show "$ref:$path" > "$path"
+            test "$(git hash-object "$path")" = "$sha"
+            node --check "$path"
+          }
+          pin 0d97aa4a0be62d1be8edea2cdc67c15a80282d6ef80deb214f7fa63c613de6e9 "$p" ea188e63a0d085ad6a4b46fd9b21308ac689aece7b913e94fe924583ec4b4192
+          test "$(git rev-parse "$GITHUB_SHA:$p")" = ea188e63a0d085ad6a4b46fd9b21308ac689aece7b913e94fe924583ec4b4192
+          pin 906a8647ced211677c6fc5d91ab8db2a7488a24c5a7d5016fd5eaeb552504b2e bridgebound/g18-reforged-host.mjs da5830e094719a75690776c8026397173ae5774c12a27735040097e4b06b9245
+          pin 906a8647ced211677c6fc5d91ab8db2a7488a24c5a7d5016fd5eaeb552504b2e bridgebound/g18-skinned-hero.mjs eb559f6820c47ced504e7fadfa404ab18ffada1385d38ab8b3ce01741c6c94f2
+          pin 77a88d1292bbc6dcaa5944b8b7c258bc4a381b0b3bc098f664d8393103430326 bridgebound/g18-c-hero-scale-review.mjs ecb77392839ab668d31850ad2bea8d2204c536e64cd707713e50d9b99c3c9840
+          pin 77a88d1292bbc6dcaa5944b8b7c258bc4a381b0b3bc098f664d8393103430326 scripts/g18-c-hero-scale-review.mjs 8ccf5ce9021eb6567a223a98416ed26789fe1d4d4960a2a761d96f8adf7a3fe4
+          # Review-only scale parameter and diagnostics; unchanged C projection/gates.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('bridgebound/g18-c-hero-scale-review.mjs')
+          s=p.read_text()
+          def replace(s,a,b):
+              assert s.count(a)==1, a
+              return s.replace(a,b)
+          s=replace(s,'[1,.9].includes(bodyScale)','[1,.95].includes(bodyScale)')
+          s=replace(s,'let samples=0;','let samples=0,assistSamples=0,assistContacts=0,maxAssistAngle=0;')
+          s=replace(s,'if(i%6!==0&&!positive.length)continue;',"""if(d.driver.scaleContact){
+               assert(bodyScale===.95,'full-scale correction leaked');
+               assistSamples++;
+               if(positive.length)assistContacts++;
+               for(const q of d.driver.scaleContact){
+                assert(q.angle>0&&q.angle<=.18+1e-8&&q.after<q.before,'invalid bounded pose compensation');
+                maxAssistAngle=Math.max(maxAssistAngle,q.angle);
+               }
+              }
+              if(i%6!==0&&!positive.length)continue;""")
+          s=replace(s,'reports.push({weaponId:id,ticks:7200,samples,','reports.push({weaponId:id,ticks:7200,samples,assistSamples,assistContacts,maxAssistAngle,')
+          p.write_text(s)
+          p=Path('scripts/g18-c-hero-scale-review.mjs')
+          s=p.read_text()
+          s=replace(s,'[1,.9]','[1,.95]')
+          s=replace(s,'b.bodyHeight/a.bodyHeight-.9','b.bodyHeight/a.bodyHeight-.95')
+          s=replace(s,'const before=contactStats(a),after=contactStats(b),','assert(a.assistSamples===0&&b.assistContacts>0,"missing contact assist coverage "+a.weaponId);\n  const before=contactStats(a),after=contactStats(b),')
+          s=replace(s,'checks.push({weapon:a.weaponId,before,after,','checks.push({weapon:a.weaponId,assistSamples:b.assistSamples,assistContacts:b.assistContacts,maxAssistAngle:b.maxAssistAngle,before,after,')
+          p.write_text(s)
+          PY
+          node --check bridgebound/g18-c-hero-scale-review.mjs
+          node --check scripts/g18-c-hero-scale-review.mjs
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
@@ -90,33 +79,20 @@ jobs:
           run-id: '49246254173'
           github-token: ${{ github.token }}
           path: bridgebound/g18-local-assets
-      - name: Verify exact asset
+      - name: Verify exact curated GLB and license
         run: |
           cd bridgebound/g18-local-assets
           test "$(stat -c %s Knight.glb)" = 1055944
           echo 'e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a  Knight.glb' | sha256sum -c -
           echo 'ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629  LICENSE.txt' | sha256sum -c -
       - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
       - run: npx playwright install --with-deps chromium
-      - name: Baseline and candidate native host traces
-        shell: bash
-        run: |
-          node scripts/g18-c-contact-evidence.mjs
-          mv g18-c-contact-evidence g18-b-contact-baseline
-          git show "$GITHUB_SHA:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs" > "experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs"
-          test "$(git hash-object "experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs")" = "$(git rev-parse "$GITHUB_SHA:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs")"
-          test "$(git hash-object experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = "6dad8008c636d2991268874830ec8d5ca915f279a7219e08e51ca811649c74e8"
-          node --check "experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs"
-          npm run typecheck
-          node scripts/g18-c-contact-evidence.mjs
-          mv g18-c-contact-evidence g18-b-contact-candidate
-          node "scripts/g18-b-compare-claw-contact.mjs" g18-b-contact-baseline/report.json g18-b-contact-candidate/report.json
+      - run: node scripts/g18-c-hero-scale-review.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: g18-b-curated-claw-contact
-          path: |
-            g18-b-contact-baseline/
-            g18-b-contact-candidate/
+          name: g18-b-scale-contact-pose-review
+          path: g18-c-hero-scale-review/
           if-no-files-found: warn
           retention-days: 7
