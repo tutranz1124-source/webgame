@@ -16,9 +16,12 @@ const cuirass=[[-.46,-1],[.46,-1],[.70,-.55],[.94,.05],[1,.48],[.84,.82],[.60,1]
 const shoulderShell=[[-.72,-1],[.72,-1],[1,-.35],[.94,.30],[.66,.78],[.30,1],[-.30,1],[-.66,.78],[-.94,.30],[-1,-.35]];
 const plate=[[-.65,-1],[.65,-1],[1,-.25],[.78,.8],[.45,1],[-.45,1],[-.78,.8],[-1,-.25]];
 // Optional visual style only. No unlock, rank, collision, or element inference.
-export const BRIDGEBOUND_ART_PROFILES=Object.freeze(['classic','abyssForged']);
+export const BRIDGEBOUND_ART_PROFILES=Object.freeze(['classic','abyssForged','feelForged']);
 function checkProfile(profile){if(!BRIDGEBOUND_ART_PROFILES.includes(profile))throw new RangeError('Invalid visual art profile');}
 const FORGED=Object.freeze({[COLORS.iron]:0x273e4b,[COLORS.steel]:0x7498a6,[COLORS.edge]:0xd6e2da,[COLORS.leather]:0x352b32,[COLORS.brass]:0xcc9c55,[COLORS.visor]:0x101820});
+// G17 optional high-readability pigment. Exactly the existing forged shapes;
+// brighten armor facets and joint contrast at the wider gameplay camera.
+const FEEL_PIGMENT=Object.freeze({0x273e4b:0x486474,0x7498a6:0xa6bcc2,0xd6e2da:0xe7ebe0,0x352b32:0x464e57,0xcc9c55:0xd8ad70,0x101820:0x1c2931,0x526d79:0x77949e});
 const FORGED_HELM=[[-.27,-1],[.27,-1],[.59,-.80],[.83,-.40],[1,.22],[.91,.64],[.55,1],[-.55,1],[-.91,.64],[-1,.22],[-.83,-.40],[-.59,-.80]];
 const FORGED_CHEST=[[-.40,-1],[.40,-1],[.63,-.62],[.87,-.10],[1,.48],[.78,.83],[.47,1],[-.47,1],[-.78,.83],[-1,.48],[-.87,-.10],[-.63,-.62]];
 const FORGED_SHOULDER=[[-.63,-1],[.63,-1],[.89,-.45],[1,.04],[.79,.63],[.37,1],[-.37,1],[-.79,.63],[-1,.04],[-.89,-.45]];
@@ -45,6 +48,7 @@ function forgedRows(rows,part,profile){
      part==='chest'&&r.center[0]===0&&r.center[2]===1)color=0xcc9c55;
   if(part==='chest'&&r.center[0]===0&&r.center[1]<0&&r.center[2]>.5)
    color=r.center[1]===-.42?0x526d79:0x273e4b;
+  if(profile==='feelForged')color=FEEL_PIGMENT[color]??color;
   return {...r,outline,color,forged:true};
  });
 }
@@ -148,5 +152,5 @@ export function createWarriorArmorGeometry(THREE,mergeGeometries,part,{tier='ini
 }
 export function createBridgeboundEquipmentMaterial(THREE,{profile='classic'}={}){
  checkProfile(profile);
- return new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,metalness:profile==='classic'?.43:.48,roughness:profile==='classic'?.48:.59});
+ return new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,metalness:profile==='classic'?.43:profile==='feelForged'?.28:.48,roughness:profile==='classic'?.48:profile==='feelForged'?.67:.59});
 }
