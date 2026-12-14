@@ -3,3 +3,6 @@ A source 4a25cc2 explicitly transferred. B source e14f52f exact final native-tes
 
 ## Host lifecycle follow-up
 Keep exact A/B/C runtime closure unchanged. Next-run element and blessing policy are editable without modifying current-run selection; retry applies them. Page cache suspension clears held input and pending commands and freezes the core using the existing hidden pause reason, with focus/visibility re-evaluated on persisted pageshow. Active RAF timing is visible and included in diagnostics; it is not device FPS certification. Added actual overlapping pause/choice native test and desktop keyboard/portrait CDP touch retry acceptance. No additional weapon exposed while visual transfer remains held.
+
+## Compact gait transfer
+B final 7c2914a technical GO and C sampled sole diagnostic GO permit isolated A4a25cc2 host transfer. Only exact crawler-frame and IK blobs change; original B closure retained. Diagnostic host explicitly opts in by default; compactCrawler:false is a native paired control. Counters measure actual sampler output and planar foot displacement (not swept clearance or hardware FPS). Native paired 300s requires exact core/events parity, equal sampled frame counts and zero compact clamps; browser exercises the live compact model. No calibrated A adoption or additional weapon/mesh alignment approval.
