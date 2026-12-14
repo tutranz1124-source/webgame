@@ -71,6 +71,44 @@ function reviewReliefPacking(s,mat,quality){
   return {priorReliefBytes:rgba.byteLength,packedReliefBytes:data.byteLength,meanRgbDelta,changedPixelFraction};
  }finally{mat.bumpMap=packed;mat.needsUpdate=true;prior.dispose();}
 }
+// Compare expanded triangle attributes and render both representations on
+// the same animated meshes and camera, independent of animation phase.
+function reviewWeaponPacking(s,root,fallback,gltf,weaponId,stats){
+ const reference=clone(gltf.scene),legacy=decorateReforgedKnight(reference,fallback,weaponId,{packGeometry:false}),swaps=[];
+ try{
+  let triangles=0;
+  for(const hand of ['left','right']){
+   const name='reforged-'+weaponId+'-'+hand,current=root.getObjectByName(name),previous=reference.getObjectByName(name);
+   assert(current.children.length===previous.children.length,'packing changed mesh count');
+   for(let i=0;i<current.children.length;i++){
+    const m=current.children[i],p=previous.children[i];
+    m.updateMatrix();p.updateMatrix();assert(m.matrix.equals(p.matrix),'packing changed local transform');
+    const a=m.geometry.index?m.geometry.toNonIndexed():m.geometry,b=p.geometry.index?p.geometry.toNonIndexed():p.geometry;
+    try{
+     assert(JSON.stringify(Object.keys(a.attributes))===JSON.stringify(Object.keys(b.attributes)),'packing attribute schema');
+     for(const key of Object.keys(a.attributes)){
+      const x=a.attributes[key],y=b.attributes[key];
+      assert(x.itemSize===y.itemSize&&x.normalized===y.normalized&&x.array.length===y.array.length&&x.array.every((v,j)=>Object.is(v,y.array[j])),'triangle stream mismatch '+weaponId+' '+key);
+     }
+     triangles+=a.attributes.position.count/3;
+    }finally{if(a!==m.geometry)a.dispose();if(b!==p.geometry)b.dispose();}
+    swaps.push([m,m.geometry,p.geometry]);
+   }
+  }
+  const prior=legacy.diagnostics();
+  assert(stats.weaponGeometryBytes<=prior.weaponGeometryBytes,'packing increased geometry bytes');
+  assert(stats.weaponMeshes===prior.weaponMeshes,'packing changed mesh count');
+  const before=draw(s),calls=render.info.render.calls,renderedTriangles=render.info.render.triangles;
+  for(const [m,,old] of swaps)m.geometry=old;
+  const after=draw(s);
+  assert(calls===render.info.render.calls&&renderedTriangles===render.info.render.triangles,'packing draw/triangle parity');
+  assert(before===after,'packing rendered pixel parity '+weaponId);
+  return {priorBytes:prior.weaponGeometryBytes,packedBytes:stats.weaponGeometryBytes,packedBatches:stats.packedBatches,triangles,pixelEqual:true};
+ }finally{
+  for(const [m,current] of swaps)m.geometry=current;
+  legacy.dispose();reference.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.dispose();});
+ }
+}
 function reviewQuality(snap,images){
  const reports=[],matrix=new THREE.Matrix4(),box=new THREE.Box3(),unit=new THREE.Box3(new THREE.Vector3(-.5,-.5,-.5),new THREE.Vector3(.5,.5,.5));
  const expected={low:[64,16384,false],medium:[128,81920,true],high:[256,327680,true]};
@@ -147,9 +185,11 @@ window.g18CReview=async()=>{
   assert(motion>1e-4,'no source skeletal motion');assert(first!==images[weaponId+'-g18-mid'],'no image change');
   const stats=art.diagnostics(),worldStats=world.diagnostics();assert(stats.stockPropsHidden&&stats.weaponMeshes>=6,'art inventory');assert(stats.authoredWeaponMeshes>stats.weaponMeshes,'socket batching did not reduce mesh count');
   for(const hand of ['left','right']){const g=root.getObjectByName('reforged-'+weaponId+'-'+hand);assert(g?.parent?.isBone,'weapon detached from socket');assert(new Set(g.children.map(m=>m.material)).size===g.children.length,'redundant socket draw');for(const m of g.children){m.geometry.computeBoundingBox();assert(!m.geometry.boundingBox.isEmpty(),'invalid batched geometry');}}assert(worldStats.area===151200&&worldStats.anchors===6,'world geometry');assert(render.info.render.calls>0,'no actual WebGL calls');
-  reports.push({weaponId,clip:clipName,clipSeconds:clip.duration,motion,frames,art:stats,world:worldStats,drawCalls:render.info.render.calls});
+  const packingEvidence=reviewWeaponPacking(s,root,fallback,gltf,weaponId,stats);
+  reports.push({weaponId,clip:clipName,clipSeconds:clip.duration,motion,frames,art:stats,world:worldStats,drawCalls:render.info.render.calls,packingEvidence});
   mixer.stopAllAction();mixer.uncacheRoot(root);art.dispose();art.dispose();assert(art.diagnostics().disposed,'art disposal');holder.removeFromParent();root.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.dispose();});world.dispose();world.dispose();host.dispose();
  }
+ assert(reports.some(r=>r.packingEvidence.packedBytes<r.packingEvidence.priorBytes),'no net weapon geometry reduction');
  const resources={geometries:new Set(),materials:new Set(),textures:new Set(),skeletons:new Set()};gltf.scene.traverse(o=>{if(o.geometry)resources.geometries.add(o.geometry);if(o.skeleton)resources.skeletons.add(o.skeleton);for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m){resources.materials.add(m);for(const v of Object.values(m))if(v?.isTexture)resources.textures.add(v);}});for(const set of Object.values(resources))for(const r of set)r.dispose();
  render.dispose();window.g18CImages=images;return {sha256:sha,webgl2:render.capabilities.isWebGL2,reports,qualityReports,scope:'matched initial camera and actual skinned clip art review; not live combat or B timing acceptance'};
 };
