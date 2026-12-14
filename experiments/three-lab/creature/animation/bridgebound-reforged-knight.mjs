@@ -23,8 +23,8 @@ const heading=(p)=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.hypot(p.x
  ? {x:p.x/Math.hypot(p.x,p.y),y:p.y/Math.hypot(p.x,p.y)}:null;
 // Isolated contact candidate: native projected contact worsened at .82.
 // Reduce left punch influence only; preserve the right strike and all gameplay clocks.
-export const CLAW_OVERLAY_WEIGHTS=Object.freeze({[clips.punchL]:.12,[clips.punchR]:.38});
-const CLAW_LEFT_CONTACT_AT=.20;
+export const CLAW_OVERLAY_WEIGHTS=Object.freeze({[clips.punchL]:.38,[clips.punchR]:.38});
+const CLAW_LEFT_CONTACT_AT=.34;
 const contactAt=Object.freeze({[clips.punchR]:.34,[clips.punchL]:.20,[clips.cross]:.57,[clips.chop]:.36,[clips.rake]:.33});
 
 // Fractions are starting calibration from decoded source hand/socket motion, not hit geometry.
