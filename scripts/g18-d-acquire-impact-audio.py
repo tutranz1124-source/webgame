@@ -7,6 +7,7 @@ import json
 import pathlib
 import stat
 import urllib.request
+import urllib.parse
 import zipfile
 
 URL = "https://kenney.nl/media/pages/assets/impact-sounds/87b4ddecda-1677589768/kenney_impact-sounds.zip"
@@ -15,16 +16,29 @@ LIMIT = 5 * 1024 * 1024
 OUT = pathlib.Path("g18-d-audio-evidence")
 def sha(data):
     return hashlib.sha256(data).hexdigest()
-class NoRedirect(urllib.request.HTTPRedirectHandler):
+def approved_url(url):
+    p = urllib.parse.urlsplit(url)
+    return (p.scheme == "https" and p.netloc in ("kenney.nl", "www.kenney.nl")
+            and not p.query and not p.fragment
+            and p.path.startswith("/media/pages/assets/impact-sounds/")
+            and p.path.endswith("/kenney_impact-sounds.zip")
+            and ".." not in pathlib.PurePosixPath(p.path).parts)
+class OfficialRedirect(urllib.request.HTTPRedirectHandler):
+    max_redirections = 2
+    max_repeats = 1
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise RuntimeError("Unexpected redirect; review official source again")
+        if not approved_url(newurl):
+            p = urllib.parse.urlsplit(newurl)
+            raise RuntimeError("Unapproved redirect host/path: " + str(p.hostname) + p.path)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 def require(ok, reason):
     if not ok:
         raise ValueError(reason)
 def main():
-    opener = urllib.request.build_opener(NoRedirect())
+    opener = urllib.request.build_opener(OfficialRedirect())
     with opener.open(urllib.request.Request(URL, headers={"User-Agent": "BRIDGEBOUND-asset-review/1.0"}), timeout=30) as response:
-        require(response.status == 200 and response.geturl() == URL, "unexpected source")
+        require(response.status == 200 and approved_url(response.geturl()), "unexpected source")
+        final_url = response.geturl()
         raw = response.read(LIMIT + 1)
     require(0 < len(raw) <= LIMIT, "archive size")
     OUT.mkdir(exist_ok=False)
@@ -68,7 +82,7 @@ def main():
                 require(not (OUT/name).exists(), "candidate basename collision")
                 (OUT/name).write_bytes(archive.read(r["path"]))
                 selected.append(dict(r, reviewGroup=group, output=name, outputSha256=r["sha256"]))
-    report = {"creator":"Kenney","license":"CC0-1.0","pack":"Impact Sounds 1.0","sourcePage":PAGE,"archiveUrl":URL,"archiveBytes":len(raw),"archiveSha256":sha(raw),"licensePath":license_path,"licenseSha256":sha(license_data),"transform":"none; exact source bytes","inventory":rows,"reviewCandidates":selected}
+    report = {"creator":"Kenney","license":"CC0-1.0","pack":"Impact Sounds 1.0","sourcePage":PAGE,"archiveUrl":URL,"resolvedArchiveUrl":final_url,"archiveBytes":len(raw),"archiveSha256":sha(raw),"licensePath":license_path,"licenseSha256":sha(license_data),"transform":"none; exact source bytes","inventory":rows,"reviewCandidates":selected}
     (OUT/"manifest.json").write_text(json.dumps(report, indent=2)+"\n")
     print("G18_D_AUDIO_ACQUIRED "+json.dumps({k:v for k,v in report.items() if k!="inventory"}))
 if __name__ == "__main__":
