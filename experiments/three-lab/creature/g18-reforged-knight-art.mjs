@@ -1,5 +1,6 @@
 // C art only. Caller owns lifetime and authoritative placement; no animation or hit logic.
 import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 export const KNIGHT_ART_SOURCE=Object.freeze({ref:'672074b73ba276876a19e8816ecdc5241817ab47',sha256:'60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168',bytes:3659532,clips:76,bones:41});
 const weapons=['warGauntlets','dualBlades','claws'];
 const props=['1H_Sword_Offhand','Badge_Shield','Rectangle_Shield','Round_Shield','Spike_Shield','1H_Sword','2H_Sword'];
@@ -53,6 +54,24 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId){
    const s=new THREE.Shape();s.moveTo(-w/2,0);s.lineTo(w/2,0);s.lineTo(w*.42,h*.67);s.lineTo(bend,h);s.lineTo(-w*.46,h*.67);s.closePath();
    return mesh(g,new THREE.ExtrudeGeometry(s,{depth:d,bevelEnabled:true,bevelSize:d*.17,bevelThickness:d*.16,bevelSegments:1,steps:1,curveSegments:1}),mat,x,y,z-d/2);
   }
+  let authoredWeaponMeshes=0;
+  // Merge only same-material geometry within one socket; preserve independently animated hands.
+  // Source rig and shared cache-owned meshes are never merged or disposed here.
+  function batchSocket(g){
+   const original=[...g.children],buckets=new Map();authoredWeaponMeshes+=original.length;
+   for(const m of original){if(!buckets.has(m.material))buckets.set(m.material,[]);buckets.get(m.material).push(m);}
+   for(const [mat,meshes] of buckets){
+    if(meshes.length<2)continue;
+    const parts=[];
+    try{
+     for(const m of meshes){m.updateMatrix();const p=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();parts.push(p);p.applyMatrix4(m.matrix);}
+     const combined=mergeGeometries(parts,false);if(!combined)throw Error('Unable to batch socket geometry');
+     own(combined);combined.computeBoundingBox();combined.computeBoundingSphere();
+     const merged=new THREE.Mesh(combined,mat);merged.name='reforged-batched-'+g.name;g.add(merged);
+     for(const m of meshes){m.removeFromParent();const ix=owned.indexOf(m.geometry);if(ix>=0){owned.splice(ix,1);m.geometry.dispose();}}
+    }finally{for(const p of parts)p.dispose();}
+   }
+  }
   for(const [i,slot] of [left,right].entries()){
    const {length:L,direction}=frames[i],g=new THREE.Group();g.name='reforged-'+weaponId+'-'+(i?'right':'left');g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction);slot.add(g);generated.push(g);
    if(weaponId==='warGauntlets'){
@@ -74,7 +93,8 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId){
     box(g,L*.24,L*.05,L*.22,accent,0,L*.15,0);
     for(let k=-1;k<=1;k++)blade(g,k*L*.095,L*.15,0,L*.055,L*(k===0?.36:.30),L*.045,edge,k*L*.018);
    }
+   batchSocket(g);
   }
-  return Object.freeze({weaponId,root,dispose,diagnostics:()=>({bodyHeight:height,sourceHeight,scale:height/sourceHeight,sourceSockets:['handslot.l','handslot.r'],weaponMeshes:generated.reduce((n,g)=>n+g.children.length,0),stockPropsHidden:props.every(p=>!root.getObjectByName(p).visible),disposed})});
+  return Object.freeze({weaponId,root,dispose,diagnostics:()=>({bodyHeight:height,sourceHeight,scale:height/sourceHeight,sourceSockets:['handslot.l','handslot.r'],authoredWeaponMeshes,weaponMeshes:generated.reduce((n,g)=>n+g.children.length,0),stockPropsHidden:props.every(p=>!root.getObjectByName(p).visible),disposed})});
  }catch(e){dispose();throw e;}
 }
