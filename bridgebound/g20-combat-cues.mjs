@@ -3,6 +3,12 @@
 export function evolvedContactVariant(snapshot,contact,events) {
  if(snapshot.combatEvolution?.profile!=='g20'||contact.kind!=='contact'||contact.sourceId!==0||
     contact.targetId<=0||contact.hpDamage<=0||!['hit','fatal'].includes(contact.result))return null;
+ if(contact.g20Mastery?.empowered){
+  if(contact.g20Mastery.id==='momentum'&&contact.windowId===0)return 'momentum';
+  if(contact.g20Mastery.id==='bladeDance')return 'bladeDance';
+  if(contact.g20Mastery.id==='predatorFrenzy'&&contact.windowId===0)return 'predatorFrenzy';
+ }
+ if(events.some(e=>e.kind==='burnApplied'&&e.runId===contact.runId&&e.tick===contact.tick&&e.actorId===contact.targetId&&e.originEventId===contact.eventId))return 'emberFusion';
  if(contact.definitionId==='bladeCrossCut'&&contact.windowId===1)return 'bladeEcho';
  if(contact.definitionId==='gauntletStraight'){
   return contact.counterBonus>0?'counter':contact.windowId===1?'gauntletFollowup':null;
