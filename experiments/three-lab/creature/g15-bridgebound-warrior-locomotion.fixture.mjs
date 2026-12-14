@@ -6,7 +6,7 @@ import {WARRIOR_TURN_STEP as cap} from './animation/bridgebound-warrior-locomoti
 const joints={bodyLift:16,legUpper:15,legLower:16},anchors=[1,-1].map(s=>({hip:[s*5.5,8,0],foot:[s*8,2.4,2.5],arm:{start:[s*10.5,32,0],middle:[s*17,22,1.5],end:[s*15,11,4]}}));
 const angle=x=>Math.atan2(Math.sin(x),Math.cos(x));
 test('natural warrior locomotion preserves root, receipts and locked attack direction',()=>{
- const stats={frames:0,moving:0,settled:0,freeTurns:0,alignments:0,contacts:0,plantedPairs:0,plantDrift:0,legClamps:0,maxLegStretch:1};
+ const stats={frames:0,moving:0,settled:0,freeTurns:0,alignments:0,contacts:0,plantedPairs:0,stationaryAnchorChanges:0,maxStationaryAnchorJump:0,maxFootStep:0,legClamps:0,maxLegStretch:1};
  for(const [profile,element] of [['baseline','fire'],['masteryTrial','earth']]){
   const id='locomotion-'+profile,run=new BridgeboundRun(id,0,profile),control=new BridgeboundRun(id,0,profile);
   let prev=null,red=null,base=null;
@@ -28,8 +28,8 @@ test('natural warrior locomotion preserves root, receipts and locked attack dire
    for(const leg of n.frame.legs){assert.ok(leg.end.every(Number.isFinite));stats.maxLegStretch=Math.max(stats.maxLegStretch,leg.stretch);stats.legClamps+=Number(leg.clamped);}
    if(prev){
     const old=prev.kinematics.feet,now=n.state.kinematics.feet;
-    // Only report unchanged planted anchors; a solver replant is not a lock.
-    for(let k=0;k<2;k++){const a=old.feet[k],b=now.feet[k];if(!a.step&&!b.step&&a.x===b.x&&a.z===b.z){stats.plantedPairs++;stats.plantDrift=Math.max(stats.plantDrift,Math.hypot(a.x-b.x,a.z-b.z));}}
+    // Distinguish unchanged anchors from discontinuous replants; do not claim all are locks.
+    for(let k=0;k<2;k++){const a=old.feet[k],b=now.feet[k],d=Math.hypot(a.x-b.x,a.z-b.z);stats.maxFootStep=Math.max(stats.maxFootStep,d);if(!a.step&&!b.step){if(d<1e-9)stats.plantedPairs++;else{stats.stationaryAnchorChanges++;stats.maxStationaryAnchorJump=Math.max(stats.maxStationaryAnchorJump,d);}}}
    }
    for(const e of events.filter(e=>e.kind==='contact'&&e.sourceId===0)){assert.equal(n.frame.attackId,e.attackId);assert.equal(n.frame.windowId,e.windowId);assert.equal(n.frame.poseProgress,1);stats.contacts++;}
    if(i===0)assert.equal(sample(n.state,args),null);
