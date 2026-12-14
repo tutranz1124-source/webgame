@@ -71,7 +71,7 @@ export class IdleProgression{
  private level=1;private xp=0;private gold=0;private stage=1;private cleared=0;private progress=0;private retryTick=0;private retreats=0;
  private push=true;private autoCast=true;private autoDraft=true;private preset:IdlePreset='balanced';
  private workshop:Partial<Record<WorkshopId,number>>={};private skills:Partial<Record<IdleSkillId,number>>={};
- private spent=0;private regenCarry=0;private autoIndex=0;
+ private spent=0;private regenCarry=0;
  constructor(privateBaseHp:number){this.baseHp=privateBaseHp;}
  private readonly baseHp:number;
  rank(id:WorkshopId){return this.workshop[id]??0;}
@@ -142,7 +142,10 @@ export class IdleProgression{
   if(this.regenCarry>=300){const n=Math.floor(this.regenCarry/300);this.regenCarry%=300;const actualHeal=heal(n);if(actualHeal)emit({kind:'idleRecovery',actualHeal});}
   if(this.preset==='manual'||tick%IDLE_CONFIG.autoBuyInterval!==0)return;
   const list=order[this.preset];
-  for(let i=0;i<list.length;i++){const j=(this.autoIndex+i)%list.length,id=list[j]!;if(this.buy(id,emit)){this.autoIndex=(j+1)%list.length;break;}}
+  const weight=(id:WorkshopId)=>this.preset==='attack'?(id==='attack'||id==='art'?2:id==='gold'?1.4:1):this.preset==='survival'?(id==='vitality'||id==='defense'||id==='regen'?2:1):1;
+  // Save for the lowest weighted rank instead of repeatedly buying the cheapest stat.
+  const next=list.filter(id=>this.rank(id)<IDLE_CONFIG.workshopCap).sort((a,b)=>this.rank(a)/weight(a)-this.rank(b)/weight(b)||list.indexOf(a)-list.indexOf(b))[0];
+  if(next)this.buy(next,emit);
  }
  snapshot(tick:number,points:number){
   return {profile:'idle' as const,stage:this.stage,cleared:this.cleared,progress:this.progress,quota:this.quota(),boss:this.stage%5===0,bossDue:this.bossDue(tick),push:this.push,retryTick:this.retryTick,retreats:this.retreats,gold:this.gold,preset:this.preset,autoCast:this.autoCast,autoDraft:this.autoDraft,level:this.level,nextXp:idleLevel(this.xp).nextXp,earnedPoints:this.earnedPoints(),spentPoints:this.spent,availablePoints:points,
