@@ -123,3 +123,38 @@ test('paired deterministic opening and survival matrix',()=>{
   }
   console.log('G18_A_FEEL_MATRIX '+JSON.stringify(rows));
 });
+
+// Successor adds a per-actor cooldown and caps displacement inside a pending bite.
+test('knockback cooldown and pending bite range preserve earned threat',()=>{
+  for(const weapon of weapons){
+    const {run,victim}=fixture(weapon,true);
+    victim.attack=null;
+    run.applyPlaytestKnockback(victim,{x:1,y:0});
+    const pushed=victim.position.x;
+    assert(pushed>629);
+    run.tick+=feel.knockbackCooldown-1;
+    run.applyPlaytestKnockback(victim,{x:1,y:0});
+    assert.equal(victim.position.x,pushed);
+    run.tick++;
+    run.applyPlaytestKnockback(victim,{x:1,y:0});
+    assert(victim.position.x>pushed);
+    const committed=fixture(weapon,true);
+    committed.victim.position={x:631.9,y:600};
+    committed.run.applyPlaytestKnockback(committed.victim,{x:1,y:0});
+    assert(committed.victim.position.x<=631.95+1e-8);
+    assert(committed.victim.attack);
+  }
+});
+test('opening readiness delay requires continuous legal eligibility',()=>{
+  const {run,victim}=fixture('dualBlades',true);
+  victim.attack=null;victim.readySince=null;
+  run.scheduleAttackOpportunity();assert.equal(run.attackGrant,null);
+  run.tick+=feel.openingReadyDelay-1;
+  run.scheduleAttackOpportunity();assert.equal(run.attackGrant,null);
+  run.tick++;
+  run.scheduleAttackOpportunity();assert.equal(run.attackGrant,victim.id);
+  victim.position={x:700,y:600};
+  run.scheduleAttackOpportunity();assert.equal(victim.readySince,null);
+  victim.position={x:629,y:600};
+  run.scheduleAttackOpportunity();assert.equal(run.attackGrant,null);
+});
