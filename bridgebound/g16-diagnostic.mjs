@@ -6,7 +6,8 @@ import {advanceBridgeboundReactions as authoredReactions} from './g16-pins/b/exp
 import {createGrandCrossingSession} from './renaissance-session.mjs';
 export {R};
 export function createG16Run({runId,seed=0,policy='balanced',profile='grandCrossingHammerTrial',weaponId='warGauntlets'}){if(!['grandCrossing','grandCrossingHammerTrial','g17OpenCrossing'].includes(profile))throw RangeError('Unsupported G16 profile');if(!['warGauntlets','dualBlades','claws'].includes(weaponId))throw RangeError('Unsupported G16 diagnostic starter');const g=weaponId==='warGauntlets';return new BridgeboundRun(runId,seed,'breach','riposte','viabilityTrial','momentumTrial','none',weaponId,g?'none':'skillTrial',g?'baseline':'midgameTrial',g?'none':'specializationTrial',profile,policy);}
-export function createG16Diagnostic(THREE,scene,{compactCrawler=true,continuousCrawler=false,profile='grandCrossingHammerTrial',weaponId='warGauntlets',heroFactory,heroFatalFactory,heroDecorator,...options}={}){
+export function createG16Diagnostic(THREE,scene,{compactCrawler=true,continuousCrawler=false,profile='grandCrossingHammerTrial',weaponId='warGauntlets',heroFactory,heroFatalFactory,heroDecorator,onPresentedSnapshot,...options}={}){
+ if(onPresentedSnapshot!==undefined&&typeof onPresentedSnapshot!=='function')throw TypeError('Invalid presented snapshot observer');
  const feelFirst=profile==='g17OpenCrossing';
  if(feelFirst){compactCrawler=true;continuousCrawler=true;}
  if(typeof compactCrawler!=='boolean'||typeof continuousCrawler!=='boolean'||continuousCrawler&&!compactCrawler)throw TypeError('Invalid crawler gait selection');
@@ -40,6 +41,6 @@ export function createG16Diagnostic(THREE,scene,{compactCrawler=true,continuousC
   for(const id of positions.keys())if(!activeActors.has(id))positions.delete(id);
   activeActors.clear();
  }
- const session=createGrandCrossingSession(THREE,scene,{...options,createRun:args=>createG16Run({...args,profile,weaponId}),expectedProfile:profile,expectedWeapon:weaponId,...(feelFirst?{reactionReducer:authoredReactions}:{}),heroFactory,heroFatalFactory,rules:R,warriorSampler:sampleBridgeboundGauntletFrame,crawlerSampler,onPresentedSnapshot:prunePositions});
+ const session=createGrandCrossingSession(THREE,scene,{...options,createRun:args=>createG16Run({...args,profile,weaponId}),expectedProfile:profile,expectedWeapon:weaponId,...(feelFirst?{reactionReducer:authoredReactions}:{}),heroFactory,heroFatalFactory,rules:R,warriorSampler:sampleBridgeboundGauntletFrame,crawlerSampler,onPresentedSnapshot:s=>{prunePositions(s);onPresentedSnapshot?.(s);}});
  return {...session,dispose(){positions.clear();activeActors.clear();session.dispose();},diagnostics(){const d=session.diagnostics();return {...d,visual:{...d.visual,crawlerGait:{...gait,trackedActors:positions.size}}};}};
 }

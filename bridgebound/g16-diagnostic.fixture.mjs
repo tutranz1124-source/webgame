@@ -15,3 +15,21 @@ test('actual G16 compact crawler host paired 300s control',()=>{const scenes=[ne
 
 // Original vs calibrated gauntlet: verify equal snapshots excluding the explicit profile label.
 test('actual calibrated host matches original-profile gauntlet control 300s',()=>{const scene=new THREE.Scene(),id='g16-calibrated-pair',session=createG16Diagnostic(THREE,scene,{runId:id}),control=createG16Run({runId:id,profile:'grandCrossing'});const norm=s=>({...s,g16:{...s.g16,profile:'paired'}});try{assert.equal(session.snapshot().g16.profile,'grandCrossingHammerTrial');assert.equal(control.snapshot().g16.profile,'grandCrossing');for(let i=0;i<18000;i++){const s=session.snapshot(),skill=['doubleStrike','ironGuard','resonantImpact','counterPunch'].find(id=>s.skills.some(k=>k.id===id&&k.available));const input={autoEngage:true,purchase:skill?{runId:id,skillId:skill}:undefined,attune:s.attunementAvailable?{runId:id,element:'fire'}:undefined};assert.deepEqual(session.step(input),control.step(input));assert.deepEqual(norm(session.snapshot()),norm(control.snapshot()));}assert.equal(session.snapshot().tick,18000);assert.equal(session.snapshot().player.hp,86);assert.equal(session.diagnostics().visual.crawlerGait.legClamps,0);console.log('G16_D_CALIBRATED_PAIR '+JSON.stringify({tick:session.snapshot().tick,hp:session.snapshot().player.hp,xp:session.snapshot().xp,profile:session.snapshot().g16.profile}));}finally{session.dispose();}assert.equal(scene.children.length,0);});
+
+// The browser consumes the same successfully presented snapshot and report, not a second reducer.
+test('presented snapshot observer follows committed steps and never fires while paused',()=>{
+ const scene=new THREE.Scene(),observed=[];
+ const opts={runId:'presented-snapshot',seed:0,profile:'g17OpenCrossing'};
+ const session=createG16Diagnostic(THREE,scene,{...opts,onPresentedSnapshot:s=>observed.push(s)}),control=createG16Run(opts);
+ try{
+  assert.equal(observed.length,0);assert.deepEqual(session.snapshot(),control.snapshot());
+  for(let i=0;i<120;i++){
+   if(i===40){session.pause('manual',true);control.setPaused(true);assert.deepEqual(session.step(),[]);assert.equal(observed.length,i);assert.deepEqual(session.snapshot(),control.snapshot());session.pause('manual',false);control.setPaused(false);}
+   const input={autoEngage:i>=60,...(i<60?{movement:{x:1,y:0}}:{})};
+   assert.deepEqual(session.step(input),control.step(input));assert.equal(observed.length,i+1);
+   const s=observed.at(-1),d=session.diagnostics();assert.deepEqual(s,control.snapshot());assert.deepEqual(s,session.snapshot());
+   assert.equal(d.report.tick,s.tick);assert.equal(d.report.hp,s.player.hp);assert.equal(d.report.xp,s.xp);assert.equal(d.report.cursor,d.visual.cursor);
+  }
+  assert.equal(observed[0].tick,1);assert.equal(observed.at(-1).tick,120);
+ }finally{session.dispose();}assert.equal(scene.children.length,0);
+});
