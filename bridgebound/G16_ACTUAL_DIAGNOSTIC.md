@@ -21,3 +21,6 @@ Native weapon-specific fatal lifecycle passed 13/13, natural idle defeat tick461
 
 ## Guardian host candidate
 Opt-in Gauntlets-only guardianTrial using unchanged calibrated core and exact G15 B guardian-compatible heavy lifecycle staged in review, no guardian practice or forced stats. Uses classic Stoneback C rig, prior approved B pose closure without turn smoothing, receipt-linked victory and corpse lifecycle, retains last solved hero pose on victory (no salute). Full natural 54000-tick cap paired core/scene test, checks guardian ingress, active render, exact victory/fatal receipt and death cleanup. Non-gauntlet Guardian blocked: existing B direct-contact contract recognizes gauntlet hits, not arsenal. No browser full finale or visual acceptance claim.
+
+## Guardian terminal boundary correction
+Prior guardian review CI49210305947 failed at legacy paired impact reducer on the victory snapshot; 14 other native tests passed. D terminal adapter now verifies actual contiguous victory batch and fatal cause/actor join, advances visual cursor and clears transient pairs without rewriting authoritative status or touching B code. Guardian native test checks paired cursor and zero active cues. New CI pending; no Guardian acceptance yet.
