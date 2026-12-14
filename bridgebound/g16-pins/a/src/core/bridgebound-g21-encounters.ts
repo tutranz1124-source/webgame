@@ -38,7 +38,14 @@ export class G21Encounters{
   if(kind==='hexBolt'&&(d>c.hexRange||d<c.hexMinRange))return false;
   const releaseTick=tick+(kind==='hexBolt'?c.hexWindup:c.pulseWindup);
   // Fixed ray extends beyond the original aim point; collision is swept each tick.
-  const target=kind==='hexBolt'?{x:Math.max(bounds.minX,Math.min(bounds.maxX,origin.x+(player.x-origin.x)*c.hexRange/d)),y:Math.max(bounds.minZ,Math.min(bounds.maxZ,origin.y+(player.y-origin.y)*c.hexRange/d))}:point(player);
+  let target=point(player);
+  if(kind==='hexBolt'){
+   const dx=(player.x-origin.x)/d,dy=(player.y-origin.y)/d;
+   const limitX=dx>0?(bounds.maxX-origin.x)/dx:dx<0?(bounds.minX-origin.x)/dx:Infinity;
+   const limitY=dy>0?(bounds.maxZ-origin.y)/dy:dy<0?(bounds.minZ-origin.y)/dy:Infinity;
+   const length=Math.max(0,Math.min(c.hexRange,limitX,limitY));
+   target={x:origin.x+dx*length,y:origin.y+dy*length};
+  }
   const raw=kind==='hexBolt'?c.hexDamage:c.pulseDamage;
   const h:G21Hazard={id:this.nextId++,sourceId,kind,origin:point(origin),target,position:point(origin),startTick:tick,releaseTick,expiresTick:releaseTick+(kind==='hexBolt'?c.hexFlight:0),radius:kind==='hexBolt'?c.hexRadius:c.pulseRadius,damage:raw+Math.floor(raw*damagePercent/100),phase:'warning'};
   this.cooldown.set(sourceId,tick+(kind==='hexBolt'?c.hexCooldown:c.pulseCooldown));
