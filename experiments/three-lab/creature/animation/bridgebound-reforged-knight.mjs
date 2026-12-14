@@ -65,7 +65,7 @@ function locomotion(frame,facing,previous=null,polish=false){
  const prior=polish&&previous?.mode==='loop'?previous.clip:null;
  const backward=longitudinal<(prior===clips.back?-.34:polish?-.52:-.45);
  const side=lateral>0?clips.left:clips.right;
- const strafing=Math.abs(lateral)>(prior===side?.55:polish?.73:.65);
+ const strafing=Math.abs(lateral)>(prior===side ? .55 : polish ? .73 : .65);
  const walkThreshold=prior===clips.walk?35:prior===clips.run?29:32;
  const clip=backward?clips.back:strafing?side:speed<walkThreshold?clips.walk:clips.run;
  const targetRate=Math.max(.55,Math.min(1.65,speed/(clip===clips.walk?25:48)));
@@ -338,7 +338,7 @@ export function createReforgedKnightDriver(lease,{grounding=true,polish=false}={
   samplePose();
   // Fade the last live support offset with the terminal blend; do not pin a corpse by its feet.
   support?.terminal(t.supportLift,fade);
-  diag=Object.freeze({tick:t.tick,headScale:head?.scale? .82:1,clip:clips.death,mode:'death',normalizedTime:u,stridePhase:null,
+  diag=Object.freeze({tick:t.tick,headScale:head ? head.scale.length()/sampledHeadScale.length() : 1,clip:clips.death,mode:'death',normalizedTime:u,stridePhase:null,
    gaitSamples:Object.freeze({}),overlay:null,overlayMask:null,weights:Object.freeze(Object.fromEntries(weights)),
    attackId:null,windowId:null,contact:false,terminal:Object.freeze({tick:t.tick,elapsedSeconds:elapsed,durationSeconds:t.duration,complete:u===1})});
   return diag;
@@ -421,7 +421,7 @@ export function createReforgedKnightDriver(lease,{grounding=true,polish=false}={
   if(plan.mode==='death')support?.clear();
   const groundingState=plan.mode==='death'?null:support?.sample()??null;
   const scaleContact=contactAssist?.apply(frame,plan)??null;
-  diag=Object.freeze({tick:frame.tick,headScale:head?.scale? .82:1,clip:plan.clip,mode:plan.mode,normalizedTime:plan.mode==='loop'?actions.get(plan.clip).time/owned.get(plan.clip).duration:plan.u,
+  diag=Object.freeze({tick:frame.tick,headScale:head ? head.scale.length()/sampledHeadScale.length() : 1,clip:plan.clip,mode:plan.mode,normalizedTime:plan.mode==='loop'?actions.get(plan.clip).time/owned.get(plan.clip).duration:plan.u,
    grounding:groundingState,...(scaleContact?{scaleContact}:{}),stridePhase:moving?stridePhase:null,gaitSamples:Object.freeze(Object.fromEntries([...weights].filter(([name])=>gait.has(name)).map(([name])=>[name,actions.get(name).time/owned.get(name).duration]))),
    overlay:plan.overlay?Object.freeze({...plan.overlay}):null,overlayMask:plan.overlay?'upper-body':null,weights:Object.freeze(Object.fromEntries(weights)),attackId:frame.hero.attack?.id??null,windowId:plan.windowId??null,contact:!!plan.contact});
   return diag;
