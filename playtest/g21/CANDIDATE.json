@@ -1,0 +1,13 @@
+{
+  "source": "25aa020320f14635b71a844f3ef81499b413fded5e1316d384291771117932e0",
+  "workflowRun": 49300021291,
+  "artifactId": 16758141798,
+  "status": "experimental G21 initial content playtest; 40 tests, G20 and G21 browser checks pass; G21 matched performance and human acceptance remain open; Guardian finale disabled by default",
+  "files": {
+    "bridgebound/g18-reforged-review.html": "1bd2469c10e571e6479cf8d47504f49f7c82b80fa4fad21d83cf1f9720156e70",
+    "assets/reforged-DLXfdNz0.js": "cba59b95eed8f65f4bb17241e1859b98d34ab26ff8fee1710ddb888e3814e9dc",
+    "assets/Knight-CPV_ZDt6.glb": "e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a",
+    "licenses/LICENSE.txt": "ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629",
+    "licenses/curated-manifest.json": "fb403200e9ad39cd8bbd47f8b2fe36775666be27c155adaeec92dee09a8deffb"
+  }
+}
