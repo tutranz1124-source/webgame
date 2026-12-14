@@ -582,7 +582,8 @@ export class BridgeboundRun {
   }
   private contentHeal(amount:number,source:'talent'|'supply'|'hunt'|'art'):void{
     if(!this.content||this.terminal)return;
-    const requestedHeal=this.activeCurse()==='bloodPact'?Math.floor(amount/2):amount;
+    const raw=amount+(source==='supply'?0:this.content.recoveryBonus());
+    const requestedHeal=this.activeCurse()==='bloodPact'?Math.floor(raw/2):raw;
     const actualHeal=Math.min(R.player.hp-this.hero.hp,requestedHeal);
     this.hero.hp+=actualHeal;
     this.emit({kind:'g21Recovery',source,requestedHeal,actualHeal,hpAfter:this.hero.hp});
