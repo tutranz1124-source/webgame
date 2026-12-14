@@ -2,7 +2,7 @@ name: G18 D isolated Knight host smoke
 on:
   push:
     branches: [dev/g18-d-skinned-host-bootstrap]
-    paths: ['.github/workflows/g18-d-knight-host.yml','bridgebound/g18-*.mjs','bridgebound/g18-*.html','bridgebound/g16-diagnostic.mjs','scripts/g18-d-knight-smoke.mjs']
+    paths: ['.github/workflows/g18-d-knight-host.yml','bridgebound/g18-*.mjs','bridgebound/g18-*.html','bridgebound/g16-diagnostic.mjs','scripts/g18-d-knight-smoke.mjs','scripts/g18-d-build-check.mjs','scripts/g18-d-playable-comparison.mjs','vite.g18.config.mjs']
   workflow_dispatch:
 permissions:
   contents: read
@@ -41,9 +41,21 @@ jobs:
       - run: node --experimental-strip-types --test bridgebound/g17-integrated-host.fixture.mjs
       - run: npx playwright install --with-deps chromium
       - run: node scripts/g18-d-knight-smoke.mjs
+        env:
+          G18_FULL: '1'
+      - run: npx vite build --config vite.g18.config.mjs
+      - run: node scripts/g18-d-build-check.mjs
+      - run: npx playwright install ffmpeg
+      - run: node scripts/g18-d-playable-comparison.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: g18-d-knight-host-smoke
           path: g18-d-evidence/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g18-d-standalone-candidate
+          path: dist-g18/
           if-no-files-found: error
           retention-days: 7

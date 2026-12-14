@@ -1,4 +1,4 @@
-// Test-only driver and provisional normalization: NOT Lane B/C acceptance.
+// Integrated G18 exact-owner acceptance. Legacy helpers are only for fallback regression.
 import * as THREE from 'three';
 import {createPinnedKnightCache} from './g18-knight-cache.mjs';
 import {createSkinnedHeroDecorator} from './g18-skinned-hero.mjs';
@@ -31,7 +31,8 @@ function sceneFor(){const s=new THREE.Scene();s.background=new THREE.Color(0x192
 function draw(host,scene){const s=host.snapshot(),f=feelFirstCamera(null,s,camera.aspect,s.bounds,'default');camera.position.set(...f.position);camera.lookAt(...f.target);camera.updateMatrixWorld(true);renderer.render(scene,camera);}
 function bone(lease){const result=lease.bones.get('upperleg.l');assert(result?.isBone,'bone missing');return result;}
 function run(weaponId,hostOptions){const opts={weaponId,profile:'g17OpenCrossing',runId:'g18-d-smoke-'+weaponId,seed:0};const scene=sceneFor(),host=createThreeStarterReview(THREE,scene,{...opts,...hostOptions}),control=createG16Run(opts);return {scene,host,control};}
-window.g18Smoke=async()=>{
+window.g18Smoke=async({ticks=600}={})=>{
+ assert([600,18000].includes(ticks),'unsupported test duration');
  await Promise.all([cache.load(),cache.load()]);
  const a=cache.acquire(),b=cache.acquire();
  const aa=bone(a),bb=bone(b);assert(aa!==bb,'shared bone');
@@ -54,21 +55,23 @@ window.g18Smoke=async()=>{
   const group=scene.getObjectByName('g18-skinned-hero');
   let meshCount=0;group.traverse(o=>{if(o.isSkinnedMesh)meshCount++;});assert(meshCount>0,'no actual skinned mesh');
   const fx=createReforgedImpacts(THREE,scene);fx.update(host.snapshot(),[]);
-  const clips=new Set();let hits=0,frames=0;const start=performance.now(),moves=[{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}];
-  for(let i=0;i<600;i++){
+  const clips=new Set(),overlays=new Set(),checkpoints=[];let hits=0,frames=0,blessings=0,earned=0,secondary=0;const start=performance.now(),moves=[{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}];
+  for(let i=0;i<ticks;i++){
    const intent={autoEngage:i>=240,...(i<240?{movement:moves[Math.floor(i/60)]}:{}),...earnedStarterIntent(host.snapshot())};
    const actual=host.step(intent),expected=control.step(intent);same(actual,expected,'event parity '+id+' '+i);same(host.snapshot(),control.snapshot(),'snapshot parity '+id+' '+i);
-   assert(host.diagnostics().visual.warrior.skinned.active,'fallback unexpectedly active');fx.update(host.snapshot(),actual);const d=host.diagnostics().visual.warrior.skinned;assert(d.driver?.clip&&d.art?.stockPropsHidden,'missing integrated skeletal driver or art');clips.add(d.driver.clip);
+   assert(host.diagnostics().visual.warrior.skinned.active,'fallback unexpectedly active');fx.update(host.snapshot(),actual);const d=host.diagnostics().visual.warrior.skinned;assert(d.driver?.clip&&d.art?.stockPropsHidden,'missing integrated skeletal driver or art');clips.add(d.driver.clip);if(d.driver.overlay)overlays.add(d.driver.overlay.clip);assert(d.frameTick===i+1&&d.frameCursor===host.diagnostics().visual.cursor,'frame cursor mismatch');
    hits+=actual.filter(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0).length;
-   if(i%4===0){draw(host,scene);frames++;if(id==='warGauntlets')await new Promise(requestAnimationFrame);}
+   blessings+=actual.filter(e=>e.kind==='blessingChosen').length;earned+=actual.filter(e=>['weaponSkillPurchased','skillPurchased'].includes(e.kind)).length;secondary+=actual.filter((e,j)=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0&&actual.slice(0,j).some(p=>p.kind==='contact'&&p.sourceId===0&&p.attackId===e.attackId&&p.windowId===e.windowId&&p.targetId!==e.targetId&&p.hpDamage>0)).length;
+   if([3600,7200,18000].includes(i+1))checkpoints.push({tick:i+1,hp:host.snapshot().player.hp,xp:host.snapshot().xp,hits,blessings,earned});
+   if(i%(ticks===18000?120:4)===0){draw(host,scene);frames++;if(id==='warGauntlets'||ticks===18000)await new Promise(requestAnimationFrame);}
   }
   draw(host,scene);
   assert(renderer.info.render.calls>0,'no WebGL submissions');
-  assert(clips.size>1,'no animation transitions '+id);results.push({clips:[...clips],weaponId:id,tick:host.snapshot().tick,hp:host.snapshot().player.hp,xp:host.snapshot().xp,hits,meshCount,frames,vfx:fx.diagnostics(),elapsedMs:performance.now()-start,drawCalls:renderer.info.render.calls});
+  assert(clips.size>1,'no animation transitions '+id);if(ticks===18000){assert(blessings===12&&earned>0&&hits>0,'300s progression missing');assert(host.snapshot().status==='running','unexpected terminal');if(id==='dualBlades')assert(clips.has('Dualwield_Melee_Attack_Slice')&&clips.has('Dualwield_Melee_Attack_Chop'),'dual variety absent');if(id==='claws')assert(overlays.size>=2,'claw alternate overlays absent');}results.push({clips:[...clips],overlays:[...overlays],checkpoints,blessings,earned,secondary,weaponId:id,tick:host.snapshot().tick,hp:host.snapshot().player.hp,xp:host.snapshot().xp,hits,meshCount,frames,vfx:fx.diagnostics(),elapsedMs:performance.now()-start,drawCalls:renderer.info.render.calls});
   window.g18LastImage=renderer.domElement.toDataURL('image/png');
   // Let the harness collect screenshots for each weapon.
   window.g18Images??={};window.g18Images[id]=window.g18LastImage;
-  fx.dispose();host.dispose();activeHost=null;activeScene=null;assert(cache.diagnostics().active===0,'restart leaked lease');
+  fx.dispose();host.dispose();activeHost=null;activeScene=null;assert(cache.diagnostics().active===0,'restart leaked lease');assert(!scene.getObjectByName('g18-skinned-hero')&&!scene.getObjectByName('g18-d-receipt-vfx'),'scene lifecycle leak');
  }
  const broken=createPinnedKnightCache({url:new URL('./g18-local-assets/Knight.glb',import.meta.url),fetcher:async()=>new Response('',{status:404})});
  await broken.load().then(()=>{throw Error('broken load accepted');},()=>{});

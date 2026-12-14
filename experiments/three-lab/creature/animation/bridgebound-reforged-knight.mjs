@@ -9,6 +9,7 @@ const clips = Object.freeze({
  rake:'1H_Melee_Attack_Slice_Diagonal', hitA:'Hit_A', hitB:'Hit_B', death:'Death_A'
 });
 export const KNIGHT_CLIPS=clips;
+const gait=new Set([clips.walk,clips.run,clips.back,clips.left,clips.right]);
 const clamp=(x)=>Math.max(0,Math.min(1,x));
 const mix=(a,b,t)=>a+(b-a)*clamp(t);
 const dot=(a,b)=>a.x*b.x+a.y*b.y;
@@ -27,14 +28,20 @@ export function sampleAttack(frame){
  const start=prior&&a.phase==='windup'?a.phaseStartTick:prior?Math.min(w.tick-1,Math.floor((prior.tick+w.tick)/2)):a.startTick;
  const end=next?next.tick:a.endTick;
  const clip=frame.weaponId==='warGauntlets'?(w.hand==='left'?clips.punchL:clips.punchR)
- :frame.weaponId==='dualBlades'?(index===0?clips.cross:clips.chop)
+ :frame.weaponId==='dualBlades'?(windows.length>1?(index===0?clips.cross:clips.chop):(a.id%2===0?clips.chop:clips.cross))
  :frame.weaponId==='claws'?clips.rake:null;
  if(!clip)throw Error('Unsupported starter');
  // The window and contact tick are authoritative; the provisional recovery segment never emits a hit.
- const pivot=contactAt[clip],t=frame.tick;
- const u=t<=w.tick?mix(0,pivot,(t-start)/Math.max(1,w.tick-start))
- :mix(pivot,1,(t-w.tick)/Math.max(1,end-w.tick));
- return {clip,u,mode:'attack',key:a.id+':'+w.windowId,contact:t===w.tick,windowId:w.windowId};
+ const t=frame.tick;
+ const sample=(name)=>t<=w.tick?mix(0,contactAt[name],(t-start)/Math.max(1,w.tick-start))
+ :mix(contactAt[name],1,(t-w.tick)/Math.max(1,end-w.tick));
+ // Claws use the same skeleton's diagonal sweep plus an alternating unarmed
+ // strike layer. Both clips meet their own calibrated contact fraction on
+ // the same authoritative tick. This is a pose blend, never a second hit.
+ const clawHand=w.hand??((a.id+index)%2===0?'right':'left');
+ const overlay=frame.weaponId==='claws'?(clawHand==='left'?clips.punchL:clips.punchR):null;
+ return {clip,u:sample(clip),overlay:overlay?{clip:overlay,u:sample(overlay),weight:.38}:null,
+  mode:'attack',key:a.id+':'+w.windowId,contact:t===w.tick,windowId:w.windowId};
 }
 function locomotion(frame,facing){
  const h=frame.hero,speed=h.speed;
@@ -63,9 +70,9 @@ export function createReforgedKnightDriver(lease){
   action.play();action.paused=true;action.enabled=true;action.setEffectiveWeight(0);
   actions.set(name,action);owned.set(name,clip);
  }
- let last=null,transition=null,current=null,loopTime=0,hurt=null,deathTick=null,disposed=false,weights=new Map(),diag=null;
+ let last=null,transition=null,current=null,loopTime=0,hurt=null,deathTick=null,disposed=false,weights=new Map(),diag=null,previousPlan=null;
  function reset(){
-  last=null;transition=null;current=null;loopTime=0;hurt=null;deathTick=null;weights=new Map();diag=null;
+  last=null;transition=null;current=null;loopTime=0;hurt=null;deathTick=null;weights=new Map();diag=null;previousPlan=null;
   for(const a of actions.values()){a.time=0;a.setEffectiveWeight(0);}
  }
  function step({frame,facing}){
@@ -90,25 +97,31 @@ export function createReforgedKnightDriver(lease){
   const key=plan.mode+':'+plan.clip+':'+(plan.key??'');
   if(key!==current){
    transition={start:frame.tick,from:new Map(weights)};
-   current=key;loopTime=0;
+   // Preserve normalized stride phase across directional gait changes;
+   // entering from attack/idle still starts a new stride.
+   const preserve=previousPlan?.mode==='loop'&&plan.mode==='loop'&&gait.has(previousPlan.clip)&&gait.has(plan.clip);
+   const phase=preserve?actions.get(previousPlan.clip).time/owned.get(previousPlan.clip).duration:0;
+   current=key;loopTime=phase*owned.get(plan.clip).duration;
   }else if(plan.mode==='loop')loopTime+=dt/60*plan.rate;
+  previousPlan=plan;
   const fade=plan.contact||!transition.from.size||plan.mode==='death'?1:clamp((frame.tick-transition.start+1)/(plan.mode==='attack'?4:7));
   weights=new Map();
   for(const [name,a] of actions){
-   const weight=mix(transition.from.get(name)??0,name===plan.clip?1:0,fade);
+   const target=name===plan.clip?1-(plan.overlay?.weight??0):name===plan.overlay?.clip?plan.overlay.weight:0;
+   const weight=mix(transition.from.get(name)??0,target,fade);
    a.setEffectiveWeight(weight);
    if(weight>0)weights.set(name,weight);
-   if(name===plan.clip){
+   if(name===plan.clip||name===plan.overlay?.clip){
     const dur=owned.get(name).duration;
     a.setLoop(plan.mode==='loop'?LoopRepeat:LoopOnce,plan.mode==='loop'?Infinity:1);
     a.clampWhenFinished=true;
-    a.time=plan.mode==='loop'?loopTime%dur:Math.min(dur-1e-6,clamp(plan.u)*dur);
+    a.time=plan.mode==='loop'?loopTime%dur:Math.min(dur-1e-6,clamp(name===plan.clip?plan.u:plan.overlay.u)*dur);
    }
   }
   // Paused actions sample explicit local times; zero delta never advances gameplay.
   mixer.update(0);root.updateMatrixWorld(true);
   diag=Object.freeze({tick:frame.tick,clip:plan.clip,mode:plan.mode,normalizedTime:plan.mode==='loop'?actions.get(plan.clip).time/owned.get(plan.clip).duration:plan.u,
-   weights:Object.freeze(Object.fromEntries(weights)),attackId:frame.hero.attack?.id??null,windowId:plan.windowId??null,contact:!!plan.contact});
+   overlay:plan.overlay?Object.freeze({...plan.overlay}):null,weights:Object.freeze(Object.fromEntries(weights)),attackId:frame.hero.attack?.id??null,windowId:plan.windowId??null,contact:!!plan.contact});
   return diag;
  }
  function dispose(){if(disposed)return;disposed=true;for(const [name,a] of actions){a.stop();mixer.uncacheClip(owned.get(name));}actions.clear();owned.clear();}

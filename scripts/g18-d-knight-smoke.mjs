@@ -9,7 +9,8 @@ try{
  browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  const page=await browser.newPage({viewport:{width:640,height:360}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await page.goto(url);await page.waitForFunction(()=>typeof window.g18Smoke==='function');
- const report=await page.evaluate(()=>window.g18Smoke());
+ const ticks=process.env.G18_FULL==='1'?18000:600;
+ const report=await page.evaluate(ticks=>window.g18Smoke({ticks}),ticks);
  if(errors.length)throw Error(errors.join('\n'));
  await mkdir('g18-d-evidence',{recursive:true});
  const images=await page.evaluate(()=>window.g18Images);
