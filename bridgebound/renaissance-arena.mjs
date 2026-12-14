@@ -52,7 +52,7 @@ export function createRenaissanceArena(THREE,scene,{reduced=false,rules=R,layout
   try{
    if(previous&&previous.runId!==s.runId)reset();
    if(previous?.tick===s.tick){if(events.some(e=>e.runId!==s.runId||e.eventId>reaction.cursor))throw Error('New receipt on replay');return;}
-   if(s.tick!==(previous?previous.tick+1:0))throw Error('Mixed arena tick discontinuity');
+   if(s.tick!==(previous?previous.tick+1:0)&&!(!previous&&s.checkpointRestored&&events.length===0&&s.creatures.length===0))throw Error('Mixed arena tick discontinuity');
    if(!s.bounds||['minX','maxX','minZ','maxZ'].some(k=>s.bounds[k]!==rules.bounds[k]))throw Error('Snapshot/world bounds mismatch');
    if(s.g16?.anchors&&(s.g16.anchors.length!==layoutAnchors.length||s.g16.anchors.some(a=>{const b=layoutAnchors.find(x=>x.index===a.index);return !b||a.side!==b.side||a.edgeZ!==b.edgeZ||a.landing.x!==b.landing.x||a.landing.y!==b.landing.y;})))throw Error('Snapshot/world anchor mismatch');
    if(s.creatures.some(a=>!['abyssCrawler','stoneback'].includes(a.species)))throw Error('Unsupported species');
