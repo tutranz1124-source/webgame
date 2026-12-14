@@ -4,18 +4,18 @@ const relicNames={supply:'Field Kit',rune:'Ward Rune',hunt:'Hunter Sigil'};
 const abilityHelp={dash:'Q · dash in last movement direction; no invulnerability',brace:'E · brief guard, absorbs one hit',weaponArt:'R · empower next committed attack'};
 const seconds=n=>Math.max(0,Math.ceil(n/60));
 const text=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
-export function createG21ContentView({document,choose,ability}){
+export function createG21ContentView({document,choose,ability,evolve}){
  const by=id=>document.getElementById(id),root=by('g21-panel'),actions=by('g21-actions'),choices=by('g21-choices');
  const talentButtons=Array.from({length:3},()=>{const b=document.createElement('button');b.type='button';b.hidden=true;choices.append(b);return b;});
  const buttons=[...actions.querySelectorAll('[data-ability]')];
  let last=null;
  for(const b of buttons)b.addEventListener('click',()=>ability(b.dataset.ability));
- for(const b of talentButtons)b.addEventListener('click',()=>{if(last?.offer&&b.dataset.talent)choose(last.offer.sequence,b.dataset.talent);});
+ for(const b of talentButtons)b.addEventListener('click',()=>{if(last?.evolutionOffer&&b.dataset.evolution)evolve(b.dataset.evolution);else if(last?.offer&&b.dataset.talent)choose(last.offer.sequence,b.dataset.talent);});
  function update(s,interactive){
   const c=s?.contentProgression;last=c??null;
   root.hidden=actions.hidden=!c||s.status!=='running';
   if(!c||s.status!=='running')return;
-  text(by('g21-chapter'),c.chapter+' · '+(c.offer?'Choose a talent':c.nextTalentXp===null?'All talent milestones reached':'Next talent '+s.xp+'/'+c.nextTalentXp+' XP'));
+  text(by('g21-chapter'),c.chapter+' · '+(c.evolutionOffer?'Choose your evolution':c.offer?'Choose a talent':c.nextTalentXp===null?'All talent milestones reached':'Next talent '+s.xp+'/'+c.nextTalentXp+' XP'));
   const o=c.objective,p=s.player.position;
   let objective='Explore the bridge · new events during the run';
   if(o){
@@ -28,14 +28,15 @@ export function createG21ContentView({document,choose,ability}){
   text(by('g21-objective'),objective);
   const relics=Object.entries(c.relics).filter(([,n])=>n>0).map(([id,n])=>relicNames[id]+' '+n);
   const talents=c.talents.map(t=>t.name+' '+t.rank);
-  text(by('g21-build'),[...relics,...talents].join(' · ')||'No talents or relics yet');
+  text(by('g21-build'),[...(c.evolution?[c.evolution.name]:[]),...relics,...talents].join(' · ')||'No talents or relics yet');
   const active=s.creatures.filter(a=>a.state==='active');
   const types=['stalker','ironbound'].map(id=>[id,active.filter(a=>a.g21Variant===id).length]).filter(([,n])=>n);
   text(by('g21-enemies'),types.map(([id,n])=>(id==='stalker'?'Cyan: Stalker':'Amber: Ironbound (windup armor)')+' ×'+n).join(' · '));
-  choices.hidden=!c.offer;
+  choices.hidden=!c.evolutionOffer&&!c.offer;
   for(let i=0;i<talentButtons.length;i++){
-   const b=talentButtons[i],t=c.offer?.options[i];b.hidden=!t;b.disabled=!interactive||!t;
-   if(t){b.dataset.talent=t.id;text(b,t.name+' '+t.rank+' — '+t.description);}
+   const b=talentButtons[i],e=c.evolutionOffer?.options[i],t=c.evolutionOffer?null:c.offer?.options[i];b.hidden=!e&&!t;b.disabled=!interactive||(!e&&!t);
+   delete b.dataset.talent;delete b.dataset.evolution;
+   if(e){b.dataset.evolution=e.id;text(b,e.name+' — '+e.description);}else if(t){b.dataset.talent=t.id;text(b,t.name+' '+t.rank+' — '+t.description);}
   }
   for(const b of buttons){
    const a=c.abilities.find(a=>a.id===b.dataset.ability);

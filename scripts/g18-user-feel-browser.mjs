@@ -30,6 +30,15 @@ try{
     await page.waitForFunction(id=>JSON.parse(document.querySelector('#telemetry').textContent).contentProgression.talents.some(t=>t.id===id),offer.options[0].id,{timeout:30000});
     await page.locator('[data-ability="weaponArt"]').click();
     await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).contentProgression.abilities.find(a=>a.id==='weaponArt').readyTick>0,{},{timeout:30000});
+    if(process.argv.includes('--evolution')&&weapon==='warGauntlets'){
+     await page.waitForFunction(()=>{try{return JSON.parse(document.querySelector('#telemetry').textContent).contentProgression.evolutionOffer!==null;}catch{return false;}},{},{timeout:240000});
+     const draft=(await read()).contentProgression.evolutionOffer;assert.equal(draft.options.length,3);
+     await page.locator('#g21-choices button[data-evolution="flameMonk"]').click();
+     await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).contentProgression.evolution?.id==='flameMonk',{},{timeout:30000});
+     assert.match(await page.locator('#g21-build').textContent(),/Flame Monk/);
+     assert.match(await page.locator('[data-ability="weaponArt"]').textContent(),/Ember Fist/);
+     await page.screenshot({path:'g18-polish-evidence/g21-evolution.png'});
+    }
     await page.locator('#arena').focus();await page.keyboard.press('q');
     await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).contentProgression.abilities.find(a=>a.id==='dash').readyTick>0,{},{timeout:30000});
    }
@@ -55,7 +64,7 @@ try{
     await page.waitForFunction(id=>{try{const cur=JSON.parse(document.querySelector('#telemetry').textContent);return cur.runId!==id&&cur.tick>0&&cur.visual.warrior.skinned.active;}catch{return false;}},s.runId);
     const restarted=await read();
     assert.equal(restarted.combatEvolution?.profile,'g20');
-    if(content){assert.equal(restarted.contentProgression?.profile,'g21');assert.deepEqual(restarted.contentProgression.talents,[]);}
+    if(content){assert.equal(restarted.contentProgression?.profile,'g21');assert.deepEqual(restarted.contentProgression.talents,[]);if(process.argv.includes('--evolution'))assert.equal(restarted.contentProgression.evolution,null);}
     assert.equal(restarted.visual.warrior.skinned.failed,null);
    }
    results.push({weapon,tick:s.tick,scale:s.visual.warrior.skinned.visualScale,headScale:s.visual.warrior.skinned.driver.headScale,pausedTick:stopped.tick,wideDistance:wide.camera.distance});

@@ -1,4 +1,4 @@
-import {G21Progression,g21VariantAt,type G21Attack,type G21Choice,type G21Ability,type G21Event,type G21Variant} from './bridgebound-g21.ts';
+import {G21Progression,g21VariantAt,type G21Attack,type G21Choice,type G21Ability,type G21Event,type G21Variant,type G21EvolutionId,type G21EvolutionChoice} from './bridgebound-g21.ts';
 import { battlefieldBounds, clampBattlefield, normalize, STEP, type Vec, type BattlefieldBounds } from './feasibility.ts';
 import {BRIDGEBOUND_GAUNTLET_STARTER,weaponSpec,previewWeaponTargets,type WeaponId,type WeaponAttackId,type WeaponSpec} from './bridgebound-weapon-roster.ts';
 import {WEAPON_SKILL_TRIAL,WEAPON_BLEED,type TrialWeaponId,type WeaponSkillId,type WeaponSkillRules,type WeaponOpeningProfile,WEAPON_SPECIALIZATIONS,type WeaponSpecialization,type WeaponSpecializationProfile,midgameSkillDescription} from './bridgebound-weapon-skills.ts';
@@ -212,7 +212,7 @@ export type BridgeboundEvent = Readonly<{
   { kind:'attackStarted'; sourceId:number; attack:BridgeboundAttackView } |
   { kind:'contact'; attackId:number; windowId:0|1; hand:Hand; definitionId:Attack['definitionId'];
     sourceId:number; targetId:number; sourcePosition:Point; targetPosition:Point;
-    direction:Point; result:'miss'|'hit'|'fatal'; hpDamage:number; mitigatedDamage:number; guardMitigation:number; earthMitigation:number; recoveryBonus:number; counterBonus:number; counterOriginEventId:number|null; targetHp:number; element:BridgeboundElementId|null; g21DamageBonus?:number; g21BraceMitigation?:number; g21ArmorMitigation?:number; g21Art?:boolean; g20Mastery?:G20MasteryCommitment; g20Curse?:G20CurseId; g20CurseDamageBonus?:number; g20Specialization?:WeaponSpecialization; g16?:Readonly<{reach:number;blessingMitigation:number;graceMitigation:number;furyBonus:number}> } |
+    direction:Point; result:'miss'|'hit'|'fatal'; hpDamage:number; mitigatedDamage:number; guardMitigation:number; earthMitigation:number; recoveryBonus:number; counterBonus:number; counterOriginEventId:number|null; targetHp:number; element:BridgeboundElementId|null; g21DamageBonus?:number; g21BraceMitigation?:number; g21ArmorMitigation?:number; g21Art?:boolean; g21Evolution?:G21EvolutionId; g20Mastery?:G20MasteryCommitment; g20Curse?:G20CurseId; g20CurseDamageBonus?:number; g20Specialization?:WeaponSpecialization; g16?:Readonly<{reach:number;blessingMitigation:number;graceMitigation:number;furyBonus:number}> } |
   { kind:'attackInterrupted'; actorId:number; attackId:number; causedByEventId:number; untilTick:number } |
   { kind:'counterPrimed'; originEventId:number; expiresTick:number; cooldownUntil:number } |
   { kind:'counterConsumed'; originEventId:number; contactEventId:number; attackId:number; hpDamage:number } |
@@ -236,7 +236,7 @@ export type BridgeboundEvent = Readonly<{
 )>;
 type EventBody = BridgeboundEvent extends infer E ? E extends BridgeboundEvent ?
   Omit<E,'runId'|'eventId'|'tick'> : never : never;
-export type BridgeboundInput = Readonly<{ talent?:G21Choice; ability?:G21Ability; curse?:Readonly<{runId:string;choice:G20CurseId|'decline'}>; movement?:Point; autoEngage?:boolean; blessing?:BlessingCommand; blessingPolicy?:Readonly<{runId:string;policy:BlessingPolicy}>; weaponPurchase?:Readonly<{runId:string;skillId:WeaponSkillId}>; specialize?:Readonly<{runId:string;specialization:WeaponSpecialization}>; purchase?:Readonly<{runId:string;skillId:BridgeboundSkillId}>; attune?:Readonly<{runId:string;element:BridgeboundElementId}> }>;
+export type BridgeboundInput = Readonly<{ talent?:G21Choice; evolve?:G21EvolutionChoice; ability?:G21Ability; curse?:Readonly<{runId:string;choice:G20CurseId|'decline'}>; movement?:Point; autoEngage?:boolean; blessing?:BlessingCommand; blessingPolicy?:Readonly<{runId:string;policy:BlessingPolicy}>; weaponPurchase?:Readonly<{runId:string;skillId:WeaponSkillId}>; specialize?:Readonly<{runId:string;specialization:WeaponSpecialization}>; purchase?:Readonly<{runId:string;skillId:BridgeboundSkillId}>; attune?:Readonly<{runId:string;element:BridgeboundElementId}> }>;
 const gap=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const heading=(a:Point,b:Point):Vec=>{const d=gap(a,b);return d>0?{x:(b.x-a.x)/d,y:(b.y-a.y)/d}:{x:1,y:0};};
 const copy=(p:Point):Vec=>({...p});
@@ -643,6 +643,7 @@ export class BridgeboundRun {
     const manual=normalize(input.movement??{x:0,y:0});
     if(this.content){
       this.content.observeDirection(manual);
+      if(input.evolve?.runId===this.runId)this.content.chooseEvolution(input.evolve,e=>this.emit(e));
       if(input.talent?.runId===this.runId)this.content.choose(input.talent,e=>this.emit(e),n=>this.contentHeal(n,'talent'));
       if(input.ability?.runId===this.runId)this.content.use(this.tick,input.ability.id,e=>this.emit(e));
     }
@@ -815,10 +816,10 @@ export class BridgeboundRun {
     if(id!==0)obstacles.push({position:this.hero.position,radius:R.player.radius});
     return bridgeboundCrowdStep(from,h,travel,radius,obstacles,side,this.bounds,this.enabled('spacing'));
   }
-  private applyPlaytestKnockback(victim:Actor,direction:Point):void {
+  private applyPlaytestKnockback(victim:Actor,direction:Point,bonus=0):void {
     if(!this.playtestFeel||victim.species!=='abyssCrawler'||victim.guardian||victim.hp<=0)return;
     const distances=G18_PLAYTEST_FEEL.knockback;
-    let distance:number=distances[this.weapon.id as keyof typeof distances];
+    let distance:number=distances[this.weapon.id as keyof typeof distances]+bonus;
     if(!distance||this.tick-(this.playtestKnockbackTicks.get(victim)??-Infinity)<G18_PLAYTEST_FEEL.knockbackCooldown)return;
     // A small impact must not automatically invalidate every pending bite. If
     // an earned interruption already cleared it, the full push remains legal.
@@ -1040,7 +1041,7 @@ export class BridgeboundRun {
     const result=damage===0?'miss':target?.hp===0?'fatal':'hit';
     this.emit({kind:'contact',attackId:a.id,windowId:w.windowId,hand:w.hand,definitionId:a.definitionId,sourceId,
       targetId:a.targetId,sourcePosition:copy(p),targetPosition:copy(q),direction:h,
-      result,hpDamage:damage,mitigatedDamage,guardMitigation,earthMitigation,recoveryBonus,counterBonus,counterOriginEventId:counterEligible?a.counterOriginEventId:null,targetHp:target?.hp??0,element:a.element,...(this.content?{g21DamageBonus,g21BraceMitigation,g21ArmorMitigation,...(a.g21?.art?{g21Art:true}:{})}:{}),...(a.g20Mastery?{g20Mastery:a.g20Mastery}:{}),...(a.g20Specialization?{g20Specialization:a.g20Specialization}:{}),...(a.g20Curse?{g20Curse:a.g20Curse,g20CurseDamageBonus:curseDamageBonus}:{}),...(this.g16===null?{}:{g16:{reach:r.reach,blessingMitigation,graceMitigation,furyBonus}})});
+      result,hpDamage:damage,mitigatedDamage,guardMitigation,earthMitigation,recoveryBonus,counterBonus,counterOriginEventId:counterEligible?a.counterOriginEventId:null,targetHp:target?.hp??0,element:a.element,...(this.content?{g21DamageBonus,g21BraceMitigation,g21ArmorMitigation,...(a.g21?.art?{g21Art:true}:{}),...(a.g21?.evolution?{g21Evolution:a.g21.evolution}:{})}:{}),...(a.g20Mastery?{g20Mastery:a.g20Mastery}:{}),...(a.g20Specialization?{g20Specialization:a.g20Specialization}:{}),...(a.g20Curse?{g20Curse:a.g20Curse,g20CurseDamageBonus:curseDamageBonus}:{}),...(this.g16===null?{}:{g16:{reach:r.reach,blessingMitigation,graceMitigation,furyBonus}})});
     const contactEventId=this.nextEvent-1;
     if(this.combatEvolution){
       if(sourceId===0&&result!=='miss')this.chargeMastery(a,result);
@@ -1075,14 +1076,14 @@ export class BridgeboundRun {
           causedByEventId,untilTick:victim.staggerUntil});
       }
       // Contact receipts retain the pre-displacement target anchor. No extra hit or stun.
-      if(victim)this.applyPlaytestKnockback(victim,h);
-      if(victim&&a.weaponSkills?.bleed&&!victim.bleed){
+      if(victim)this.applyPlaytestKnockback(victim,h,a.g21?.knockbackBonus??0);
+      if(victim&&(a.weaponSkills?.bleed||a.g21?.venom)&&!victim.bleed){
         victim.bleed={originEventId:contactEventId,attackId:a.id,nextTick:this.tick+WEAPON_BLEED.interval,remaining:WEAPON_BLEED.ticks};
         this.emit({kind:'bleedApplied',actorId:victim.id,...victim.bleed});
       }
-      if(victim&&a.element==='fire'&&!victim.burn&&(!a.weaponId||w.windowId===1||a.g20Mastery?.empowered)){
+      if(victim&&!victim.burn&&(a.g21?.ignite||a.element==='fire'&&(!a.weaponId||w.windowId===1||a.g20Mastery?.empowered))){
         const f=BRIDGEBOUND_ELEMENTS.fire;
-        victim.burn={originEventId:contactEventId,attackId:a.id,nextTick:this.tick+f.burnInterval,remaining:a.weaponId?2:f.burnTicks};
+        victim.burn={originEventId:contactEventId,attackId:a.id,nextTick:this.tick+f.burnInterval,remaining:a.g21?.ignite?2:a.weaponId?2:f.burnTicks};
         this.emit({kind:'burnApplied',actorId:victim.id,...victim.burn});
       }
     }
