@@ -1,0 +1,48 @@
+name: G18 B continuous stride and lifecycle review
+on:
+  push:
+    branches: [dev/g18-b-stride-review]
+permissions:
+  contents: read
+jobs:
+  actual-motion:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Exact source and workflow-only delta
+        shell: bash
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin ba6e621ccd71a205a38d3305380aa93c9627e14eb8148cecf1bbf439e817b594
+          test "$(git rev-parse FETCH_HEAD)" = "ba6e621ccd71a205a38d3305380aa93c9627e14eb8148cecf1bbf439e817b594"
+          git diff --exit-code ba6e621ccd71a205a38d3305380aa93c9627e14eb8148cecf1bbf439e817b594 HEAD -- . ':(exclude).github/workflows/g18-b-skeletal-driver.yml'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm ci --no-audit --no-fund
+      - name: Exact source asset, local only
+        run: |
+          mkdir -p public/g18-b-local
+          curl -fL --retry 3 --max-time 120 --max-filesize 4000000 'https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb' -o public/g18-b-local/Knight.glb
+          echo '60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168  public/g18-b-local/Knight.glb' | sha256sum -c
+      - run: npm run typecheck
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install ffmpeg
+      - name: Actual skinned WebGL and tick parity
+        shell: bash
+        run: |
+          npx vite --host 127.0.0.1 --port 4173 --strictPort > /tmp/g18-b-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:4173/experiments/three-lab/creature/g18-knight-motion-review.html >/dev/null && break; sleep 1; done
+          node scripts/g18-b-knight-motion-review.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g18-b-knight-motion-evidence
+          path: g18-b-evidence
+          retention-days: 7
