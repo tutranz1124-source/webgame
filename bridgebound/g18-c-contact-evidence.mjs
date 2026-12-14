@@ -54,6 +54,7 @@ window.g18CContact=async()=>{
     assert(group?.visible&&deck,'actual hero/deck missing');scene.updateMatrixWorld(true);
     const floorY=new THREE.Box3().setFromObject(deck).max.y;assert(Number.isFinite(floorY),'invalid floor');
     const selected=selectors(group),held=sides.map((side,i)=>{const g=group.getObjectByName('reforged-'+id+'-'+(i?'right':'left'));assert(g?.parent?.isBone,'weapon socket missing '+side);return g;});
+    const worstSoleTicks={warGauntlets:[2095,2251],dualBlades:[2665,1993,6061],claws:[3877,4495,3445]}[id];
     const byPose={},contacts=[],moves=[{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}];let samples=0;
     function capture(key,s){const name=id+'-'+key;if(images[name])return;const f=feelFirstCamera(null,s,camera.aspect,s.bounds,'default');camera.position.set(...f.position);camera.lookAt(...f.target);camera.updateMatrixWorld(true);renderer.render(scene,camera);assert(renderer.info.render.calls>0,'no WebGL draw');images[name]=renderer.domElement.toDataURL('image/png');}
     // 120s, deterministic D-style inputs; sample every sixth tick and every positive receipt.
@@ -71,14 +72,21 @@ window.g18CContact=async()=>{
      record(row,'leftSole',feet[0],s.tick);record(row,'rightSole',feet[1],s.tick);record(row,'lowestSole',Math.min(...feet),s.tick);
      const boxes=held.map((g,j)=>{const inv=g.matrixWorld.clone().invert();record(row,j?'rightGripGap':'leftGripGap',gap(skinBounds(selected['hand'+sides[j]],inv),weaponBounds(g,inv)),s.tick);return weaponBounds(g);});
      if(i<240&&i%60===0)capture('move-'+i,s);
-     for(const e of positive){const target=s.creatures.find(a=>a.id===e.targetId);contacts.push({tick:s.tick,eventId:e.eventId,targetId:e.targetId,attackId:e.attackId,windowId:e.windowId,pose,feet,weaponToTargetCenterXZ:target?boxes.map(b=>targetGap(b,target.position)):null});capture('contact-'+pose.replace(/[^a-zA-Z0-9_-]/g,'_')+'-'+e.windowId,s);}
+     if(worstSoleTicks.includes(s.tick))capture('prior-worst-sole-'+s.tick,s);
+     for(const e of positive){
+      // Use the authoritative receipt anchor, including lethal contacts whose target is already removed.
+      const target=e.targetPosition;assert(target&&Number.isFinite(target.x)&&Number.isFinite(target.y),'missing immutable target position');
+      const distances=boxes.map(b=>targetGap(b,target));
+      contacts.push({tick:s.tick,eventId:e.eventId,targetId:e.targetId,attackId:e.attackId,windowId:e.windowId,result:e.result,pose,feet,targetPosition:target,weaponToReceiptAnchorXZ:distances});
+      capture('contact-'+pose.replace(/[^a-zA-Z0-9_-]/g,'_')+'-'+e.windowId,s);
+     }
     }
-    assert(contacts.length>0&&samples>=1200&&Object.keys(byPose).length>1,'insufficient coverage '+id);
+    assert(contacts.length===94&&contacts.some(x=>x.result==='fatal')&&samples>=1200&&Object.keys(byPose).length>1,'insufficient coverage '+id);
     reports.push({weaponId:id,ticks:7200,samples,bodyHeight:host.diagnostics().visual.warrior.skinned.art.bodyHeight,floorY,vertices:Object.fromEntries(Object.entries(selected).map(([k,a])=>[k,a.length])),byPose,contacts});
    }finally{host.dispose();}
    assert(cache.diagnostics().active===0,'lease leak '+id);
   }
  }finally{cache.dispose();renderer.dispose();}
  window.g18CContactImages=images;
- return {reports,scope:'Deformed dominant-weight vertices; sole minimum Y relative to deck; socket-local hand/weapon AABB gap; weapon horizontal AABB to authoritative target center. Proxies only, not physical collision, planted-foot classification, precise surface contact or human approval.'};
+ return {reports,scope:'Deformed dominant-weight vertices; sole minimum Y relative to deck; socket-local hand/weapon AABB gap; weapon horizontal AABB to immutable receipt target anchor. Proxies only, not physical collision, planted-foot classification, precise surface contact or human approval.'};
 };
