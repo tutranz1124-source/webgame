@@ -65,3 +65,30 @@ test('voice cap, pause/reset and unavailable backend fail safely',async()=>{
  const bad=createCombatAudio({createContext:()=>{throw Error('No audio');}});
  assert.equal(await bad.setEnabled(true),false);assert.equal(bad.diagnostics().unavailable,true);bad.dispose();
 });
+
+test('stale failed unlock cannot mute a newer successful user gesture',async()=>{
+ const ctx=fakeContext(),pending=[];ctx.resume=()=>new Promise((resolve,reject)=>pending.push({resolve,reject}));
+ const audio=createCombatAudio({createContext:()=>ctx});
+ try{
+  const first=audio.setEnabled(true);assert.equal(pending.length,1);
+  assert.equal(await audio.setEnabled(false),false);
+  const second=audio.setEnabled(true);assert.equal(pending.length,2);
+  ctx.state='running';pending[1].resolve();assert.equal(await second,true);
+  pending[0].reject(Error('stale unlock'));assert.equal(await first,false);
+  assert.equal(audio.diagnostics().enabled,true);assert.equal(audio.diagnostics().unavailable,false);
+ }finally{audio.dispose();}
+});
+test('optional sample lookup and start errors fall back to one synth per actual cue',async()=>{
+ const ctx=fakeContext(),badSample={},original=ctx.createBufferSource.bind(ctx);
+ let lookups=0,failedStarts=0,loads=0,disposed=0;
+ ctx.createBufferSource=()=>{const source=original(),start=source.start;source.start=function(){if(this.buffer===badSample){failedStarts++;throw Error('bad optional sample');}return start.call(this);};return source;};
+ const bank={load(){loads++;},get(){lookups++;if(lookups===1)throw Error('bad optional lookup');return badSample;},dispose(){disposed++;}};
+ const audio=createCombatAudio({createContext:()=>ctx,sampleBank:bank}),run=new BridgeboundRun('sample-fallback',0);
+ try{
+  audio.setRun(run.snapshot());assert.equal(await audio.setEnabled(true),true);
+  for(let i=0;i<1800&&lookups<3;i++){const events=run.step();audio.consume(run.snapshot(),events);ctx.finish();}
+  assert.ok(lookups>=3);assert.equal(failedStarts,lookups-1);assert.equal(audio.diagnostics().played,lookups);assert.equal(audio.diagnostics().unavailable,false);assert.equal(audio.diagnostics().enabled,true);assert.equal(ctx.stats().live,0);
+  await Promise.resolve();assert.equal(loads,1);
+ }finally{audio.dispose();}
+ assert.equal(disposed,1);
+});

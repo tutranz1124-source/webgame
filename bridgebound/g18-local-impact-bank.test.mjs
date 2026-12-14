@@ -21,3 +21,23 @@ test('tampered or oversized sample falls back without decode',async()=>{
  assert.throws(()=>createLocalImpactBank({baseUrl:'https://elsewhere.test/',origin,manifest}),/local/);
  assert.throws(()=>createLocalImpactBank({baseUrl,origin,manifest:[{...manifest[0],file:'../punch.ogg'}]}),/pinned/);
 });
+
+test('sample loading is bounded to two concurrent fetch/decode chains',async()=>{
+ const many=['punch','bite','guard','ward','followup'].map(kind=>({...manifest[0],kind,file:kind+'.ogg'}));
+ let active=0,max=0,fetches=0;
+ const bank=createLocalImpactBank({baseUrl,origin,manifest:many,fetcher:async()=>{active++;max=Math.max(max,active);fetches++;return new Response(data);}});
+ try{
+  const ctx={async decodeAudioData(){await new Promise(r=>setTimeout(r,5));active--;const pcm=new Float32Array([0,.2,-.3,0]);return {duration:.1,length:4,numberOfChannels:1,getChannelData:()=>pcm};}};
+  await Promise.all([bank.load(ctx),bank.load(ctx)]);
+  assert.equal(fetches,many.length);assert.equal(max,2);assert.equal(active,0);assert.equal(bank.diagnostics().ready.length,many.length);
+ }finally{bank.dispose();}
+});
+test('disposing a pending bank prevents additional fetches and decodes',async()=>{
+ const many=['punch','bite','guard','ward'].map(kind=>({...manifest[0],kind,file:kind+'.ogg'}));
+ const pending=[];let decodes=0;
+ const bank=createLocalImpactBank({baseUrl,origin,manifest:many,fetcher:()=>new Promise(resolve=>pending.push(resolve))});
+ const loading=bank.load({async decodeAudioData(){decodes++;throw Error('must not decode after dispose');}});
+ assert.equal(pending.length,2);bank.dispose();
+ for(const resolve of pending)resolve(new Response(data));
+ await loading;assert.equal(pending.length,2);assert.equal(decodes,0);assert.deepEqual(bank.diagnostics(),{closed:true,ready:[],errors:{}});
+});

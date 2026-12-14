@@ -1,12 +1,14 @@
 name: G18 D Kenney CC0 impact audio acquisition
 on:
+  workflow_dispatch:
   push:
     branches: [dev/g18-d-audio-source]
-    paths: ['.github/workflows/g18-d-audio.yml','bridgebound/g18-local-impact-bank.mjs','bridgebound/g18-local-impact-bank.test.mjs','bridgebound/combat-audio.mjs']
+    paths: ['.github/workflows/g18-d-audio.yml','bridgebound/g18-local-impact-bank.mjs','bridgebound/g18-local-impact-bank.test.mjs','bridgebound/combat-audio.mjs','bridgebound/combat-audio.test.mjs']
 permissions:
   contents: read
 jobs:
   inventory:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
