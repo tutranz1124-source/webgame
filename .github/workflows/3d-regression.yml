@@ -65,7 +65,7 @@ jobs:
         if: github.ref == 'refs/heads/dev/g16-b-combat-renaissance-review'
         shell: bash
         env:
-          B_SOURCE: '309b01455f64fd29efe4dc1c399fddf5e3edd9c9350d448e7e13149a952a97ee'
+          B_SOURCE: 'e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff'
         run: |
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
           test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"

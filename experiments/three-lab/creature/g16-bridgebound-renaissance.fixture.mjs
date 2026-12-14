@@ -18,7 +18,7 @@ test('G16 motion candidate vs accepted G15 on six actual A30 rank-one runs',()=>
  for(const id of Object.keys(roster)){
   const runId='g16-motion-'+id,run=new BridgeboundRun(runId,0,'breach','classic','baseline','baseline','none',id),control=new BridgeboundRun(runId,0,'breach','classic','baseline','baseline','none',id);
   let old=null,next=null,muted=null,rx=null,ix=null,enemyOld=new Map(),enemyNext=new Map(),lastFrames=[],ring=[],contactClip=false,hitClip=false;
-  const stats={id,frames:0,moving:0,contacts:0,reactions:0,crawlerFrames:0,crawlerContacts:0,paired:0,deathCaptures:0,baseGrip:0,newGrip:0,baseClamps:0,newClamps:0,enemyBaseClamps:0,enemyNewClamps:0,maxFootStep:0,deadlineCorrections:0,modes:{}};
+  const stats={id,frames:0,moving:0,contacts:0,reactions:0,crawlerFrames:0,crawlerContacts:0,paired:0,deathCaptures:0,baseGrip:0,newGrip:0,baseClamps:0,newClamps:0,enemyBaseClamps:0,enemyNewClamps:0,enemyArmClamps:0,enemyLegClamps:0,maxFootStep:0,deadlineCorrections:0,modes:{}};
   for(let i=0;i<18000;i++){
    const input=i<120?{autoEngage:false,movement:{x:Math.cos(Math.floor(i/30)*Math.PI/2),y:Math.sin(Math.floor(i/30)*Math.PI/2)}}:{autoEngage:true};
    const before=run.snapshot(),events=run.step(input),s=run.snapshot();assert.deepEqual(events,control.step(input));assert.deepEqual(s,control.snapshot());
@@ -48,7 +48,7 @@ test('G16 motion candidate vs accepted G15 on six actual A30 rank-one runs',()=>
     const params={snapshot:s,actorId:actor.id,rules,reactionState:rx},x=crawler(enemyOld.get(actor.id),params),y=crawler(enemyNext.get(actor.id),{...params,renaissanceMotion:true});assert.ok(x&&y);
     assert.deepEqual(y.frame.root,[actor.position.x,0,actor.position.y]);assert.equal(y.frame.attackId,actor.attack?.id??null);
     if(actor.attack?.phase==='contact'){assert.equal(y.frame.yaw,Math.atan2(actor.attack.heading.x,actor.attack.heading.y));stats.crawlerContacts++;}
-    stats.crawlerFrames++;stats.enemyBaseClamps+=x.frame.unreachable;stats.enemyNewClamps+=y.frame.unreachable;
+    stats.crawlerFrames++;stats.enemyBaseClamps+=x.frame.unreachable;stats.enemyNewClamps+=y.frame.unreachable;stats.enemyArmClamps+=y.frame.arms.filter(l=>l.clamped).length;stats.enemyLegClamps+=y.frame.legs.filter(l=>l.clamped).length;
     newOld.set(actor.id,x.state);newNext.set(actor.id,y.state);enemies.push({actorId:actor.id,frame:y.frame});
    }
    enemyOld=newOld;enemyNext=newNext;lastFrames=[{actorId:0,frame:f},...enemies];
@@ -60,7 +60,7 @@ test('G16 motion candidate vs accepted G15 on six actual A30 rank-one runs',()=>
    if(i===42){run.setPaused(true);control.setPaused(true);assert.deepEqual(run.step(),[]);assert.deepEqual(pose(b.state,{...args,snapshot:run.snapshot(),renaissanceMotion:true}).frame,f);run.setPaused(false);control.setPaused(false);}
    old=a.state;next=b.state;muted=m.state;
   }
-  assert.ok(stats.frames>0&&stats.moving>0&&stats.contacts>0&&stats.crawlerFrames>0&&stats.paired>0,JSON.stringify(stats));rows.push(stats);
+  assert.ok(stats.frames>0&&stats.moving>0&&stats.contacts>0&&stats.crawlerFrames>0&&stats.paired>0,JSON.stringify(stats));assert.ok(stats.enemyNewClamps<=stats.enemyBaseClamps,JSON.stringify(stats));rows.push(stats);
  }
  console.log('G16_B_RENAISSANCE '+JSON.stringify(rows));
  if(process.env.G16_MOTION_EVIDENCE){mkdirSync(dirname(process.env.G16_MOTION_EVIDENCE),{recursive:true});writeFileSync(process.env.G16_MOTION_EVIDENCE,JSON.stringify({scope:'actual G15 A30, not G16 arena/balance',rows,sequences}));}
