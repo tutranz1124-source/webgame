@@ -21,18 +21,34 @@ export const WEAPON_STARTER_TRIAL=Object.freeze({
  chainWhip:Object.freeze({damage:18,guard:3}),
  spear:Object.freeze({damage:24,guard:3})
 } satisfies Record<TrialWeaponId,Readonly<{damage:number;guard:number}>>);
+export type WeaponSpecialization='assault'|'resolve';
+export type WeaponSpecializationProfile='none'|'specializationTrial';
+export const WEAPON_SPECIALIZATIONS=Object.freeze({
+ assault:Object.freeze({id:'assault',name:'Assault',cost:1,description:'Weapon-specific offensive specialization; mutually exclusive with Resolve.'}),
+ resolve:Object.freeze({id:'resolve',name:'Resolve',cost:1,description:'Weapon-specific defensive specialization; mutually exclusive with Assault.'})
+} as const);
+const ASSAULT_BONUS=Object.freeze({
+ dualBlades:Object.freeze({damage:4,cycle:4,second:0}),
+ claws:Object.freeze({damage:2,cycle:0,second:4}),
+ warhammer:Object.freeze({damage:8,cycle:0,second:0}),
+ chainWhip:Object.freeze({damage:6,cycle:0,second:0}),
+ spear:Object.freeze({damage:4,cycle:0,second:4})
+} satisfies Record<TrialWeaponId,Readonly<{damage:number;cycle:number;second:number}>>);
+export const WEAPON_RESOLVE_GUARD=Object.freeze({dualBlades:6,claws:6,warhammer:7,chainWhip:6,spear:7} satisfies Record<TrialWeaponId,number>);
 export type WeaponSkillRules=Readonly<{damage:number;reach:number;arcCos:number;maxTargets:number;duration:number;secondDamage:number;secondContact:number;guard:number;bleed:boolean;interrupt:boolean}>;
-export function weaponSkillRules(id:TrialWeaponId,owned:ReadonlySet<WeaponSkillId>,opening:WeaponOpeningProfile='baseline'):WeaponSkillRules{
+export function weaponSkillRules(id:TrialWeaponId,owned:ReadonlySet<WeaponSkillId>,opening:WeaponOpeningProfile='baseline',specialization:WeaponSpecialization|null=null):WeaponSkillRules{
  const w=weaponSpec(id),nodes=WEAPON_SKILL_TRIAL[id];
  if(!nodes||(opening!=='baseline'&&opening!=='starterTrial'))throw new RangeError('Invalid trial weapon or opening profile');
  const starter=opening==='starterTrial'?WEAPON_STARTER_TRIAL[id]:{damage:w.damage,guard:0};
  for(const key of owned){const node=nodes.find(s=>s.id===key);if(!node||(node.requires&&!owned.has(node.requires)))throw new RangeError('Invalid trial skill ownership');}
+ if(specialization!==null&&((specialization!=='assault'&&specialization!=='resolve')||opening!=='starterTrial'||nodes.some(n=>!owned.has(n.id))))throw new RangeError('Specialization requires complete starter trial build');
+ const bonus=specialization==='assault'?ASSAULT_BONUS[id]:{damage:0,cycle:0,second:0};
  const has=(s:WeaponSkillId)=>owned.has(s);
- const secondDamage=has('twinRake')?10:has('doubleThrust')?12:0;
+ const secondDamage=(has('twinRake')?10:has('doubleThrust')?12:0)+bonus.second;
  const secondContact=secondDamage?w.windup+w.followThrough+8:0;
- return Object.freeze({damage:starter.damage+(has('overheadCrush')?8:0),reach:w.reach+(has('predatorStep')?4:has('spacing')?8:has('footwork')?6:0),
+ return Object.freeze({damage:starter.damage+(has('overheadCrush')?8:0)+bonus.damage,reach:w.reach+(has('predatorStep')?4:has('spacing')?8:has('footwork')?6:0),
  arcCos:has('arcLash')?0:w.arcCos,maxTargets:has('crossCut')?3:w.maxTargets,
- duration:w.duration+(secondDamage?24:0)-(has('flow')?6:0)-(has('perfectTempo')?6:0)-(has('crushingMomentum')?10:0),
- secondDamage,secondContact,guard:Math.max(starter.guard,has('crushingMomentum')?6:has('bracedStance')?4:has('brace')?5:0),bleed:has('deepWounds'),interrupt:has('hookControl')});
+ duration:w.duration+(secondDamage?24:0)-(has('flow')?6:0)-(has('perfectTempo')?6:0)-(has('crushingMomentum')?10:0)-bonus.cycle,
+ secondDamage,secondContact,guard:Math.max(starter.guard,has('crushingMomentum')?6:has('bracedStance')?4:has('brace')?5:0,specialization==='resolve'?WEAPON_RESOLVE_GUARD[id]:0),bleed:has('deepWounds'),interrupt:has('hookControl')});
 }
 export const WEAPON_BLEED=Object.freeze({damage:3,interval:12,ticks:3,guardTicks:240});
