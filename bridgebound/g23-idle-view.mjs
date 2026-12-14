@@ -1,0 +1,29 @@
+// Idle progression HUD: all purchases and policies go through run-scoped core commands.
+const stats={attack:'first-contact attack',hp:'max HP',regen:'regen units (0.2 HP/s each)',armor:'armor',gold:'% gold',xp:'% XP',heal:'% level-up recovery',brace:'Brace mitigation',dash:'ticks off Dash cooldown',art:'Art damage',execute:'execute damage',boss:'boss damage'};
+const set=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
+export function createIdleView(document,send){
+ const by=id=>document.getElementById(id),root=by('idle-panel'),workshop=by('idle-workshop'),skills=by('idle-skills'),preset=by('idle-preset'),push=by('idle-push'),cast=by('idle-auto-cast'),draft=by('idle-auto-draft');
+ const shopButtons=new Map(),skillButtons=new Map(),branches=new Map();
+ function button(parent,collection,id,key){
+  let b=collection.get(id);if(!b){b=document.createElement('button');b.type='button';b.dataset[key]=id;b.onclick=()=>send({[key]:id});parent.append(b);collection.set(id,b);}return b;
+ }
+ preset.onchange=()=>send({preset:preset.value});push.onchange=()=>send({push:push.checked});cast.onchange=()=>send({autoCast:cast.checked});draft.onchange=()=>send({autoDraft:draft.checked});
+ function update(s,interactive){
+  const x=s?.idle;root.hidden=!x;if(!x)return;
+  set(by('idle-stage'),'Stage '+x.stage+' · '+(x.boss?'Boss gate':'Skirmish')+' · '+x.progress+'/'+x.quota+' kills');
+  set(by('idle-resources'),'Lv. '+x.level+' · '+s.xp+(x.nextXp===null?' XP':' / '+x.nextXp+' XP')+' · '+x.gold+' Gold · '+x.availablePoints+' SP');
+  const progress=by('idle-progress');progress.max=x.quota;progress.value=x.progress;
+  set(by('idle-status'),x.retryTick>s.tick?'Recovering / farming · retry in '+Math.ceil((x.retryTick-s.tick)/60)+'s':x.bossDue?'Boss challenge ready':x.push?'Auto push enabled':'Farming current stage');
+  preset.value=x.preset;push.checked=x.push;cast.checked=x.autoCast;draft.checked=x.autoDraft;
+  for(const control of [preset,push,cast,draft])control.disabled=!interactive;
+  for(const item of x.workshop){
+   const b=button(workshop,shopButtons,item.id,'buy');b.disabled=!interactive||!item.available;set(b,item.name+' · R'+item.rank+' · '+item.effect+' · '+item.cost+' G');
+  }
+  for(const item of x.skills){
+   let group=branches.get(item.branch);if(!group){group=document.createElement('details');const title=document.createElement('summary');title.textContent=item.branch;group.append(title);skills.append(group);branches.set(item.branch,group);}
+   const b=button(group,skillButtons,item.id,'skill');b.disabled=!interactive||!item.available;
+   set(b,item.name+' · R'+item.rank+'/3 · +'+item.value+' '+stats[item.stat]+' · '+item.nextCost+' SP · Lv'+item.level+(item.requires?' · requires '+item.requires:''));
+  }
+ }
+ return {update,reset(){root.hidden=true;}};
+}
