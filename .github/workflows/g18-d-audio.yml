@@ -14,13 +14,51 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import hashlib, io, json, pathlib, stat, urllib.request, zipfile
-          url='https://kenney.nl/media/pages/assets/impact-sounds/87b4ddecda-1677589768/kenney_impact-sounds.zip'
+          import hashlib, io, json, pathlib, stat, urllib.request, urllib.parse, zipfile
+          from html.parser import HTMLParser
+          page='https://kenney.nl/assets/impact-sounds'
+          old='https://kenney.nl/media/pages/assets/impact-sounds/87b4ddecda-1677589768/kenney_impact-sounds.zip'
           sha=lambda x:hashlib.sha256(x).hexdigest()
-          with urllib.request.urlopen(url,timeout=45) as r:
-              if not r.geturl().startswith('https://kenney.nl/'): raise ValueError('unexpected source redirect')
-              raw=r.read(8*1024*1024+1)
-          if len(raw)>8*1024*1024: raise ValueError('archive size cap')
+          def official(u):
+              p=urllib.parse.urlsplit(u)
+              return p.scheme=='https' and p.netloc=='kenney.nl' and not p.username and not p.password
+          class OfficialRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  if not official(newurl): raise ValueError('unexpected source redirect')
+                  return super().redirect_request(req,fp,code,msg,headers,newurl)
+          opener=urllib.request.build_opener(OfficialRedirect())
+          def get(u,limit,accept):
+              if not official(u): raise ValueError('unexpected source')
+              req=urllib.request.Request(u,headers={'User-Agent':'BRIDGEBOUND-Asset-Verification/1.0','Accept':accept})
+              with opener.open(req,timeout=45) as r:
+                  if not official(r.geturl()): raise ValueError('unexpected source redirect')
+                  data=r.read(limit+1)
+                  if len(data)>limit: raise ValueError('response size cap')
+                  return data,r.headers.get('Content-Type',''),r.geturl()
+          class Links(HTMLParser):
+              def __init__(self): super().__init__();self.urls=set()
+              def handle_starttag(self,tag,attrs):
+                  for key,value in attrs:
+                      if key not in ('href','data-url','data-download','data-href') or not value: continue
+                      u=urllib.parse.urljoin(page,value)
+                      if official(u) and urllib.parse.urlsplit(u).path.endswith('/kenney_impact-sounds.zip'): self.urls.add(u)
+          candidates=[]
+          try:
+              html,ctype,final=get(page,2*1024*1024,'text/html')
+              parser=Links();parser.feed(html.decode('utf-8','replace'))
+              candidates=sorted(parser.urls)
+              print('Official page:',final,ctype,'download candidates:',candidates)
+          except Exception as exc: print('Official page discovery unavailable:',str(exc))
+          candidates=list(dict.fromkeys(candidates+[old]))
+          raw=None
+          for candidate in candidates[:4]:
+              try:
+                  data,ctype,final=get(candidate,8*1024*1024,'application/zip,application/octet-stream;q=0.9')
+                  print('Official response:',final,ctype,'bytes:',len(data),'sha256:',sha(data))
+                  if not zipfile.is_zipfile(io.BytesIO(data)): continue
+                  raw=data;url=final;break
+              except Exception as exc: print('Official download unavailable:',str(exc))
+          if raw is None: raise ValueError('Official Kenney ZIP unavailable; no mirror or HTML accepted')
           out=pathlib.Path('g18-audio-inventory');out.mkdir()
           with zipfile.ZipFile(io.BytesIO(raw)) as z:
               entries=z.infolist()
@@ -34,15 +72,19 @@ jobs:
               lic=z.read(licenses[0]);txt=lic.decode('utf-8-sig').lower()
               if ('cc0' not in txt and 'creative commons zero' not in txt) or 'kenney' not in txt: raise ValueError('license verification failed')
               rows=[]
+              samples=out/'samples';samples.mkdir()
               for i in entries:
                   if pathlib.PurePosixPath(i.filename).suffix.lower()!='.ogg': continue
                   if i.file_size>256*1024: raise ValueError('sample cap')
                   b=z.read(i)
                   if not b.startswith(b'OggS'): raise ValueError('unexpected sample format')
-                  rows.append({'path':i.filename,'bytes':len(b),'sha256':sha(b)})
+                  name=pathlib.PurePosixPath(i.filename).name
+                  if not name.isascii() or not all(c.isalnum() or c in '._-' for c in name) or (samples/name).exists(): raise ValueError('unsafe or duplicate sample name')
+                  (samples/name).write_bytes(b)
+                  rows.append({'path':i.filename,'file':name,'bytes':len(b),'sha256':sha(b)})
               if not rows: raise ValueError('no OGG files')
               (out/'LICENSE.txt').write_bytes(lic)
-              report={'status':'acquisition inventory only; no runtime adoption','creator':'Kenney','sourcePage':'https://kenney.nl/assets/impact-sounds','sourceUrl':url,'packVersion':'1.0','license':'CC0-1.0','licensePath':licenses[0].filename,'licenseSha256':sha(lic),'archiveBytes':len(raw),'archiveSha256':sha(raw),'samples':rows,'transform':'none'}
+              report={'status':'acquisition inventory only; original samples staged for explicit curation; no runtime adoption','creator':'Kenney','sourcePage':'https://kenney.nl/assets/impact-sounds','sourceUrl':url,'packVersion':'1.0','license':'CC0-1.0','licensePath':licenses[0].filename,'licenseSha256':sha(lic),'archiveBytes':len(raw),'archiveSha256':sha(raw),'samples':rows,'transform':'none'}
               (out/'manifest.json').write_text(json.dumps(report,indent=2)+'\n')
               print(json.dumps(report,indent=2))
           PY
