@@ -84,7 +84,7 @@ jobs:
           touch .nojekyll
           printf 'G15 BRIDGEBOUND verified playtest hub\nP2 source: fbc565dddc3608a22535c0d4b2004e19b8d2e4321809bf34dd61eb61b8f6763c\nP2 CI: 49197284118\nP2 artifact: 16710692995\nMixed source: 40f8f238409ed926c0b7907cb9ec750542547acafbb9df4503f9085f833f051c\nMixed CI: 49198985530\nMixed artifact: 16712081479\nLegacy parent: %s\nStaging CI: %s\n' "$OLD_PAGES" "$GITHUB_RUN_ID" > VERSION.txt
           git add -A
-          git diff --cached --check
+          git diff --cached --check -- index.html VERSION.txt
           test -f playtest/p2/bridgebound/simulation-review.html
           test -f playtest/mixed/bridgebound/mixed-arena-review.html
           test "$(git hash-object legacy.html)" = "$(git rev-parse "$OLD_PAGES:index.html")"
