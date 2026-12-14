@@ -12,6 +12,11 @@ const artProfile=new URLSearchParams(location.search).get('art')==='abyssForged'
 $('art-current').textContent=artProfile==='abyssForged'?'Abyss Forged (review)':'Classic';
 $('art-classic').setAttribute('aria-current',artProfile==='classic'?'true':'false');
 $('art-forged').setAttribute('aria-current',artProfile==='abyssForged'?'true':'false');
+const motionProfile=new URLSearchParams(location.search).get('motion')==='weighted'?'weighted':'classic';
+$('motion-current').textContent=motionProfile==='weighted'?'Weighted (review)':'Classic';
+for(const [id,art,motion] of [['art-classic','classic',motionProfile],['art-forged','abyssForged',motionProfile],['motion-classic',artProfile,'classic'],['motion-weighted',artProfile,'weighted']]){
+ const node=$(id);node.href='?'+new URLSearchParams({art,motion});node.setAttribute('aria-current',String(art===artProfile&&motion===motionProfile));
+}
 const packaged=import.meta.env.MODE==='p2-playtest';
 if(packaged){
   $('armory-return').hidden=true;
@@ -40,7 +45,7 @@ $('report-export').addEventListener('click',()=>{
  const payload={...data,balanceProfile:host.snapshot()?.balanceProfile??'baseline',investment:{initial:initialInvestment,active:host.diagnostics().investment},notes:$('report-notes').value.slice(0,1000),environment:{
   viewport:{width:window.innerWidth,height:window.innerHeight},devicePixelRatio:window.devicePixelRatio,
   reducedMotion:window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-  artProfile,quality:$('render-quality').value,renderBuffer:arena?.qualityInfo()??null,
+  artProfile,motionProfile,quality:$('render-quality').value,renderBuffer:arena?.qualityInfo()??null,
   droppedHostSeconds:host.diagnostics().droppedSeconds}};
  const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));
  const a=document.createElement('a');a.href=url;a.download='bridgebound-playtest-'+data.tick+'.json';
@@ -123,7 +128,7 @@ function updateSignature(s){
   setText($('signature-state'),s.status!=='running'?'Run ended':!v.unlocked?'Learn Resonant Impact · level 5 · 2 points':v.charge===v.chargeRequired?'Ready · next eligible strike':v.charge+' / '+v.chargeRequired);
 }
 let arena=null;
-try{arena=createArenaReview($('arena-review'),BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS,{artProfile,onResize:q=>setText($('render-buffer'),q.width+' × '+q.height+' · '+q.pixelRatio+'×')});$('arena-status').textContent='Live warrior and crawler combat · actual physical ingress';}
+try{arena=createArenaReview($('arena-review'),BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS,{artProfile,motionProfile,onResize:q=>setText($('render-buffer'),q.width+' × '+q.height+' · '+q.pixelRatio+'×')});$('arena-status').textContent='Live warrior and crawler combat · actual physical ingress';}
 catch(error){$('arena-status').textContent='WebGL unavailable; authoritative telemetry remains available.';console.warn(error);}
 const qualitySelect=$('render-quality');
 qualitySelect.disabled=!arena;
@@ -203,7 +208,7 @@ const host=createRunHost({
       initialInvestment=host.diagnostics().investment;
     }
     setProperty($('report-export'),'disabled',!s||host.diagnostics().faulted);
-    setProperty($('art-choices'),'hidden',!!s);
+    setProperty($('art-choices'),'hidden',!!s);setProperty($('motion-choices'),'hidden',!!s);
     sound.setRun(s);renderSound();arena?.render(s);hud.render(s);result.render(s);renderGuide(s);updateSkills(s);updateElements(s);updateSignature(s);renderInvestment(s);
     setProperty($('start'),'disabled',!!s);setProperty($('pause'),'disabled',!s||s.status!=='running');setProperty($('restart'),'disabled',!s);
     setText($('state'),s?s.status+(s.paused?' / paused':''):'Not started');

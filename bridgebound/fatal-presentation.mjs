@@ -4,19 +4,22 @@ import {captureBridgeboundDeaths,sampleBridgeboundDeath} from './owner-pins/thre
 import {createBridgeboundCrawler} from '../experiments/three-lab/creature/bridgebound-crawler-model.mjs';
 import {createBridgeboundWarrior} from '../experiments/three-lab/creature/bridgebound-warrior-model.mjs';
 import {createBridgeboundGauntletAttunement} from '../experiments/three-lab/creature/bridgebound-gauntlet-attunement.mjs';
+import {createBridgeboundEquipmentBank} from '../experiments/three-lab/creature/bridgebound-equipment-bank.mjs';
 const MAX_CORPSES=6,TERMINAL_TICKS=72;
-export function createFatalPresentation(THREE,scene,{reduced=false}={}){
+export function createFatalPresentation(THREE,scene,{reduced=false,artProfile='classic',motionProfile='classic'}={}){
+ const advanced=motionProfile==='weighted';
  const rows=new Map(),v=new THREE.Vector3(),localTilt=new THREE.Quaternion(),euler=new THREE.Euler();
  let runId=null,tick=-1,terminalAge=0,terminal=false,disposed=false,captured=0,removed=0,evicted=0,heroCaptured=0,secondaryCaptured=0,lastEventId=0;
- function remove(id){const row=rows.get(id);if(!row)return;row.overlay?.dispose();row.model.dispose();rows.delete(id);removed++;}
+ function remove(id){const row=rows.get(id);if(!row)return;try{row.overlay?.dispose();}finally{try{row.model.dispose();}finally{row.bank?.dispose();}}rows.delete(id);removed++;}
  function reset(id=null){for(const key of [...rows.keys()])remove(key);runId=id;tick=-1;terminalAge=0;terminal=false;captured=removed=evicted=heroCaptured=secondaryCaptured=lastEventId=0;}
  function make(c){
-   const hero=c.actorId===0,model=hero?createBridgeboundWarrior(THREE,mergeGeometries):createBridgeboundCrawler(THREE,mergeGeometries);
-   let overlay=null;
-   try{if(hero)overlay=createBridgeboundGauntletAttunement(THREE,mergeGeometries,model.root);
+   const hero=c.actorId===0;let bank=null,model=null,overlay=null;
+   try{
+    if(hero){bank=createBridgeboundEquipmentBank(THREE,mergeGeometries,{profile:artProfile});model=createBridgeboundWarrior(THREE,mergeGeometries,{equipmentBank:bank,bootProfile:advanced?'compact':'classic'});overlay=createBridgeboundGauntletAttunement(THREE,mergeGeometries,model.root,{profile:advanced?artProfile:'classic'});}
+    else model=createBridgeboundCrawler(THREE,mergeGeometries);
     model.root.name=hero?'bridgebound-fallen-warrior':'bridgebound-fallen-crawler';scene.add(model.root);
-    return {c,model,overlay,age:-1,floor:null,finished:false,fade:0};
-   }catch(error){overlay?.dispose();model.dispose();throw error;}
+    return {c,model,overlay,bank,age:-1,floor:null,finished:false,fade:0};
+   }catch(error){try{overlay?.dispose();}finally{try{model?.dispose();}finally{bank?.dispose();}}throw error;}
  }
  // Measure actual visible vertices, not the rotated world AABB of a prior AABB.
  function lowest(root){

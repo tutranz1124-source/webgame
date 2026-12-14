@@ -7,7 +7,11 @@ import {prepareHumanoidRenderFrame,pistonWristAlignment} from './hero-render-fra
 import {HUMANOID_JOINTS,humanoidLimbAnchors} from './hero-humanoid-study.mjs';
 export const BRIDGEBOUND_WARRIOR_JOINTS=HUMANOID_JOINTS;
 export function bridgeboundWarriorAnchors(){return [1,-1].map(humanoidLimbAnchors);}
-export function createBridgeboundWarrior(THREE,mergeGeometries,{tier='initiate',equipmentBank=null}={}){
+// Explicit optional art envelope, independent of tier and element. Sole height
+// and all solved joint/socket positions remain unchanged.
+export const WARRIOR_BOOT_PROFILES=Object.freeze({classic:Object.freeze([3.9,2.4,6.2]),compact:Object.freeze([3.45,2.4,5.65])});
+export function createBridgeboundWarrior(THREE,mergeGeometries,{tier='initiate',equipmentBank=null,bootProfile='classic'}={}){
+ if(!Object.hasOwn(WARRIOR_BOOT_PROFILES,bootProfile))throw new RangeError('Unknown boot art profile');
  const ownBank=!equipmentBank,bank=equipmentBank??createBridgeboundEquipmentBank(THREE,mergeGeometries),root=new THREE.Group(),body=new THREE.Group(),owned=[];
  let lease,disposed=false;
  root.name='bridgebound-warrior';root.add(body);root.visible=false;
@@ -31,7 +35,7 @@ export function createBridgeboundWarrior(THREE,mergeGeometries,{tier='initiate',
   });
   const legs=[1,-1].map(()=>{
    const upper=mesh(rod,lining,root,'g15-upper-leg'),lower=mesh(rod,lining,root,'g15-lower-leg'),joint=soft(root,'knee');
-   const thigh=part('cuisses',root),shin=part('greave',root),foot=part('boot',root);foot.scale.set(3.9,2.4,6.2);
+   const thigh=part('cuisses',root),shin=part('greave',root),foot=part('boot',root);foot.scale.set(...WARRIOR_BOOT_PROFILES[bootProfile]);
    return {upper,lower,joint,thigh,shin,foot};
   });
   const up=new THREE.Vector3(0,1,0),a=new THREE.Vector3(),b=new THREE.Vector3(),delta=new THREE.Vector3();

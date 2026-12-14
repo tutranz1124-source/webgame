@@ -36,3 +36,6 @@ Manual remains the default for every new run. Technique may explicitly spend ear
 
 ## Combined opt-in review
 Appearance and technique spending are independent. Manual is the default for every run, including retry; appearance remains fixed per page. Report records the initial investment selection and current policy at export, not causal attribution of individual purchases. Both opt-ins may be combined; no masteryTrial or elite mode is exposed.
+
+## Opt-in weighted motion review
+Choose Weighted motion before starting. This exact A20-compatible B/C closure enables weighted choreography, observed locomotion, bounded footwork, smooth windup turning, compact boots and matching elemental overlay for selected art. Classic still uses the original B13 sampler and classic boots/overlay. Appearance and motion choices preserve each other on reload, are fixed per page and retry, and recorded in local report. Hero corpse retains selected equipment and boot/overlay profile. No damage, timing, attack direction or progression changes; no A22 gait, guardian or weapon rollout. Native and packaged acceptance required; residual boot overlap from owner tests remains possible.

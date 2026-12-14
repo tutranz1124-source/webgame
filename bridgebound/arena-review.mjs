@@ -12,7 +12,7 @@ import {sampleBridgeboundCrawler} from './owner-pins/three-lab/creature/animatio
 import {sampleBridgeboundIngress} from './owner-pins/three-lab/creature/animation/bridgebound-ingress.mjs';
 import {createWarriorPresentation} from './warrior-presentation.mjs';
 import {advanceBridgeboundReactions} from '../experiments/three-lab/creature/animation/bridgebound-reactions.mjs';
-export function createArenaReview(container,rules,anchors,{activeSampler=sampleBridgeboundCrawler,onResize=()=>{},artProfile='classic'}={}){
+export function createArenaReview(container,rules,anchors,{activeSampler=sampleBridgeboundCrawler,onResize=()=>{},artProfile='classic',motionProfile='classic'}={}){
   const bounds=rules.bounds,centerX=(bounds.minX+bounds.maxX)/2,centerZ=(bounds.minZ+bounds.maxZ)/2;
   const scene=new THREE.Scene();scene.background=new THREE.Color(0x12151b);
   const camera=new THREE.PerspectiveCamera(40,1,1,3000);
@@ -107,9 +107,9 @@ export function createArenaReview(container,rules,anchors,{activeSampler=sampleB
     stone=createBridgeboundStoneBridge(THREE,scene,bounds,anchors,{quality:'high'});
     paired=createPairedImpactPresentation(THREE,scene,{reduced});
     signature=createSignaturePresentation(THREE,scene,{reduced});
-    fatal=createFatalPresentation(THREE,scene,{reduced});
+    fatal=createFatalPresentation(THREE,scene,{reduced,artProfile,motionProfile});
     elemental=createBridgeboundElementalImpacts(THREE,scene);
-    warrior=createWarriorPresentation(THREE,scene,rules,{reduced,artProfile});
+    warrior=createWarriorPresentation(THREE,scene,rules,{reduced,artProfile,motionProfile});
     crawlers=createCrawlerIngressPresentation(THREE,scene,stone.layout,sampleBridgeboundIngress,{rules,reduced,activeSampler});
     renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'low-power'});
     renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;
