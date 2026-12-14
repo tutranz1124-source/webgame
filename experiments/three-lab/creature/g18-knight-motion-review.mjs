@@ -62,9 +62,25 @@ function transitionReview(weapon){
  assert(step(death)===terminal,'terminal same-tick changed driver');
  same(pose(b),finalPose,'terminal pose drift');
  driver.reset();const restart=step(moving(0,forward));assert(restart.mode==='loop'&&restart.stridePhase===0,'reset leaked terminal/stride state');
+ // Rapid resume while outgoing gait still contributes must not jump to zero.
+ let rapid=restart;for(let tick=1;tick<=12;tick++)rapid=step(moving(tick,forward));
+ const brake=step(moving(13,still,0));
+ const resume=step(moving(14,left));
+ const priorPhase=brake.gaitSamples[KNIGHT_CLIPS.run];
+ assert(priorPhase>0&&delta(priorPhase,resume.stridePhase)>0&&delta(priorPhase,resume.stridePhase)<.1,'rapid resume reset the stride phase');
+ assert(shared(resume),'rapid resume broke shared gait phase');
+ const brakeAgain=step(moving(15,still,0));
+ const interrupted=moving(16,still,0);
+ interrupted.receipts=[{positiveImpact:true,targetId:interrupted.hero.id,sourcePosition:{x:0,y:-1},targetPosition:{x:0,y:0}}];
+ const hurtFade=step(interrupted),continued=step(moving(17,still,0));
+ assert(hurtFade.mode==='hurt'&&hurtFade.weights[KNIGHT_CLIPS.left]>0,'hurt did not interrupt outgoing gait');
+ assert(delta(brakeAgain.gaitSamples[KNIGHT_CLIPS.left],hurtFade.gaitSamples[KNIGHT_CLIPS.left])>0&&delta(hurtFade.gaitSamples[KNIGHT_CLIPS.left],continued.gaitSamples[KNIGHT_CLIPS.left])>0,'interrupted outgoing gait froze');
+ // Once settled, a genuinely new locomotion cycle starts at zero.
+ for(let tick=18;tick<=40;tick++)step(moving(tick,still,0));
+ const fresh=step(moving(41,forward));assert(fresh.stridePhase===0,'settled gait incorrectly retained old phase');
  same(pose([root]),rootBefore,'transition root transform changed');
  driver.dispose();driver.dispose();l.mixer.uncacheRoot(l.root);
- return {switchPhase:switched.stridePhase,nextPhase:later.stridePhase,stopPhase:stopped.gaitSamples[KNIGHT_CLIPS.left],hurt: hurt.clip,terminal:terminal.clip,reset:true};
+ return {switchPhase:switched.stridePhase,nextPhase:later.stridePhase,stopPhase:stopped.gaitSamples[KNIGHT_CLIPS.left],hurt: hurt.clip,terminal:terminal.clip,reset:true,rapidResume:{before:priorPhase,after:resume.stridePhase,interrupted:hurtFade.gaitSamples[KNIGHT_CLIPS.left],continued:continued.gaitSamples[KNIGHT_CLIPS.left],fresh:fresh.stridePhase}};
 }
 // Compare masked contact to an independently sampled, unblended rake on
 // the same pinned GLB. This tests actual lower/upper bone transforms.
