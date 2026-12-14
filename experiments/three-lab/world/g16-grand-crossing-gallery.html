@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>G16 Grand Crossing geometry review</title><style>body{margin:0;background:#101820}canvas{display:block}</style></head><body><script type="module">
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS} from '../../../src/core/bridgebound.ts';
+import {createBridgeboundStoneBridge} from './bridgebound-stone-bridge.mjs';
+import {createGrandCrossing} from './bridgebound-grand-crossing.mjs';
+import {PROPOSED_GRAND_BOUNDS,PROPOSED_GRAND_ANCHORS} from './g16-grand-crossing-review-layout.mjs';
+import {createBridgeboundEquipmentBank} from '../creature/bridgebound-equipment-bank.mjs';
+import {createArsenalCombatRig} from '../creature/bridgebound-arsenal-combat-rig.mjs';
+import {replayArsenalCombat} from '../creature/bridgebound-arsenal-combat-replay.mjs';
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x101820);scene.fog=new THREE.Fog(0x101820,650,1600);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(40,1,1,2400),key=new THREE.DirectionalLight(0xffdfb0,2.7),fill=new THREE.DirectionalLight(0x93b6e4,1.5);scene.add(new THREE.HemisphereLight(0xc4d7e8,0x35404b,2.0),key,fill);key.position.set(850,400,850);fill.position.set(300,230,400);
+const bank=createBridgeboundEquipmentBank(THREE,mergeGeometries,{profile:'abyssForged'}),rig=createArsenalCombatRig(THREE,mergeGeometries,{id:'warGauntlets',equipmentBank:bank});scene.add(rig.root);
+const frames=new Map();let prev=null;
+replayArsenalCombat({id:'warGauntlets'},x=>{if(x.snapshot.tick===24||x.snapshot.tick===48)frames.set('move-'+x.snapshot.tick,x.frame);if(x.events.some(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0)){frames.set('contact',x.frame);return false;}prev=x.frame;});
+if(!frames.has('contact')||!frames.has('move-24')||!frames.has('move-48'))throw Error('Missing G15 control frames');
+let world=null;
+window.drawCrossing=(variant,stage,portrait,quality)=>{
+ world?.dispose();
+ const grand=variant==='grand-fixture',bounds=grand?PROPOSED_GRAND_BOUNDS:BRIDGEBOUND_V1.bounds,anchors=grand?PROPOSED_GRAND_ANCHORS:BRIDGEBOUND_ANCHORS;
+ world=grand?createGrandCrossing(THREE,scene,bounds,anchors,{quality}):createBridgeboundStoneBridge(THREE,scene,bounds,anchors,{quality});
+ const w=portrait?390:1100,h=portrait?760:720;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();
+ const f=frames.get(stage);rig.root.visible=!!f;if(f&&!rig.update(f).ok)throw Error('Rejected actual G15 control frame');
+ if(stage==='overview'){camera.position.set(600,portrait?920:560,portrait?1080:980);camera.lookAt(600,0,600);}
+ else if(stage==='entry'){const a=anchors[1];camera.position.set(a.landing.x+65,45,a.edgeZ-125);camera.lookAt(a.landing.x,-12,a.edgeZ);}
+ else if(f){const [x,,z]=f.root;camera.position.set(x+45,portrait?125:110,z+175);camera.lookAt(x,25,z);}
+ else throw Error('Unknown stage');
+ renderer.render(scene,camera);
+ return {variant,stage,portrait,quality,bounds,area:(bounds.maxX-bounds.minX)*(bounds.maxZ-bounds.minZ),frameTick:f?.tick??null,frameSource:f?'G15 control pose; not G16 gameplay':null,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,canvas:renderer.domElement.toDataURL('image/png')};
+};
+window.drawCrossing('grand-fixture','overview',false,'high');document.body.dataset.ready='true';
+window.addEventListener('pagehide',()=>{world?.dispose();rig.dispose();bank.dispose();renderer.dispose();},{once:true});
+</script></body></html>
