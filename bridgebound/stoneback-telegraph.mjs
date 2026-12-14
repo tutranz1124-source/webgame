@@ -23,21 +23,28 @@ export function warningPolygon(w,bounds=BRIDGEBOUND_V1.bounds){
  return p;
 }
 export function createStonebackTelegraph(THREE,scene,{reduced=false}={}){
- const root=new THREE.Group();root.name='d-stoneback-warnings';scene.add(root);
+ const root=new THREE.Group();root.name='d-stoneback-warnings';root.visible=false;scene.add(root);
  const material=new THREE.MeshBasicMaterial({color:0xe59a55,transparent:true,opacity:.34,depthWrite:false,side:THREE.DoubleSide});
+ material.forceSinglePass=true; // Planar warning has no overlapping front/back faces.
  const pool=new Map();let disposed=false,rows=[];
- function reset(){for(const m of pool.values()){m.removeFromParent();m.geometry.dispose();}pool.clear();rows=[];}
+ function reset(){for(const m of pool.values()){m.removeFromParent();m.geometry.dispose();}pool.clear();rows=[];root.visible=false;}
  function update(s){
   if(disposed)throw Error('Warning disposed');
-  rows=stonebackWarnings(s);const ids=new Set(rows.map(w=>w.actorId));
+  rows=stonebackWarnings(s);root.visible=rows.length>0;
+  if(!rows.length&&!pool.size)return;
+  const ids=new Set(rows.map(w=>w.actorId));
   for(const [id,m] of pool)if(!ids.has(id)){m.removeFromParent();m.geometry.dispose();pool.delete(id);}
   for(const w of rows){
-   const points=warningPolygon(w,s.bounds??BRIDGEBOUND_V1.bounds);let m=pool.get(w.actorId);
+   const bounds=s.bounds??BRIDGEBOUND_V1.bounds;let m=pool.get(w.actorId);
    if(!m){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(54*9),3));m=new THREE.Mesh(g,material);m.frustumCulled=false;root.add(m);pool.set(w.actorId,m);}
-   const attr=m.geometry.attributes.position;let n=0;
+   // Remaining windup ticks change every step, but stationary warning geometry does not.
+   // Include clipping bounds and every polygon input; never reuse a moved or turned warning.
+   const shape=[w.x,w.z,w.heading,w.reach,w.halfAngle,bounds.minX,bounds.maxX,bounds.minZ,bounds.maxZ];
+   if(m.userData.warningShape?.every((v,i)=>v===shape[i]))continue;
+   const points=warningPolygon(w,bounds),attr=m.geometry.attributes.position;let n=0;
    for(let i=1;i+1<points.length;i++)for(const p of [points[0],points[i],points[i+1]])attr.setXYZ(n++,p[0],.12,p[1]);
    attr.needsUpdate=true;m.geometry.setDrawRange(0,n);
-   m.visible=n>0;
+   m.visible=n>0;m.userData.warningShape=shape;
   }
   // Stable low-motion warning; never use wall time or visual state to trigger a hit.
   material.opacity=reduced?.32:.38;

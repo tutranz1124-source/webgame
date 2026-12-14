@@ -1,7 +1,7 @@
 // D presentation-only, consumes B11 validated actual release envelopes.
 import {advanceBridgeboundSignatures,sampleBridgeboundSignatures} from './owner-pins/three-lab/creature/animation/bridgebound-signatures.mjs';
 export function createSignaturePresentation(THREE,scene,{reduced=false}={}){
- const root=new THREE.Group();root.name='bridgebound-signatures';
+ const root=new THREE.Group();root.name='bridgebound-signatures';root.visible=false;
  const resources=[],own=x=>(resources.push(x),x);
  const ring=own(new THREE.RingGeometry(.90,1,48)),shard=own(new THREE.OctahedronGeometry(1));
  const slots=[];let state=null,readiness=null,releases=0,targets=0,charges=0,disposed=false;
@@ -12,7 +12,7 @@ export function createSignaturePresentation(THREE,scene,{reduced=false}={}){
   slots.push({mesh,material,hits});
  }
  scene.add(root);
- function clear(){for(const x of slots){x.mesh.visible=false;for(const h of x.hits)h.visible=false;}}
+ function clear(){if(!root.visible)return;for(const x of slots){x.mesh.visible=false;for(const h of x.hits)h.visible=false;}root.visible=false;}
  function reset(){clear();state=null;readiness=null;releases=targets=charges=0;}
  function update(s,events=[]){
   if(disposed)return;
@@ -24,6 +24,7 @@ export function createSignaturePresentation(THREE,scene,{reduced=false}={}){
   releases+=n.released.length;charges+=n.charged.length;targets+=n.released.reduce((v,r)=>v+r.targets.length,0);
   clear();
   const sample=sampleBridgeboundSignatures(state,{runId:s.runId,tick:s.tick,reduced});
+  root.visible=sample.releases.length>0;
   sample.releases.forEach((r,i)=>{
    const x=slots[i],fire=r.style==='heatBurst';
    x.material.color.setHex(fire?0xff963e:0xc6d2a2);x.material.opacity=r.weight*.85;
