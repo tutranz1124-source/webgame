@@ -68,15 +68,25 @@ jobs:
           A_SOURCE: 'b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970'
           C_SOURCE: '12bf07e3c16df3bdd2e5c5c02e4bb0f0e5516187c33e42142f5a40586b2938d5'
         run: |
-          for pin in "$B_SOURCE" "$A_SOURCE" "$C_SOURCE"; do
-            git -c protocol.version=2 fetch --no-tags --depth=1 origin "$pin"
-            test "$(git rev-parse FETCH_HEAD)" = "$pin"
-          done
-          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml'
+          format="$(git rev-parse --show-object-format)"
+          fetch_pin() {
+            local name="$1" pin="$2" target="$RUNNER_TEMP/g17-b-pin-$1"
+            git init --object-format="$format" "$target"
+            git -C "$target" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+            git -C "$target" -c protocol.version=2 fetch --no-tags --depth=1 origin "$pin"
+            test "$(git -C "$target" rev-parse FETCH_HEAD)" = "$pin"
+            git -C "$target" checkout --detach FETCH_HEAD
+          }
+          fetch_pin b "$B_SOURCE"
+          fetch_pin a "$A_SOURCE"
+          fetch_pin c "$C_SOURCE"
+          git ls-tree -r HEAD | awk -F '\t' '$2 != ".github/workflows/3d-regression.yml"' > "$RUNNER_TEMP/g17-review-tree"
+          git -C "$RUNNER_TEMP/g17-b-pin-b" ls-tree -r "$B_SOURCE" | awk -F '\t' '$2 != ".github/workflows/3d-regression.yml"' > "$RUNNER_TEMP/g17-source-tree"
+          diff -u "$RUNNER_TEMP/g17-source-tree" "$RUNNER_TEMP/g17-review-tree"
           dir="$RUNNER_TEMP/g16-contact-diagnostic"
-          git worktree add --detach "$dir" "$A_SOURCE"
-          git archive "$C_SOURCE" experiments/three-lab | tar -x -C "$dir"
-          git archive "$B_SOURCE" experiments/three-lab/creature/animation experiments/three-lab/ik.mjs experiments/three-lab/creature/g17-b-feel-first.fixture.mjs experiments/three-lab/creature/g17-b-feel-review.html experiments/three-lab/creature/g17-b-feel-capture.fixture.mjs | tar -x -C "$dir"
+          git -C "$RUNNER_TEMP/g17-b-pin-a" worktree add --detach "$dir" "$A_SOURCE"
+          git -C "$RUNNER_TEMP/g17-b-pin-c" archive "$C_SOURCE" experiments/three-lab | tar -x -C "$dir"
+          git -C "$RUNNER_TEMP/g17-b-pin-b" archive "$B_SOURCE" experiments/three-lab/creature/animation experiments/three-lab/ik.mjs experiments/three-lab/creature/g17-b-feel-first.fixture.mjs experiments/three-lab/creature/g17-b-feel-review.html experiments/three-lab/creature/g17-b-feel-capture.fixture.mjs | tar -x -C "$dir"
           git -C "$dir" diff --exit-code -- src/core package.json package-lock.json
           echo "Exact A core and C art with B animation overlay only; no owner adoption or deployment."
       - uses: actions/setup-node@v4
