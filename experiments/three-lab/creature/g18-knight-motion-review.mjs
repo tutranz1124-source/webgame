@@ -173,6 +173,65 @@ function terminalReview(weapon,images){
  let rejected=false;try{driver.sampleTerminal({elapsedSeconds:1});}catch{rejected=true;}assert(rejected,'disposed terminal sample accepted');
  return {tick,cursor,hits,blessings,interrupts,fatal,defeats,durationSeconds:duration,mid:mid.normalizedTime,final:end.normalizedTime,reducedMotion:true,restart:true};
 }
+// Isolated B/C matched-art diagnostic. The review workflow supplies C's exact
+// accepted art blob; ordinary B-only review remains independent of C files.
+// World-space measurements use unit body height, not a fabricated host scale.
+async function geometryReview(weapon){
+ const artPath='/experiments/three-lab/creature/g18-reforged-knight-art.mjs';
+ const {decorateReforgedKnight}=await import(/* @vite-ignore */ artPath);
+ const l=lease(),fallback=new THREE.Group(),g=new THREE.BoxGeometry(.5,1,.5),m=new THREE.MeshBasicMaterial(),proxy=new THREE.Mesh(g,m);
+ proxy.position.y=.5;fallback.add(proxy);
+ let art,driver;
+ try{
+  art=decorateReforgedKnight(l.root,fallback,weapon);driver=createReforgedKnightDriver(l);
+  const actor=new THREE.Group();actor.add(l.root);
+  const named=name=>THREE.PropertyBinding.sanitizeNodeName(name);
+  const find=name=>{const x=l.root.getObjectByName(named(name));assert(x?.isBone,'missing geometry-review bone '+name);return x;};
+  const sides=['l','r'].map((side,i)=>{
+   const slot=find('handslot.'+side),hand=find('hand.'+side);
+   const attachment=l.root.getObjectByName('reforged-'+weapon+'-'+(i?'right':'left'));
+   assert(attachment?.parent===slot,'weapon not parented to actual socket');
+   return {slot,hand,attachment,foot:find('foot.'+side),toe:find('toes.'+side),local:attachment.matrix.clone()};
+  });
+  const bounds=new THREE.Box3(),v=new THREE.Vector3(),world=o=>o.getWorldPosition(new THREE.Vector3());
+  const metrics={samples:0,contacts:0,groundMin:Infinity,groundMax:-Infinity,footMin:Infinity,footMax:-Infinity,gripDistanceMin:Infinity,gripDistanceMax:-Infinity,maxSocketError:0,maxGripLocalError:0,byClip:{}};
+  function measure(state){
+   actor.updateMatrixWorld(true);
+   bounds.makeEmpty();
+   l.root.traverseVisible(o=>{if(!o.isSkinnedMesh)return;o.computeBoundingBox();bounds.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld));});
+   assert(!bounds.isEmpty()&&Number.isFinite(bounds.min.y),'invalid skinned body bounds');
+   const bucket=metrics.byClip[state.clip]??={samples:0,groundMin:Infinity,groundMax:-Infinity};
+   bucket.samples++;bucket.groundMin=Math.min(bucket.groundMin,bounds.min.y);bucket.groundMax=Math.max(bucket.groundMax,bounds.min.y);
+   metrics.samples++;metrics.contacts+=Number(state.contact);metrics.groundMin=Math.min(metrics.groundMin,bounds.min.y);metrics.groundMax=Math.max(metrics.groundMax,bounds.min.y);
+   for(const {slot,hand,attachment,foot,toe,local} of sides){
+    const p=world(slot),q=world(attachment),h=world(hand),f=world(foot),t=world(toe);
+    assert([p,q,h,f,t].every(x=>x.toArray().every(Number.isFinite)),'nonfinite grip/foot world pose');
+    assert(attachment.parent===slot,'weapon detached during animation');
+    metrics.maxSocketError=Math.max(metrics.maxSocketError,p.distanceTo(q));
+    metrics.maxGripLocalError=Math.max(metrics.maxGripLocalError,...local.elements.map((x,i)=>Math.abs(x-attachment.matrix.elements[i])));
+    const d=p.distanceTo(h);
+    metrics.gripDistanceMin=Math.min(metrics.gripDistanceMin,d);metrics.gripDistanceMax=Math.max(metrics.gripDistanceMax,d);
+    metrics.footMin=Math.min(metrics.footMin,f.y,t.y);metrics.footMax=Math.max(metrics.footMax,f.y,t.y);
+   }
+  }
+  // Actual frozen core actions, including directional movement and purchases.
+  const run=make(weapon);let s=run.snapshot(),frame=createReforgedPresentation(s);
+  actor.updateMatrixWorld(true);for(const side of sides){side.attachment.updateMatrix();side.local.copy(side.attachment.matrix);}
+  measure(driver.step({frame,facing:{x:1,y:0}}));
+  for(let i=0;i<3600;i++){
+   const events=run.step(intent(s,i));s=run.snapshot();frame=advanceReforgedPresentation(frame,s,events);
+   const state=driver.step({frame,facing:{x:1,y:0}});
+   // Every actual release plus deterministic cadence; no fake contact events.
+   if(state.contact||i%12===0)measure(state);
+  }
+  assert(metrics.contacts>0&&metrics.samples>250,'insufficient actual grip/grounding coverage');
+  assert(metrics.maxSocketError<1e-6&&metrics.maxGripLocalError<1e-8,'socket attachment moved relative to parent');
+  assert(Object.values(metrics).filter(x=>typeof x==='number').every(Number.isFinite),'nonfinite geometry metrics');
+  return {weapon,bodyHeight:art.diagnostics().bodyHeight,...metrics,scope:'isolated normalized actor; ground and hand distances are observations, not acceptance thresholds'};
+ }finally{driver?.dispose();art?.dispose();l.mixer.uncacheRoot(l.root);g.dispose();m.dispose();}
+}
+window.g18BGeometryReview=geometryReview;
+
 window.g18BReview=async weapon=>{
  const a=lease(),b=lease(),bs=bones(a.root),other=bones(b.root);
  assert(bs.length===41&&other.length===41&&bs[0]!==other[0],'independent skeletons');
