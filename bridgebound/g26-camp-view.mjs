@@ -3,8 +3,8 @@ import {CAMP_PERKS,CAMP_RANK_CAP,campPerkCost} from './g16-pins/a/src/core/bridg
 const text=(n,v)=>{if(n.textContent!==v)n.textContent=v;};
 export function createCampView(document,storage,ascend){
  const profile=createCampProfile(storage),by=id=>document.getElementById(id),buttons=new Map();
- let lastCheckpointTick=-3600,lastRun=null,notice='';
- const root=by('camp-panel');profile.arrive();
+ let lastCheckpointTick=-3600,lastRun=null,notice='',activated=false;
+ const root=by('camp-panel');
  for(const [id,p] of Object.entries(CAMP_PERKS)){
   const b=document.createElement('button');b.type='button';b.onclick=()=>{profile.purchase(id);draw();};by('camp-perks').append(b);buttons.set(id,b);
  }
@@ -16,9 +16,9 @@ export function createCampView(document,storage,ascend){
   for(const [id,b] of buttons){const rank=p[id],cost=campPerkCost(rank);text(b,CAMP_PERKS[id].name+' · R'+rank+'/'+CAMP_RANK_CAP+' · '+CAMP_PERKS[id].effect+' · '+cost+' Embers');b.disabled=rank>=CAMP_RANK_CAP||p.embers<cost;}
  }
  function observe(s,force=false){if(!s?.idle?.loot)return;if(lastRun!==s.runId){lastRun=s.runId;lastCheckpointTick=-3600;}if(force||s.tick-lastCheckpointTick>=3600){profile.checkpoint(s);lastCheckpointTick=s.tick;draw();}}
- function begin(){notice='';const loadout=profile.begin();draw();return loadout;}
+ function begin(){if(!activated){activated=true;profile.arrive();}const loadout=profile.begin();draw();return loadout;}
  function claim(s){const result=profile.ascend(s);if(result.accepted){notice='Ascension banked: +'+result.reward+' Embers.';draw();}return result;}
- function update(s,enabled){root.hidden=!enabled;by('camp-ascend').disabled=!s?.idle?.loot||s.idle.cleared<10;}
- function arrive(){profile.arrive();draw();}
+ function update(s,enabled){if(enabled&&!activated){activated=true;profile.arrive();draw();}root.hidden=!enabled;by('camp-ascend').disabled=!s?.idle?.loot||s.idle.cleared<10;}
+ function arrive(){if(activated){profile.arrive();draw();}}
  draw();return {begin,observe,claim,update,arrive,draw};
 }
