@@ -4,7 +4,7 @@ import {BridgeboundRun,BRIDGEBOUND_V1} from '../src/core/bridgebound.ts';
 import {BRIDGEBOUND_WEAPON_ROSTER as roster} from '../src/core/bridgebound-weapon-roster.ts';
 import {G16_COMBAT,G16_BLESSINGS,chooseBlessing} from '../src/core/bridgebound-g16.ts';
 const ids=Object.keys(roster);
-function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='balanced',pacing='momentumTrial'){
+function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='balanced',pacing='momentumTrial',manualPattern='immediate'){
  const gauntlet=id==='warGauntlets',run=new BridgeboundRun('g16-'+seed,seed,'breach','riposte','viabilityTrial',pacing,finale,id,gauntlet?'none':'skillTrial',gauntlet?'baseline':'midgameTrial',gauntlet?'none':'specializationTrial',profile,policy);
  let xp=0,received=0,heal=0,requested=0,firstPoint=null,firstBuy=null,fullBuild=null,specialization=null,attunement=null,eventId=0,direct=0,secondary=0,miss=0,hit=0,starts=0,travel=0,uptime=0,empty=0,guard=0,grace=0,fortitude=0,fury=0,peakAttackers=0,peakActors=0,peakBurst=0,edge=0,minHp=100;
  let buff=null,lastIncoming=null;const recent=[],attacks=new Map(),seen=new Set(),alive=new Set(),killed=new Set(),fatal=new Map(),offers=new Map(),choices=new Set(),choiceSources={auto:0,manual:0,expiry:0},blessings={vitality:0,fury:0,fortitude:0},milestones={};
@@ -12,8 +12,9 @@ function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='
   const p=run.snapshot();const skill=gauntlet?['doubleStrike','ironGuard','resonantImpact','counterPunch'].find(id=>p.skills.some(s=>s.id===id&&s.available)):p.weaponSkills?.find(s=>s.available)?.id;
   const input={autoEngage:mode==='auto',...(mode==='idle'?{}:skill?(gauntlet?{purchase:{runId:p.runId,skillId:skill}}:{weaponPurchase:{runId:p.runId,skillId:skill}}):{}),...(mode!=='idle'&&gauntlet&&p.attunementAvailable?{attune:{runId:p.runId,element:'fire'}}:{}),...(mode!=='idle'&&p.weaponSpecialization?.available?{specialize:{runId:p.runId,specialization:'resolve'}}:{})};
   if(mode==='circle'){const angle=Math.floor(i/90)*Math.PI/4;input.movement={x:Math.cos(angle),y:Math.sin(angle)};}
+  if(mode==='hybrid'){const segment=i%600;input.autoEngage=segment>=120;if(segment<120){const angle=Math.floor(i/600)*Math.PI/2;input.movement={x:Math.cos(angle),y:Math.sin(angle)};}}
   const pending=p.g16?.blessings?.offer;
-  if(policy==='manual'&&mode==='auto'&&pending&&p.tick+1<pending.expiresTick){
+  if(policy==='manual'&&mode==='auto'&&pending&&p.tick+1<pending.expiresTick&&(manualPattern==='immediate'||(manualPattern==='alternateExpiry'&&pending.sequence%2===1))){
    input.blessing={runId:p.runId,sequence:pending.sequence,choice:chooseBlessing('balanced',p.player.hp,lastIncoming!==null&&p.tick-lastIncoming<=G16_COMBAT.pressureLookback)};
   }
   const events=run.step(input),q=run.snapshot();
@@ -58,9 +59,49 @@ function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='
   if([3600,7200,18000].includes(q.tick))milestones[q.tick]={hp:q.player.hp,xp:q.xp,kills:q.kills};
   if(q.status!=='running'){const s=q;run.setPaused(true);assert.deepEqual(run.step(),[]);assert.deepEqual(run.snapshot(),s);break;}
  }
- const q=run.snapshot();return {id,seed,profile,mode,limit,finale,policy,pacing,tick:q.tick,status:q.status,hp:q.player.hp,minHp,xp:q.xp,kills:q.kills,firstPoint,firstBuy,fullBuild,specialization,attunement,received,heal,overheal:requested-heal,blessings,choiceSources,direct,secondary,miss,hit,starts,travel,uptime:uptime/q.tick,empty:empty/q.tick,guard,grace,fortitude,fury,peakAttackers,peakActors,peakBurst,edge,aborted:q.aborted,dropped:q.siege.dropped,milestones};
+ const q=run.snapshot();return {id,seed,profile,mode,limit,finale,policy,pacing,manualPattern,tick:q.tick,status:q.status,hp:q.player.hp,minHp,xp:q.xp,kills:q.kills,firstPoint,firstBuy,fullBuild,specialization,attunement,received,heal,overheal:requested-heal,blessings,choiceSources,direct,secondary,miss,hit,starts,travel,uptime:uptime/q.tick,empty:empty/q.tick,guard,grace,fortitude,fury,peakAttackers,peakActors,peakBurst,edge,aborted:q.aborted,dropped:q.siege.dropped,milestones};
 }
-if(process.argv.includes('--pressure')){
+if(process.argv.includes('--calibrated-policies')){
+ const rows=[],arms=[
+  {name:'balanced',mode:'auto',policy:'balanced'},
+  {name:'survival',mode:'auto',policy:'survival'},
+  {name:'aggressive',mode:'auto',policy:'aggressive'},
+  {name:'manualBalanced',mode:'auto',policy:'manual'},
+  {name:'manualAlternateExpiry',mode:'auto',policy:'manual',manualPattern:'alternateExpiry'},
+  {name:'stationaryEarned',mode:'stationary',policy:'balanced'},
+  {name:'idleUnspent',mode:'idle',policy:'balanced'},
+  {name:'hybridMovement',mode:'hybrid',policy:'balanced'}
+ ];
+ for(const id of ids)for(const seed of [0,1,2])for(const a of arms){
+  const row=simulate(id,seed,'grandCrossingHammerTrial',18000,a.mode,'none',a.policy,'momentumTrial',a.manualPattern);
+  if(a.name==='manualBalanced'){assert.equal(row.choiceSources.expiry,0);assert.equal(row.choiceSources.auto,0);}
+  if(a.name==='manualAlternateExpiry'){
+   assert.equal(row.choiceSources.auto,0);
+   const elapsed=row.status==='running'?row.tick:row.tick-1;
+   const offers=Math.floor(elapsed/G16_BLESSINGS.interval);
+   if(row.tick===18000&&row.status==='running'){
+    assert.equal(offers,12);assert.equal(row.choiceSources.manual,6);assert.equal(row.choiceSources.expiry,5);
+   }
+  }
+  if(a.name==='idleUnspent'){assert.equal(row.firstBuy,null);assert.equal(row.travel,0);}
+  if(a.name==='stationaryEarned')assert.equal(row.travel,0);
+  if(a.name==='hybridMovement')assert.ok(row.travel>0);
+  rows.push({...row,arm:a.name});
+ }
+ assert.equal(rows.length,144);
+ const summary=ids.map(id=>({id,arms:arms.map(({name})=>{
+  const rs=rows.filter(r=>r.id===id&&r.arm===name);assert.equal(rs.length,3);
+  const mean=k=>rs.reduce((sum,r)=>sum+r[k],0)/rs.length;
+  return {arm:name,firstBy60:rs.filter(r=>r.firstPoint!==null&&r.firstPoint<=3600).length,
+   survive120:rs.filter(r=>r.milestones[7200]?.hp>0).length,survive300:rs.filter(r=>r.milestones[18000]?.hp>0).length,
+   endHp:rs.map(r=>r.hp),endTicks:rs.map(r=>r.tick),meanXp:mean('xp'),meanHeal:mean('heal'),meanReceived:mean('received'),meanTravel:mean('travel'),
+   grace:rs.reduce((sum,r)=>sum+r.grace,0),fortitude:rs.reduce((sum,r)=>sum+r.fortitude,0),
+   choices:rs.reduce((sum,r)=>({auto:sum.auto+r.choiceSources.auto,manual:sum.manual+r.choiceSources.manual,expiry:sum.expiry+r.choiceSources.expiry}),{auto:0,manual:0,expiry:0})};
+ })}));
+ const report={schema:1,scope:'exact calibrated core policy/input sensitivity; three paired seeds per weapon; diagnostic not human play or formal Hard',manual:'odd offers selected next tick, even offers expire; immediate arm chooses next tick; both use previous snapshot HP and actual receipt history',hybrid:'120 ticks cardinal manual movement then 480 ticks auto, repeat; legal earned upgrades, no injected HP/XP',rows,summary};
+ fs.mkdirSync('preview',{recursive:true});fs.writeFileSync('preview/g16-a-calibrated-policy.json',JSON.stringify(report,null,2)+'\n');
+ console.log('G16_A_CALIBRATED_POLICY',JSON.stringify({rows:rows.length,summary}));
+}else if(process.argv.includes('--pressure')){
  const rows=[];
  for(const id of ids)for(let seed=0;seed<10;seed++)for(const pacing of ['momentumTrial','baseline']){
   rows.push(simulate(id,seed,'grandCrossingHammerTrial',18000,'auto','none','balanced',pacing));
