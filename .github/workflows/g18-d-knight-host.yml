@@ -2,7 +2,7 @@ name: G18 D curated grounded host acceptance
 on:
   push:
     branches: [dev/g18-d-curated-grounded-host]
-    paths: ['.github/workflows/g18-d-knight-host.yml','bridgebound/g18-*.mjs','bridgebound/g18-*.html','bridgebound/g16-diagnostic.mjs','scripts/g18-d-knight-smoke.mjs','scripts/g18-d-build-check.mjs','scripts/g18-d-playable-comparison.mjs','vite.g18.config.mjs']
+    paths: ['.github/workflows/g18-d-knight-host.yml','bridgebound/g18-*.mjs','bridgebound/g18-*.html','bridgebound/g16-diagnostic.mjs','bridgebound/world-pins/g18-reforged-crossing.mjs','scripts/g18-d-fixed-tick-cost.mjs','scripts/g18-d-knight-smoke.mjs','scripts/g18-d-build-check.mjs','scripts/g18-d-playable-comparison.mjs','vite.g18.config.mjs']
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
           test "$(git rev-parse HEAD:src/core/g18-presentation-host.mjs)" = '6cdac5ea0a5cac66e9abf1ff6fcbf1142c8310b507d86e7695702197725eda5b'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = '5fb2c280ff7e2cc64367f4d58a019dcbb3525234fa3c12c470e3405d4bde3488'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g18-reforged-knight-art.mjs)" = 'e01441faa0d0903610de578a40cf71402f1cb67f62b7593b3ad42fe7a46c4615'
-          test "$(git rev-parse HEAD:bridgebound/world-pins/g18-reforged-crossing.mjs)" = '8daca84057dccc327ef753cbbfa4c5100bd10a15a8991aeb3d44caba2c3be677'
+          test "$(git rev-parse HEAD:bridgebound/world-pins/g18-reforged-crossing.mjs)" = '06111594d633c645098b4650f8946b5217d5bd62cc166988d016cd6b630c19d3'
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
@@ -46,6 +46,16 @@ jobs:
           echo 'ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629  LICENSE.txt' | sha256sum -c -
       - run: npm ci --no-audit --no-fund
       - run: node --experimental-strip-types --test bridgebound/g18-impact-vfx.test.mjs bridgebound/g18-render-scale.test.mjs
+      - name: Independent A frozen runtime identity gate
+        shell: bash
+        run: |
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 2d2cc7146f2a9c15f97dfb01f4bb7fcd176b6106c5b0242bcd40c76785afd25d
+          test "$(git rev-parse FETCH_HEAD)" = '2d2cc7146f2a9c15f97dfb01f4bb7fcd176b6106c5b0242bcd40c76785afd25d'
+          git worktree add --detach "$RUNNER_TEMP/g18-a-source" FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/g18-a-source" rev-parse HEAD:tests/g18-a-frozen-host-pins.test.mjs)" = 'a9f5b2a9607a7ac2fd635d7e8db9eaed8d61704bfd03fec8de9e2aecf10062fb'
+          export G18_HOST_ROOT="$GITHUB_WORKSPACE"
+          cd "$RUNNER_TEMP/g18-a-source"
+          node --experimental-strip-types --test tests/g18-a-frozen-host-pins.test.mjs
       - run: npm run typecheck
       - run: node --experimental-strip-types --test bridgebound/g17-integrated-host.fixture.mjs
       - run: npx playwright install --with-deps chromium

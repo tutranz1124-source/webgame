@@ -29,7 +29,36 @@ function stoneTextures(profile,own){
  bumpMap:relief?texture(relief,THREE.NoColorSpace,THREE.RedFormat):null,bytes:data.byteLength+(relief?.byteLength??0)};
 }
 
-export function createReforgedCrossing(scene,bounds,anchors,{quality='medium'}={}){
+// Reuse exact repeated corners within each cell, without welding across seams.
+export function indexCrossingSurface(geometry){
+ const entries=Object.entries(geometry.attributes),count=geometry.getAttribute('position').count;
+ const bytes=()=>Object.values(geometry.attributes).reduce((n,a)=>n+a.array.byteLength,geometry.index?.array.byteLength??0);
+ const before=bytes(),unchanged=()=>({before,after:before,verticesBefore:count,verticesAfter:count,indexed:false});
+ if(geometry.index||geometry.groups.length||Object.keys(geometry.morphAttributes).length||count%6||!count||
+    entries.some(([,a])=>a.isInterleavedBufferAttribute||!(a.array instanceof Float32Array)||a.count!==count))return unchanged();
+ const bits=entries.map(([,a])=>new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length));
+ for(let i=0;i<count;i+=6)for(let j=0;j<entries.length;j++){
+  const size=entries[j][1].itemSize,b=bits[j];
+  // Cross products can produce opposite signed zero on coplanar flat normals.
+  // Only normal zero signs are interchangeable; all other components stay bit-exact.
+  const equal=(x,y)=>x===y||(entries[j][0]==='normal'&&(x&0x7fffffff)===0&&(y&0x7fffffff)===0);
+  for(let k=0;k<size;k++)if(!equal(b[i*size+k],b[(i+3)*size+k])||!equal(b[(i+2)*size+k],b[(i+4)*size+k]))return unchanged();
+ }
+ const unique=count/6*4,Index=unique>=65535?Uint32Array:Uint16Array;
+ const stride=entries.reduce((n,[,a])=>n+a.itemSize*4,0);
+ if(unique*stride+count*Index.BYTES_PER_ELEMENT>=before)return unchanged();
+ const indices=new Index(count);
+ for(let i=0,j=0;i<count;i+=6,j+=4)indices.set([j,j+1,j+2,j,j+2,j+3],i);
+ for(let j=0;j<entries.length;j++){
+  const [name,a]=entries[j],size=a.itemSize,array=new Float32Array(unique*size),out=new Uint32Array(array.buffer),src=bits[j];
+  for(let i=0,d=0;i<count;i+=6,d+=4)for(const [k,v] of [0,1,2,5].entries())out.set(src.subarray((i+v)*size,(i+v+1)*size),(d+k)*size);
+  const attr=new THREE.BufferAttribute(array,size,a.normalized);attr.name=a.name;attr.setUsage(a.usage);geometry.setAttribute(name,attr);
+ }
+ geometry.setIndex(new THREE.BufferAttribute(indices,1));
+ return {before,after:bytes(),verticesBefore:count,verticesAfter:unique,indexed:true};
+}
+
+export function createReforgedCrossing(scene,bounds,anchors,{quality='medium',indexSurface=true}={}){
  if(!Object.hasOwn(profiles,quality))throw RangeError('Unknown Reforged quality');
  const profile=profiles[quality];
  const base=createGrandCrossing(THREE,scene,bounds,anchors,{quality:quality==='low'?'low':'high',style:'openCrossing'}),group=new THREE.Group(),owned=[];let disposed=false;
@@ -53,6 +82,7 @@ export function createReforgedCrossing(scene,bounds,anchors,{quality='medium'}={
    for(let k=0;k<6;k++)colors.setXYZ(i*6+k,tone.r,tone.g,tone.b);
   }
   colors.needsUpdate=true;
+  const surfacePacking=indexSurface?indexCrossingSurface(surface.geometry):null;
   const textures=stoneTextures(profile,own);
   // Base owns original material; C owns replacement material and both maps.
   surface.material=own(new THREE.MeshStandardMaterial({vertexColors:true,map:textures.map,bumpMap:textures.bumpMap,bumpScale:profile.bump ? .18 : 0,roughness:.94}));
@@ -118,6 +148,6 @@ export function createReforgedCrossing(scene,bounds,anchors,{quality='medium'}={
   }
   mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
   mesh.computeBoundingBox();mesh.computeBoundingSphere();group.add(mesh);
-  scene.add(group);return Object.freeze({group,base,layout:base.layout,dispose,diagnostics:()=>({area:base.layout.area,anchors:base.layout.entries.length,additionalInstances:Object.values(groups).reduce((n,g)=>n+g.length,0),additionalDrawCalls:group.children.length,textureBytes:textures.bytes,textureResolution:profile.resolution,bump:profile.bump,archBlocks,pavingCells,jointCells,quality,disposed})});
+  scene.add(group);return Object.freeze({group,base,layout:base.layout,dispose,diagnostics:()=>({area:base.layout.area,anchors:base.layout.entries.length,additionalInstances:Object.values(groups).reduce((n,g)=>n+g.length,0),additionalDrawCalls:group.children.length,textureBytes:textures.bytes,textureResolution:profile.resolution,bump:profile.bump,archBlocks,pavingCells,jointCells,surfacePacking,quality,disposed})});
  }catch(e){dispose();throw e;}
 }
