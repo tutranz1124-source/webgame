@@ -60,7 +60,24 @@ function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='
  }
  const q=run.snapshot();return {id,seed,profile,mode,limit,finale,policy,tick:q.tick,status:q.status,hp:q.player.hp,minHp,xp:q.xp,kills:q.kills,firstPoint,firstBuy,fullBuild,specialization,attunement,received,heal,overheal:requested-heal,blessings,choiceSources,direct,secondary,miss,hit,starts,travel,uptime:uptime/q.tick,empty:empty/q.tick,guard,grace,fortitude,fury,peakAttackers,peakActors,peakBurst,edge,aborted:q.aborted,dropped:q.siege.dropped,milestones};
 }
-if(process.argv.includes('--policies')){
+if(process.argv.includes('--hammer')){
+ const rows=[];
+ for(let seed=0;seed<10;seed++)for(const profile of ['grandCrossing','grandCrossingHammerTrial'])for(const mode of ['auto','idle','stationary']){
+  rows.push(simulate('warhammer',seed,profile,18000,mode));
+ }
+ for(let seed=0;seed<3;seed++)for(const profile of ['grandCrossing','grandCrossingHammerTrial'])rows.push(simulate('warhammer',seed,profile,54000,'auto','guardianTrial'));
+ assert.equal(rows.length,66);
+ const summary=[];
+ for(const profile of ['grandCrossing','grandCrossingHammerTrial'])for(const mode of ['auto','idle','stationary']){
+  const rs=rows.filter(r=>r.profile===profile&&r.mode===mode&&r.finale==='none');
+  assert.equal(rs.length,10);
+  summary.push({profile,mode,first:rs.filter(r=>r.firstPoint!==null).length,firstBy60:rs.filter(r=>r.firstPoint!==null&&r.firstPoint<=3600).length,survive120:rs.filter(r=>r.milestones[7200]?.hp>0).length,survive300:rs.filter(r=>r.milestones[18000]?.hp>0).length,hp:rs.map(r=>r.hp),ticks:rs.map(r=>r.tick),meanDamage:rs.reduce((s,r)=>s+r.received,0)/10,meanHeal:rs.reduce((s,r)=>s+r.heal,0)/10,meanXp:rs.reduce((s,r)=>s+r.xp,0)/10});
+ }
+ const finales=rows.filter(r=>r.finale!=='none').map(({profile,seed,tick,status,hp,xp})=>({profile,seed,tick,status,hp,xp}));
+ const report={schema:1,rows,summary,finales,scope:'opt-in hammer calibration; no acceptance assertion before evidence'};
+ fs.mkdirSync('preview',{recursive:true});fs.writeFileSync('preview/g16-a-hammer-evidence.json',JSON.stringify(report,null,2)+'\n');
+ console.log('G16_A_HAMMER_EVIDENCE',JSON.stringify({rows:rows.length,summary,finales}));
+}else if(process.argv.includes('--policies')){
  const rows=[],arms=[
   {name:'balanced',mode:'auto',policy:'balanced'},
   {name:'survival',mode:'auto',policy:'survival'},
