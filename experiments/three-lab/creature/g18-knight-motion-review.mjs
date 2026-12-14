@@ -81,7 +81,11 @@ function compareClawContact(live,state){
  function error(name){
   const x=actual.get(named(name)),y=base.get(named(name));
   assert(x&&y,'missing comparison bone '+name);
-  return Math.max(x.position.distanceTo(y.position),x.scale.distanceTo(y.scale),x.quaternion.angleTo(y.quaternion));
+  // angleTo assumes perfectly unit quaternions; float32 tracks can yield a
+  // nonzero self-angle. Compare signed-equivalent raw quaternion components.
+  const q=x.quaternion.toArray(),r=y.quaternion.toArray();
+  const quatError=Math.min(Math.hypot(...q.map((v,i)=>v-r[i])),Math.hypot(...q.map((v,i)=>v+r[i])));
+  return Math.max(x.position.distanceTo(y.position),x.scale.distanceTo(y.scale),quatError);
  }
  const lowerError=Math.max(...lower.map(error)),upperDifference=Math.max(...upper.map(error));
  assert(lowerError<1e-5,'Claws overlay altered base local lower-body transforms '+lowerError);
