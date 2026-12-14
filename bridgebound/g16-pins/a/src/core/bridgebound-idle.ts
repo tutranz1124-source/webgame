@@ -54,7 +54,7 @@ export const IDLE_SKILLS={
 export type IdleSkillId=keyof typeof IDLE_SKILLS;
 export type IdlePreset='manual'|'balanced'|'attack'|'survival';
 export type IdleInput=Readonly<{runId:string;buy?:WorkshopId;skill?:IdleSkillId;preset?:IdlePreset;push?:boolean;autoCast?:boolean;autoDraft?:boolean;loot?:LootCommand}>;
-export type IdleEvent=LootEvent |
+export type IdleEvent=LootEvent
  | {kind:'idleLevelUp';level:number;maxHp:number;requestedHeal:number;actualHeal:number;skillPoints:number}
  | {kind:'idleGold';amount:number;balance:number;actorId:number}
  | {kind:'idleWorkshop';item:WorkshopId;rank:number;cost:number;balance:number}
