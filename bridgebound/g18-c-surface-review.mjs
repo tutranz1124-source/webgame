@@ -15,13 +15,16 @@ window.g18SurfaceReview=()=>{
    const a=scene(),b=scene(),control=createReforgedCrossing(a,snap.bounds,snap.g16.anchors,{quality,indexSurface:false}),candidate=createReforgedCrossing(b,snap.bounds,snap.g16.anchors,{quality});
    try{
     const x=surface(control),y=surface(candidate),stats=candidate.diagnostics().surfacePacking;
-    check(!x.index&&y.index&&stats.indexed&&stats.after<stats.before,'packing absent');
+    check(!x.index&&y.index&&stats.indexed&&stats.after<stats.before,'packing absent '+quality+' '+JSON.stringify(stats));
     check(stats.verticesAfter*3===stats.verticesBefore*2,'corner count');
     check(JSON.stringify(control.layout)===JSON.stringify(candidate.layout),'layout changed');
     check(y.index.count===x.attributes.position.count,'triangle count');
     for(const [name,p] of Object.entries(x.attributes)){
      const q=y.getAttribute(name),u=bits(p),v=bits(q);check(q.itemSize===p.itemSize&&q.normalized===p.normalized,'attribute schema');
-     for(let i=0;i<y.index.count;i++)for(let k=0;k<p.itemSize;k++)check(u[i*p.itemSize+k]===v[y.index.getX(i)*p.itemSize+k],'triangle attribute '+name);
+     for(let i=0;i<y.index.count;i++)for(let k=0;k<p.itemSize;k++){
+      const before=u[i*p.itemSize+k],after=v[y.index.getX(i)*p.itemSize+k];
+      check(before===after||(name==='normal'&&(before&0x7fffffff)===0&&(after&0x7fffffff)===0),'triangle attribute '+name);
+     }
     }
     let frames=0;
     for(const [pos,target] of [[[0,260,320],[0,0,0]],[[190,110,170],[90,0,10]],[[-210,80,-155],[-90,0,-30]]]){

@@ -39,7 +39,10 @@ export function indexCrossingSurface(geometry){
  const bits=entries.map(([,a])=>new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length));
  for(let i=0;i<count;i+=6)for(let j=0;j<entries.length;j++){
   const size=entries[j][1].itemSize,b=bits[j];
-  for(let k=0;k<size;k++)if(b[i*size+k]!==b[(i+3)*size+k]||b[(i+2)*size+k]!==b[(i+4)*size+k])return unchanged();
+  // Cross products can produce opposite signed zero on coplanar flat normals.
+  // Only normal zero signs are interchangeable; all other components stay bit-exact.
+  const equal=(x,y)=>x===y||(entries[j][0]==='normal'&&(x&0x7fffffff)===0&&(y&0x7fffffff)===0);
+  for(let k=0;k<size;k++)if(!equal(b[i*size+k],b[(i+3)*size+k])||!equal(b[(i+2)*size+k],b[(i+4)*size+k]))return unchanged();
  }
  const unique=count/6*4,Index=unique>=65535?Uint32Array:Uint16Array;
  const stride=entries.reduce((n,[,a])=>n+a.itemSize*4,0);
