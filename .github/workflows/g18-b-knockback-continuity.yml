@@ -17,9 +17,15 @@ jobs:
           git init --object-format=sha256 .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" ee058189f74237288b0a022d2e10a4e44684dfdf5639119977c9f79bcae2ecba
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 0c640d583cc2a9667a6dcf7d136f66ffb699f2340cdfe1f17818720d9fde2133
+          test "$(git rev-parse FETCH_HEAD)" = 0c640d583cc2a9667a6dcf7d136f66ffb699f2340cdfe1f17818720d9fde2133
           git checkout --detach ee058189f74237288b0a022d2e10a4e44684dfdf5639119977c9f79bcae2ecba
           test "$(git rev-parse HEAD)" = ee058189f74237288b0a022d2e10a4e44684dfdf5639119977c9f79bcae2ecba
           test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/bridgebound.ts)" = ad9d25db41a6036f201990380a458b7a1947d0b2470ec76f030cc95ede93ab0b
+          # Ephemeral review only: latest exact A owner tuning, not an adopted D pin.
+          test "$(git rev-parse 0c640d583cc2a9667a6dcf7d136f66ffb699f2340cdfe1f17818720d9fde2133:src/core/bridgebound.ts)" = 51313acba5a1b044f76454b1e037e53c553d30830232211567b9f009df7382ce
+          git show "0c640d583cc2a9667a6dcf7d136f66ffb699f2340cdfe1f17818720d9fde2133:src/core/bridgebound.ts" > bridgebound/g16-pins/a/src/core/bridgebound.ts
+          test "$(git hash-object bridgebound/g16-pins/a/src/core/bridgebound.ts)" = 51313acba5a1b044f76454b1e037e53c553d30830232211567b9f009df7382ce
           p=experiments/three-lab/creature/animation
           d=bridgebound/g16-pins/b/$p
           test "$(git hash-object "$d/bridgebound-crawler-frame.mjs")" = 2388886134732f8fb0c62da9315e46b4d6f95fb475b4f6ee2cd4067a0152f33d
