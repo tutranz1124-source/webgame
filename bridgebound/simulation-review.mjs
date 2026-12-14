@@ -34,10 +34,10 @@ renderSound();
 const hud=createRunHud(document,BRIDGEBOUND_V1);
 const result=createRunResult(document,BRIDGEBOUND_V1,BRIDGEBOUND_SKILLS);
 const report=createPlaytestReport(BRIDGEBOUND_V1.tickSeconds);
-let reportRun=null;
+let reportRun=null,initialInvestment=null;
 $('report-export').addEventListener('click',()=>{
  const data=report.read();if(!data)return;
- const payload={...data,notes:$('report-notes').value.slice(0,1000),environment:{
+ const payload={...data,balanceProfile:host.snapshot()?.balanceProfile??'baseline',investment:{initial:initialInvestment,active:host.diagnostics().investment},notes:$('report-notes').value.slice(0,1000),environment:{
   viewport:{width:window.innerWidth,height:window.innerHeight},devicePixelRatio:window.devicePixelRatio,
   reducedMotion:window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   artProfile,quality:$('render-quality').value,renderBuffer:arena?.qualityInfo()??null,
@@ -56,13 +56,14 @@ for(const skill of Object.values(BRIDGEBOUND_SKILLS)){
   const button=document.createElement('button');button.type='button';button.disabled=true;button.textContent='Learn '+skill.name;button.setAttribute('aria-label','Learn '+skill.name);
   button.addEventListener('click',()=>{const s=host.snapshot();if(s&&host.requestPurchase(s.runId,skill.id))$('skill-feedback').textContent='Request queued for next simulation tick.';});
   const condition=document.createElement('p');condition.className='skill-condition';
-  card.append(title,desc,condition,button);$('skill-options').append(card);skillCards.set(skill.id,{card,button,condition});
+  card.append(title,desc,condition,button);$('skill-options').append(card);skillCards.set(skill.id,{card,button,condition,desc});
 }
 function updateSkills(s){
   setText($('skill-points'),(s?.availableSkillPoints??0)+' points');
   const pending=host.diagnostics().pendingSkill;
   for(const skill of Object.values(BRIDGEBOUND_SKILLS)){
-    const node=s?.skills.find(n=>n.id===skill.id),{card,button,condition}=skillCards.get(skill.id);
+    const node=s?.skills.find(n=>n.id===skill.id),{card,button,condition,desc}=skillCards.get(skill.id);
+    setText(desc,node?.description??skill.description);
     setProperty(button,'disabled',s?.status!=='running'||s.paused||!node?.available||!!pending);
     const label=node?.owned?'Learned':pending===skill.id?'Pending':'Learn · '+skill.cost+(skill.cost===1?' point':' points');
     if(button.textContent!==label)button.textContent=label;
@@ -73,7 +74,7 @@ function updateSkills(s){
 }
 function renderGuide(s){
   const pending=host.diagnostics();
-  guide=progressionGuidance(s,{pendingSkill:pending.pendingSkill,pendingElement:pending.pendingElement});
+  guide=progressionGuidance(s,{pendingSkill:pending.pendingSkill,pendingElement:pending.pendingElement,investment:pending.investment});
   const key=JSON.stringify(guide);
   if(key!==guideKey){
     guideKey=key;
@@ -99,13 +100,14 @@ for(const element of Object.values(BRIDGEBOUND_ELEMENTS)){
   const desc=document.createElement('p');desc.textContent=element.description;
   const button=document.createElement('button');button.type='button';button.disabled=true;button.setAttribute('aria-label','Attune '+element.name);
   button.addEventListener('click',()=>{const s=host.snapshot();if(s)host.requestAttunement(s.runId,element.id);});
-  card.append(title,desc,button);$('element-options').append(card);elementCards.set(element.id,button);
+  card.append(title,desc,button);$('element-options').append(card);elementCards.set(element.id,{button,desc});
 }
 function updateElements(s){
   const pending=host.diagnostics().pendingElement,selected=s?.element??null;
   setText($('element-status'),selected?BRIDGEBOUND_ELEMENTS[selected].name+' attuned for this run.':pending?'Attunement queued.':s?.attunementAvailable?'Choose one element for this run.':'Unlocks at level '+BRIDGEBOUND_ATTUNEMENT_LEVEL+'.');
   for(const e of Object.values(BRIDGEBOUND_ELEMENTS)){
-    const button=elementCards.get(e.id);
+    const {button,desc}=elementCards.get(e.id);
+    setText(desc,s?.elements.find(n=>n.id===e.id)?.description??e.description);
     setProperty(button,'disabled',!s?.attunementAvailable||!!pending);
     setText(button,selected===e.id?'Attuned':pending===e.id?'Pending':selected?'Unavailable':'Attune '+e.name);
   }
@@ -169,6 +171,17 @@ function terminalLoop(now){
     terminalTime=now;scheduleTerminal(s);
   }catch(error){stopTerminal();$('arena-status').textContent='Terminal presentation stopped: '+error.message;console.error(error);}
 }
+const planSelect=$('investment-plan'),elementSelect=$('investment-element');
+function renderInvestment(s){
+  const p=host.diagnostics().investment;
+  if(s){setProperty(planSelect,'value',p?'technique':'off');setProperty(elementSelect,'value',p?.element??'');}
+  setProperty(planSelect,'disabled',!!s);
+  setProperty(elementSelect,'disabled',!!s||planSelect.value==='off');
+  setProperty($('investment-stop'),'hidden',!p||s?.status!=='running');
+  setText($('investment-status'),s?.status==='defeat'?'Run ended. Retry defaults to manual.':p?'Technique active · '+(p.element??'manual element'):s?'Manual spending for this run.':'Manual spending unless you select a plan before starting.');
+}
+planSelect.onchange=()=>{if(planSelect.value==='off')elementSelect.value='';renderInvestment(host.snapshot());};
+$('investment-stop').onclick=()=>{const s=host.snapshot();if(s)host.stopInvestment(s.runId);};
 const host=createRunHost({
   onStep(s,events){
     report.consume(s,events);
@@ -185,15 +198,18 @@ const host=createRunHost({
     }
   },
   onState(s){
-    if((s?.runId??null)!==reportRun){reportRun=s?.runId??null;report.reset(s);$('report-notes').value='';}
+    if((s?.runId??null)!==reportRun){
+      reportRun=s?.runId??null;report.reset(s);$('report-notes').value='';
+      initialInvestment=host.diagnostics().investment;
+    }
     setProperty($('report-export'),'disabled',!s||host.diagnostics().faulted);
     setProperty($('art-choices'),'hidden',!!s);
-    sound.setRun(s);renderSound();arena?.render(s);hud.render(s);result.render(s);renderGuide(s);updateSkills(s);updateElements(s);updateSignature(s);
+    sound.setRun(s);renderSound();arena?.render(s);hud.render(s);result.render(s);renderGuide(s);updateSkills(s);updateElements(s);updateSignature(s);renderInvestment(s);
     setProperty($('start'),'disabled',!!s);setProperty($('pause'),'disabled',!s||s.status!=='running');setProperty($('restart'),'disabled',!s);
     setText($('state'),s?s.status+(s.paused?' / paused':''):'Not started');
     renderQualityStatus();
     setText($('dropped-time'),host.diagnostics().droppedSeconds.toFixed(2)+' s');
-    $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,purchases,element:s.element,attunementAvailable:s.attunementAvailable,secondary,guardHits,wardHits,signature:s.signature,signatureDamage,signatureReleases,availableSkillPoints:s.availableSkillPoints,skills:s.skills.map(n=>({id:n.id,owned:n.owned})),cursor:host.diagnostics().cursor,guidance:guide,audio:sound.diagnostics(),visual:arena?.diagnostics()??null,hud:hud.diagnostics(),result:result.diagnostics()},null,2):'';
+    $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,purchases,element:s.element,attunementAvailable:s.attunementAvailable,secondary,guardHits,wardHits,signature:s.signature,signatureDamage,signatureReleases,availableSkillPoints:s.availableSkillPoints,skills:s.skills.map(n=>({id:n.id,owned:n.owned})),cursor:host.diagnostics().cursor,investment:host.diagnostics().investment,balanceProfile:s.balanceProfile??'baseline',guidance:guide,audio:sound.diagnostics(),visual:arena?.diagnostics()??null,hud:hud.diagnostics(),result:result.diagnostics()},null,2):'';
     scheduleTerminal(s);
   },
   onError(error){$('report-export').disabled=true;stopTerminal();sound.setRun(null);renderSound();$('state').textContent='Simulation stopped: '+error.message;hud.render(host.snapshot());$('pause').disabled=true;}
@@ -201,12 +217,14 @@ const host=createRunHost({
 function fresh(){
   clearMovement();outgoing=incoming=admitted=purchases=secondary=guardHits=wardHits=signatureDamage=signatureReleases=0;manualPaused=false;$('skill-feedback').textContent='Earn XP through combat to unlock skills.';
   $('pause').textContent='Pause';$('auto').checked=true;
-  host.start(0);
+  const investment=planSelect.value==='technique'?{plan:'technique',element:elementSelect.value||null}:null;
+  // Every new run requires fresh opt-in; subsequent retry/restart is manual.
+  planSelect.value='off';elementSelect.value='';host.start(0,{investment});
 }
-renderGuide(null);updateSkills(null);updateElements(null);
+renderGuide(null);updateSkills(null);updateElements(null);renderInvestment(null);
 $('start').onclick=fresh;
-$('restart').onclick=()=>{if(confirm('Discard this diagnostic run and restart?')){host.end();fresh();}};
-$('result-retry').onclick=()=>{if(result.diagnostics()?.runId===host.snapshot()?.runId&&host.snapshot()?.status==='defeat'){host.end();fresh();}};
+$('restart').onclick=()=>{if(confirm('Discard this diagnostic run and restart?')){host.end();planSelect.value='off';elementSelect.value='';fresh();}};
+$('result-retry').onclick=()=>{if(result.diagnostics()?.runId===host.snapshot()?.runId&&host.snapshot()?.status==='defeat'){host.end();planSelect.value='off';elementSelect.value='';fresh();}};
 $('pause').onclick=()=>{
   manualPaused=!manualPaused;clearMovement();host.setPause('manual',manualPaused);
   $('pause').textContent=manualPaused?'Resume':'Pause';

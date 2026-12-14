@@ -30,3 +30,9 @@ Expand Playtest report during a run or after defeat, optionally enter notes and 
 
 ## Optional Abyss Forged appearance
 Before starting, choose Classic or Abyss Forged (review). The explicit link reloads the page with a local URL parameter and the appearance is fixed until leaving/reloading the page. No parameter or unknown value selects Classic. This uses exact C V2 equipment art and resource bank; the same A18 rules, B13 animation, initiate tier, classic elemental overlay, and crawler bridge remain unchanged. Report export includes appearance. Retry keeps the selected appearance and starts a new run. No appearance persistence or unlocks, no paid skins, no automatic adoption. Compare the two on the same earned build and note visibility, silhouette, hit readability and real device frame times; native and software WebGL tests do not establish aesthetic quality.
+
+## Opt-in investment review
+Manual remains the default for every new run. Technique may explicitly spend earned points in Double Strike, Iron Guard, Resonant Impact order; optional Fire/Earth selection is independent, manual by default. Manual commands take priority; conflicting manually chosen element disables automatic policy; Stop automatic investment clears it immediately. No storage, background catchup or auto-retry. A21 host supports explicit masteryTrial for native review only: the current browser UI deliberately does not expose Mastery until B owner timing transfer and compatible visual acceptance. Current descriptions are projected from the authoritative snapshot, not stale static text.
+
+## Combined opt-in review
+Appearance and technique spending are independent. Manual is the default for every run, including retry; appearance remains fixed per page. Report records the initial investment selection and current policy at export, not causal attribution of individual purchases. Both opt-ins may be combined; no masteryTrial or elite mode is exposed.
