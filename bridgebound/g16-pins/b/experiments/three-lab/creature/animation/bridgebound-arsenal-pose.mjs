@@ -46,14 +46,19 @@ function sampleWindow(s,w,skillChoreography=false,variants=null){
  const a=s.player.attack,t=s.tick,enabled=skillChoreography&&s.weaponTrial?.progressionEnabled===true;
  if(!a)return {phase:'guard',from:0,to:0,u:0,attackId:null,windowId:null,heading:null,combo:false};
  const r=committedRules(a,w,enabled,variants);if(!r)return null;
- if(a.weaponId!==s.weaponId||a.definitionId!==w.attackId||a.hand!==null||a.doubleStrike!==false||a.element!==null||a.counterLeadTicks!==0||
+ const evolved=s.combatEvolution?.profile==='g20';
+ const mastery=a.g20Mastery,expectedMastery=w.id==='dualBlades'?'bladeDance':w.id==='claws'?'predatorFrenzy':null;
+ if(mastery&&(!evolved||mastery.id!==expectedMastery||typeof mastery.empowered!=='boolean'))return null;
+ const firstBonus=evolved&&mastery?.empowered?((mastery.id==='predatorFrenzy'?4:0)+(a.g20Specialization==='assault'?4:0)):0;
+ const earthExtra=evolved&&a.element==='earth'?(s.balanceProfile&&s.balanceProfile!=='baseline'?0:11):0;
+ if(a.weaponId!==s.weaponId||a.definitionId!==w.attackId||a.hand!==null||a.doubleStrike!==false||(!evolved?a.element!==null:![null,'fire','earth'].includes(a.element))||a.counterLeadTicks!==0||
  ![a.id,a.startTick,a.contactTick,a.endTick].every(Number.isSafeInteger)||a.id<=0||a.startTick<0||
- a.endTick!==a.startTick+r.duration||t<a.startTick||t>=a.endTick||
+ a.endTick!==a.startTick+r.duration+earthExtra||t<a.startTick||t>=a.endTick||
  !finitePoint(a.heading)||Math.abs(Math.hypot(a.heading.x,a.heading.y)-1)>1e-5)return null;
  const combo=r.secondDamage>0,first=a.startTick+w.windup,second=combo?a.startTick+r.secondContact:null;
  if(!Array.isArray(a.windows)||a.windows.length!==(combo?2:1))return null;
  for(let i=0;i<a.windows.length;i++){
-  const v=a.windows[i];if(v?.windowId!==i||v.tick!==(i?second:first)||v.damage!==(i?r.secondDamage:r.damage)||v.hand!==null)return null;
+  const v=a.windows[i];if(v?.windowId!==i||v.tick!==(i?second:first)||v.damage!==(i?r.secondDamage:r.damage+firstBonus)||v.hand!==null)return null;
  }
  const windowId=combo&&t>first+w.followThrough?1:0,contact=windowId?second:first,start=windowId?first+w.followThrough+1:a.startTick,wind=contact-start,follow=w.followThrough;
  if(a.windowId!==windowId||a.contactTick!==contact||wind<2||a.endTick<=contact+follow+1)return null;

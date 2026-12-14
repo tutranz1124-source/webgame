@@ -21,7 +21,7 @@ jobs:
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/bridgebound.ts)" = a4c253bb47a82c55fda479ebffecc2bb125647539f4480a0455a57a8ec464848
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = d31828f753afd3938f22050624af56116be5007c0dd26b842406e0b23060d47b
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = 91c3b1463a6be11aaac9cb31105160609fb8407c1ffed3084571822dc311a985
           test "$(git rev-parse HEAD:bridgebound/world-pins/g18-reforged-crossing.mjs)" = 06111594d633c645098b4650f8946b5217d5bd62cc166988d016cd6b630c19d3
       - uses: actions/setup-node@v4
         with:
@@ -97,6 +97,25 @@ jobs:
           node --check bridgebound/g18-c-hero-scale-review.mjs
           node --check scripts/g18-c-hero-scale-review.mjs
           node scripts/g18-c-hero-scale-review.mjs
+          # In addition to matched classic/polished comparison, enforce the
+          # exact already-published 60% polished geometry as a second gate.
+          python3 - <<'PY'
+          import json,pathlib
+          report=json.loads(pathlib.Path('g18-c-hero-scale-review/comparison.json').read_text())
+          published={
+              'warGauntlets': (94,47,1.5435541375849162,4.390398090398703,-.02686791615919873),
+              'dualBlades': (93,0,0,0,-.026767676796576434),
+              'claws': (94,94,6.614136815352671,12.220625411807621,-.026636935575161724)
+          }
+          assert {c['weapon'] for c in report['checks']}==set(published)
+          for c in report['checks']:
+              count,positive,mean,worst,sole=published[c['weapon']]
+              after=c['after']
+              assert after['count']==count and after['positive']<=positive,c
+              assert after['mean']<=mean+1e-5 and after['worst']<=worst+1e-5,c
+              assert c['soleAfter']>=sole-.02 and c['gripAfter']<=1e-5,c
+          print('G19_PUBLISHED_60_GEOMETRY_GATE PASS')
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,12 +1,13 @@
 // D: pooled target-local visual feedback; no weapon collision inference or gameplay writes.
 import {feelImpactReceipt} from './g17-feel-impacts.mjs';
+import {evolvedContactVariant} from './g20-combat-cues.mjs';
 const CAP=8,PARTICLES=8,LIFE=12;
 const finite=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y);
-function classify(e){
+function classify(e,variant){
  const edge=feelImpactReceipt(e);if(edge)return edge;
  if(e?.kind!=='contact'||!['hit','fatal'].includes(e.result)||!Number.isFinite(e.hpDamage)||e.hpDamage<=0||e.sourceId!==0||!Number.isSafeInteger(e.targetId)||e.targetId<=0||!Number.isSafeInteger(e.attackId)||e.attackId<=0||!finite(e.targetPosition)||!finite(e.direction)||Math.abs(Math.hypot(e.direction.x,e.direction.y)-1)>1e-5)return null;
- if(e.definitionId!=='gauntletStraight'||![0,1].includes(e.windowId))return null;
- return {style:'gauntlet',eventId:e.eventId,attackId:e.attackId,windowId:e.windowId,targetId:e.targetId,tick:e.tick,x:e.targetPosition.x,z:e.targetPosition.y,yaw:Math.atan2(e.direction.x,e.direction.y)};
+ if(!variant&&(e.definitionId!=='gauntletStraight'||![0,1].includes(e.windowId)))return null;
+ return {style:variant??'gauntlet',eventId:e.eventId,attackId:e.attackId,windowId:e.windowId,targetId:e.targetId,tick:e.tick,x:e.targetPosition.x,z:e.targetPosition.y,yaw:Math.atan2(e.direction.x,e.direction.y)};
 }
 export function createReforgedImpacts(T,scene,{reduced=false,deferDraw=false}={}){
  const root=new T.Group();root.name='g18-d-receipt-vfx';root.visible=false;scene.add(root);
@@ -18,18 +19,26 @@ export function createReforgedImpacts(T,scene,{reduced=false,deferDraw=false}={}
  const temp=new T.Object3D(),color=new T.Color();
  let runId=null,tick=-1,cursor=0,accepted=0,disposed=false,enabled=true,quality='standard',dirty=false;
  const rows=[];
- const styles={gauntlet:{color:0xffc079,spread:1.3},blade:{color:0xbfeaff,spread:.75},claw:{color:0xff9d9c,spread:1}};
+ const styles={
+  gauntlet:{color:0xffc079,spread:1.3},blade:{color:0xbfeaff,spread:.75},claw:{color:0xff9d9c,spread:1},
+  bladeEcho:{color:0x83fff4,spread:.48,extent:1.35,reverse:true},
+  gauntletFollowup:{color:0xff9a45,spread:1.55,extent:1.22},counter:{color:0xffe19d,spread:1.8,extent:1.4},
+  clawInterrupt:{color:0xffe5bd,spread:1.5,extent:1.15},clawBleed:{color:0xe25470,spread:.65,extent:1.1},
+  momentum:{color:0xffb544,spread:1.9,extent:1.6},bladeDance:{color:0x74e8ff,spread:1.8,extent:1.45},
+  predatorFrenzy:{color:0xff526b,spread:1.1,extent:1.45},emberFusion:{color:0xff783c,spread:1.2,extent:1.2},
+ };
  // Materialize the latest fully processed tick before the host submits its frame.
  function flush(){
   if(!dirty)return;
   dirty=false;root.visible=rows.length>0;
   let n=0;slots.forEach((slot,i)=>{const q=rows[i];slot.ring.visible=!!q;if(!q)return;
    const u=Math.max(0,Math.min(1,(tick-q.tick)/LIFE)),style=styles[q.style];
-   slot.ring.position.set(q.x,2.6,q.z);slot.ring.rotation.set(-Math.PI/2,0,-q.yaw);
-   slot.ring.scale.setScalar(reduced?1:1+u*.9);slot.material.color.setHex(style.color);slot.material.opacity=(1-u)*(reduced?.3:.82);
+   const facing=style.reverse?q.yaw+Math.PI:q.yaw,extent=style.extent??1;
+   slot.ring.position.set(q.x,2.6,q.z);slot.ring.rotation.set(-Math.PI/2,0,-facing);
+   slot.ring.scale.setScalar(reduced?1:extent*(1+u*.9));slot.material.color.setHex(style.color);slot.material.opacity=(1-u)*(reduced?.3:.82);
    if(reduced||quality==='light')return;
    const arc=Math.sin(u*Math.PI),fade=1-u;color.setHex(style.color);
-   for(let k=0;k<PARTICLES;k++){const angle=q.yaw+(k/(PARTICLES-1)-.5)*Math.PI*style.spread,reach=1.5+u*(4+k%3);temp.position.set(q.x+Math.sin(angle)*reach,2.8+arc*(1.8+k%3),q.z+Math.cos(angle)*reach);temp.rotation.set(u*2+k,angle,u);temp.scale.setScalar(Math.max(.001,fade*(.8+(k%3)*.35)));temp.updateMatrix();sparks.setMatrixAt(n,temp.matrix);const firstColor=!sparks.instanceColor;sparks.setColorAt(n,color);if(firstColor)sparks.instanceColor.setUsage(T.DynamicDrawUsage);n++;}
+   for(let k=0;k<PARTICLES;k++){const angle=facing+(k/(PARTICLES-1)-.5)*Math.PI*style.spread,reach=1.5+u*(4+k%3);temp.position.set(q.x+Math.sin(angle)*reach,2.8+arc*(1.8+k%3),q.z+Math.cos(angle)*reach);temp.rotation.set(u*2+k,angle,u);temp.scale.setScalar(Math.max(.001,fade*(.8+(k%3)*.35)*extent));temp.updateMatrix();sparks.setMatrixAt(n,temp.matrix);const firstColor=!sparks.instanceColor;sparks.setColorAt(n,color);if(firstColor)sparks.instanceColor.setUsage(T.DynamicDrawUsage);n++;}
   });sparks.count=n;sparks.visible=n>0;
   // Fixed ticks can outnumber renders. Upload only the final active prefix, never idle buffers.
   if(n>0){for(const [attribute,stride] of [[sparks.instanceMatrix,16],[sparks.instanceColor,3]]){attribute.clearUpdateRanges();attribute.addUpdateRange(0,n*stride);attribute.needsUpdate=true;}}
@@ -50,7 +59,10 @@ export function createReforgedImpacts(T,scene,{reduced=false,deferDraw=false}={}
   if(!enabled||s.status!=='running'){clear();return;}
   const hadRows=rows.length>0;
   while(rows.length&&tick-rows[0].tick>=LIFE)rows.shift();
-  for(const e of events){const q=classify(e);if(q){rows.push(q);accepted++;}}
+  for(const e of events){
+   const variant=evolvedContactVariant(s,e,events),q=classify(e,variant);
+   if(q){if(variant)q.style=variant;rows.push(q);accepted++;}
+  }
   if(rows.length>CAP)rows.splice(0,rows.length-CAP);
   if(hadRows||rows.length)invalidate();
  }

@@ -53,7 +53,7 @@ export function sampleAttack(frame){
  return {clip,u:sample(clip),overlay:overlay?{clip:overlay,u:sample(overlay,overlay===clips.punchL?CLAW_LEFT_CONTACT_AT:contactAt[overlay]),weight:CLAW_OVERLAY_WEIGHTS[overlay]}:null,
   mode:'attack',key:a.id+':'+w.windowId,contact:t===w.tick,windowId:w.windowId};
 }
-function locomotion(frame,facing,previous=null,polish=false){
+function locomotion(frame,facing,previous=null,polish=false,compact=false){
  const h=frame.hero,speed=h.speed;
  if(h.guarding||h.warding)return {clip:clips.block,rate:1,mode:'loop'};
  if(speed<1)return {clip:frame.weaponId==='warGauntlets'?clips.guard:clips.idle,rate:1,mode:'loop'};
@@ -68,7 +68,10 @@ function locomotion(frame,facing,previous=null,polish=false){
  const strafing=Math.abs(lateral)>(prior===side ? .55 : polish ? .73 : .65);
  const walkThreshold=prior===clips.walk?35:prior===clips.run?29:32;
  const clip=backward?clips.back:strafing?side:speed<walkThreshold?clips.walk:clips.run;
- const targetRate=Math.max(.55,Math.min(1.65,speed/(clip===clips.walk?25:48)));
+ // Smaller limbs cover less world distance per cycle. A capped, partial
+ // compensation is a visual candidate, not exact foot-speed calibration.
+ const compactFactor=compact?Math.sqrt(.95/.60):1;
+ const targetRate=Math.max(.55,Math.min(compact?1.90:1.65,speed/(clip===clips.walk?25:48)*compactFactor));
  const rate=polish&&gait.has(prior)&&previous.clip===clip?mix(previous.rate,targetRate,.25):targetRate;
  return {clip,rate,mode:'loop'};
 }
@@ -242,7 +245,7 @@ function createScaleContactAssist(root,polish=false){
     if(angle>0){rotateWorld(torso,bestLean);root.updateMatrixWorld(true);selected.push({side:'torso',angle,before:Math.sqrt(baseline),after:Math.sqrt(error)});}
    }
   }
-  function articulate(a,joint,side){
+  function articulate(a,joint,side,jointLimit=limit){
    joint.bone.getWorldPosition(pivot);target.set(p.x-pivot.x,0,p.y-pivot.z);
    const distance=target.length();if(distance<1e-6)return;
    for(let i=0;i<a.points.length;i++)a.world[i].copy(a.points[i]).applyMatrix4(a.weapon.matrixWorld).sub(pivot);
@@ -257,19 +260,22 @@ function createScaleContactAssist(root,polish=false){
     from.copy(point).divideScalar(length);to.copy(target).multiplyScalar(horizontal/distance);
     to.y=(point.y<0?-1:1)*Math.sqrt(Math.max(0,length*length-horizontal*horizontal));to.divideScalar(length);
     q.setFromUnitVectors(from,to);const angle=identity.angleTo(q);if(angle<1e-7)continue;
-    q.slerp(identity,1-Math.min(1,limit/angle));
-    const e=error(q);if(e<bestError-1e-6){bestError=e;bestQ.copy(q);bestAngle=Math.min(angle,limit);}
+    q.slerp(identity,1-Math.min(1,jointLimit/angle));
+    const e=error(q);if(e<bestError-1e-6){bestError=e;bestQ.copy(q);bestAngle=Math.min(angle,jointLimit);}
    }
    if(bestAngle===0)return;
    // Convert world rotation to parent-local delta, preserving the authored
    // bone length, elbow/wrist local transforms and socket attachment.
    rotateWorld(joint,bestQ);
    selected.push({side,angle:bestAngle,before:Math.sqrt(baseline),after:Math.sqrt(bestError)});
-   if(a.bladeLine)root.updateMatrixWorld(true);
+   if(a.bladeLine||compactPolish&&frame.weaponId==='claws')root.updateMatrixWorld(true);
   }
   for(const a of eligible){
    articulate(a,a,a.side);
    if(a.bladeLine&&a.wrist)articulate(a,a.wrist,a.side+'-wrist');
+   // Compact Claws: a restrained wrist-only follow-through, using the same
+   // receipt anchor and improvement criterion. No bone translation/scale.
+   else if(compactPolish&&frame.weaponId==='claws'&&a.wrist)articulate(a,a.wrist,a.side+'-wrist',.12*pulse);
   }
   if(selected.length)root.updateMatrixWorld(true);
   return selected.length?Object.freeze(selected.map(Object.freeze)):null;
@@ -282,6 +288,7 @@ export function createReforgedKnightDriver(lease,{grounding=true,polish=false}={
  if(!root||!mixer||!(source instanceof Map))throw TypeError('Knight clone lease required');
  const support=grounding?createSoleSupport(root):null;
  const contactAssist=createScaleContactAssist(root,polish);
+ const compact=polish&&Math.abs((root.parent?.scale.x??1)-.60)<1e-6;
  // Only alter the clone's head bone, after sampling. Restore the sampled
  // local scale before each mixer evaluation to prevent cumulative shrinkage.
  const headBones=[];
@@ -320,10 +327,10 @@ export function createReforgedKnightDriver(lease,{grounding=true,polish=false}={
  const rakeLower=createLayer(clips.rake+'__claw_lower',clips.rake,t=>!upperTrack(t));
  const layers=[...maskedPunches.values(),rakeLower];
  const allActions=[...actions.values(),...layers.map(l=>l.action)];
- let last=null,transition=null,current=null,loopTime=0,hurt=null,deathTick=null,disposed=false,weights=new Map(),diag=null,previousPlan=null,stridePhase=0,terminal=null;
+ let last=null,sampledTick=null,transition=null,current=null,loopTime=0,hurt=null,deathTick=null,disposed=false,weights=new Map(),diag=null,previousPlan=null,stridePhase=0,terminal=null,strideHz=0;
  function reset(){
   restoreHead();contactAssist?.clear();support?.clear();
-  last=null;transition=null;current=null;loopTime=0;hurt=null;deathTick=null;weights=new Map();diag=null;previousPlan=null;stridePhase=0;terminal=null;
+  last=null;sampledTick=null;transition=null;current=null;loopTime=0;hurt=null;deathTick=null;weights=new Map();diag=null;previousPlan=null;stridePhase=0;terminal=null;strideHz=0;
   for(const a of allActions){a.time=0;a.setEffectiveWeight(0);}
  }
  // Optional terminal playback is a visual timeline only. It accepts absolute
@@ -361,9 +368,12 @@ export function createReforgedKnightDriver(lease,{grounding=true,polish=false}={
   if(frame?.version!==1||!frame.hero||!Number.isSafeInteger(frame.tick))throw Error('A v1 presentation frame required');
   if(!last||frame.runId!==last.runId){reset();}
   else if(frame.tick<last.tick||frame.tick>last.tick+1)throw Error('Presentation tick discontinuity');
-  else if(frame.tick===last.tick)return diag;
-  const dt=last?frame.tick-last.tick:0;last={runId:frame.runId,tick:frame.tick};
-  if(frame.paused)return diag;
+  last={runId:frame.runId,tick:frame.tick};
+  // Pause snapshots can share a tick with the first live pose. Validate the
+  // observed clock independently of whether the mixer actually sampled it.
+  if(frame.paused||frame.tick===sampledTick)return diag;
+  const dt=sampledTick===null?0:1;
+  sampledTick=frame.tick;
   contactAssist?.restore();
   if(animateTerminal&&frame.status==='defeat'&&frame.hero.hp<=0)return beginTerminal(frame);
   const positive=frame.receipts.filter(r=>r.positiveImpact&&r.targetId===frame.hero.id);
@@ -376,7 +386,7 @@ export function createReforgedKnightDriver(lease,{grounding=true,polish=false}={
   if(frame.hero.hp<=0){deathTick??=frame.tick;plan={clip:clips.death,u:frame.status==='running'?clamp((frame.tick-deathTick)/48):1,mode:'death'};}
   else if(frame.hero.attack)plan=sampleAttack(frame);
   else if(hurt&&frame.tick-hurt.tick<16)plan={clip:hurt.clip,u:clamp((frame.tick-hurt.tick)/15),mode:'hurt'};
-  else plan=locomotion(frame,facing,previousPlan,polish);
+  else plan=locomotion(frame,facing,previousPlan,polish,compact);
   const key=plan.mode+':'+plan.clip+':'+(plan.key??'');
   const moving=plan.mode==='loop'&&gait.has(plan.clip);
   const wasMoving=previousPlan?.mode==='loop'&&gait.has(previousPlan.clip);
@@ -386,12 +396,17 @@ export function createReforgedKnightDriver(lease,{grounding=true,polish=false}={
   const residualGait=[...weights].some(([name,weight])=>weight>0&&gait.has(name));
   // A stop, hurt or attack can be interrupted before the outgoing gait
   // reaches zero weight. Preserve its phase and cadence across that rekey.
-  const previousHz=wasMoving?previousPlan.rate/owned.get(previousPlan.clip).duration:
+  const previousHz=wasMoving?(compact?strideHz:previousPlan.rate/owned.get(previousPlan.clip).duration):
    residualGait?(transition?.exitHz??0):0;
   if(moving&&previousHz>0){
-   const nextHz=plan.rate/owned.get(plan.clip).duration;
+   const targetHz=plan.rate/owned.get(plan.clip).duration;
+   // Smooth frequency as well as weights when changing clip duration.
+   // The phase remains shared across weighted locomotion actions.
+   const nextHz=compact?mix(previousHz,targetHz,.22):targetHz;
    stridePhase=wrap(stridePhase+dt/60*(previousHz+nextHz)/2);
-  }else if(moving)stridePhase=0;
+   strideHz=nextHz;
+  }else if(moving){stridePhase=0;strideHz=plan.rate/owned.get(plan.clip).duration;}
+  else if(!residualGait)strideHz=0;
   if(key!==current){
    transition={start:frame.tick,from:new Map(weights),exitHz:!moving?previousHz:0,loopFade:polish&&previousPlan?.mode==='loop'&&plan.mode==='loop'?10:7};
    current=key;loopTime=0;
@@ -430,7 +445,7 @@ export function createReforgedKnightDriver(lease,{grounding=true,polish=false}={
   const groundingState=plan.mode==='death'?null:support?.sample()??null;
   const scaleContact=contactAssist?.apply(frame,plan)??null;
   diag=Object.freeze({tick:frame.tick,headScale:head ? head.scale.length()/sampledHeadScale.length() : 1,clip:plan.clip,mode:plan.mode,normalizedTime:plan.mode==='loop'?actions.get(plan.clip).time/owned.get(plan.clip).duration:plan.u,
-   grounding:groundingState,...(scaleContact?{scaleContact}:{}),stridePhase:moving?stridePhase:null,gaitSamples:Object.freeze(Object.fromEntries([...weights].filter(([name])=>gait.has(name)).map(([name])=>[name,actions.get(name).time/owned.get(name).duration]))),
+   grounding:groundingState,...(scaleContact?{scaleContact}:{}),stridePhase:moving?stridePhase:null,strideHz:moving?strideHz:null,gaitRate:moving?plan.rate:null,gaitSamples:Object.freeze(Object.fromEntries([...weights].filter(([name])=>gait.has(name)).map(([name])=>[name,actions.get(name).time/owned.get(name).duration]))),
    overlay:plan.overlay?Object.freeze({...plan.overlay}):null,overlayMask:plan.overlay?'upper-body':null,weights:Object.freeze(Object.fromEntries(weights)),attackId:frame.hero.attack?.id??null,windowId:plan.windowId??null,contact:!!plan.contact});
   return diag;
  }
