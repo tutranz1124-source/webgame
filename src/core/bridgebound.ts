@@ -2,7 +2,7 @@ import { battlefieldBounds, clampBattlefield, normalize, STEP, type Vec, type Ba
 import {BRIDGEBOUND_GAUNTLET_STARTER,weaponSpec,previewWeaponTargets,type WeaponId,type WeaponAttackId,type WeaponSpec} from './bridgebound-weapon-roster.ts';
 import {WEAPON_SKILL_TRIAL,WEAPON_BLEED,type TrialWeaponId,type WeaponSkillId,type WeaponSkillRules,type WeaponOpeningProfile,WEAPON_SPECIALIZATIONS,type WeaponSpecialization,type WeaponSpecializationProfile,midgameSkillDescription} from './bridgebound-weapon-skills.ts';
 
-import {GRAND_CROSSING_BOUNDS,G16_COMBAT,G16_PROFILES,g16WeaponSkillRules,G16_BLESSINGS,BLESSING_OPTIONS,g16Reach,g16Mitigation,chooseBlessing,validPolicy,validBlessing,type G16Profile,type BlessingPolicy,type BlessingOffer,type BlessingBuff,type BlessingCommand,type BlessingId} from './bridgebound-g16.ts';
+import {GRAND_CROSSING_BOUNDS,OPEN_CROSSING_BOUNDS,G16_COMBAT,G16_PROFILES,g16WeaponSkillRules,G16_BLESSINGS,BLESSING_OPTIONS,g16Reach,g16Mitigation,chooseBlessing,validPolicy,validBlessing,type G16Profile,type BlessingPolicy,type BlessingOffer,type BlessingBuff,type BlessingCommand,type BlessingId} from './bridgebound-g16.ts';
 
 // G15 is opt-in and does not construct or mutate a legacy run or profile.
 // All timings are integer simulation ticks; these are initial tuning hypotheses.
@@ -305,7 +305,7 @@ export class BridgeboundRun {
     if(g16!==null&&!Object.hasOwn(G16_PROFILES,g16))throw new RangeError('Invalid G16 profile');
     if(!validPolicy(blessingPolicy))throw new RangeError('Invalid blessing policy');
     if(g16!==null&&G16_PROFILES[g16].blessings&&practiceFinale(finaleProfile))throw new RangeError('Blessings unavailable in guardian practice');
-    this.g16=g16;this.bounds=g16!==null&&G16_PROFILES[g16].arena?GRAND_CROSSING_BOUNDS:R.bounds;this.blessingPolicy=blessingPolicy;
+    this.g16=g16;this.bounds=g16==='g17OpenCrossing'?OPEN_CROSSING_BOUNDS:g16!==null&&G16_PROFILES[g16].arena?GRAND_CROSSING_BOUNDS:R.bounds;this.blessingPolicy=blessingPolicy;
     this.weapon=weaponSpec(weaponId);
     if((weaponProgression!=='none'&&weaponProgression!=='skillTrial')||(weaponProgression==='skillTrial'&&weaponId==='warGauntlets'))throw new RangeError('Invalid weapon progression profile');
     this.weaponProgression=weaponProgression;
