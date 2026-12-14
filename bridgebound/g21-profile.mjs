@@ -29,7 +29,7 @@ export function createG21Profile(storage){
  let state=emptyProfile(),persistent=!!storage,error=null;
  function refresh(){
   if(!persistent)return;
-  try{const raw=storage.getItem(PROFILE_KEY);state=raw?normalizeProfile(JSON.parse(raw)):emptyProfile();}
+  try{const raw=storage.getItem(PROFILE_KEY);const parsed=raw?JSON.parse(raw):null;if(raw&&parsed?.version!==1)throw Error('Unsupported profile version');state=raw?normalizeProfile(parsed):emptyProfile();}
   catch{persistent=false;error='Save unavailable or invalid; session-only profile. Existing storage was not overwritten.';}
  }
  function save(next){
