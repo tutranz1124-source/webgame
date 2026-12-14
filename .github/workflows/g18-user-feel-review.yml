@@ -1,0 +1,52 @@
+name: G18 isolated user feel candidate
+on:
+  push:
+    branches: [dev/g18-d-user-feel-playtest]
+    paths: ['.github/workflows/g18-user-feel-review.yml','scripts/g18-user-feel-*.mjs']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Exact source checkout and owner pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" || git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/bridgebound.ts)" = '974a659e2c19b0e0c97a1e1c5677f39075647115fbd05578df07c97c38929b8c'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = '5fb2c280ff7e2cc64367f4d58a019dcbb3525234fa3c12c470e3405d4bde3488'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/g18-reforged-knight-art.mjs)" = 'e01441faa0d0903610de578a40cf71402f1cb67f62b7593b3ad42fe7a46c4615'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: g18-c-lossless-knight-candidate
+          run-id: '49246254173'
+          github-token: ${{ github.token }}
+          path: bridgebound/g18-local-assets
+      - name: Verify exact curated GLB and license
+        run: |
+          cd bridgebound/g18-local-assets
+          echo 'e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a  Knight.glb' | sha256sum -c -
+          echo 'ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629  LICENSE.txt' | sha256sum -c -
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: node --experimental-strip-types scripts/g18-user-feel-core.mjs
+      - run: npx vite build --config vite.g18.config.mjs
+      - run: node scripts/g18-d-build-check.mjs
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/g18-user-feel-browser.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g18-user-feel-candidate
+          path: dist-g18/
+          if-no-files-found: error
+          retention-days: 7
