@@ -33,3 +33,25 @@ test('presented snapshot observer follows committed steps and never fires while 
   assert.equal(observed[0].tick,1);assert.equal(observed.at(-1).tick,120);
  }finally{session.dispose();}assert.equal(scene.children.length,0);
 });
+
+test('session command gate uses committed state, public snapshot remains independent',()=>{
+ const scene=new THREE.Scene(),opts={runId:'g16-command-cache',seed:0,policy:'manual'};
+ let observed=null;
+ const session=createG16Diagnostic(THREE,scene,{...opts,onPresentedSnapshot:s=>{observed=s;}}),control=createG16Run(opts);
+ try{
+  for(let i=0;i<1500;i++){assert.deepEqual(session.step({autoEngage:true}),control.step({autoEngage:true}));}
+  const s=session.snapshot();assert.deepEqual(s,control.snapshot());assert.ok(s.g16.blessings.offer);
+  // The external read must remain a different object from the observer's read-only view.
+  assert.notEqual(s,observed);assert.notEqual(s.g16.blessings.offer,observed.g16.blessings.offer);
+  assert.equal(session.requestBlessing('vitality'),true);
+  const command={runId:opts.runId,sequence:control.snapshot().g16.blessings.offer.sequence,choice:'vitality'};
+  assert.deepEqual(session.step({autoEngage:true}),control.step({autoEngage:true,blessing:command}));
+  assert.deepEqual(session.snapshot(),control.snapshot());
+  session.pause('manual',true);control.setPaused(true);
+  assert.deepEqual(session.snapshot(),control.snapshot());assert.deepEqual(session.step(),[]);
+  session.pause('manual',false);control.setPaused(false);
+  assert.deepEqual(session.step({autoEngage:true}),control.step({autoEngage:true}));
+  assert.deepEqual(session.snapshot(),control.snapshot());
+ }finally{session.dispose();}
+ assert.equal(scene.children.length,0);
+});

@@ -9,10 +9,12 @@ export function feelFirstCamera(previous,s,aspect,fallback,mode='default'){
 // Exact visible mesh vertex projection, sampled only on paused frames.
 export function measureHeroProjection(THREE,root,camera,width,height){
  if(!root?.visible||!(width>0&&height>0))return null;
- root.updateWorldMatrix(true,true);camera.updateMatrixWorld(true);
+ // Refresh ancestor transforms, then use updateMatrixWorld so attached
+ // SkinnedMesh bind inverses and animated bone world matrices are current.
+ root.updateWorldMatrix(true,false);root.updateMatrixWorld(true);camera.updateMatrixWorld(true);
  const v=new THREE.Vector3();let loX=Infinity,loY=Infinity,hiX=-Infinity,hiY=-Infinity,vertices=0;
  root.traverseVisible(o=>{const p=o.isMesh&&o.geometry?.attributes?.position;if(!p)return;
- for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld).project(camera);if(![v.x,v.y,v.z].every(Number.isFinite))throw Error('Invalid projected hero vertex');loX=Math.min(loX,v.x);hiX=Math.max(hiX,v.x);loY=Math.min(loY,v.y);hiY=Math.max(hiY,v.y);vertices++;}
+ for(let i=0;i<p.count;i++){o.getVertexPosition(i,v).applyMatrix4(o.matrixWorld).project(camera);if(!Number.isFinite(v.x)||!Number.isFinite(v.y)||!Number.isFinite(v.z))throw Error('Invalid projected hero vertex');loX=Math.min(loX,v.x);hiX=Math.max(hiX,v.x);loY=Math.min(loY,v.y);hiY=Math.max(hiY,v.y);vertices++;}
  });
  if(!vertices)return null;return {vertices,widthPx:(hiX-loX)*width/2,heightPx:(hiY-loY)*height/2,inside:loX>=-1&&hiX<=1&&loY>=-1&&hiY<=1};
 }
