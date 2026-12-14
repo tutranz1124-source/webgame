@@ -82,7 +82,8 @@ export const BRIDGEBOUND_SIGNATURES=Object.freeze({
 export const BRIDGEBOUND_BALANCE_PROFILES=Object.freeze({
   baseline:Object.freeze({guardMitigation:BRIDGEBOUND_SKILLS.ironGuard.mitigation,
     earthSingleRecovery:BRIDGEBOUND_ELEMENTS.earth.extraRecovery,earthComboRecovery:BRIDGEBOUND_ELEMENTS.earth.extraRecovery}),
-  masteryTrial:Object.freeze({guardMitigation:6,earthSingleRecovery:0,earthComboRecovery:11})
+  masteryTrial:Object.freeze({guardMitigation:6,earthSingleRecovery:0,earthComboRecovery:11}),
+  viabilityTrial:Object.freeze({guardMitigation:7,earthSingleRecovery:0,earthComboRecovery:11,secondDamage:20,wardMitigation:4})
 } as const);
 export type BridgeboundBalanceProfile=keyof typeof BRIDGEBOUND_BALANCE_PROFILES;
 type BalanceRules=typeof BRIDGEBOUND_BALANCE_PROFILES[BridgeboundBalanceProfile];
@@ -178,18 +179,18 @@ export function bridgeboundCrowdStep(from:Point,h:Point,travel:number,radius:num
 }
 const rules=(a:Attack)=>a.definitionId==='gauntletStraight'?R.weapon:a.definitionId==='stonebackSlam'?BRIDGEBOUND_ELITE:R.crawler;
 const creatureRules=(a:Actor)=>a.species==='stoneback'?BRIDGEBOUND_ELITE:R.crawler;
-function windows(a:Attack):ContactWindow[] {
+function windows(a:Attack,balance:BalanceRules):ContactWindow[] {
   const r=rules(a);
   const first:ContactWindow={windowId:0,tick:a.startTick+r.windup-a.counterLeadTicks,hand:a.hand,damage:r.damage};
   return a.doubleStrike?[first,{windowId:1,tick:a.startTick+BRIDGEBOUND_SKILLS.doubleStrike.secondContact-a.counterLeadTicks,
-    hand:opposite(a.hand),damage:BRIDGEBOUND_SKILLS.doubleStrike.secondDamage}]:[first];
+    hand:opposite(a.hand),damage:'secondDamage' in balance?balance.secondDamage:BRIDGEBOUND_SKILLS.doubleStrike.secondDamage}]:[first];
 }
 function attackEnd(a:Attack,balance:BalanceRules):number {
   return a.startTick+(a.doubleStrike?BRIDGEBOUND_SKILLS.doubleStrike.duration:rules(a).duration)+
     (a.element==='earth'?(a.doubleStrike?balance.earthComboRecovery:balance.earthSingleRecovery):0)-a.counterLeadTicks;
 }
 function attackView(a:Attack,tick:number,balance:BalanceRules):BridgeboundAttackView {
-  const r=rules(a), all=windows(a);
+  const r=rules(a), all=windows(a,balance);
   // Finish the first follow-through before starting the opposite-hand windup.
   const second=a.doubleStrike&&tick>all[0].tick+r.followThrough;
   const w=all[second?1:0], contactTick=w.tick;
@@ -309,8 +310,8 @@ export class BridgeboundRun {
       signature:this.element?{...BRIDGEBOUND_SIGNATURES[this.element],unlocked:this.skills.has('resonantImpact'),charge:this.signatureCharge}:null,
       element:this.element,attunementAvailable:this.canAttune(),attunementLevel:BRIDGEBOUND_ATTUNEMENT_LEVEL,
       elements:Object.values(BRIDGEBOUND_ELEMENTS).map(e=>({...e,
-        ...(e.id==='earth'&&this.balanceProfile!=='baseline'?{description:'Single punches keep their normal recovery. Double Strike adds 11 ticks. Land a punch to ready a stone ward for 4 seconds; absorbs up to 3 damage from the next stationary hit.',singleExtraRecovery:this.balance.earthSingleRecovery}:{}),selected:this.element===e.id,available:this.canAttune()})),
-      skills:Object.values(BRIDGEBOUND_SKILLS).map(skill=>({...skill,...(skill.id==='ironGuard'&&this.balanceProfile!=='baseline'?{mitigation:this.balance.guardMitigation,description:'Land a punch to ready one guard charge for 4 seconds. The next stationary melee hit consumes it and reduces damage by up to 6 (at least one HP damage remains).'}:{}),...(skill.id==='counterPunch'&&this.counterStyle==='riposte'?{description:skill.description+' The first new commitment per charge also starts 0.1 seconds faster.'}:{}),owned:this.skills.has(skill.id),
+        ...(e.id==='earth'&&this.balanceProfile==='viabilityTrial'?{description:'Single punches retain normal recovery; Double Strike adds 11 ticks. Land a punch to ready a 4-second ward absorbing up to 4 damage from the next stationary hit.',singleExtraRecovery:0,wardMitigation:4}:e.id==='earth'&&this.balanceProfile!=='baseline'?{description:'Single punches keep their normal recovery. Double Strike adds 11 ticks. Land a punch to ready a stone ward for 4 seconds; absorbs up to 3 damage from the next stationary hit.',singleExtraRecovery:this.balance.earthSingleRecovery}:{}),selected:this.element===e.id,available:this.canAttune()})),
+      skills:Object.values(BRIDGEBOUND_SKILLS).map(skill=>({...skill,...(skill.id==='doubleStrike'&&this.balanceProfile==='viabilityTrial'?{secondDamage:20,description:'Add an opposite-hand follow-up: 20 damage at tick 42; the complete combo lasts 84 ticks.'}:skill.id==='ironGuard'&&this.balanceProfile==='viabilityTrial'?{mitigation:7,description:'Land a punch to ready a 4-second guard charge reducing the next stationary melee hit by up to 7 (at least one HP damage remains).'}:skill.id==='ironGuard'&&this.balanceProfile!=='baseline'?{mitigation:this.balance.guardMitigation,description:'Land a punch to ready one guard charge for 4 seconds. The next stationary melee hit consumes it and reduces damage by up to 6 (at least one HP damage remains).'}:{}),...(skill.id==='counterPunch'&&this.counterStyle==='riposte'?{description:skill.description+' The first new commitment per charge also starts 0.1 seconds faster.'}:{}),owned:this.skills.has(skill.id),
         available:this.skillAvailable(skill.id)})),
       player:{id:0,guarding:!this.paused&&!this.defeated&&this.guarding,guardUntil:this.guardUntil,wardUntil:this.wardUntil,
         warding:!this.paused&&!this.defeated&&this.stationary&&this.tick<this.wardUntil,position:copy(this.hero.position),hp:this.hero.hp,maxHp:R.player.hp,
@@ -457,7 +458,7 @@ export class BridgeboundRun {
   private advanceHero(auto:boolean):void {
     const attack=this.hero.attack;
     if(attack){
-      for(const w of windows(attack))if(this.tick===w.tick)this.resolve(0,attack,w);
+      for(const w of windows(attack,this.balance))if(this.tick===w.tick)this.resolve(0,attack,w);
       if(this.tick<attackEnd(attack,this.balance))return;
       this.hero.attack=null;
     }
@@ -497,7 +498,7 @@ export class BridgeboundRun {
   private advanceCrawler(a:Actor):void {
     const r=creatureRules(a),attack=a.attack;
     if(attack){
-      if(this.tick===attack.startTick+r.windup)this.resolve(a.id,attack,windows(attack)[0]);
+      if(this.tick===attack.startTick+r.windup)this.resolve(a.id,attack,windows(attack,this.balance)[0]);
       if(this.defeated||this.tick<attack.startTick+r.duration)return;
       a.attack=null;
     }
@@ -589,7 +590,7 @@ export class BridgeboundRun {
     const h=heading(p,q),d=gap(p,q);
     const hit=!!target&&d<=r.reach&&(d===0||h.x*a.heading.x+h.y*a.heading.y>=R.weapon.arcCos);
     const guardMitigation=hit&&a.targetId===0&&this.guarding?Math.min(w.damage-1,this.balance.guardMitigation):0;
-    const earthMitigation=hit&&a.targetId===0&&this.stationary&&this.tick<this.wardUntil?Math.min(w.damage-guardMitigation-1,BRIDGEBOUND_ELEMENTS.earth.wardMitigation):0;
+    const earthMitigation=hit&&a.targetId===0&&this.stationary&&this.tick<this.wardUntil?Math.min(w.damage-guardMitigation-1,'wardMitigation' in this.balance?this.balance.wardMitigation:BRIDGEBOUND_ELEMENTS.earth.wardMitigation):0;
     const mitigatedDamage=guardMitigation+earthMitigation;
     if(guardMitigation){this.guardUntil=0;this.guarding=false;}
     if(earthMitigation)this.wardUntil=0;
