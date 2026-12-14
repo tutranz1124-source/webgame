@@ -20,5 +20,5 @@ export function createCampView(document,storage,ascend){
  function claim(s){const result=profile.ascend(s);if(result.accepted){notice='Ascension banked: +'+result.reward+' Embers.';draw();}return result;}
  function update(s,enabled){if(enabled&&!activated){activated=true;profile.arrive();draw();}root.hidden=!enabled;by('camp-ascend').disabled=!s?.idle?.loot||s.idle.cleared<10;}
  function arrive(){if(activated){profile.arrive();draw();}}
- draw();return {begin,observe,claim,update,arrive,draw};
+ draw();return {begin,observe,claim,update,arrive,draw,hasAscended:profile.hasAscended};
 }
