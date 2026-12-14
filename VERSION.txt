@@ -1,4 +1,9 @@
 G21 verified personal playtest
+Source: 944dedd0c5e04ffb337dec2ec1f08263589bef9257d0e475988ca06ac0974a44
+CI: 49315456419
+Parent Pages: 17ea4f8728f52afc1037935e5bb1a2dfba5999b0b96f3beceaed97bfa64b72ad
+
+G21 verified personal playtest
 Source: da07e58da20e11aa142a9f41529fdac5192dcef50f8ca55f61e5a6c327989c98
 CI: 49313789893
 Parent Pages: 667a86a88e48316a7c2baf29c2fd1c9278cbefe92d60a529b17af292cd650b0d
