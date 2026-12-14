@@ -35,7 +35,19 @@ export const IDLE_SKILLS={
  focus:{name:'Art Focus',branch:'Weapon',level:1,cost:1,stat:'art',value:3},
  hunter:{name:'Boss Hunter',branch:'Weapon',level:10,cost:2,stat:'boss',value:5,requires:'focus'},
  mastery:{name:'Art Mastery',branch:'Weapon',level:20,cost:3,stat:'art',value:6,requires:'hunter'},
- slayer:{name:'Guardian Slayer',branch:'Weapon',level:35,cost:5,stat:'boss',value:12,requires:'mastery'}
+ slayer:{name:'Guardian Slayer',branch:'Weapon',level:35,cost:5,stat:'boss',value:12,requires:'mastery'},
+ sundering:{name:'Sundering Force',branch:'Combat',level:50,cost:8,stat:'execute',value:12,requires:'devastation'},
+ annihilation:{name:'Annihilation',branch:'Combat',level:70,cost:10,stat:'attack',value:18,requires:'sundering'},
+ renewal:{name:'Renewal',branch:'Survival',level:50,cost:8,stat:'heal',value:8,requires:'rebirth'},
+ immortality:{name:'Undying Resolve',branch:'Survival',level:70,cost:10,stat:'regen',value:12,requires:'renewal'},
+ aegis:{name:'Aegis',branch:'Defense',level:50,cost:8,stat:'armor',value:4,requires:'fortress'},
+ guardian:{name:'Guardian Wall',branch:'Defense',level:70,cost:10,stat:'brace',value:8,requires:'aegis'},
+ horizon:{name:'Beyond Horizon',branch:'Utility',level:50,cost:8,stat:'dash',value:30,requires:'endurance'},
+ restoration:{name:'Restoration',branch:'Utility',level:70,cost:10,stat:'heal',value:8,requires:'horizon'},
+ alchemy:{name:'Gold Alchemy',branch:'Economy',level:50,cost:8,stat:'gold',value:30,requires:'wisdom'},
+ enlightenment:{name:'Enlightenment',branch:'Economy',level:70,cost:10,stat:'xp',value:25,requires:'alchemy'},
+ weaponLegend:{name:'Weapon Legend',branch:'Weapon',level:50,cost:8,stat:'art',value:14,requires:'slayer'},
+ titanHunter:{name:'Titan Hunter',branch:'Weapon',level:70,cost:10,stat:'boss',value:25,requires:'weaponLegend'}
 } as const satisfies Record<string,Node>;
 export type IdleSkillId=keyof typeof IDLE_SKILLS;
 export type IdlePreset='manual'|'balanced'|'attack'|'survival';
@@ -70,7 +82,9 @@ export class IdleProgression{
  spentPoints(){return this.spent;}
  playerLevel(){return this.level;}
  currentStage(){return this.stage;}
- enemyBonus(stage:number){return Math.min(36,Math.floor((stage-1)*1.5));}
+ enemyBonus(stage:number){return Math.min(60,Math.floor((stage-1)*1.5));}
+ enemyHp(base:number,stage:number,boss:boolean){const n=Math.max(0,stage-1);return Math.ceil(base*(1+n*(boss?.09:.055)+n*n*(boss?.003:.002)));}
+ contentTick(){return (this.stage-1)*650;}
  attackBonus(){return this.level-1+2*this.rank('attack')+this.stat('attack');}
  artBonus(){return 2*this.rank('art')+this.stat('art');}
  armor(){return this.rank('defense')+this.stat('armor');}
@@ -109,7 +123,8 @@ export class IdleProgression{
   this.xp=xp;const next=idleLevel(xp).level;
   while(this.level<next){this.level++;const maxHp=this.maxHp(),requestedHeal=Math.floor(maxHp*Math.min(60,IDLE_CONFIG.healPercent+this.stat('heal'))/100);
    const actualHeal=heal(requestedHeal);emit({kind:'idleLevelUp',level:this.level,maxHp,requestedHeal,actualHeal,skillPoints:this.earnedPoints()});}
-  if(actorStage!==this.stage||!this.canPush(tick))return;
+  if(actorStage!==this.stage||tick<this.retryTick||(!boss&&!this.push))return;
+  if(boss&&(this.stage%5!==0||this.progress<this.quota()))return;
   if(!boss)this.progress=Math.min(this.quota(),this.progress+1);
   if((!boss&&this.progress<this.quota())||this.stage%5===0&&!boss)return;
   const cleared=this.stage;this.cleared=Math.max(this.cleared,cleared);const reward=cleared*3+(boss?25:0);
