@@ -15,17 +15,18 @@ export function sampleCrawlerJaw({phase,progress=0,reduced=false}={}){
  else if(phase==='stagger')open=.22*(1-smooth(progress));
  return open*(reduced?.45:1);
 }
-export function sampleBridgeboundCrawler(previous,{snapshot,actorId,rules,reactionState=null,idleHeading=0,scale=.65,reduced=false,renaissanceMotion=false,renaissanceCrawlerFootwork=false,renaissanceCrawlerCompactGait=false,renaissanceCrawlerContinuousGait=false}={}){
+export function sampleBridgeboundCrawler(previous,{snapshot,actorId,rules,reactionState=null,idleHeading=0,scale=.65,reduced=false,renaissanceMotion=false,renaissanceCrawlerFootwork=false,renaissanceCrawlerCompactGait=false,renaissanceCrawlerContinuousGait=false,feelFirst=false}={}){
  const a=snapshot?.creatures?.find(c=>c.id===actorId),r=renaissanceMotion?renaissanceCrawlerRules(snapshot,a?.attack,rules?.crawler):rules?.crawler,tick=snapshot?.tick;
  if(snapshot?.mode!=='bridgebound'||snapshot.version!==1||snapshot.status!=='running'||typeof snapshot.runId!=='string'||!snapshot.runId||
  !Number.isSafeInteger(tick)||tick<0||!Number.isSafeInteger(actorId)||actorId<=0||!a||a.state!=='active'||a.targetable!==true||!(a.hp>0)||
  rules?.mode!=='bridgebound'||rules.version!==1||r?.id!=='abyssCrawler'||!Number.isFinite(rules.tickSeconds)||rules.tickSeconds<=0||
  typeof renaissanceMotion!=='boolean'||typeof renaissanceCrawlerFootwork!=='boolean'||typeof renaissanceCrawlerContinuousGait!=='boolean'||renaissanceCrawlerContinuousGait&&!renaissanceCrawlerCompactGait||typeof renaissanceCrawlerCompactGait!=='boolean'||renaissanceCrawlerCompactGait&&(!renaissanceMotion||renaissanceCrawlerFootwork)||renaissanceCrawlerFootwork&&!renaissanceMotion||renaissanceMotion&&a.species!=='abyssCrawler'||
  ![a.position?.x,a.position?.y,idleHeading,scale].every(Number.isFinite)||scale<.55||scale>.8)return null;
+ if(typeof feelFirst!=='boolean'||feelFirst&&!renaissanceCrawlerContinuousGait)return null;
  const b=snapshot.bounds;
  if(![b?.minX,b?.maxX,b?.minZ,b?.maxZ].every(Number.isFinite)||b.minX>=b.maxX||b.minZ>=b.maxZ||a.position.x<b.minX||a.position.x>b.maxX||a.position.y<b.minZ||a.position.y>b.maxZ)return null;
  const old=previous?.runId===snapshot.runId&&previous.actorId===actorId&&previous.tick<=tick&&previous.scale===scale?previous:null;
- if(old&&(Boolean(old.renaissanceMotion)!==renaissanceMotion||Boolean(old.renaissanceCrawlerFootwork)!==renaissanceCrawlerFootwork||Boolean(old.renaissanceCrawlerCompactGait)!==renaissanceCrawlerCompactGait||Boolean(old.renaissanceCrawlerContinuousGait)!==renaissanceCrawlerContinuousGait))return null;
+ if(old&&(Boolean(old.renaissanceMotion)!==renaissanceMotion||Boolean(old.renaissanceCrawlerFootwork)!==renaissanceCrawlerFootwork||Boolean(old.renaissanceCrawlerCompactGait)!==renaissanceCrawlerCompactGait||Boolean(old.renaissanceCrawlerContinuousGait)!==renaissanceCrawlerContinuousGait||Boolean(old.feelFirst)!==feelFirst))return null;
  const x=a.position.x,z=a.position.y,dx=old?x-old.x:0,dz=old?z-old.z:0;
  const elapsed=old?tick-old.tick:0,travel=Math.hypot(dx,dz),speed=elapsed>0?Math.min(5,travel/elapsed/scale):old?.speed??0;
  let yaw=travel>1e-6?Math.atan2(dx,dz):old?.yaw??idleHeading;
@@ -59,10 +60,12 @@ export function sampleBridgeboundCrawler(previous,{snapshot,actorId,rules,reacti
  const motion=renaissanceMotion?sampleRenaissanceMotion(old?.motion,{runId:snapshot.runId,tick,x,z,heading:yaw,attack:a.attack,reduced,maxTravel:Math.max(2.5,(r.speed??54)*rules.tickSeconds)}):null;
  if(renaissanceMotion&&!motion)return null;
  if(motion)yaw=motion.frame.heading;
- const reaction=renaissanceMotion&&phase==='contact'?null:sampleBridgeboundReaction(reactionState,{runId:snapshot.runId,tick,actorId,heading:yaw,reduced,committed:attackId!==null&&phase!=='recovery'});
+ const reaction=renaissanceMotion&&phase==='contact'?null:sampleBridgeboundReaction(reactionState,{runId:snapshot.runId,tick,actorId,heading:yaw,reduced,committed:attackId!==null&&phase!=='recovery',feelFirst});
  // C crawler body supports pitch only. Side recoil moves arms, not actor root.
  const gain=reduced?.45:1,stun=stagger?1-smooth(attackProgress):0;
- const pitch=gain*(.28*drive-.12*load-.20*stun+.035*Math.min(motion?motion.frame.blendedSpeed/5:speed,1))+(reaction?.pitch??0);
+ const movementWeight=motion?.frame.motionWeight??0,braking=motion?.frame.mode==='stop';
+ const accent=feelFirst?gain*(-.065*load+.065*drive*(1-drive)-.055*stun+.035*movementWeight*(braking?-1:1)):0;
+ const pitch=gain*(.28*drive-.12*load-.20*stun+.035*Math.min(motion?motion.frame.blendedSpeed/5:speed,1))+(reaction?.pitch??0)+accent;
  const root=[x,0,z],c=Math.cos(yaw),s=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
  const world=(v,body=true)=>{
   const [lx,ly,lz]=v.map(n=>n*scale),Y=body?cp*ly-sp*lz:ly,Z=body?sp*ly+cp*lz:lz;
@@ -81,12 +84,13 @@ export function sampleBridgeboundCrawler(previous,{snapshot,actorId,rules,reacti
   return {root:start,joint:q.knee,end:q.foot,target,clamped:q.clamped};
  };
  const arms=[1,-1].map(side=>{
-  const spread=(reaction?.roll??0)*side*8;
-  return solve([side*9,25,1],world([side*(16-4*drive+3*load+3*stun)+spread,15+5*drive+3*stun,4+12*drive-4*load-3*stun]),side,true);
+  const spread=(reaction?.roll??0)*side*(feelFirst?12:8);
+  const carry=feelFirst&&phase==='move'?(side===1?1:-1)*(feet.group===0?1:feet.group===1?-1:0)*movementWeight*gain:0;
+  return solve([side*9,25,1],world([side*(16-4*drive+3*load+3*stun)+spread,15+5*drive+3*stun+carry,4+12*drive-4*load-3*stun+1.2*carry]),side,true);
  });
  const legs=[1,-1,1,-1].map((side,i)=>{
   const f=feet.feet[i],target=[clamp(f.x,b.minX,b.maxX),Math.max(0,f.y),clamp(f.z,b.minZ,b.maxZ)];
   return solve([side*6,17,5-Math.floor(i/2)*8],target,side,false);
  });
- return {state:{runId:snapshot.runId,actorId,tick,x,z,yaw,scale,feet,speed,...(motion?{renaissanceMotion:true,motion:motion.state,...(renaissanceCrawlerFootwork?{renaissanceCrawlerFootwork:true}:{}),...(renaissanceCrawlerCompactGait?{renaissanceCrawlerCompactGait:true}:{}),...(renaissanceCrawlerContinuousGait?{renaissanceCrawlerContinuousGait:true,motionInputHeading}:{})}:{})},frame:{runId:snapshot.runId,actorId,root,yaw,pitch,scale,arms,legs,phase,attackId,attackProgress,jawOpen:sampleCrawlerJaw({phase,progress:attackProgress,reduced}),staggerUntil,...(motion?{locomotion:motion.frame}:{}),reactionEventId:reaction?.eventId??null,unreachable:[...arms,...legs].filter(q=>q.clamped).length}};
+ return {state:{runId:snapshot.runId,actorId,tick,x,z,yaw,scale,feet,speed,...(feelFirst?{feelFirst:true}:{}),...(motion?{renaissanceMotion:true,motion:motion.state,...(renaissanceCrawlerFootwork?{renaissanceCrawlerFootwork:true}:{}),...(renaissanceCrawlerCompactGait?{renaissanceCrawlerCompactGait:true}:{}),...(renaissanceCrawlerContinuousGait?{renaissanceCrawlerContinuousGait:true,motionInputHeading}:{})}:{})},frame:{runId:snapshot.runId,actorId,root,yaw,pitch,scale,arms,legs,phase,attackId,attackProgress,jawOpen:sampleCrawlerJaw({phase,progress:feelFirst&&phase==='windup'?Math.pow(attackProgress,1.18):attackProgress,reduced}),staggerUntil,...(motion?{locomotion:motion.frame}:{}),reactionEventId:reaction?.eventId??null,unreachable:[...arms,...legs].filter(q=>q.clamped).length}};
 }
