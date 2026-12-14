@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {BRIDGEBOUND_V1,BRIDGEBOUND_ELITE} from '../../../src/core/bridgebound.ts';
 import {BRIDGEBOUND_WEAPON_ROSTER as roster} from '../../../src/core/bridgebound-weapon-roster.ts';
 import {createBridgeboundEquipmentBank} from './bridgebound-equipment-bank.mjs';
 import {createArsenalCombatRig} from './bridgebound-arsenal-combat-rig.mjs';
@@ -25,7 +24,7 @@ test('actual G15 control receipts: projected weapon-to-target disk gap and rende
    if(e.hpDamage<=0){stats.misses++;continue;}
    const actor=s.creatures.find(a=>a.id===e.targetId)??previousActors.get(e.targetId);
    assert.ok(actor,'Actual target metadata required even on fatal receipt');
-   const radius=actor.kind==='stoneback'||actor.type==='stoneback'||actor.definitionId==='stoneback'?BRIDGEBOUND_ELITE.radius:BRIDGEBOUND_V1.crawler.radius;
+   const radius=actor.radius;assert.ok(Number.isFinite(radius)&&radius>0);
    assert.equal(f.attackId,e.attackId);assert.equal(f.windowId,e.windowId);
    const p=renderedWeaponProjection(THREE,rig,{source:e.sourcePosition,target:e.targetPosition,heading:f.heading,targetRadius:radius,hand:e.hand});
    stats.hits++;stats.positiveGapHits+=Number(p.diskGap>1e-5);stats.maxGap=Math.max(stats.maxGap,p.diskGap);stats.sumGap+=p.diskGap;stats.maxCenterDistance=Math.max(stats.maxCenterDistance,p.centerDistance);stats.maxForward=Math.max(stats.maxForward,p.forward);stats.triangleSamples+=p.triangles;
