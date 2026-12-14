@@ -6,7 +6,7 @@ export function createRenaissanceCueStream({capacity=8}={}){
  let runId=null,tick=-1,cursor=0,rows=[],accepted=0,evicted=0;
  function reset(){runId=null;tick=-1;cursor=accepted=evicted=0;rows=[];}
  function update(s,events){
-  if(s.runId!==runId){reset();runId=s.runId;}
+  if(s.runId!==runId){reset();runId=s.runId;if(s.checkpointRestored&&events.length===0)tick=s.tick-1;}
   if(s.tick===tick){if(events.some(e=>e.runId!==runId||e.eventId>cursor))throw Error('Cue replay gap');return;}
   if(s.tick!==tick+1)throw Error('Cue tick gap');
   let next=cursor;for(const e of events)if(e.runId!==runId||e.tick!==s.tick||e.eventId!==++next)throw Error('Cue receipt gap');
