@@ -1,0 +1,64 @@
+name: G18 C Reforged pinned skeletal art and world
+on:
+  push:
+    branches: [dev/g18-c-reforged-art-review]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  art:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a884ad899792fd9c1e44e54bcfcc50544c35cecd069bfb10ae8eb2685c62c933
+          fetch-depth: 0
+      - name: Exact C source and no gameplay edits
+        run: |
+          test "$(git rev-parse HEAD)" = "a884ad899792fd9c1e44e54bcfcc50544c35cecd069bfb10ae8eb2685c62c933"
+          git diff --name-only d13861cb4a086dc9ffb941af3231f7d82ba44aba859f1107134abec9cce4b8c8 HEAD
+          git diff --exit-code d13861cb4a086dc9ffb941af3231f7d82ba44aba859f1107134abec9cce4b8c8 HEAD -- src bridgebound/g16-pins bridgebound/g16-diagnostic.mjs bridgebound/g16-three-starter.mjs package.json package-lock.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: g18-kaykit-knight-pinned-source
+          run-id: '49234355745'
+          github-token: ${{ github.token }}
+          path: bridgebound/g18-local-assets
+      - name: Validate curated exact local package
+        run: |
+          cd bridgebound/g18-local-assets
+          test "$(stat -c %s Knight.glb)" = 3659532
+          echo '60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168  Knight.glb' | sha256sum -c -
+          echo 'ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629  LICENSE.txt' | sha256sum -c -
+          python - <<'PY'
+          import json, pathlib, struct
+          p=pathlib.Path('Knight.glb').read_bytes()
+          n,kind=struct.unpack_from('<II',p,12)
+          assert struct.unpack_from('<4sII',p)==(b'glTF',2,len(p)) and kind==0x4e4f534a
+          d=json.loads(p[20:20+n]);m=json.loads(pathlib.Path('manifest.json').read_text())
+          assert len(d['skins'])==1 and len(d['skins'][0]['joints'])==41 and len(d['animations'])==76
+          assert all('uri' not in v for v in d['buffers']+d.get('images',[]))
+          assert m['sourceRef']=='672074b73ba276876a19e8816ecdc5241817ab47' and m['license']=='CC0-1.0'
+          print('G18_C_CURATED',json.dumps({'bytes':len(p),'clips':len(d['animations']),'joints':len(d['skins'][0]['joints']),'sha256':m['outputSha256']}))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g18-c-curated-knight-runtime
+          path: bridgebound/g18-local-assets/
+          if-no-files-found: error
+          retention-days: 14
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/g18-c-art-review.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g18-c-skeletal-art-evidence
+          path: g18-c-evidence/
+          if-no-files-found: error
+          retention-days: 7
