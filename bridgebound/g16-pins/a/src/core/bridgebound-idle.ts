@@ -106,9 +106,9 @@ export class IdleProgression{
   this.xp=xp;const next=idleLevel(xp).level;
   while(this.level<next){this.level++;const maxHp=this.maxHp(),requestedHeal=Math.floor(maxHp*Math.min(60,IDLE_CONFIG.healPercent+this.stat('heal'))/100);
    const actualHeal=heal(requestedHeal);emit({kind:'idleLevelUp',level:this.level,maxHp,requestedHeal,actualHeal,skillPoints:this.earnedPoints()});}
-  if(actorStage!==this.stage||!this.canPush(tick))return;
+  if(actorStage!==this.stage||(!boss&&!this.canPush(tick)))return;
   if(!boss)this.progress=Math.min(this.quota(),this.progress+1);
-  if(this.progress<this.quota()||this.stage%5===0&&!boss)return;
+  if((!boss&&this.progress<this.quota())||this.stage%5===0&&!boss)return;
   const cleared=this.stage;this.cleared=Math.max(this.cleared,cleared);const reward=cleared*3+(boss?25:0);
   this.gold=Math.min(1e9,this.gold+reward);if(boss)heal(Math.floor(this.maxHp()*.20));
   if(this.stage<IDLE_CONFIG.maxStage)this.stage++;this.progress=0;
