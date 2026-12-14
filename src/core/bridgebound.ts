@@ -90,10 +90,21 @@ type BalanceRules=typeof BRIDGEBOUND_BALANCE_PROFILES[BridgeboundBalanceProfile]
 export const BRIDGEBOUND_PACING_PROFILES=Object.freeze({
   baseline:Object.freeze({pressureInterval:R.ingress.pressureInterval,eliteStartTick:BRIDGEBOUND_ELITE.startTick,
     eliteInterval:BRIDGEBOUND_ELITE.interval,waveBreather:0}),
-  waveTrial:Object.freeze({pressureInterval:165,eliteStartTick:18001,eliteInterval:5400,waveBreather:720})
+  waveTrial:Object.freeze({pressureInterval:165,eliteStartTick:18001,eliteInterval:5400,waveBreather:720}),
+  momentumTrial:Object.freeze({pressureInterval:150,eliteStartTick:16201,eliteInterval:4500,waveBreather:0})
 } as const);
 export type BridgeboundPacingProfile=keyof typeof BRIDGEBOUND_PACING_PROFILES;
 type PacingRules=typeof BRIDGEBOUND_PACING_PROFILES[BridgeboundPacingProfile];
+// Three deterministic four-order cadence patterns; retain original anchor/motif semantics.
+export const BRIDGEBOUND_MOMENTUM_PATTERNS=Object.freeze([
+  Object.freeze([90,150,90,210] as const),
+  Object.freeze([60,120,120,240] as const),
+  Object.freeze([135,135,135,135] as const)
+] as const);
+export function bridgeboundPacingInterval(profile:BridgeboundPacingProfile,order:ReturnType<typeof bridgeboundSiegeOrder>):number {
+  if(profile==='momentumTrial')return BRIDGEBOUND_MOMENTUM_PATTERNS[order.cycle%3][order.slot]!;
+  return order.interval+(order.slot===3?BRIDGEBOUND_PACING_PROFILES[profile].waveBreather:0);
+}
 type SignatureId=typeof BRIDGEBOUND_SIGNATURES[BridgeboundElementId]['id'];
 type Burn=Readonly<{originEventId:number;attackId:number;nextTick:number;remaining:number}>;
 type Hand='left'|'right'|null;
@@ -360,7 +371,7 @@ export class BridgeboundRun {
     }
     const order=this.encounterProfile!=='steady'&&this.tick>=BRIDGEBOUND_SIEGE.startTick?
       bridgeboundSiegeOrder(this.seed,this.siegeIssued++):null;
-    this.nextSpawnTick=this.tick+(order?(order.interval+(order.slot===3?this.pacing.waveBreather:0)):(this.tick>=R.ingress.pressureStart?this.pacing.pressureInterval:R.ingress.spawnInterval));
+    this.nextSpawnTick=this.tick+(order?(bridgeboundPacingInterval(this.pacingProfile,order)):(this.tick>=R.ingress.pressureStart?this.pacing.pressureInterval:R.ingress.spawnInterval));
     const actorId=this.actors.length<R.ingress.maxActors?this.nextActor++:null;
     if(order){
       if(actorId===null)this.siegeDropped++;
