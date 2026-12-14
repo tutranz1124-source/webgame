@@ -34,8 +34,8 @@ let feedback=createFeelImpactAccents(THREE,scene,{reduced});
 const cache=createPinnedKnightCache({url:new URL('./g18-local-assets/Knight.glb',import.meta.url)});
 let assetReady=false;cache.load().then(()=>{assetReady=true;setText($('asset-state'),'Pinned Knight ready');},()=>{setText($('asset-state'),'Knight unavailable — G17 fallback');}).finally(()=>{if(!disposed&&!faulted)$('start').disabled=false;});
 let earnedNotice=null,pendingCurse=null,pendingTalent=null,pendingAbility=null,contentMarkers=null;
-const contentView=createG21ContentView({document,choose:(sequence,id)=>{const s=run?.snapshot();if(canMove(s)&&s?.contentProgression?.offer?.sequence===sequence&&!pendingTalent){pendingTalent={runId:s.runId,sequence,id};draw();}},
- ability:id=>{const s=run?.snapshot();if(canMove(s)&&s?.contentProgression?.abilities.some(a=>a.id===id&&a.ready)&&!pendingAbility)pendingAbility={runId:s.runId,id};}});
+const contentView=createG21ContentView({document,choose:(sequence,id)=>{const s=run?.snapshot();if(canMove(s)&&s?.contentProgression?.offer?.sequence===sequence&&!pendingTalent){pendingTalent={runId:s.runId,sequence,id};$('arena').focus({preventScroll:true});draw();}},
+ ability:id=>{const s=run?.snapshot();if(canMove(s)&&s?.contentProgression?.abilities.some(a=>a.id===id&&a.ready)&&!pendingAbility){pendingAbility={runId:s.runId,id};$('arena').focus({preventScroll:true});}}});
 const curseButtons=new Map();
 const reportModel=createRenaissanceReport(),sound=createCombatAudio({feelFirst:()=>$('feel-feedback').checked});let cameraState=null,pendingSkill=null,recentReceipts=[];const blessingQueue=createBlessingQueue();const skillButtons=new Map(),mapNodes=new Map(),blessingButtons=new Map();
 const keys=new Set(),pointers=new Map(),vectors={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],a:[-1,0],d:[1,0],w:[0,-1],s:[0,1]};
