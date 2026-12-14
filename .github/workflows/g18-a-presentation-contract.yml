@@ -1,49 +1,33 @@
-name: G18 A presentation contract acceptance
+name: G18 A independent frozen runtime pin acceptance
 on:
   push:
-    branches: ['dev/g18-a-presentation-contract-review']
+    branches: [dev/g18-a-host-pin-review]
 permissions:
   contents: read
 jobs:
-  parity:
+  pinned-runtime:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - name: Exact SHA256 checkout
+      - name: Exact A source and D host checkout
         shell: bash
         run: |
           git init --object-format=sha256 .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin 64e641b2bb55e9b3c96ce6efc8c242bb6053b10e7c1d42481f2ddef70248f1fd
-          test "$(git rev-parse FETCH_HEAD)" = "64e641b2bb55e9b3c96ce6efc8c242bb6053b10e7c1d42481f2ddef70248f1fd"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 2d2cc7146f2a9c15f97dfb01f4bb7fcd176b6106c5b0242bcd40c76785afd25d
+          test "$(git rev-parse FETCH_HEAD)" = "2d2cc7146f2a9c15f97dfb01f4bb7fcd176b6106c5b0242bcd40c76785afd25d"
           git checkout --detach FETCH_HEAD
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970
-          test "$(git rev-parse FETCH_HEAD)" = "b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970"
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin 9d10abb3d0a53107a595ba00c832bb7a72527d95807640cff72fac2457ef29ef
-          test "$(git rev-parse FETCH_HEAD)" = "9d10abb3d0a53107a595ba00c832bb7a72527d95807640cff72fac2457ef29ef"
-      - name: Exact source and frozen gameplay
-        run: |
-          test "$(git rev-parse HEAD)" = "64e641b2bb55e9b3c96ce6efc8c242bb6053b10e7c1d42481f2ddef70248f1fd"
-          git diff --exit-code b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970 HEAD -- src/core/bridgebound.ts src/core/bridgebound-g16.ts src/core/feasibility.ts src/core/bridgebound-weapon-roster.ts src/core/bridgebound-weapon-skills.ts
-          git diff --name-only b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970 HEAD
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 940503e5fa43c800c56f1b57eb7cfe4ab7b369d70d6d5860c537b7633942e6c8
+          test "$(git rev-parse FETCH_HEAD)" = "940503e5fa43c800c56f1b57eb7cfe4ab7b369d70d6d5860c537b7633942e6c8"
+          git worktree add --detach "$RUNNER_TEMP/g18-host" FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/g18-host" rev-parse HEAD)" = "940503e5fa43c800c56f1b57eb7cfe4ab7b369d70d6d5860c537b7633942e6c8"
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-      - name: Locked dependencies
-        run: npm ci
-      - name: G18 terminal stream and existing presentation acceptance
+          node-version: '22.16.0'
+      - name: Locked host dependencies
+        run: npm ci --no-audit --no-fund --prefix "$RUNNER_TEMP/g18-host"
+      - name: Native frozen source and actual host identity gate
+        shell: bash
         run: |
-          set -o pipefail
-          node --experimental-strip-types --test tests/g18-a-presentation-contract.test.mjs tests/g18-a-presentation-host.test.mjs tests/g18-a-terminal-stream.test.mjs | tee g18-a-results.txt
-      - name: Isolated exact-baseline adapter CPU and immutable frame parity
-        run: |
-          set -o pipefail
-          node --experimental-strip-types --test tests/g18-a-adapter-performance.test.mjs | tee -a g18-a-results.txt
-      - name: Typecheck
-        run: npm run typecheck
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: g18-a-terminal-stream-evidence
-          path: g18-a-results.txt
-          retention-days: 7
+          export G18_HOST_ROOT="$RUNNER_TEMP/g18-host"
+          node --experimental-strip-types --test tests/g18-a-frozen-host-pins.test.mjs
