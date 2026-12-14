@@ -36,3 +36,25 @@ export function weaponTorsoSurfaceCrossings(THREE,rig){
  for(const w of weapons)for(const t of torso){if(!boxes.get(w).intersectsBox(boxes.get(t)))continue;let count=0;for(const a of get(w))for(const b of get(t))if(overlaps(a.box,b.box)&&trianglesCross(a.t,b.t))count++;if(count){crossingMeshPairs++;crossingTrianglePairs+=count;pairs.push({weapon:w.name||w.geometry.type,body:t.name,trianglePairs:count});}}
  return {crossingMeshPairs,crossingTrianglePairs,pairs};
 }
+
+// Named rigid surface diagnostics for all visible upper-body parts. Preserve
+// the legacy torso API and its pair counts for the B offline contact search.
+// Traversal ordinal distinguishes the two identically named arm meshes; this
+// is a stable per-rig identifier, not an inferred anatomical side.
+export function weaponUpperBodySurfaceCrossings(THREE,rig){
+ if(!rig?.root?.visible||!rig.attachment)throw RangeError('Visible attached rig required');
+ const groups={torso:new Set(['g15-chest','g15-helmet','g15-pelvis']),arm:new Set(['g15-upper-arm','g15-forearm','g15-vambrace','g15-elbow','g15-pauldron']),grip:new Set(['g15-gauntlet-left','g15-gauntlet-right']),neck:new Set(['g15-neck'])};
+ const weapons=[],body=[],ord=new Map();
+ const label=(prefix,m)=>{const name=m.name||m.geometry.type,key=prefix+':'+name,i=ord.get(key)??0;ord.set(key,i+1);return name+'#'+i;};
+ rig.attachment.root.traverse(m=>{if(m.isMesh&&m.visible)weapons.push({m,key:label('weapon',m)});});
+ rig.root.traverse(m=>{if(!m.isMesh||!m.visible)return;const region=Object.keys(groups).find(k=>groups[k].has(m.name));if(region)body.push({m,region,key:label('body',m)});});
+ if(!weapons.length||!body.some(x=>x.region==='arm')||!body.some(x=>x.region==='torso'))throw Error('Missing upper-body meshes');
+ const boxes=new Map([...weapons,...body].map(({m})=>[m,new THREE.Box3().setFromObject(m,true)])),cache=new Map(),get=m=>{if(!cache.has(m))cache.set(m,triangles(THREE,m));return cache.get(m);};
+ const result={torso:[],arm:[],grip:[],neck:[]};
+ for(const w of weapons)for(const t of body){
+  if(!boxes.get(w.m).intersectsBox(boxes.get(t.m)))continue;
+  let count=0;for(const a of get(w.m))for(const b of get(t.m))if(overlaps(a.box,b.box)&&trianglesCross(a.t,b.t))count++;
+  if(count)result[t.region].push({weapon:w.key,body:t.key,trianglePairs:count});
+ }
+ return result;
+}
