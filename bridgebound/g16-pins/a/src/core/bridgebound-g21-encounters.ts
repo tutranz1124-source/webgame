@@ -20,6 +20,7 @@ export class G21Encounters{
  private hazards:G21Hazard[]=[];
  private nextCastTick=0;
  private readonly cooldown=new Map<number,number>();
+ warning(id:number){return this.hazards.some(h=>h.sourceId===id&&h.phase==='warning');}
  snapshot(){return this.hazards.map(h=>({...h,origin:point(h.origin),target:point(h.target),position:point(h.position)}));}
  clear(){this.hazards=[];this.cooldown.clear();}
  removeSource(id:number,emit:(e:G21HazardEvent)=>void){
