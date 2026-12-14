@@ -91,3 +91,41 @@ test('G17 opening commitments have full two-second recovery gate, without alteri
  }
  assert.ok(early>=2);assert.ok(late>=1);assert.equal(run.snapshot().tick,4500);
 });
+
+
+// Exact C/B handoff trajectory: a two-target authoritative window is not
+// two separate swings. Preserve this accepted gameplay when aligning art.
+test('G17 Dual Blades historical off-axis secondary hit shares one committed window',()=>{
+ const id='dualBlades',runId='c-g16-dualBlades-0-earned';
+ const run=new BridgeboundRun(runId,0,'breach','riposte','viabilityTrial','momentumTrial','none',id,'skillTrial','midgameTrial','specializationTrial','g17OpenCrossing','balanced');
+ const starts=new Map(),seen=new Set(),contacts=[];
+ let sampled=null;
+ for(let i=0;i<315;i++){
+  const prior=run.snapshot(),skill=prior.weaponSkills?.find(s=>s.available)?.id;
+  const input={autoEngage:true,...(skill?{weaponPurchase:{runId,skillId:skill}}:{}),...(prior.weaponSpecialization?.available?{specialize:{runId,specialization:'resolve'}}:{})};
+  if(i<240){const angle=[0,Math.PI/2,Math.PI,Math.PI*1.5][Math.floor(i/60)];input.autoEngage=false;input.movement={x:Math.cos(angle),y:Math.sin(angle)};}
+  const events=run.step(input),snapshot=run.snapshot();
+  for(const e of events){
+   if(e.kind==='attackStarted'&&e.sourceId===0)starts.set(e.attack.id,e.attack);
+   if(e.kind!=='contact'||e.sourceId!==0)continue;
+   const key=[e.attackId,e.windowId,e.targetId].join('/');
+   assert.ok(!seen.has(key),'one receipt per attack/window/target');seen.add(key);
+   const a=starts.get(e.attackId);assert.ok(a);assert.equal(a.windows.find(w=>w.windowId===e.windowId)?.tick,e.tick);
+   if(e.attackId===3)contacts.push(e);
+  }
+  if(snapshot.tick===303)sampled=snapshot.player.attack;
+ }
+ const a=starts.get(3);assert.ok(a&&sampled);
+ assert.equal(a.targetId,1);assert.equal(a.definitionId,'bladeCrossCut');
+ assert.equal(sampled.id,a.id);assert.equal(sampled.targetId,a.targetId);assert.deepEqual(sampled.heading,a.heading);
+ assert.equal(contacts.length,2);
+ assert.deepEqual(contacts.map(e=>[e.eventId,e.tick,e.attackId,e.windowId,e.targetId,e.hpDamage,e.g16.reach]),[[19,303,3,0,1,18,57],[21,303,3,0,2,18,57]]);
+ const secondary=contacts[1],dx=secondary.targetPosition.x-secondary.sourcePosition.x,dy=secondary.targetPosition.y-secondary.sourcePosition.y,distance=Math.hypot(dx,dy);
+ const dot=(dx*a.heading.x+dy*a.heading.y)/distance;
+ const angle=Math.acos(Math.max(-1,Math.min(1,dot)))*180/Math.PI;
+ assert.deepEqual(secondary.sourcePosition,{x:600,y:578});assert.deepEqual(secondary.targetPosition,{x:600,y:527.5});
+ assert.equal(distance,50.5);assert.ok(distance<=secondary.g16.reach);
+ assert.ok(dot>0&&angle>82&&angle<84,'actual secondary near side of accepted arc');
+ assert.ok(a.weaponSkills.maxTargets>=2&&dot>=a.weaponSkills.arcCos);
+ console.log('G17_A_DUAL_RECEIPT '+JSON.stringify({attackId:a.id,primaryTarget:a.targetId,heading:a.heading,arcCos:a.weaponSkills.arcCos,maxTargets:a.weaponSkills.maxTargets,angle,distance,contacts:contacts.map(e=>({eventId:e.eventId,tick:e.tick,windowId:e.windowId,targetId:e.targetId,hpDamage:e.hpDamage,sourcePosition:e.sourcePosition,targetPosition:e.targetPosition}))}));
+});
