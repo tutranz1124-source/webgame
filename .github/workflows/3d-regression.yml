@@ -65,7 +65,7 @@ jobs:
         if: github.ref == 'refs/heads/dev/g15-b-guardian-finale-full-review'
         shell: bash
         env:
-          B_SOURCE: '2a7cb23b5c6105033e101458fa86653f4c1adaabec3ec0b7e65f636f1e006a2c'
+          B_SOURCE: 'd63e36abc1eed1eadca624c5be5888f47940eb6de31974a8ad53316e328df081'
         run: |
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
           test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
