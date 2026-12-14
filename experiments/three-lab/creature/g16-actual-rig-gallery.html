@@ -20,13 +20,15 @@ replayGrandCrossingRig({id,horizon:3600},({snapshot:s,events,frame:f,prior})=>{
  if(!sample||p.diskGap>sample.p.diskGap)sample={frame:f,tick:s.tick,e,radius:actor.radius,p,bounds:s.bounds};}
 });
 if(!sample||!rig.update(sample.frame).ok)throw Error('Missing G16 contact');
-const {e,radius,p}=sample;
+const {e,radius}=sample;
+const alternatives=new Map([['classic',rig]]);
+if(id==='warhammer')for(const hammerProfile of ['longHaft','broadHead']){const candidate=createArsenalCombatRig(THREE,mergeGeometries,{id,equipmentBank:bank,hammerProfile});scene.add(candidate.root);if(!candidate.update(sample.frame).ok)throw Error('Rejected candidate art frame');candidate.root.visible=false;alternatives.set(hammerProfile,candidate);}
 const ringGeo=new THREE.RingGeometry(radius-.65,radius,48),ringMat=new THREE.MeshBasicMaterial({color:0xf7c674,side:THREE.DoubleSide}),ring=new THREE.Mesh(ringGeo,ringMat);ring.rotation.x=-Math.PI/2;ring.position.set(e.targetPosition.x,.05,e.targetPosition.y);scene.add(ring);
 const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;document.body.append(renderer.domElement);
 const camera=new THREE.PerspectiveCamera(40,980/700,1,1200),key=new THREE.DirectionalLight(0xffe0b5,2.5);scene.add(new THREE.HemisphereLight(0xc5d6ed,0x51453b,2.2),key);key.position.set(e.sourcePosition.x+80,130,e.sourcePosition.y+80);
-window.drawG16Contact=view=>{const x=(e.sourcePosition.x+e.targetPosition.x)/2,z=(e.sourcePosition.y+e.targetPosition.y)/2;
+window.drawG16Contact=(view,profile='classic')=>{const chosen=alternatives.get(profile);if(!chosen)throw Error('Unknown candidate');for(const r of alternatives.values())r.root.visible=r===chosen;const input={source:e.sourcePosition,target:e.targetPosition,heading:sample.frame.heading,targetRadius:radius,hand:e.hand},p=renderedWeaponProjection(THREE,chosen,input);const head=id==='warhammer'?renderedWeaponProjection(THREE,chosen,{...input,meshFilter:m=>['hammer-striking-head','hammer-striking-face'].includes(m.name)}):null;const x=(e.sourcePosition.x+e.targetPosition.x)/2,z=(e.sourcePosition.y+e.targetPosition.y)/2;
  if(view==='top'){camera.position.set(x,220,z+.01);camera.lookAt(x,0,z);}else if(view==='side'){camera.position.set(x+150,100,z+120);camera.lookAt(x,20,z);}else throw Error('Invalid view');
- renderer.render(scene,camera);return {id,view,tick:sample.tick,eventId:e.eventId,attackId:e.attackId,targetId:e.targetId,reach:e.g16.reach,area:world.layout.area,projection:p,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,canvas:renderer.domElement.toDataURL('image/png')};};
+ renderer.render(scene,camera);return {id,view,profile,head,tick:sample.tick,eventId:e.eventId,attackId:e.attackId,targetId:e.targetId,reach:e.g16.reach,area:world.layout.area,projection:p,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,canvas:renderer.domElement.toDataURL('image/png')};};
 window.drawG16Contact('top');document.body.dataset.ready='true';
-window.addEventListener('pagehide',()=>{rig.dispose();bank.dispose();world.dispose();ringGeo.dispose();ringMat.dispose();renderer.dispose();},{once:true});
+window.addEventListener('pagehide',()=>{for(const r of alternatives.values())r.dispose();bank.dispose();world.dispose();ringGeo.dispose();ringMat.dispose();renderer.dispose();},{once:true});
 </script></body></html>
