@@ -1,0 +1,79 @@
+name: G16 D Renaissance control shell acceptance
+on:
+  push:
+    branches: [dev/g16-d-renaissance-review]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Exact checkout and accepted G15 control boundary
+        shell: bash
+        run: |
+          case "${#GITHUB_SHA}" in
+            40) format=sha1 ;;
+            64) format=sha256 ;;
+            *) exit 1 ;;
+          esac
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" || git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 36306ae80ed9b893e12feac6c9e36b44134989350d9a648f036f8646750db391
+          test "$(git rev-parse FETCH_HEAD)" = "36306ae80ed9b893e12feac6c9e36b44134989350d9a648f036f8646750db391"
+          git diff --exit-code 36306ae80ed9b893e12feac6c9e36b44134989350d9a648f036f8646750db391 HEAD -- . ':(exclude).github/workflows/g16-d-renaissance-review.yml' ':(exclude)bridgebound/G16_RENAISSANCE_REVIEW.md' ':(exclude)bridgebound/renaissance-arena.mjs' ':(exclude)bridgebound/renaissance-camera.mjs' ':(exclude)bridgebound/renaissance-control.fixture.mjs' ':(exclude)bridgebound/renaissance-model.mjs' ':(exclude)bridgebound/renaissance-model.test.mjs' ':(exclude)bridgebound/renaissance-review.html' ':(exclude)bridgebound/renaissance-review.mjs' ':(exclude)scripts/g16-d-renaissance-browser.mjs'
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin df58f743a8b9739aa500733ebd59e67d36ac7d6ac9aa2a313121ff7d7ce48742
+          test "$(git rev-parse FETCH_HEAD)" = "df58f743a8b9739aa500733ebd59e67d36ac7d6ac9aa2a313121ff7d7ce48742"
+          git diff --exit-code df58f743a8b9739aa500733ebd59e67d36ac7d6ac9aa2a313121ff7d7ce48742 HEAD -- . ':(exclude).github/workflows/g16-d-renaissance-review.yml'
+          test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = "aecc1b8cea5c3ea72f3a8e8b9faaf754b6d07c9b580590ddd218e3fcf39a4025"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm ci --no-audit --no-fund
+      - name: D camera, blessing contract and exact receipt report unit tests
+        run: node --test bridgebound/renaissance-model.test.mjs
+      - name: Native A19 control scene and actual report
+        run: node --experimental-strip-types --test bridgebound/renaissance-control.fixture.mjs bridgebound/mixed-arena.fixture.mjs
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:3d:integration
+      - run: npm run build
+      - name: Production exclusion
+        run: test ! -e dist/bridgebound/renaissance-review.html
+      - run: npx playwright install --with-deps chromium
+      - name: Build isolated control package
+        shell: bash
+        run: |
+          cat > vite.renaissance-review.config.mjs <<'EOF'
+          import {defineConfig} from 'vite';
+          export default defineConfig({base:'./',build:{outDir:'dist-renaissance-review',emptyOutDir:true,rollupOptions:{input:{review:'bridgebound/renaissance-review.html'}}}});
+          EOF
+          npx vite build --config vite.renaissance-review.config.mjs
+          test -f dist-renaissance-review/bridgebound/renaissance-review.html
+          test ! -e dist-renaissance-review/index.html
+      - name: Packaged actual desktop and portrait WebGL
+        shell: bash
+        run: |
+          python3 -m http.server 4174 --bind 127.0.0.1 --directory dist-renaissance-review > /tmp/renaissance-review.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:4174/bridgebound/renaissance-review.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4174/bridgebound/renaissance-review.html >/dev/null
+          node scripts/g16-d-renaissance-browser.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bridgebound-g16-control-review
+          path: dist-renaissance-review/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g16-d-control-captures
+          path: artifacts/g16-d/
+          if-no-files-found: warn
