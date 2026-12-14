@@ -1,7 +1,7 @@
-name: G15 A19 isolated mixed creature arena review
+name: G15 A19 corrected mixed combat effects review
 on:
   push:
-    branches: [dev/g15-d-mixed-arena-review]
+    branches: [dev/g15-d-mixed-effects-review]
 permissions:
   contents: read
 jobs:
@@ -27,17 +27,25 @@ jobs:
         run: |
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "101647b528118db92dab517c3710391de102c9d972357d5b60dadc7df8d579d0"
           test "$(git rev-parse FETCH_HEAD)" = "101647b528118db92dab517c3710391de102c9d972357d5b60dadc7df8d579d0"
-          git diff --exit-code "101647b528118db92dab517c3710391de102c9d972357d5b60dadc7df8d579d0" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml' ':(exclude)bridgebound/MIXED_ARENA_REVIEW.md' ':(exclude)bridgebound/mixed-arena-capture.html' ':(exclude)bridgebound/mixed-arena-review.html' ':(exclude)bridgebound/mixed-arena-review.mjs' ':(exclude)bridgebound/mixed-arena.fixture.mjs' ':(exclude)bridgebound/mixed-arena.mjs' ':(exclude)bridgebound/stoneback-rig-host.mjs' ':(exclude)bridgebound/stoneback-telegraph.mjs' ':(exclude)bridgebound/stoneback-view-host.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-gait.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-ingress.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-presentation.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-stance.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-turn.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-stoneback-model.mjs' ':(exclude)experiments/three-lab/world/bridgebound-stone-bridge.mjs' ':(exclude)scripts/g15-d-mixed-arena-browser.mjs' ':(exclude)src/core/bridgebound.ts'
+          git diff --exit-code "101647b528118db92dab517c3710391de102c9d972357d5b60dadc7df8d579d0" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml' ':(exclude)bridgebound/MIXED_ARENA_REVIEW.md' ':(exclude)bridgebound/mixed-arena-capture.html' ':(exclude)bridgebound/mixed-arena-review.html' ':(exclude)bridgebound/mixed-arena-review.mjs' ':(exclude)bridgebound/mixed-arena.fixture.mjs' ':(exclude)bridgebound/mixed-arena.mjs' ':(exclude)bridgebound/stoneback-rig-host.mjs' ':(exclude)bridgebound/stoneback-telegraph.mjs' ':(exclude)bridgebound/stoneback-view-host.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-gait.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-ingress.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-presentation.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-stance.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-turn.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-stoneback-model.mjs' ':(exclude)experiments/three-lab/world/bridgebound-stone-bridge.mjs' ':(exclude)scripts/g15-d-mixed-arena-browser.mjs' ':(exclude)src/core/bridgebound.ts' ':(exclude)bridgebound/MIXED_ARENA_REVIEW.md' ':(exclude)bridgebound/mixed-arena-capture.html' ':(exclude)bridgebound/mixed-arena.fixture.mjs' ':(exclude)bridgebound/mixed-arena.mjs' ':(exclude)bridgebound/progression-guidance.test.mjs' ':(exclude)bridgebound/run-result.test.mjs' ':(exclude)bridgebound/stoneback-impact.mjs' ':(exclude)scripts/g15-d-mixed-arena-browser.mjs' ':(exclude)tests/g15-bridgebound.test.mjs'
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "9a20aa2aca4a7a4f1740527d7a8f246d926c6f9ff223680cb35c3e9929470747"
           test "$(git rev-parse FETCH_HEAD)" = "9a20aa2aca4a7a4f1740527d7a8f246d926c6f9ff223680cb35c3e9929470747"
-          git diff --exit-code "9a20aa2aca4a7a4f1740527d7a8f246d926c6f9ff223680cb35c3e9929470747" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml'
+          git diff --exit-code "9a20aa2aca4a7a4f1740527d7a8f246d926c6f9ff223680cb35c3e9929470747" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml' ':(exclude)bridgebound/MIXED_ARENA_REVIEW.md' ':(exclude)bridgebound/mixed-arena-capture.html' ':(exclude)bridgebound/mixed-arena.fixture.mjs' ':(exclude)bridgebound/mixed-arena.mjs' ':(exclude)bridgebound/progression-guidance.test.mjs' ':(exclude)bridgebound/run-result.test.mjs' ':(exclude)bridgebound/stoneback-impact.mjs' ':(exclude)scripts/g15-d-mixed-arena-browser.mjs' ':(exclude)tests/g15-bridgebound.test.mjs'
+      - name: Verify exact mixed effects correction
+        run: |
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "7f611523b04f484c0284428aa97d023c77326a3fa6d6974b7dd513ef639f1ef1"
+          test "$(git rev-parse FETCH_HEAD)" = "7f611523b04f484c0284428aa97d023c77326a3fa6d6974b7dd513ef639f1ef1"
+          git diff --exit-code "7f611523b04f484c0284428aa97d023c77326a3fa6d6974b7dd513ef639f1ef1" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml' ':(exclude)bridgebound/MIXED_ARENA_REVIEW.md' ':(exclude)bridgebound/mixed-arena-capture.html' ':(exclude)bridgebound/mixed-arena.fixture.mjs' ':(exclude)bridgebound/mixed-arena.mjs' ':(exclude)bridgebound/progression-guidance.test.mjs' ':(exclude)bridgebound/run-result.test.mjs' ':(exclude)bridgebound/stoneback-impact.mjs' ':(exclude)scripts/g15-d-mixed-arena-browser.mjs' ':(exclude)tests/g15-bridgebound.test.mjs'
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "97f21add8cec96ee473615899e5a5d493450c1c835b01255ee27452dfc19f999"
+          test "$(git rev-parse FETCH_HEAD)" = "97f21add8cec96ee473615899e5a5d493450c1c835b01255ee27452dfc19f999"
+          git diff --exit-code "97f21add8cec96ee473615899e5a5d493450c1c835b01255ee27452dfc19f999" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml'
       - name: Verify approved C18 warrior art
         run: test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-art.mjs)" = "18ffefa9e9091aa346e43f454514167b8fb54b94fcfbe9ac5aea22e3fccae9fe"
       - name: Verify exact approved A19 source and geometry
         run: |
           test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = "aecc1b8cea5c3ea72f3a8e8b9faaf754b6d07c9b580590ddd218e3fcf39a4025"
           test "$(git rev-parse HEAD:src/core/feasibility.ts)" = "58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a"
-          test "$(git rev-parse HEAD:tests/g15-bridgebound.test.mjs)" = "4117a54e565111d2733a28a4a71270d76705d411a027ea1c518e4556e9f560c9"
+          test "$(git rev-parse HEAD:tests/g15-bridgebound.test.mjs)" = "a89fad336ed843867baa1416ad82e6fb860ab6488111c7c4e899aa7f5f02e7c2"
       - name: Verify approved B03 reaction source
         run: test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reactions.mjs)" = "6e5dcd2ac15deb944d8d98ba3c90e6fa992eb6288fa69475a285671ed570af3e"
       - name: Verify isolated B13 combo and exact C04/C05 dependencies
