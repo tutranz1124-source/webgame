@@ -9,14 +9,21 @@ permissions:
   actions: read
 jobs:
   smoke:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - name: Exact SHA256 checkout
+        shell: bash
+        run: |
+          case "${#GITHUB_SHA}" in 40) format=sha1;; 64) format=sha256;; *) exit 1;; esac
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" || git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: npm
+          node-version: '22.16.0'
       - uses: actions/download-artifact@v4
         with:
           name: g18-kaykit-knight-pinned-source
@@ -28,7 +35,8 @@ jobs:
           cd bridgebound/g18-local-assets
           echo '60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168  Knight.glb' | sha256sum -c -
           echo 'ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629  LICENSE.txt' | sha256sum -c -
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
+      - run: node --experimental-strip-types --test bridgebound/g18-impact-vfx.test.mjs
       - run: npm run typecheck
       - run: node --experimental-strip-types --test bridgebound/g17-integrated-host.fixture.mjs
       - run: npx playwright install --with-deps chromium

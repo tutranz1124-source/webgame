@@ -4,6 +4,7 @@ import {createPinnedKnightCache} from './g18-knight-cache.mjs';
 import {createSkinnedHeroDecorator} from './g18-skinned-hero.mjs';
 import {createThreeStarterReview,earnedStarterIntent} from './g16-three-starter.mjs';
 import {createG16Run} from './g16-diagnostic.mjs';
+import {createReforgedImpacts} from './g18-impact-vfx.mjs';
 import {feelFirstCamera} from './g17-feel-camera.mjs';
 const assert=(v,m)=>{if(!v)throw Error(m);};
 const same=(a,b,m)=>assert(JSON.stringify(a)===JSON.stringify(b),m);
@@ -45,21 +46,22 @@ window.g18Smoke=async()=>{
   assert(host.diagnostics().visual.warrior.skinned.active,'skinned not active at initial tick');
   const group=scene.getObjectByName('g18-skinned-hero');
   let meshCount=0;group.traverse(o=>{if(o.isSkinnedMesh)meshCount++;});assert(meshCount>0,'no actual skinned mesh');
+  const fx=createReforgedImpacts(THREE,scene);fx.update(host.snapshot(),[]);
   let hits=0,frames=0;const start=performance.now(),moves=[{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}];
   for(let i=0;i<600;i++){
    const intent={autoEngage:i>=240,...(i<240?{movement:moves[Math.floor(i/60)]}:{}),...earnedStarterIntent(host.snapshot())};
    const actual=host.step(intent),expected=control.step(intent);same(actual,expected,'event parity '+id+' '+i);same(host.snapshot(),control.snapshot(),'snapshot parity '+id+' '+i);
-   assert(host.diagnostics().visual.warrior.skinned.active,'fallback unexpectedly active');
+   assert(host.diagnostics().visual.warrior.skinned.active,'fallback unexpectedly active');fx.update(host.snapshot(),actual);
    hits+=actual.filter(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0).length;
    if(i%4===0){draw(host,scene);frames++;if(id==='warGauntlets')await new Promise(requestAnimationFrame);}
   }
   draw(host,scene);
   assert(renderer.info.render.calls>0,'no WebGL submissions');
-  results.push({weaponId:id,tick:host.snapshot().tick,hp:host.snapshot().player.hp,xp:host.snapshot().xp,hits,meshCount,frames,elapsedMs:performance.now()-start,drawCalls:renderer.info.render.calls});
+  results.push({weaponId:id,tick:host.snapshot().tick,hp:host.snapshot().player.hp,xp:host.snapshot().xp,hits,meshCount,frames,vfx:fx.diagnostics(),elapsedMs:performance.now()-start,drawCalls:renderer.info.render.calls});
   window.g18LastImage=renderer.domElement.toDataURL('image/png');
   // Let the harness collect screenshots for each weapon.
   window.g18Images??={};window.g18Images[id]=window.g18LastImage;
-  host.dispose();activeHost=null;activeScene=null;assert(cache.diagnostics().active===0,'restart leaked lease');
+  fx.dispose();host.dispose();activeHost=null;activeScene=null;assert(cache.diagnostics().active===0,'restart leaked lease');
  }
  const broken=createPinnedKnightCache({url:new URL('./g18-local-assets/Knight.glb',import.meta.url),fetcher:async()=>new Response('',{status:404})});
  await broken.load().then(()=>{throw Error('broken load accepted');},()=>{});
