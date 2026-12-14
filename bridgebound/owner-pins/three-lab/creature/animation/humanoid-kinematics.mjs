@@ -23,8 +23,9 @@ const solve=(root,target,pole,upper,lower)=>{
  * Gait swing is observed from gaitSample, no new oscillator or clock. */
 export function sampleHumanoidKinematics(previous,input={}){
  const {x,z,heading,scale=1,time,world=Infinity,hips,shoulders,handTargets=[null,null],profile=HUMANOID_STUDY,
-  restHands=null,elbowPoles=null,gait,stance,combatLoad=0,speed=0,reduced=false,terminal=false,paused=false,reset=false}=input;
+  restHands=null,elbowPoles=null,gait,stance,combatLoad=0,speed=0,reduced=false,terminal=false,paused=false,reset=false,footSolver=stepFeet}=input;
  checkProfile(profile);
+ if(typeof footSolver!=='function')throw new RangeError('Invalid foot solver');
  if(![x,z,heading,scale,time,speed].every(Number.isFinite)||scale<=0||time<0||speed<0||!(world>0)||
  !pair(hips)||!pair(shoulders)||(restHands!==null&&!pair(restHands))||(elbowPoles!==null&&!pair(elbowPoles))||!Array.isArray(handTargets)||handTargets.length!==2||handTargets.some(v=>v!==null&&!vec(v)))throw new RangeError('Invalid humanoid pose input');
  const old=reset||!previous||previous.terminal&&!terminal?null:previous,muted=reduced||terminal;
@@ -34,7 +35,7 @@ export function sampleHumanoidKinematics(previous,input={}){
  }else if(paused&&!muted&&old?.feet&&time===old.feet.t&&x===old.feet.x&&z===old.feet.z&&heading===old.feet.heading&&scale===old.feet.scale){
   feet=old.feet;
  }else{
-  feet=stepFeet(old?.feet,{x,z,heading,scale,t:time,count:2,speed:bound(speed,0,5),world,reduced:muted,
+  feet=footSolver(old?.feet,{x,z,heading,scale,t:time,count:2,speed:bound(speed,0,5),world,reduced:muted,
    stance:muted?null:stance,biped:{halfWidth:profile.halfWidth,forward:profile.forward}});
  }
  const load=bound(combatLoad,0,1);

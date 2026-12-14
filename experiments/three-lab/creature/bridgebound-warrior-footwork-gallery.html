@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Actual Warrior footwork review</title><style>body{margin:0;background:#171d25}canvas{display:block}</style></head><body><script type="module">
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {createBridgeboundEquipmentBank} from './bridgebound-equipment-bank.mjs';
+import {createBridgeboundWarrior} from './bridgebound-warrior-model.mjs';
+import {createBridgeboundGauntletAttunement} from './bridgebound-gauntlet-attunement.mjs';
+import {replayFootwork} from './bridgebound-warrior-footwork-replay.mjs';
+const q=new URLSearchParams(location.search),element=q.get('element')??'fire',profile=element==='fire'?'baseline':'masteryTrial',rows=[];
+if(!['fire','earth'].includes(element))throw Error('Invalid element');
+let worst=0,at=0;
+replayFootwork({element,profile},x=>{
+ const prev=rows.at(-1);rows.push(x);
+ if(prev){const jump=Math.max(...x.baseFeet.feet.map((f,k)=>Math.hypot(f.x-prev.baseFeet.feet[k].x,f.z-prev.baseFeet.feet[k].z)));if(jump>worst){worst=jump;at=rows.length-1;}}
+});
+const frames=rows.slice(Math.max(0,Math.min(at-2,rows.length-6)),Math.max(0,Math.min(at-2,rows.length-6))+6);
+if(frames.length!==6||worst<=0)throw Error('Missing actual motion');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x171d25);
+const bank=createBridgeboundEquipmentBank(THREE,mergeGeometries,{profile:'abyssForged'}),model=createBridgeboundWarrior(THREE,mergeGeometries,{equipmentBank:bank}),fx=createBridgeboundGauntletAttunement(THREE,mergeGeometries,model.root,{profile:'abyssForged'});scene.add(model.root);
+const floorGeo=new THREE.PlaneGeometry(180,180),floorMat=new THREE.MeshStandardMaterial({color:0x777e87,roughness:.94}),floor=new THREE.Mesh(floorGeo,floorMat);floor.rotation.x=-Math.PI/2;scene.add(floor);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(37,980/700,1,1000),key=new THREE.DirectionalLight(0xffe0b5,2.8),fill=new THREE.DirectionalLight(0x94baff,1.6);scene.add(new THREE.HemisphereLight(0xdce5ff,0x514236,2.1),key,fill);
+const [px,,pz]=frames[0].root,yaw=frames[0].base.heading+.7;floor.position.set(px,0,pz);camera.position.set(px+Math.sin(yaw)*120,68,pz+Math.cos(yaw)*120);camera.lookAt(px,20,pz);key.position.set(px+60,100,pz+80);fill.position.set(px-80,50,pz-60);
+window.drawFeet=(index,variant)=>{
+ const x=frames[index],f=x?.[variant];if(!f||!['base','bounded'].includes(variant))throw Error('Invalid frame');
+ model.root.position.set(...x.root);model.root.rotation.y=f.heading;if(!model.update(f))throw Error('Rejected pose');fx.setElement(f.element);scene.updateMatrixWorld(true);renderer.render(scene,camera);
+ const boots=[];model.root.traverse(o=>{if(o.name==='g15-boot')boots.push(o.getWorldPosition(new THREE.Vector3()).toArray());});
+ return {index,variant,element,tick:x.snapshot.tick,root:x.root,heading:f.heading,attackId:f.attackId,phase:f.phase,boots,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,canvas:renderer.domElement.toDataURL('image/png')};
+};
+window.drawFeet(0,'bounded');document.body.dataset.ready='true';
+window.addEventListener('pagehide',()=>{fx.dispose();model.dispose();bank.dispose();floorGeo.dispose();floorMat.dispose();renderer.dispose();},{once:true});
+</script></body></html>
