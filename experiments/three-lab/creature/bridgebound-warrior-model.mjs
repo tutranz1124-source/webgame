@@ -9,7 +9,7 @@ export const BRIDGEBOUND_WARRIOR_JOINTS=HUMANOID_JOINTS;
 export function bridgeboundWarriorAnchors(){return [1,-1].map(humanoidLimbAnchors);}
 // Explicit optional art envelope, independent of tier and element. Sole height
 // and all solved joint/socket positions remain unchanged.
-export const WARRIOR_BOOT_PROFILES=Object.freeze({classic:Object.freeze([3.9,2.4,6.2]),compact:Object.freeze([3.45,2.4,5.65])});
+export const WARRIOR_BOOT_PROFILES=Object.freeze({classic:Object.freeze([3.9,2.4,6.2]),compact:Object.freeze([3.45,2.4,5.65]),edgeCompact:Object.freeze([3.3,2.4,5.05])});
 export function createBridgeboundWarrior(THREE,mergeGeometries,{tier='initiate',equipmentBank=null,bootProfile='classic'}={}){
  if(!Object.hasOwn(WARRIOR_BOOT_PROFILES,bootProfile))throw new RangeError('Unknown boot art profile');
  const ownBank=!equipmentBank,bank=equipmentBank??createBridgeboundEquipmentBank(THREE,mergeGeometries),root=new THREE.Group(),body=new THREE.Group(),owned=[];

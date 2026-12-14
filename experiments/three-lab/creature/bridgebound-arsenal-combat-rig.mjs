@@ -4,13 +4,13 @@ import {createBridgeboundWarrior} from './bridgebound-warrior-model.mjs';
 import {createArsenalAttachment} from './bridgebound-arsenal-attachment.mjs';
 import {ARSENAL_ART_IDS} from './bridgebound-arsenal-art.mjs';
 import {meshEnvelope,envelopeOverlap} from './bridgebound-oriented-clearance.mjs';
-export function createArsenalCombatRig(THREE,mergeGeometries,{id,equipmentBank=null,bootProfile='compact'}={}){
+export function createArsenalCombatRig(THREE,mergeGeometries,{id,equipmentBank=null,bootProfile='compact',hammerProfile='classic'}={}){
  if(!ARSENAL_ART_IDS.includes(id))throw new RangeError('Unknown weapon');
  const warrior=createBridgeboundWarrior(THREE,mergeGeometries,{equipmentBank,bootProfile}),root=warrior.root;
  let attachment=null,disposed=false;
  const hands={},obstacles=[];
  root.traverse(o=>{if(!o.isMesh)return;if(o.name==='g15-gauntlet-left')hands.left=o;else if(o.name==='g15-gauntlet-right')hands.right=o;else if(['g15-chest','g15-helmet','g15-pelvis','g15-upper-arm','g15-forearm','g15-vambrace'].includes(o.name))obstacles.push(o);});
- try{if(id!=='warGauntlets'){attachment=createArsenalAttachment(THREE,mergeGeometries,id);root.add(attachment.root);}}
+ try{if(id!=='warGauntlets'){attachment=createArsenalAttachment(THREE,mergeGeometries,id,{hammerProfile});root.add(attachment.root);}}
  catch(e){warrior.dispose();throw e;}
  function update(frame){
   if(disposed)throw Error('Arsenal combat rig disposed');

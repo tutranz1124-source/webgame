@@ -6,8 +6,8 @@ import {createArsenalArt} from './bridgebound-arsenal-art.mjs';
 export const CHAIN_LINK_COUNT=12,CHAIN_PITCH=3.1,CHAIN_BASE=5.65;
 export const SECONDARY_GRIP_TOLERANCE=.1;
 const tuple=(v,n)=>Array.isArray(v)&&v.length===n&&v.every(Number.isFinite);
-export function createArsenalAttachment(THREE,mergeGeometries,id){
- const art=createArsenalArt(THREE,mergeGeometries,id),{root,parts,grips}=art;
+export function createArsenalAttachment(THREE,mergeGeometries,id,options={}){
+ const art=createArsenalArt(THREE,mergeGeometries,id,options),{root,parts,grips}=art;
  const up=new THREE.Vector3(0,1,0);let disposed=false;
  root.visible=false;
  const vector=v=>new THREE.Vector3(...v);

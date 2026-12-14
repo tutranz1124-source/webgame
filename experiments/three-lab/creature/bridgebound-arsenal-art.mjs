@@ -10,7 +10,8 @@ export const ARSENAL_ART_GRIPS=Object.freeze({
  chainWhip:Object.freeze([grip('right',[0,0,0])]),
  spear:Object.freeze([grip('right',[0,0,0]),grip('left',[0,14,0])])
 });
-export function createArsenalArt(THREE,mergeGeometries,id){
+export function createArsenalArt(THREE,mergeGeometries,id,{hammerProfile='classic'}={}){
+ if(!['classic','longHaft','broadHead'].includes(hammerProfile)||id!=='warhammer'&&hammerProfile!=='classic')throw RangeError('Invalid hammer art profile');
  if(!ARSENAL_ART_IDS.includes(id))throw new RangeError('Unknown arsenal art');
  const root=new THREE.Group(),parts=[],resources=new Set();let disposed=false,chain=null;
  root.name='arsenal-preview-'+id;
@@ -41,9 +42,14 @@ export function createArsenalArt(THREE,mergeGeometries,id){
    for(let i=-1;i<=1;i++)blade(g,[[-1.3,3],[1.3,3],[2.2,12],[.5,21],[-1.8,15]],1.6,steel,i*3.3,0,1);
   }
  }else if(id==='warhammer'){
-  const g=part();tube(g,1.2,40,dark,13);tube(g,1.65,20,wrap,5);tube(g,1.9,1.5,bronze,-7);
-  box(g,18,12,11,steel,0,34);for(const x of [-9,9])box(g,3.2,13,12,bronze,x,34);
-  box(g,9,7,1.3,dark,0,34,6);box(g,3,5,1,bronze,0,34,7);
+  const g=part(),extension=hammerProfile==='longHaft'?8:0,headHalf=hammerProfile==='broadHead'?12:9,headY=34+extension;
+  // Experimental static silhouettes only. Preserve both grip centers, shaft
+  // radius, wrist/socket frames and the accepted classic default.
+  tube(g,1.2,40+extension,dark,13+extension/2).name='hammer-haft';
+  tube(g,1.65,20,wrap,5).name='hammer-grip';tube(g,1.9,1.5,bronze,-7).name='hammer-pommel';
+  box(g,headHalf*2,12,11,steel,0,headY).name='hammer-striking-head';
+  for(const x of [-headHalf,headHalf])box(g,3.2,13,12,bronze,x,headY).name='hammer-striking-face';
+  box(g,9,7,1.3,dark,0,headY,6).name='hammer-head-ornament';box(g,3,5,1,bronze,0,headY,7).name='hammer-head-ornament';
  }else if(id==='chainWhip'){
   const g=part();handle(g,10);
   // Static bounded S-shaped link preview only; no procedural attack path.

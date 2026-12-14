@@ -14,7 +14,7 @@ export function projectedTriangleDistance2(p,a,b,c){
  if(Math.abs(area)>1e-12&&((u>=0&&v>=0&&w>=0)||(u<=0&&v<=0&&w<=0)))return 0;
  return Math.min(segmentDistance2(px,pz,ax,az,bx,bz),segmentDistance2(px,pz,bx,bz,cx,cz),segmentDistance2(px,pz,cx,cz,ax,az));
 }
-export function renderedWeaponProjection(THREE,rig,{source,target,heading,targetRadius,hand=null}){
+export function renderedWeaponProjection(THREE,rig,{source,target,heading,targetRadius,hand=null,meshFilter=null}){
  if(!rig?.root?.visible||![source?.x,source?.y,target?.x,target?.y,heading,targetRadius].every(finite)||targetRadius<0)throw RangeError('Invalid projection input');
  const meshes=[];
  if(rig.attachment)rig.attachment.root.traverse(o=>{if(o.isMesh&&o.visible)meshes.push(o);});
@@ -23,6 +23,7 @@ export function renderedWeaponProjection(THREE,rig,{source,target,heading,target
  let closest=Infinity,forward=-Infinity,backward=Infinity,triangles=0,minY=Infinity;
  const v=new THREE.Vector3(),dir=[Math.sin(heading),Math.cos(heading)];
  for(const m of meshes){
+  if(meshFilter&&!meshFilter(m))continue;
   if(!m?.isMesh)throw TypeError('Weapon mesh required');
   m.updateWorldMatrix(true,false);const g=m.geometry,p=g.attributes.position,index=g.index,points=[];
   for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld);const f=(v.x-source.x)*dir[0]+(v.z-source.y)*dir[1];forward=Math.max(forward,f);backward=Math.min(backward,f);minY=Math.min(minY,v.y);points.push([v.x,v.z]);}
