@@ -13,6 +13,15 @@ function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='
   const input={autoEngage:mode==='auto',...(mode==='idle'?{}:skill?(gauntlet?{purchase:{runId:p.runId,skillId:skill}}:{weaponPurchase:{runId:p.runId,skillId:skill}}):{}),...(mode!=='idle'&&gauntlet&&p.attunementAvailable?{attune:{runId:p.runId,element:'fire'}}:{}),...(mode!=='idle'&&p.weaponSpecialization?.available?{specialize:{runId:p.runId,specialization:'resolve'}}:{})};
   if(mode==='circle'){const angle=Math.floor(i/90)*Math.PI/4;input.movement={x:Math.cos(angle),y:Math.sin(angle)};}
   if(mode==='hybrid'){const segment=i%600;input.autoEngage=segment>=120;if(segment<120){const angle=Math.floor(i/600)*Math.PI/2;input.movement={x:Math.cos(angle),y:Math.sin(angle)};}}
+  if(mode==='orbit'){
+   const segment=i%600;input.autoEngage=segment>=120;
+   if(segment<120){
+    const pos=p.player.position,targets=p.creatures.filter(a=>a.state==='active').sort((a,b)=>Math.hypot(a.position.x-pos.x,a.position.y-pos.y)-Math.hypot(b.position.x-pos.x,b.position.y-pos.y)||a.id-b.id);
+    const center=targets[0]?.position??{x:600,y:600},dx=pos.x-center.x,dy=pos.y-center.y,d=Math.hypot(dx,dy);
+    const ux=d>1e-8?dx/d:1,uy=d>1e-8?dy/d:0,radial=Math.max(-1,Math.min(1,(60-d)/30)),sign=seed%2?1:-1;
+    input.movement={x:ux*radial-sign*uy,y:uy*radial+sign*ux};
+   }
+  }
   const pending=p.g16?.blessings?.offer;
   if(policy==='manual'&&mode==='auto'&&pending&&p.tick+1<pending.expiresTick&&(manualPattern==='immediate'||(manualPattern==='alternateExpiry'&&pending.sequence%2===1))){
    input.blessing={runId:p.runId,sequence:pending.sequence,choice:chooseBlessing('balanced',p.player.hp,lastIncoming!==null&&p.tick-lastIncoming<=G16_COMBAT.pressureLookback)};
@@ -71,16 +80,17 @@ if(process.argv.includes('--g17-open-crossing')){
  for(const id of ids)for(let seed=0;seed<(primary.includes(id)?10:2);seed++)for(const mode of (primary.includes(id)?['auto','hybrid']:['auto']))for(const profile of ['grandCrossingHammerTrial','g17OpenCrossing']){
   rows.push(simulate(id,seed,profile,18000,mode,'none','balanced'));
  }
- assert.equal(rows.length,132);
+ for(const id of primary)for(const seed of [0,1,2])for(const profile of ['grandCrossingHammerTrial','g17OpenCrossing'])rows.push(simulate(id,seed,profile,18000,'orbit','none','balanced'));
+ assert.equal(rows.length,150);
  const summary=[];
- for(const id of ids)for(const mode of (primary.includes(id)?['auto','hybrid']:['auto'])){
+ for(const id of ids)for(const mode of (primary.includes(id)?['auto','hybrid','orbit']:['auto'])){
   const a=rows.filter(r=>r.id===id&&r.mode===mode&&r.profile==='grandCrossingHammerTrial');
   const b=rows.filter(r=>r.id===id&&r.mode===mode&&r.profile==='g17OpenCrossing');
   assert.deepEqual(a.map(r=>r.seed),b.map(r=>r.seed));
   const metrics=rs=>({count:rs.length,firstBy60:rs.filter(r=>r.firstPoint!==null&&r.firstPoint<=3600).length,survive60:rs.filter(r=>r.milestones[3600]?.hp>0).length,survive120:rs.filter(r=>r.milestones[7200]?.hp>0).length,survive300:rs.filter(r=>r.milestones[18000]?.hp>0).length,firstPoint:rs.map(r=>r.firstPoint),firstBuy:rs.map(r=>r.firstBuy),hp:rs.map(r=>r.hp),xp:rs.map(r=>r.xp),xp60:rs.map(r=>r.milestones[3600]?.xp??null),xp120:rs.map(r=>r.milestones[7200]?.xp??null),hit:rs.reduce((n,r)=>n+r.hit,0),miss:rs.reduce((n,r)=>n+r.miss,0),travel:rs.reduce((n,r)=>n+r.travel,0)/rs.length,heal:rs.reduce((n,r)=>n+r.heal,0),received:rs.reduce((n,r)=>n+r.received,0),choices:rs.reduce((n,r)=>n+Object.values(r.choiceSources).reduce((a,b)=>a+b,0),0),aborted:rs.reduce((n,r)=>n+r.aborted,0),dropped:rs.reduce((n,r)=>n+r.dropped,0)});
   summary.push({id,mode,control:metrics(a),candidate:metrics(b)});
  }
- const report={schema:1,scope:'paired natural geometry-only G17 diagnostic, legal earned purchases, unchanged combat and pacing, no injected HP/XP, auto and cardinal hybrid; not human or visual acceptance',rows,summary};
+ const report={schema:1,scope:'paired natural geometry-only G17 diagnostic, legal earned purchases, unchanged combat and pacing, no injected HP/XP, auto, cardinal hybrid and enemy-relative orbit/auto hybrid; not human or visual acceptance',rows,summary};
  fs.mkdirSync('preview',{recursive:true});fs.writeFileSync('preview/g17-a-open-crossing.json',JSON.stringify(report,null,2)+'\n');
  console.log('G17_A_OPEN_CROSSING',JSON.stringify({rows:rows.length,summary}));
 }else if(process.argv.includes('--calibrated-finale')){
