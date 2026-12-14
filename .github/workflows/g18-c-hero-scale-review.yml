@@ -1,0 +1,62 @@
+name: G18 C hero body scale matched review
+on:
+  push:
+    branches: [dev/g18-c-hero-scale-candidate]
+    paths: ['.github/workflows/g18-c-hero-scale-review.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  contact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Exact adopted host and C scale candidate
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 940503e5fa43c800c56f1b57eb7cfe4ab7b369d70d6d5860c537b7633942e6c8 384aa8ce9a5457045a2dd6a4a24aef366037c664d846255d554cc384b5c695e6
+          git checkout --detach 940503e5fa43c800c56f1b57eb7cfe4ab7b369d70d6d5860c537b7633942e6c8
+          test "$(git rev-parse HEAD)" = "940503e5fa43c800c56f1b57eb7cfe4ab7b369d70d6d5860c537b7633942e6c8"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/g18-reforged-knight-art.mjs)" = e01441faa0d0903610de578a40cf71402f1cb67f62b7593b3ad42fe7a46c4615
+          test "$(git rev-parse HEAD:bridgebound/world-pins/g18-reforged-crossing.mjs)" = 8daca84057dccc327ef753cbbfa4c5100bd10a15a8991aeb3d44caba2c3be677
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = 5fb2c280ff7e2cc64367f4d58a019dcbb3525234fa3c12c470e3405d4bde3488
+          test "$(git rev-parse HEAD:src/core/g18-presentation-contract.mjs)" = edabac978bdc7e6aa5a4299a912da117a7c9964812e754554d9cf3a7e3bddbef
+          git diff --exit-code
+          test "$(git rev-parse 384aa8ce9a5457045a2dd6a4a24aef366037c664d846255d554cc384b5c695e6:experiments/three-lab/creature/g18-reforged-knight-art.mjs)" = 3a11feb63d937b0bdf7f99aee9fedf8740cd7475256f2e47e6c341fdba51f073
+          git show "384aa8ce9a5457045a2dd6a4a24aef366037c664d846255d554cc384b5c695e6:experiments/three-lab/creature/g18-reforged-knight-art.mjs" > "experiments/three-lab/creature/g18-reforged-knight-art.mjs"
+          test "$(git hash-object "experiments/three-lab/creature/g18-reforged-knight-art.mjs")" = 3a11feb63d937b0bdf7f99aee9fedf8740cd7475256f2e47e6c341fdba51f073
+          node --check "experiments/three-lab/creature/g18-reforged-knight-art.mjs"
+          test "$(git rev-parse 384aa8ce9a5457045a2dd6a4a24aef366037c664d846255d554cc384b5c695e6:bridgebound/g18-c-hero-scale-review.mjs)" = c6998edd62b507d5aa21a5d35cd8ced7c695d1dec88d2331bb0e76929ff3e130
+          git show "384aa8ce9a5457045a2dd6a4a24aef366037c664d846255d554cc384b5c695e6:bridgebound/g18-c-hero-scale-review.mjs" > "bridgebound/g18-c-hero-scale-review.mjs"
+          test "$(git hash-object "bridgebound/g18-c-hero-scale-review.mjs")" = c6998edd62b507d5aa21a5d35cd8ced7c695d1dec88d2331bb0e76929ff3e130
+          node --check "bridgebound/g18-c-hero-scale-review.mjs"
+          test "$(git rev-parse 384aa8ce9a5457045a2dd6a4a24aef366037c664d846255d554cc384b5c695e6:scripts/g18-c-hero-scale-review.mjs)" = 8ccf5ce9021eb6567a223a98416ed26789fe1d4d4960a2a761d96f8adf7a3fe4
+          git show "384aa8ce9a5457045a2dd6a4a24aef366037c664d846255d554cc384b5c695e6:scripts/g18-c-hero-scale-review.mjs" > "scripts/g18-c-hero-scale-review.mjs"
+          test "$(git hash-object "scripts/g18-c-hero-scale-review.mjs")" = 8ccf5ce9021eb6567a223a98416ed26789fe1d4d4960a2a761d96f8adf7a3fe4
+          node --check "scripts/g18-c-hero-scale-review.mjs"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: g18-c-lossless-knight-candidate
+          run-id: '49246254173'
+          github-token: ${{ github.token }}
+          path: bridgebound/g18-local-assets
+      - name: Verify exact asset
+        run: |
+          cd bridgebound/g18-local-assets
+          test "$(stat -c %s Knight.glb)" = 1055944
+          echo 'e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a  Knight.glb' | sha256sum -c -
+          echo 'ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629  LICENSE.txt' | sha256sum -c -
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/g18-c-hero-scale-review.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g18-c-hero-scale-review
+          path: g18-c-hero-scale-review/
+          if-no-files-found: warn
+          retention-days: 7
