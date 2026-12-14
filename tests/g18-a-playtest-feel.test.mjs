@@ -89,7 +89,7 @@ test('opening extension expires and control retains legacy rules',()=>{
 function trace(weapon,tuned,seed,manual){
   const run=make(weapon,tuned,seed);
   let cursor=0,firstDamage=null,firstPoint=null,interrupts=0,misses=0,damage=0,enemyContacts=0;
-  let retreatTicks=0;
+  let retreatTicks=0, maxAlong=0, positiveDisplacements=0, knockSamples=0;
   for(let n=0;n<7200;n++){
     const before=run.snapshot();
     if(before.status!=='running')break;
@@ -103,6 +103,16 @@ function trace(weapon,tuned,seed,manual){
     for(const e of events){
       assert.equal(e.eventId,++cursor);assert.equal(e.tick,after.tick);
       if(e.kind==='attackInterrupted')interrupts++;
+      if(tuned&&e.kind==='contact'&&e.sourceId===0&&e.result==='hit'){
+        const actor=after.creatures.find(a=>a.id===e.targetId);
+        if(actor?.species==='abyssCrawler'){
+          const along=(actor.position.x-e.targetPosition.x)*e.direction.x+
+            (actor.position.y-e.targetPosition.y)*e.direction.y;
+          maxAlong=Math.max(maxAlong,along);
+          if(along>1e-6)positiveDisplacements++;
+          if(along>1.1)knockSamples++;
+        }
+      }
       if(e.kind==='contact'&&e.targetId===0){
         enemyContacts++;damage+=e.hpDamage;
         if(e.hpDamage===0)misses++;
@@ -112,7 +122,7 @@ function trace(weapon,tuned,seed,manual){
     if(firstPoint===null&&after.earnedSkillPoints>0)firstPoint=after.tick;
   }
   const end=run.snapshot();
-  return {weapon,tuned,seed,manual,firstDamage,firstPoint,interrupts,misses,damage,enemyContacts,retreatTicks,hp:end.player.hp,xp:end.xp,status:end.status,tick:end.tick};
+  return {weapon,tuned,seed,manual,firstDamage,firstPoint,interrupts,misses,damage,enemyContacts,retreatTicks,maxAlong,positiveDisplacements,knockSamples,hp:end.player.hp,xp:end.xp,status:end.status,tick:end.tick};
 }
 test('paired deterministic opening and survival matrix',()=>{
   const rows=[];
@@ -125,6 +135,9 @@ test('paired deterministic opening and survival matrix',()=>{
   for(const row of rows.filter(r=>r.tuned&&!r.manual)){
     assert(row.firstDamage!==null,JSON.stringify(row)+'; auto trace must retain earned threat');
     assert(row.firstPoint!==null,JSON.stringify(row)+'; first earned point missing');
+    // Mirror the existing D fixed-seed observable displacement gate without
+    // requiring every contact (or every seed) to be unblocked by geometry.
+    if(row.seed===0)assert(row.knockSamples>0,JSON.stringify(row)+'; no observable hit displacement >1.1');
   }
 });
 
