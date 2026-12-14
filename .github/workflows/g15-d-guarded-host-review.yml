@@ -1,0 +1,77 @@
+name: G15 D actual A22 guarded host comparison
+on:
+  push:
+    branches: [dev/g15-d-guarded-host-review]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Exact checkout and approved C closure
+        shell: bash
+        run: |
+          case "${#GITHUB_SHA}" in
+            40) format=sha1 ;;
+            64) format=sha256 ;;
+            *) exit 1 ;;
+          esac
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" || git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 9f532066f07bd7094fa2c4b7907f871701e03191bbea6fb7069223b773e9a0ba
+          test "$(git rev-parse FETCH_HEAD)" = "9f532066f07bd7094fa2c4b7907f871701e03191bbea6fb7069223b773e9a0ba"
+          git diff --exit-code 9f532066f07bd7094fa2c4b7907f871701e03191bbea6fb7069223b773e9a0ba HEAD -- . ':(exclude).github/workflows/g15-d-guarded-host-review.yml' ':(exclude)bridgebound/GUARDED_HOST_REVIEW.md' ':(exclude)bridgebound/guarded-arena-host.mjs' ':(exclude)bridgebound/guarded-arena-review.html' ':(exclude)bridgebound/guarded-arena-review.mjs' ':(exclude)bridgebound/guarded-fatal-host.mjs' ':(exclude)bridgebound/guarded-host.fixture.mjs' ':(exclude)bridgebound/guarded-warrior-host.mjs' ':(exclude)scripts/g15-d-guarded-host-browser.mjs'
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 87c549c378b13ce4c219433687e79d25bdc2485d62035aaf4374ba34a086668d
+          test "$(git rev-parse FETCH_HEAD)" = "87c549c378b13ce4c219433687e79d25bdc2485d62035aaf4374ba34a086668d"
+          git diff --exit-code 87c549c378b13ce4c219433687e79d25bdc2485d62035aaf4374ba34a086668d HEAD -- . ':(exclude).github/workflows/g15-d-guarded-host-review.yml'
+          test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = "9de094e9eb4c962826254c47fe685db895c750b8ed848ed1ef1d06ea6a1c9cbe"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs)" = "4dd7a8aed9a16bbd8ead1afcbcfc8e47c9f7d9409564dd18e44d7df5e9df9d6a"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-warrior-gait.mjs)" = "62def27247767fead2e616226401e189ac0f7be1870ea21b4403f10ad5998bd4"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm ci --no-audit --no-fund
+      - name: Exact C actual rig and new D host acceptance
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-guarded-rig.fixture.mjs bridgebound/guarded-host.fixture.mjs
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Ensure review excluded from production
+        run: test ! -e dist/bridgebound/guarded-arena-review.html
+      - run: npx playwright install --with-deps chromium
+      - name: Build isolated paired host
+        shell: bash
+        run: |
+          cat > vite.guarded-review.config.mjs <<'EOF'
+          import {defineConfig} from 'vite';
+          export default defineConfig({base:'./',build:{outDir:'dist-guarded-review',emptyOutDir:true,rollupOptions:{input:{review:'bridgebound/guarded-arena-review.html'}}}});
+          EOF
+          npx vite build --config vite.guarded-review.config.mjs
+          test -f dist-guarded-review/bridgebound/guarded-arena-review.html
+          test ! -e dist-guarded-review/index.html
+      - name: Actual paired WebGL live controls
+        shell: bash
+        run: |
+          python3 -m http.server 4174 --bind 127.0.0.1 --directory dist-guarded-review > /tmp/guarded-host.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:4174/bridgebound/guarded-arena-review.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4174/bridgebound/guarded-arena-review.html >/dev/null
+          node scripts/g15-d-guarded-host-browser.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bridgebound-guarded-host-review
+          path: dist-guarded-review/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g15-guarded-host-captures
+          path: artifacts/g15-guarded-host/
+          if-no-files-found: warn
