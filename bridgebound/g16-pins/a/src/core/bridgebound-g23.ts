@@ -1,4 +1,5 @@
 // G23 optional route, earned ultimate and legendary draft. Simulation only.
+import {saveRecord,saveInt,saveBool,saveEnum} from './bridgebound-checkpoint.ts';
 import type {Vec,BattlefieldBounds} from './feasibility.ts';
 import type {WeaponId} from './bridgebound-weapon-roster.ts';
 export const G23_ROUTES=Object.freeze({
@@ -69,6 +70,11 @@ export class G23Identity{
  choose(id:G23Legend,emit:(e:G23Event)=>void){
   if(!this.offered||this.legend||!Object.hasOwn(G23_LEGENDS,id))return false;
   this.legend=id;emit({kind:'g23LegendChosen',legend:id});return true;
+ }
+ checkpoint(){return {charge:this.charge,legend:this.legend,offered:this.offered};}
+ restore(value:unknown,xp:number){
+  const s=saveRecord(value,'ultimate');this.charge=saveInt(s.charge,0,100);this.legend=s.legend===null?null:saveEnum(s.legend,Object.keys(G23_LEGENDS) as G23Legend[]);this.offered=saveBool(s.offered);
+  if((this.legend||this.offered)&&xp<legendXp||this.legend&&!this.offered)throw new RangeError('Invalid checkpoint legendary');
  }
  snapshot(tick:number,p:Vec,b:BattlefieldBounds,active:boolean){
   return {profile:'g23' as const,route:{id:this.route,...G23_ROUTES[this.route]},zones:this.zones(b),inside:this.inside(p,b),
