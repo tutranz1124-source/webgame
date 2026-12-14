@@ -57,8 +57,8 @@ export function solveArsenalGrips(intent,posture,{offset=[0,0,0]}={}){
 // Exact rank-one intent -> observed movement -> posed shoulders -> coupled
 // fixed-length arms and existing bounded feet. C still owns wrist roll,
 // geometry and actual clearance; orientation is the requested art basis.
-export function sampleArsenalKinematics(previous,{snapshot,roster,rules,joints,anchors,idleHeading=0,reduced=false,reactionState=null,scale=1,world=Infinity}={}){
- const intent=sampleArsenalGripIntent(snapshot,roster,{idleHeading,reduced});
+export function sampleArsenalKinematics(previous,{snapshot,roster,rules,joints,anchors,idleHeading=0,reduced=false,reactionState=null,scale=1,world=Infinity,skillChoreography=false}={}){
+ const intent=sampleArsenalGripIntent(snapshot,roster,{idleHeading,reduced,skillChoreography});
  if(!intent||rules?.mode!=='bridgebound'||rules.version!==1||!Number.isFinite(rules.tickSeconds)||rules.tickSeconds<=0||!Number.isFinite(scale)||scale<=0)return null;
  const {runId,tick,weaponId}=intent,{x,y:z}=snapshot.player.position;
  const old=previous?.runId===runId&&previous.weaponId===weaponId&&tick>=previous.tick&&tick-previous.tick<=1?previous:null;
