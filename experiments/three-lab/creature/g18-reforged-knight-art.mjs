@@ -1,0 +1,80 @@
+// C art only. Caller owns lifetime and authoritative placement; no animation or hit logic.
+import * as THREE from 'three';
+export const KNIGHT_ART_SOURCE=Object.freeze({ref:'672074b73ba276876a19e8816ecdc5241817ab47',sha256:'60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168',bytes:3659532,clips:76,bones:41});
+const weapons=['warGauntlets','dualBlades','claws'];
+const props=['1H_Sword_Offhand','Badge_Shield','Rectangle_Shield','Round_Shield','Spike_Shield','1H_Sword','2H_Sword'];
+function visibleBounds(root){
+ root.updateWorldMatrix(true,true);const b=new THREE.Box3();
+ root.traverseVisible(o=>{if(!o.isMesh)return;if(o.isSkinnedMesh){o.computeBoundingBox();b.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld));}else{if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();b.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));}});
+ if(b.isEmpty()||!Number.isFinite(b.max.y-b.min.y))throw Error('Empty art envelope');
+ return b;
+}
+function socket(root,name){const decoded=THREE.PropertyBinding.sanitizeNodeName(name),matches=[];root.traverse(o=>{if(o.isBone&&o.name===decoded)matches.push(o);});if(matches.length!==1)throw Error('Knight socket missing or ambiguous: '+name+' (decoded '+decoded+')');return matches[0];}
+function propFrame(slot,prop){
+ // Grip axis derived from the actual source sword mesh envelope in socket space.
+ slot.updateWorldMatrix(true,true);const inverse=slot.matrixWorld.clone().invert(),local=new THREE.Box3(),v=new THREE.Vector3();
+ prop.traverse(o=>{if(!o.isMesh)return;const p=o.geometry.getAttribute('position'),m=inverse.clone().multiply(o.matrixWorld);for(let i=0;i<p.count;i++)local.expandByPoint(v.fromBufferAttribute(p,i).applyMatrix4(m));});
+ if(local.isEmpty())throw Error('Missing source prop geometry');
+ const size=local.getSize(new THREE.Vector3()),center=local.getCenter(new THREE.Vector3());
+ const axes=['x','y','z'].sort((a,b)=>size[b]-size[a]),axis=axes[0],length=size[axis];if(!Number.isFinite(length)||length<1e-5)throw Error('Invalid sword reference envelope');
+ const direction=new THREE.Vector3();direction[axis]=center[axis]<0?-1:1;
+ return {length,direction};
+}
+export function decorateReforgedKnight(root,fallbackRoot,weaponId){
+ if(!weapons.includes(weaponId))throw RangeError('Unknown starter art');
+ // Normalize in actor-local space; reject transformed parents instead of silently mixing spaces.
+ if(root.parent)throw Error('Decorate detached Knight clone before attaching to actor');
+ const owned=[],generated=[],restore=[],originalScale=root.scale.clone(),originalPosition=root.position.clone();let disposed=false;
+ const own=x=>(owned.push(x),x);
+ function dispose(){if(disposed)return;disposed=true;for(const g of generated)g.removeFromParent();for(const undo of restore.reverse())undo();root.scale.copy(originalScale);root.position.copy(originalPosition);for(const o of owned.reverse())o.dispose();}
+ try{
+  const left=socket(root,'handslot.l'),right=socket(root,'handslot.r');
+  const sourceL=root.getObjectByName('1H_Sword_Offhand'),sourceR=root.getObjectByName('1H_Sword');
+  if(!sourceL||!sourceR)throw Error('Missing source sword references');
+  const frames=[propFrame(left,sourceL),propFrame(right,sourceR)];
+  for(const name of props){const node=root.getObjectByName(name);if(!node)throw Error('Missing pinned prop '+name);const old=node.visible;restore.push(()=>{node.visible=old;});node.visible=false;}
+  // Preserve embedded palette and texture. Clone per-lease materials, never mutate cache-owned originals.
+  root.traverseVisible(o=>{if(!o.isMesh||!o.material)return;const old=o.material;
+   const tint=m=>{const n=own(m.clone());if(n.color)n.color.multiplyScalar(.79);if('roughness'in n)n.roughness=.78;return n;};
+   o.material=Array.isArray(old)?old.map(tint):tint(old);restore.push(()=>{o.material=old;});
+  });
+  const body=visibleBounds(root),fallback=visibleBounds(fallbackRoot),height=fallback.max.y-fallback.min.y,sourceHeight=body.max.y-body.min.y;
+  if(!(height>0&&sourceHeight>0))throw Error('Invalid body normalization');
+  root.scale.multiplyScalar(height/sourceHeight);root.updateWorldMatrix(true,true);
+  const grounded=visibleBounds(root);root.position.y-=grounded.min.y;root.updateWorldMatrix(true,true);
+  const metal=own(new THREE.MeshStandardMaterial({color:0x3f5361,metalness:.74,roughness:.38}));
+  const edge=own(new THREE.MeshStandardMaterial({color:0xa9c1c9,metalness:.83,roughness:.27}));
+  const brass=own(new THREE.MeshStandardMaterial({color:0x9b673d,metalness:.68,roughness:.44}));
+  const dark=own(new THREE.MeshStandardMaterial({color:0x241e24,metalness:.22,roughness:.86}));
+  const accent=own(new THREE.MeshStandardMaterial({color:weaponId==='claws'?0x923c48:weaponId==='dualBlades'?0x557b8b:0xa86832,roughness:.48,metalness:.52}));
+  function mesh(g,geometry,mat,x,y,z){const m=new THREE.Mesh(own(geometry),mat);m.position.set(x,y,z);g.add(m);return m;}
+  function box(g,w,h,d,mat,x,y,z){return mesh(g,new THREE.BoxGeometry(w,h,d),mat,x,y,z);}
+  function blade(g,x,y,z,w,h,d,mat,bend=0){
+   const s=new THREE.Shape();s.moveTo(-w/2,0);s.lineTo(w/2,0);s.lineTo(w*.42,h*.67);s.lineTo(bend,h);s.lineTo(-w*.46,h*.67);s.closePath();
+   return mesh(g,new THREE.ExtrudeGeometry(s,{depth:d,bevelEnabled:true,bevelSize:d*.17,bevelThickness:d*.16,bevelSegments:1,steps:1,curveSegments:1}),mat,x,y,z-d/2);
+  }
+  for(const [i,slot] of [left,right].entries()){
+   const {length:L,direction}=frames[i],g=new THREE.Group();g.name='reforged-'+weaponId+'-'+(i?'right':'left');g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction);slot.add(g);generated.push(g);
+   if(weaponId==='warGauntlets'){
+    mesh(g,new THREE.CylinderGeometry(L*.12,L*.145,L*.19,8),dark,0,-L*.07,0);
+    mesh(g,new THREE.CylinderGeometry(L*.16,L*.14,L*.075,8),brass,0,-L*.10,0);
+    box(g,L*.28,L*.24,L*.23,metal,0,L*.07,0);
+    for(let k=-1;k<=1;k++)box(g,L*.073,L*.07,L*.25,edge,k*L*.09,L*.205,0);
+    box(g,L*.12,L*.12,L*.245,accent,0,L*.06,0);
+   }else if(weaponId==='dualBlades'){
+    // Reuse actual KayKit grip orientation with an original forged blade silhouette.
+    mesh(g,new THREE.CylinderGeometry(L*.038,L*.038,L*.21,8),dark,0,-L*.07,0);
+    box(g,L*.24,L*.055,L*.075,brass,0,L*.065,0);
+    blade(g,0,L*.09,0,L*.15,L*.76,L*.045,edge,i?L*.022:-L*.022);
+    box(g,L*.045,L*.51,L*.051,accent,0,L*.35,0);
+    mesh(g,new THREE.SphereGeometry(L*.06,8,5),brass,0,-L*.19,0);
+   }else{
+    mesh(g,new THREE.CylinderGeometry(L*.12,L*.15,L*.20,8),dark,0,-L*.065,0);
+    box(g,L*.28,L*.17,L*.20,metal,0,L*.09,0);
+    box(g,L*.24,L*.05,L*.22,accent,0,L*.15,0);
+    for(let k=-1;k<=1;k++)blade(g,k*L*.095,L*.15,0,L*.055,L*(k===0?.36:.30),L*.045,edge,k*L*.018);
+   }
+  }
+  return Object.freeze({weaponId,root,dispose,diagnostics:()=>({bodyHeight:height,sourceHeight,scale:height/sourceHeight,sourceSockets:['handslot.l','handslot.r'],weaponMeshes:generated.reduce((n,g)=>n+g.children.length,0),stockPropsHidden:props.every(p=>!root.getObjectByName(p).visible),disposed})});
+ }catch(e){dispose();throw e;}
+}

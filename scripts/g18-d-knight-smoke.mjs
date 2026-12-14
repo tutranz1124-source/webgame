@@ -16,4 +16,14 @@ try{
  for(const [id,data] of Object.entries(images))await writeFile('g18-d-evidence/'+id+'.png',Buffer.from(data.split(',')[1],'base64'));
  await writeFile('g18-d-evidence/report.json',JSON.stringify(report,null,2));
  console.log('G18_D_SKINNED_SMOKE '+JSON.stringify(report));
+ const playable=await browser.newPage({viewport:{width:1100,height:800}});playable.on('pageerror',e=>errors.push(String(e)));
+ await playable.goto('http://127.0.0.1:4178/bridgebound/g18-reforged-review.html');
+ await playable.locator('#start').click({timeout:30000});
+ await playable.waitForFunction(()=>{try{const r=JSON.parse(document.querySelector('#telemetry').textContent);return r.tick>=60&&r.visual.warrior.skinned.active;}catch{return false;}},{},{timeout:30000});
+ await playable.screenshot({path:'g18-d-evidence/playable.png'});
+ await playable.locator('#pause').click();
+ await playable.locator('#starter').selectOption('dualBlades');await playable.locator('#retry').click();
+ await playable.waitForFunction(()=>{try{const r=JSON.parse(document.querySelector('#telemetry').textContent);return r.weaponId==='dualBlades'&&r.tick>=60&&r.visual.warrior.skinned.active;}catch{return false;}},{},{timeout:30000});
+ await playable.screenshot({path:'g18-d-evidence/playable-dual.png'});
+ if(errors.length)throw Error(errors.join('\n'));
 }finally{await browser?.close();server.kill();}

@@ -4,6 +4,7 @@ import {createPinnedKnightCache} from './g18-knight-cache.mjs';
 import {createSkinnedHeroDecorator} from './g18-skinned-hero.mjs';
 import {createThreeStarterReview,earnedStarterIntent} from './g16-three-starter.mjs';
 import {createG16Run} from './g16-diagnostic.mjs';
+import {reforgedHostOptions} from './g18-reforged-host.mjs';
 import {createReforgedImpacts} from './g18-impact-vfx.mjs';
 import {feelFirstCamera} from './g17-feel-camera.mjs';
 const assert=(v,m)=>{if(!v)throw Error(m);};
@@ -25,11 +26,11 @@ function normalize(root,fallback){
  root.scale.multiplyScalar(h/n);root.updateWorldMatrix(true,true);
  const b=new THREE.Box3().setFromObject(root);root.position.y-=b.min.y;
 }
-const decorator=createSkinnedHeroDecorator({cache,createDriver:makeDriver,normalize});
+const candidate=reforgedHostOptions(cache);
 function sceneFor(){const s=new THREE.Scene();s.background=new THREE.Color(0x19202b);s.add(new THREE.HemisphereLight(0xd6eaff,0x574239,2.0));const light=new THREE.DirectionalLight(0xffe7ce,2.4);light.position.set(100,180,60);s.add(light);return s;}
 function draw(host,scene){const s=host.snapshot(),f=feelFirstCamera(null,s,camera.aspect,s.bounds,'default');camera.position.set(...f.position);camera.lookAt(...f.target);camera.updateMatrixWorld(true);renderer.render(scene,camera);}
 function bone(lease){const result=lease.bones.get('upperleg.l');assert(result?.isBone,'bone missing');return result;}
-function run(weaponId,heroDecorator){const opts={weaponId,profile:'g17OpenCrossing',runId:'g18-d-smoke-'+weaponId,seed:0};const scene=sceneFor(),host=createThreeStarterReview(THREE,scene,{...opts,heroDecorator}),control=createG16Run(opts);return {scene,host,control};}
+function run(weaponId,hostOptions){const opts={weaponId,profile:'g17OpenCrossing',runId:'g18-d-smoke-'+weaponId,seed:0};const scene=sceneFor(),host=createThreeStarterReview(THREE,scene,{...opts,...hostOptions}),control=createG16Run(opts);return {scene,host,control};}
 window.g18Smoke=async()=>{
  await Promise.all([cache.load(),cache.load()]);
  const a=cache.acquire(),b=cache.acquire();
@@ -41,23 +42,23 @@ window.g18Smoke=async()=>{
  a.release();b.release();assert(cache.diagnostics().active===0,'lease leak');
  const results=[];
  for(const id of ['warGauntlets','dualBlades','claws']){
-  const {scene,host,control}=run(id,decorator);activeHost=host;activeScene=scene;
+  const {scene,host,control}=run(id,candidate);activeHost=host;activeScene=scene;
   same(host.snapshot(),control.snapshot(),'initial parity');
   assert(host.diagnostics().visual.warrior.skinned.active,'skinned not active at initial tick');
   const group=scene.getObjectByName('g18-skinned-hero');
   let meshCount=0;group.traverse(o=>{if(o.isSkinnedMesh)meshCount++;});assert(meshCount>0,'no actual skinned mesh');
   const fx=createReforgedImpacts(THREE,scene);fx.update(host.snapshot(),[]);
-  let hits=0,frames=0;const start=performance.now(),moves=[{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}];
+  const clips=new Set();let hits=0,frames=0;const start=performance.now(),moves=[{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}];
   for(let i=0;i<600;i++){
    const intent={autoEngage:i>=240,...(i<240?{movement:moves[Math.floor(i/60)]}:{}),...earnedStarterIntent(host.snapshot())};
    const actual=host.step(intent),expected=control.step(intent);same(actual,expected,'event parity '+id+' '+i);same(host.snapshot(),control.snapshot(),'snapshot parity '+id+' '+i);
-   assert(host.diagnostics().visual.warrior.skinned.active,'fallback unexpectedly active');fx.update(host.snapshot(),actual);
+   assert(host.diagnostics().visual.warrior.skinned.active,'fallback unexpectedly active');fx.update(host.snapshot(),actual);const d=host.diagnostics().visual.warrior.skinned;assert(d.driver?.clip&&d.art?.stockPropsHidden,'missing integrated skeletal driver or art');clips.add(d.driver.clip);
    hits+=actual.filter(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0).length;
    if(i%4===0){draw(host,scene);frames++;if(id==='warGauntlets')await new Promise(requestAnimationFrame);}
   }
   draw(host,scene);
   assert(renderer.info.render.calls>0,'no WebGL submissions');
-  results.push({weaponId:id,tick:host.snapshot().tick,hp:host.snapshot().player.hp,xp:host.snapshot().xp,hits,meshCount,frames,vfx:fx.diagnostics(),elapsedMs:performance.now()-start,drawCalls:renderer.info.render.calls});
+  assert(clips.size>1,'no animation transitions '+id);results.push({clips:[...clips],weaponId:id,tick:host.snapshot().tick,hp:host.snapshot().player.hp,xp:host.snapshot().xp,hits,meshCount,frames,vfx:fx.diagnostics(),elapsedMs:performance.now()-start,drawCalls:renderer.info.render.calls});
   window.g18LastImage=renderer.domElement.toDataURL('image/png');
   // Let the harness collect screenshots for each weapon.
   window.g18Images??={};window.g18Images[id]=window.g18LastImage;
@@ -65,8 +66,8 @@ window.g18Smoke=async()=>{
  }
  const broken=createPinnedKnightCache({url:new URL('./g18-local-assets/Knight.glb',import.meta.url),fetcher:async()=>new Response('',{status:404})});
  await broken.load().then(()=>{throw Error('broken load accepted');},()=>{});
- const {host,scene}=run('warGauntlets',createSkinnedHeroDecorator({cache:broken,createDriver:makeDriver,normalize}));
+ const {host,scene}=run('warGauntlets',{heroDecorator:createSkinnedHeroDecorator({cache:broken,createDriver:makeDriver,normalize})});
  assert(!host.diagnostics().visual.warrior.skinned.active,'fallback not selected');host.step({autoEngage:true});draw(host,scene);host.dispose();broken.dispose();
  const lease=cache.acquire();cache.dispose();assert(cache.diagnostics().active===1,'active lease lost during close');lease.release();assert(cache.diagnostics().active===0,'deferred disposal leak');
- renderer.dispose();return {results,webgl2:renderer.capabilities.isWebGL2,scope:'loader and visual adapter smoke; Idle only, not final B/C choreography'};
+ renderer.dispose();return {results,webgl2:renderer.capabilities.isWebGL2,scope:'integrated exact A/B/C candidate; technical smoke, not final artistic acceptance'};
 };
