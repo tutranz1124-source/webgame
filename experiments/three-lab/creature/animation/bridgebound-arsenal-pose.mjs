@@ -77,17 +77,25 @@ function chain(key){
  }
  return pts;
 }
-export function sampleArsenalGripIntent(snapshot,roster,{idleHeading=0,reduced=false,skillChoreography=false,gripRefinement=false,g16SkillVariants=null}={}){
+export function sampleArsenalGripIntent(snapshot,roster,{idleHeading=0,reduced=false,skillChoreography=false,gripRefinement=false,g16SkillVariants=null,contactAlignment=false}={}){
  if(snapshot?.mode!=='bridgebound'||snapshot.version!==1||snapshot.status!=='running'||typeof snapshot.runId!=='string'||
- !Number.isSafeInteger(snapshot.tick)||snapshot.tick<0||!finitePoint(snapshot.player?.position)||!Number.isFinite(idleHeading)||typeof reduced!=='boolean'||typeof skillChoreography!=='boolean'||typeof gripRefinement!=='boolean'||
+ !Number.isSafeInteger(snapshot.tick)||snapshot.tick<0||!finitePoint(snapshot.player?.position)||!Number.isFinite(idleHeading)||typeof reduced!=='boolean'||typeof skillChoreography!=='boolean'||typeof gripRefinement!=='boolean'||typeof contactAlignment!=='boolean'||
  !Object.hasOwn(profiles,snapshot.weaponId)||!roster||!Object.hasOwn(roster,snapshot.weaponId))return null;
  const p=profiles[snapshot.weaponId],w=roster[snapshot.weaponId];
  if(w.id!==snapshot.weaponId||w.attackId!==p.id||![w.windup,w.followThrough,w.duration].every(Number.isSafeInteger)||w.windup<2||w.followThrough<1||w.duration<=w.windup+w.followThrough+1)return null;
  if(g16SkillVariants!==null&&(!renaissanceContract(snapshot)||!skillChoreography||!Array.isArray(g16SkillVariants)))return null;
+ if(contactAlignment&&(!gripRefinement||!renaissanceContract(snapshot)||!['warhammer','chainWhip'].includes(snapshot.weaponId)))return null;
  const q=sampleWindow(snapshot,w,skillChoreography,g16SkillVariants);if(!q)return null;
  // Second claw rake mirrors the active-side bias; second spear thrust uses a
  // tighter retraction and a slightly longer extension, same rigid axis.
- const authored=gripRefinement&&snapshot.weaponId==='warhammer'?[[0,37,11,-1.2,.5],[0,47,3,-1.3,1.1],[0,34,18,-1.4,-.35],[0,32,13,-1.6,-.55]]:p.keys;
+ // Opt-in G16 directional choreography. Center the long striking axis
+ // near the committed forward heading, not a receipt-dependent target.
+ // The sweep still traverses anticipation/contact/follow-through keys.
+ const authored=contactAlignment&&snapshot.weaponId==='warhammer'?
+  [[0,37,11,-1.2,.5],[0,47,3,-1.3,1.1],[0,34,19,-.32,-.30],[0,32,13,1.15,-.55]]:
+  contactAlignment&&snapshot.weaponId==='chainWhip'?
+  [[13,33,10,.8,.3,-13,34,10,0,0],[19,39,1,2.1,.45,-13,36,11,0,0],[9,36,22,0,.05,-12,35,12,0,0],[6,31,13,-1.8,-.15,-13,34,10,0,0]]:
+  gripRefinement&&snapshot.weaponId==='warhammer'?[[0,37,11,-1.2,.5],[0,47,3,-1.3,1.1],[0,34,18,-1.4,-.35],[0,32,13,-1.6,-.55]]:p.keys;
  const keys=q.windowId===1?authored.map((v,i)=>{
   if(i===0)return v;
   if(snapshot.weaponId==='claws')return [-v[5],v[6],v[7],-v[8],v[9],-v[0],v[1],v[2],-v[3],v[4]];
