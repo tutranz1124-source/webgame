@@ -31,7 +31,8 @@ async function totalBytes(dir){
 }
 async function launchBuild(build){
  build.origin='http://127.0.0.1:'+build.port;
- servers.push(spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--config','vite.g18.config.mjs','--outDir',build.dir,'--host','127.0.0.1','--port',String(build.port),'--strictPort'],{stdio:'inherit'}));
+ // Both immutable output directories are served concurrently from one checkout.
+ servers.push(spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--config','vite.g18.config.mjs','--outDir',build.dir,'--host','127.0.0.1','--port',String(build.port),'--strictPort','--bypass-lock'],{stdio:'inherit'}));
  for(let i=0;i<100;i++){
   try{if((await fetch(build.origin+route)).ok)return;}catch{}
   await new Promise(r=>setTimeout(r,200));
