@@ -1,0 +1,100 @@
+name: G16 user-authorized verified playtest staging
+on:
+  push:
+    branches: [release/g16-user-playtest-source]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OLD_PAGES: '242885cdd7072150c9cc71ee1678cb95056eb5dce17b132b7cc433e19e5175b0'
+      EXACT_SOURCE: 'db88540c2d23118a612e66e0beae027573472203adc476d925743291036b929b'
+      PACKAGE_SHA: '8b0aee4eab19cd0082aaa84a797eec2e517496a0e2048e29d721a98dcb6e386e'
+    steps:
+      - name: Verify exact successful integrated G16 run and package
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,subprocess,os
+          repo=os.environ['GITHUB_REPOSITORY']
+          def api(path): return json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/{path}']))
+          run=49209723358
+          sha=os.environ['EXACT_SOURCE']
+          r=api(f'actions/runs/{run}')
+          assert r['head_sha']==sha and r['status']=='completed' and r['conclusion']=='success',r
+          req={'Exact checkout and isolated owner pins','Stage exact additional B/C review-only starter closure','Native actual 300 active seconds and baseline control','Run npm run typecheck','Run npm run build','Production exclusion','Isolated actual G16 package','Actual WebGL and first real blessing'}
+          assert any(j['conclusion']=='success' and req<=set(s['name'] for s in j['steps'] if s['conclusion']=='success') for j in api(f'actions/runs/{run}/jobs')['jobs'])
+          a=api('actions/artifacts/16715994932')
+          assert a['name']=='bridgebound-g16-actual-diagnostic' and not a['expired'] and a['digest']=='sha256:'+os.environ['PACKAGE_SHA'] and a['workflow_run']['id']==run and a['workflow_run']['head_sha']==sha,a
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16715994932/zip" > "$RUNNER_TEMP/g16.zip"
+          printf '%s  %s\n' "$PACKAGE_SHA" "$RUNNER_TEMP/g16.zip" | sha256sum -c -
+      - name: Assemble G16 alongside immutable prior previews
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin refs/heads/gh-pages
+          test "$(git rev-parse FETCH_HEAD)" = "$OLD_PAGES"
+          git checkout --detach FETCH_HEAD
+          test -f legacy.html
+          test -f playtest/p2/bridgebound/simulation-review.html
+          test -f playtest/mixed/bridgebound/mixed-arena-review.html
+          test ! -e playtest/g16
+          python3 - <<'PY'
+          import zipfile,pathlib,os,stat
+          dest=pathlib.Path('playtest/g16')
+          with zipfile.ZipFile(pathlib.Path(os.environ['RUNNER_TEMP'])/'g16.zip') as z:
+              assert z.testzip() is None
+              seen=set()
+              for i in z.infolist():
+                  p=pathlib.PurePosixPath(i.filename)
+                  assert not p.is_absolute() and '..' not in p.parts and not stat.S_ISLNK(i.external_attr>>16)
+                  assert str(p) not in seen
+                  seen.add(str(p))
+              z.extractall(dest)
+          assert (dest/'bridgebound/g16-diagnostic-review.html').is_file()
+          assert list((dest/'assets').glob('*.js'))
+          assert not (dest/'index.html').exists()
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('index.html')
+          old=p.read_text()
+          assert '<header>' in old and '</header>' in old and 'G15 / DEVELOPMENT PLAYTEST' in old
+          old=old.replace('G15 / DEVELOPMENT PLAYTEST','G16 / COMBAT RENAISSANCE PLAYTEST',1)
+          old=old.replace('Choose a verified combat preview. Hold the bridge, master your gauntlets and awaken Fire or Earth.','Grand Crossing is open: wider arena, improved melee spacing, periodic blessings and three playable starters.',1)
+          card='<section><h2>G16 — Grand Crossing</h2><p>Latest tested integrated preview: 480 × 200 arena, War Gauntlets / Dual Blades / Claws, combat recovery, 25-second Bridge Blessings, skills and run summary. Other weapons and Guardian still under review.</p><a href="./playtest/g16/bridgebound/g16-diagnostic-review.html">Play G16 — Combat Renaissance</a></section>'
+          old=old.replace('</header>','</header>'+card,1).replace('01 — Main playtest','G15 — Previous main playtest').replace('02 — Stoneback encounter','G15 — Previous Stoneback encounter').replace('Five additional weapons and final guardian remain under development.','Three additional weapons and the final Guardian host remain under development.')
+          p.write_text(old)
+          v=Path('VERSION.txt')
+          prior=v.read_text()
+          v.write_text('G16 BRIDGEBOUND integrated three-starter personal playtest\nSource: '+__import__('os').environ['EXACT_SOURCE']+'\nCI: 49209723358\nArtifact: 16715994932\nSHA256: '+__import__('os').environ['PACKAGE_SHA']+'\nParent Pages: '+__import__('os').environ['OLD_PAGES']+'\nStaging CI: '+__import__('os').environ['GITHUB_RUN_ID']+'\n\n'+prior)
+          PY
+          git add -A
+          git diff --cached --check -- index.html VERSION.txt
+          python3 - <<'PY'
+          import subprocess
+          paths=subprocess.check_output(['git','diff','--cached','--name-only'],text=True).splitlines()
+          assert all(p in ('index.html','VERSION.txt') or p.startswith('playtest/g16/') for p in paths),paths
+          assert 'index.html' in paths and 'VERSION.txt' in paths
+          PY
+          test -f .nojekyll
+      - name: Stage verified Pages tree without promotion
+        shell: bash
+        run: |
+          set -euo pipefail
+          tree=$(git write-tree)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          commit=$(printf 'deploy: stage G16 integrated three-starter playtest\n' | git commit-tree "$tree" -p "$OLD_PAGES")
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" push origin "$commit:refs/heads/release/g16-user-pages-preview"
+          echo "Staged $commit"
