@@ -2,10 +2,6 @@
 import * as THREE from 'three';
 import {createPinnedKnightCache} from './g18-knight-cache.mjs';
 import {reforgedHostOptions} from './g18-reforged-host.mjs';
-import {createSkinnedHeroDecorator} from './g18-skinned-hero.mjs';
-import {createReforgedKnightDriver} from '../experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs';
-import {decorateReforgedKnight} from '../experiments/three-lab/creature/g18-reforged-knight-art.mjs';
-import {buildReforgedHostFrame} from '../src/core/g18-presentation-host.mjs';
 import {createThreeStarterReview,earnedStarterIntent} from './g16-three-starter.mjs';
 import {createG16Run} from './g16-diagnostic.mjs';
 import {feelFirstCamera} from './g17-feel-camera.mjs';
@@ -81,12 +77,11 @@ window.g18CContact=async(bodyScale=1)=>{
   for(const id of ['warGauntlets','dualBlades','claws']){
    const scene=new THREE.Scene();scene.background=new THREE.Color(0x19202b);scene.add(new THREE.HemisphereLight(0xd6eaff,0x574239,2));const light=new THREE.DirectionalLight(0xffe7ce,2.4);light.position.set(100,180,60);scene.add(light);
    const opts={weaponId:id,profile:'g17OpenCrossing',runId:'g18-c-contact-'+id,seed:0};
-   const adapter=reforgedHostOptions(cache);
-   if(bodyScale!==1)adapter.heroDecorator=createSkinnedHeroDecorator({cache,createDriver:lease=>createReforgedKnightDriver(lease,{grounding:true}),normalize:(root,fallback,weapon)=>decorateReforgedKnight(root,fallback,weapon,{bodyScale}),createFrame:buildReforgedHostFrame});
+   const adapter=reforgedHostOptions(cache,{heroScale:bodyScale});
    const host=createThreeStarterReview(THREE,scene,{...opts,...adapter}),control=createG16Run(opts);
    try{
     const group=scene.getObjectByName('g18-skinned-hero'),deck=scene.getObjectByName('grand-crossing-surface');
-    assert(group?.visible&&deck,'actual hero/deck missing');scene.updateMatrixWorld(true);
+    assert(group?.visible&&deck,'actual hero/deck missing');assert(group.scale.toArray().every(x=>Math.abs(x-bodyScale)<1e-10),'actual group scale mismatch');scene.updateMatrixWorld(true);
     const floorY=new THREE.Box3().setFromObject(deck).max.y;assert(Number.isFinite(floorY),'invalid floor');
     const selected=selectors(group),held=sides.map((side,i)=>{const g=group.getObjectByName('reforged-'+id+'-'+(i?'right':'left'));assert(g?.parent?.isBone,'weapon socket missing '+side);return g;});
     const worstSoleTicks={warGauntlets:[2095,2251],dualBlades:[2665,1993,6061],claws:[3877,4495,3445]}[id];
@@ -98,7 +93,7 @@ window.g18CContact=async(bodyScale=1)=>{
      const intent={autoEngage:i>=240,...(i<240?{movement:moves[Math.floor(i/60)]}:{}),...earnedStarterIntent(before)};
      const events=host.step(intent);same(events,control.step(intent),'event parity '+id+' '+i);
      const s=host.snapshot();same(s,control.snapshot(),'snapshot parity '+id+' '+i);
-     const d=host.diagnostics().visual.warrior.skinned;assert(d.active&&d.frameTick===s.tick&&d.art?.stockPropsHidden&&d.art.bodyScale===bodyScale,'inactive exact art '+id);
+     const d=host.diagnostics().visual.warrior.skinned;assert(d.active&&d.frameTick===s.tick&&d.art?.stockPropsHidden&&d.visualScale===bodyScale,'inactive exact art '+id);
      const positive=events.filter(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0);
      if(i%6!==0&&!positive.length)continue;
      scene.updateMatrixWorld(true);samples++;
@@ -130,7 +125,7 @@ window.g18CContact=async(bodyScale=1)=>{
      }
     }
     assert(contacts.length===94&&contacts.some(x=>x.result==='fatal')&&samples>=1200&&Object.keys(byPose).length>1,'insufficient coverage '+id);
-    reports.push({weaponId:id,ticks:7200,samples,bodyHeight:host.diagnostics().visual.warrior.skinned.art.bodyHeight,floorY,vertices:Object.fromEntries(Object.entries(selected).map(([k,a])=>[k,a.length])),byPose,contacts});
+    reports.push({weaponId:id,ticks:7200,samples,bodyHeight:host.diagnostics().visual.warrior.skinned.art.bodyHeight*group.scale.y,floorY,vertices:Object.fromEntries(Object.entries(selected).map(([k,a])=>[k,a.length])),byPose,contacts});
    }finally{host.dispose();}
    assert(cache.diagnostics().active===0,'lease leak '+id);
   }
