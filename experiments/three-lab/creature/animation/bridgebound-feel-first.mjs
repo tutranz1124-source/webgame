@@ -34,9 +34,9 @@ const boxer=[
  {strike:zero(),guard:zero(),body:zero()},
  {strike:[-.055,.025,-.09],guard:[-.025,.11,-.045],body:[-.6,.025,.045]}
 ];
-export function feelFirstBoxer(cue,{phase,progress,hand,reduced=false}){
+export function feelFirstBoxer(cue,{phase,progress,hand,reduced=false,variant='standard'}){
  const edge={guard:[0,0],windup:[0,1],contact:[1,2],'follow-through':[2,3],recovery:[3,0]}[phase],u=smooth(progress);
- const [a,b]=edge.map(i=>boxer[i]),sign=hand==='right'?1:-1,i=hand==='right'?0:1,j=1-i,gain=reduced?.35:1;
+ const [a,b]=edge.map(i=>variant==='followup'&&i===1?{...boxer[i],strike:[.015,.04,.05],body:[-.35,.015,-.015]}:boxer[i]),sign=hand==='right'?1:-1,i=hand==='right'?0:1,j=1-i,gain=reduced?.35:1;
  const strike=mix(a.strike,b.strike,u),guard=mix(a.guard,b.guard,u),body=mix(a.body,b.body,u);
  // Symmetric neutral guard independent of the upcoming hand.
  if(phase==='guard'||phase==='windup'&&progress===0||phase==='recovery'&&progress===1){
@@ -49,9 +49,15 @@ export function feelFirstBoxer(cue,{phase,progress,hand,reduced=false}){
 }
 // Original pose keys for the two armed reference starters. Key 2 is copied
 // from G16, preserving the exact authoritative contact geometry.
-export function feelFirstArsenalKeys(id,base){
+export function feelFirstArsenalKeys(id,base,secondWindow=false){
  if(id==='dualBlades')return [[15,30,13,.38,.22,-12,37,7,-.75,.62],[19,35,1,1.65,.58,-17,43,5,-1.95,.26],base[2],[-4,30,17,-1.9,.16,9,34,10,1.45,.42]];
- if(id==='claws')return [[12,31,16,.23,-.15,-15,29,10,-.42,.10],[19,40,0,.74,.68,-10,31,13,-.12,-.13],base[2],[8,26,12,-.72,-.68,-12,33,9,.52,-.12]];
+ if(id==='claws'){
+  const load=[19,40,0,.74,.68,-10,31,13,-.12,-.13];
+  // The earned second window has less time to chamber. Blend only its load
+  // toward the existing compact key, without touching guard/contact.
+  const shortLoad=mix(base[1],load,.18);shortLoad[2]+=2;shortLoad[7]+=1;
+  return [[12,31,16,.23,-.15,-15,29,10,-.42,.10],secondWindow?shortLoad:load,base[2],[8,26,12,-.72,-.68,-12,33,9,.52,-.12]];
+ }
  return base;
 }
 const armBody={
@@ -60,7 +66,7 @@ const armBody={
 };
 export function feelFirstArsenalBody(id,q,reduced=false){
  const keys=armBody[id];if(!keys)return null;
- const key=i=>keys[i].map((n,k)=>k===2&&q.windowId===1&&i!==0?-n:n);
+ const key=i=>keys[i].map((n,k)=>(k===2&&q.windowId===1&&i!==0?-n:n)*(id==='claws'&&q.windowId===1&&i===1?.4:1));
  const v=mix(key(q.from),key(q.to),smooth(q.u)),gain=reduced?.35:1;
  // Mirror the earned second rake; neutral guard remains invariant.
  return {bodyY:v[0]*gain,pitch:v[1]*gain,roll:v[2]*gain,free: q.phase==='guard'?1:q.to===2?1-smooth(q.u):q.from===2?smooth(q.u):1};
