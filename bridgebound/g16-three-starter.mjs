@@ -24,10 +24,11 @@ export function createThreeStarterReview(THREE,scene,{weaponId='warGauntlets',pr
    const q=sampleArsenalKinematics(frame?.state,{snapshot:s,roster,rules,joints,anchors,reactionState:rx,reduced,renaissanceMotion:true,skillChoreography:true,g16SkillVariants:variants,idleHeading:Math.hypot(dx,dz)>.001?Math.atan2(dx,dz):frame?.frame.heading??0});
    if(!q||!rig.update(q.frame).ok)throw Error('Rejected arsenal frame '+weaponId+' '+s.tick);prior={...p};frame=q;frames++;clamps+=q.frame.unreachable??0;
    if(q.frame.phase==='contact'){contacts++;second+=Number(q.frame.windowId===1);}
-  },dispose(){if(!disposed){disposed=true;rig.dispose();}},// Existing fatal renderer is gauntlet-only. Never fabricate a weapon-specific corpse.
-  poseRows:()=>[],diagnostics:()=>({weaponId,frames,contactFrames:contacts,secondWindows:second,legClamps:clamps,visible:rig.root.visible,heroFatalSupported:false,attackId:frame?.frame.attackId??null})};
+  },dispose(){if(!disposed){disposed=true;rig.dispose();}},// Frozen last accepted actual solved pose, consumed by the existing fatal receipt adapter.
+  poseRows:()=>frame?[{actorId:0,frame:frame.frame}]:[],diagnostics:()=>({weaponId,frames,contactFrames:contacts,secondWindows:second,legClamps:clamps,visible:rig.root.visible,heroFatalSupported:true,attackId:frame?.frame.attackId??null})};
  };
- return createG16Diagnostic(THREE,scene,{...options,weaponId,profile,heroFactory});
+ const heroFatalFactory=id=>{if(id!==weaponId)throw Error('Fatal weapon identity mismatch');const rig=createArsenalCombatRig(THREE,mergeGeometries,{id});return {root:rig.root,update:frame=>rig.update(frame).ok,dispose:()=>rig.dispose()};};
+ return createG16Diagnostic(THREE,scene,{...options,weaponId,profile,heroFactory,heroFatalFactory});
 }
 export function earnedStarterIntent(s){
  const g=s.weaponId==='warGauntlets',skill=g?['doubleStrike','ironGuard','resonantImpact','counterPunch'].find(k=>s.skills.some(n=>n.id===k&&n.available)):s.weaponSkills?.find(n=>n.available)?.id;
