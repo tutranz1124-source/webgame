@@ -13,9 +13,9 @@ jobs:
         run: |
           git init --object-format=sha256 .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin 8b17590045dff17efacfc16b44dc01f27f18ae103b4442bea26b19787a72278e 43ba37608d30f3df4a2e9b8fbf706261d4d6ec483bd1fb20c3d83d23299c28d9
-          git checkout --detach 8b17590045dff17efacfc16b44dc01f27f18ae103b4442bea26b19787a72278e
-          test "$(git rev-parse HEAD)" = "8b17590045dff17efacfc16b44dc01f27f18ae103b4442bea26b19787a72278e"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin e82b5a61e204275718fd3e67a680f4d92e888e264fef5b49877955447c4e43de 43ba37608d30f3df4a2e9b8fbf706261d4d6ec483bd1fb20c3d83d23299c28d9
+          git checkout --detach e82b5a61e204275718fd3e67a680f4d92e888e264fef5b49877955447c4e43de
+          test "$(git rev-parse HEAD)" = "e82b5a61e204275718fd3e67a680f4d92e888e264fef5b49877955447c4e43de"
           git diff --name-only 43ba37608d30f3df4a2e9b8fbf706261d4d6ec483bd1fb20c3d83d23299c28d9 HEAD
           git diff --exit-code 43ba37608d30f3df4a2e9b8fbf706261d4d6ec483bd1fb20c3d83d23299c28d9 HEAD -- src package.json package-lock.json experiments/three-lab/creature
       - uses: actions/setup-node@v4
