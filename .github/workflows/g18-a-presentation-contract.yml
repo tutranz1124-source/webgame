@@ -14,14 +14,16 @@ jobs:
         run: |
           git init --object-format=sha256 .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin 9d10abb3d0a53107a595ba00c832bb7a72527d95807640cff72fac2457ef29ef
-          test "$(git rev-parse FETCH_HEAD)" = "9d10abb3d0a53107a595ba00c832bb7a72527d95807640cff72fac2457ef29ef"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 64e641b2bb55e9b3c96ce6efc8c242bb6053b10e7c1d42481f2ddef70248f1fd
+          test "$(git rev-parse FETCH_HEAD)" = "64e641b2bb55e9b3c96ce6efc8c242bb6053b10e7c1d42481f2ddef70248f1fd"
           git checkout --detach FETCH_HEAD
           git -c protocol.version=2 fetch --no-tags --depth=1 origin b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970
           test "$(git rev-parse FETCH_HEAD)" = "b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 9d10abb3d0a53107a595ba00c832bb7a72527d95807640cff72fac2457ef29ef
+          test "$(git rev-parse FETCH_HEAD)" = "9d10abb3d0a53107a595ba00c832bb7a72527d95807640cff72fac2457ef29ef"
       - name: Exact source and frozen gameplay
         run: |
-          test "$(git rev-parse HEAD)" = "9d10abb3d0a53107a595ba00c832bb7a72527d95807640cff72fac2457ef29ef"
+          test "$(git rev-parse HEAD)" = "64e641b2bb55e9b3c96ce6efc8c242bb6053b10e7c1d42481f2ddef70248f1fd"
           git diff --exit-code b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970 HEAD -- src/core/bridgebound.ts src/core/bridgebound-g16.ts src/core/feasibility.ts src/core/bridgebound-weapon-roster.ts src/core/bridgebound-weapon-skills.ts
           git diff --name-only b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970 HEAD
       - uses: actions/setup-node@v4
@@ -33,6 +35,10 @@ jobs:
         run: |
           set -o pipefail
           node --experimental-strip-types --test tests/g18-a-presentation-contract.test.mjs tests/g18-a-presentation-host.test.mjs tests/g18-a-terminal-stream.test.mjs | tee g18-a-results.txt
+      - name: Isolated exact-baseline adapter CPU and immutable frame parity
+        run: |
+          set -o pipefail
+          node --experimental-strip-types --test tests/g18-a-adapter-performance.test.mjs | tee -a g18-a-results.txt
       - name: Typecheck
         run: npm run typecheck
       - uses: actions/upload-artifact@v4
