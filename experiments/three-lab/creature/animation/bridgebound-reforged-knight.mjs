@@ -114,7 +114,7 @@ function createSoleSupport(root){
   // Preserve positive clearance. Limit lift to 6% of calibrated rest body
   // height; leave larger anomalies observable instead of hiding them.
   set(Math.min(cap,Math.max(0,-raw-tolerance)));
-  return Object.freeze({rawSoleY:raw/height,correctedSoleY:(raw+lift)/height,lift:lift/height,sampleCount,capped:-raw-tolerance>cap});
+  return Object.freeze({rawSoleY:raw/height,correctedSoleY:(raw+lift)/height,lift:lift/height,liftLocal:lift,bodyHeightLocal:height,sampleCount,capped:-raw-tolerance>cap});
  }
  return {sample,clear:()=>set(0),terminal:(start,fade)=>set(start*(1-fade)),get lift(){return lift;}};
 }

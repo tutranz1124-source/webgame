@@ -206,7 +206,7 @@ async function geometryReview(weapon){
    if(support.rawSoleY>=0)assert(support.lift===0,'authored airborne clearance changed');
    const a=pose(liveBones),b=pose(controlBones);
    stats.maxPoseError=Math.max(stats.maxPoseError,...a.flatMap((row,i)=>row.map((x,j)=>Math.abs(x-b[i][j]))));
-   stats.maxProjectionError=Math.max(stats.maxProjectionError,Math.abs(l.root.position.x-rest.x),Math.abs(l.root.position.z-rest.z),Math.abs(control.root.position.y-controlRest.y),Math.abs(l.root.position.y-rest.y-support.lift));
+   stats.maxProjectionError=Math.max(stats.maxProjectionError,Math.abs(l.root.position.x-rest.x),Math.abs(l.root.position.z-rest.z),Math.abs(control.root.position.y-controlRest.y),Math.abs(l.root.position.y-rest.y-support.liftLocal));
    bounds.makeEmpty();
    l.root.traverseVisible(o=>{if(!o.isSkinnedMesh)return;o.computeBoundingBox();bounds.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld));});
    assert(!bounds.isEmpty()&&Number.isFinite(bounds.min.y),'invalid skinned body bounds');
@@ -240,7 +240,7 @@ async function geometryReview(weapon){
   assert(Object.values(metrics).filter(x=>typeof x==='number').every(Number.isFinite),'nonfinite geometry metrics');
   assert(metrics.support.corrected>0&&metrics.support.rawMin<-.01,'expected measured penetration missing');
   assert(metrics.support.residualMin>=-.002&&metrics.support.capped===0,'measured sole penetration not corrected');
-  assert(metrics.support.maxPoseError<1e-7&&metrics.support.maxProjectionError<1e-7,'grounding modified local pose or horizontal placement');
+  assert(metrics.support.maxPoseError<1e-7&&metrics.support.maxProjectionError<1e-7,'grounding modified local pose or placement '+JSON.stringify(metrics.support));
   driver.reset();assert(l.root.position.distanceTo(rest)<1e-8,'reset retained support lift');
   driver.dispose();assert(l.root.position.distanceTo(rest)<1e-8,'dispose retained support lift');
   return {weapon,bodyHeight:art.diagnostics().bodyHeight,...metrics,scope:'isolated normalized actor; bounded sole support and paired uncorrected skeleton; ground and hand distances are observations, not host acceptance'};
