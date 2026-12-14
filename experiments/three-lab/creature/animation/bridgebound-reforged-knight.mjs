@@ -1,5 +1,5 @@
 // Lane B: simulation-tick sampled skeletal pose driver. No gameplay writes or mixer events.
-import {LoopOnce, LoopRepeat, PropertyBinding} from 'three';
+import {Box3, Matrix4, Vector3, LoopOnce, LoopRepeat, PropertyBinding} from 'three';
 
 const clips = Object.freeze({
  idle:'Idle', guard:'Unarmed_Idle', block:'Blocking', walk:'Walking_A', run:'Running_A',
@@ -61,9 +61,68 @@ function locomotion(frame,facing){
  return {clip,rate:Math.max(.55,Math.min(1.65,speed/(clip===clips.walk?25:48))),mode:'loop'};
 }
 
-export function createReforgedKnightDriver(lease){
+// A bounded, penetration-only correction on the *visual* GLTF scene root.
+// It preserves every local bone transform, the authored airborne stride,
+// the actor's world position, and the authoritative attack/receipt timeline.
+// Sample the actual dominant foot/toe vertices (not a static lift or a bone
+// origin proxy). Build the selection once per lease; reuse matrices/vectors.
+function createSoleSupport(root){
+ const rows=[],v=new Vector3(),inverse=new Matrix4(),matrix=new Matrix4(),bounds=new Box3();
+ const clean=n=>n.toLowerCase().replace(/[^a-z0-9]/g,'');
+ const base=root.position.y;
+ root.parent?.updateWorldMatrix(true,false);root.updateMatrixWorld(true);
+ root.traverseVisible(mesh=>{
+  if(!mesh.isSkinnedMesh)return;
+  const idx=mesh.geometry.getAttribute('skinIndex'),weight=mesh.geometry.getAttribute('skinWeight');
+  if(!idx||!weight)return;
+  const feet=new Set(mesh.skeleton.bones.flatMap((bone,i)=>/^(foot|toe|toes|toebase)[lr]$/.test(clean(bone.name))?[i]:[]));
+  const indices=[];
+  for(let i=0;i<idx.count;i++){
+   let sum=0;for(let j=0;j<4;j++)if(feet.has(idx.getComponent(i,j)))sum+=weight.getComponent(i,j);
+   if(sum>=.5)indices.push(i);
+  }
+  if(indices.length)rows.push({mesh,indices});
+ });
+ if(!rows.length)return null;
+ function parentInverse(){if(root.parent)inverse.copy(root.parent.matrixWorld).invert();else inverse.identity();}
+ function sole(){
+  parentInverse();let y=Infinity;
+  for(const {mesh,indices} of rows){
+   matrix.multiplyMatrices(inverse,mesh.matrixWorld);
+   for(const i of indices){mesh.getVertexPosition(i,v).applyMatrix4(matrix);y=Math.min(y,v.y);}
+  }
+  return y;
+ }
+ parentInverse();
+ root.traverseVisible(mesh=>{
+  if(!mesh.isSkinnedMesh)return;
+  mesh.computeBoundingBox();
+  matrix.multiplyMatrices(inverse,mesh.matrixWorld);
+  bounds.union(mesh.boundingBox.clone().applyMatrix4(matrix));
+ });
+ const height=bounds.max.y-bounds.min.y,floor=sole(),sampleCount=rows.reduce((n,r)=>n+r.indices.length,0);
+ if(!(height>0&&Number.isFinite(height)&&Number.isFinite(floor)))return null;
+ const cap=.06*height,tolerance=.001*height;
+ let lift=0;
+ function set(value){
+  if(Math.abs(value-lift)<1e-8*height)return;
+  lift=value;root.position.y=base+lift;root.updateMatrixWorld(true);
+ }
+ function sample(){
+  const raw=sole()-lift-floor;
+  if(!Number.isFinite(raw))throw Error('Nonfinite Knight sole support');
+  // Preserve positive clearance. Limit lift to 6% of calibrated rest body
+  // height; leave larger anomalies observable instead of hiding them.
+  set(Math.min(cap,Math.max(0,-raw-tolerance)));
+  return Object.freeze({rawSoleY:raw/height,correctedSoleY:(raw+lift)/height,lift:lift/height,liftLocal:lift,bodyHeightLocal:height,sampleCount,capped:-raw-tolerance>cap});
+ }
+ return {sample,clear:()=>set(0),terminal:(start,fade)=>set(start*(1-fade)),get lift(){return lift;}};
+}
+
+export function createReforgedKnightDriver(lease,{grounding=true}={}){
  const {root,mixer,clips:source}=lease;
  if(!root||!mixer||!(source instanceof Map))throw TypeError('Knight clone lease required');
+ const support=grounding?createSoleSupport(root):null;
  const actions=new Map(),owned=new Map();
  for(const name of new Set(Object.values(clips))){
   const original=source.get(name);
@@ -95,6 +154,7 @@ export function createReforgedKnightDriver(lease){
  const allActions=[...actions.values(),...layers.map(l=>l.action)];
  let last=null,transition=null,current=null,loopTime=0,hurt=null,deathTick=null,disposed=false,weights=new Map(),diag=null,previousPlan=null,stridePhase=0,terminal=null;
  function reset(){
+  support?.clear();
   last=null;transition=null;current=null;loopTime=0;hurt=null;deathTick=null;weights=new Map();diag=null;previousPlan=null;stridePhase=0;terminal=null;
   for(const a of allActions){a.time=0;a.setEffectiveWeight(0);}
  }
@@ -116,6 +176,8 @@ export function createReforgedKnightDriver(lease){
   for(const [name,w] of t.logicalFrom)if(w*(1-fade)>0)weights.set(name,w*(1-fade));
   if(fade>0)weights.set(clips.death,(weights.get(clips.death)??0)+fade);
   mixer.update(0);root.updateMatrixWorld(true);
+  // Fade the last live support offset with the terminal blend; do not pin a corpse by its feet.
+  support?.terminal(t.supportLift,fade);
   diag=Object.freeze({tick:t.tick,clip:clips.death,mode:'death',normalizedTime:u,stridePhase:null,
    gaitSamples:Object.freeze({}),overlay:null,overlayMask:null,weights:Object.freeze(Object.fromEntries(weights)),
    attackId:null,windowId:null,contact:false,terminal:Object.freeze({tick:t.tick,elapsedSeconds:elapsed,durationSeconds:t.duration,complete:u===1})});
@@ -123,7 +185,7 @@ export function createReforgedKnightDriver(lease){
  }
  function beginTerminal(frame){
   terminal={tick:frame.tick,duration:owned.get(clips.death).duration,elapsed:0,sampled:false,
-   from:new Map(allActions.map(a=>[a,a.getEffectiveWeight()])),logicalFrom:new Map(weights)};
+   from:new Map(allActions.map(a=>[a,a.getEffectiveWeight()])),logicalFrom:new Map(weights),supportLift:support?.lift??0};
   return sampleTerminal();
  }
  function step({frame,facing,animateTerminal=false}){
@@ -195,11 +257,13 @@ export function createReforgedKnightDriver(lease){
   rakeLower.action.time=actions.get(clips.rake).time;
   // Paused actions sample explicit local times; zero delta never advances gameplay.
   mixer.update(0);root.updateMatrixWorld(true);
+  if(plan.mode==='death')support?.clear();
+  const groundingState=plan.mode==='death'?null:support?.sample()??null;
   diag=Object.freeze({tick:frame.tick,clip:plan.clip,mode:plan.mode,normalizedTime:plan.mode==='loop'?actions.get(plan.clip).time/owned.get(plan.clip).duration:plan.u,
-   stridePhase:moving?stridePhase:null,gaitSamples:Object.freeze(Object.fromEntries([...weights].filter(([name])=>gait.has(name)).map(([name])=>[name,actions.get(name).time/owned.get(name).duration]))),
+   grounding:groundingState,stridePhase:moving?stridePhase:null,gaitSamples:Object.freeze(Object.fromEntries([...weights].filter(([name])=>gait.has(name)).map(([name])=>[name,actions.get(name).time/owned.get(name).duration]))),
    overlay:plan.overlay?Object.freeze({...plan.overlay}):null,overlayMask:plan.overlay?'upper-body':null,weights:Object.freeze(Object.fromEntries(weights)),attackId:frame.hero.attack?.id??null,windowId:plan.windowId??null,contact:!!plan.contact});
   return diag;
  }
- function dispose(){if(disposed)return;disposed=true;terminal=null;for(const [name,a] of actions){a.stop();mixer.uncacheClip(owned.get(name));}for(const l of layers){l.action.stop();mixer.uncacheClip(l.clip);}maskedPunches.clear();actions.clear();owned.clear();}
+ function dispose(){if(disposed)return;support?.clear();disposed=true;terminal=null;for(const [name,a] of actions){a.stop();mixer.uncacheClip(owned.get(name));}for(const l of layers){l.action.stop();mixer.uncacheClip(l.clip);}maskedPunches.clear();actions.clear();owned.clear();}
  return {step,sampleTerminal,reset,dispose,diagnostics:()=>diag};
 }

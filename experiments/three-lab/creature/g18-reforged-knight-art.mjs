@@ -21,7 +21,38 @@ function propFrame(slot,prop){
  const direction=new THREE.Vector3();direction[axis]=center[axis]<0?-1:1;
  return {length,direction};
 }
-export function decorateReforgedKnight(root,fallbackRoot,weaponId){
+// Re-index expanded triangle streams using full Float32 bit tuples, not
+// approximate welding. Preserve UV/normal seams, signed zero and triangle order.
+function geometryBytes(g){
+ return Object.values(g.attributes).reduce((n,a)=>n+a.array.byteLength,g.index?.array.byteLength??0);
+}
+function packExactGeometry(g){
+ if(g.index||g.groups.length||Object.keys(g.morphAttributes).length)return g;
+ const entries=Object.entries(g.attributes),count=g.getAttribute('position').count;
+ if(!entries.length||entries.some(([,a])=>a.isInterleavedBufferAttribute||!(a.array instanceof Float32Array)||a.count!==count))return g;
+ const bits=entries.map(([,a])=>new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length));
+ const seen=new Map(),unique=[],indices=[];
+ for(let i=0;i<count;i++){
+  const tuple=[];
+  for(let j=0;j<entries.length;j++){const size=entries[j][1].itemSize;for(let k=0;k<size;k++)tuple.push(bits[j][i*size+k]);}
+  const key=tuple.join(',');let index=seen.get(key);
+  if(index===undefined){index=unique.length;seen.set(key,index);unique.push(i);}
+  indices.push(index);
+ }
+ const Index=unique.length>=65535?Uint32Array:Uint16Array;
+ const stride=entries.reduce((n,[,a])=>n+a.itemSize*4,0);
+ if(unique.length*stride+count*Index.BYTES_PER_ELEMENT>=geometryBytes(g))return g;
+ const result=new THREE.BufferGeometry();
+ for(const [name,a] of entries){
+  const array=new Float32Array(unique.length*a.itemSize);
+  const dst=new Uint32Array(array.buffer),src=new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length);
+  unique.forEach((i,j)=>dst.set(src.subarray(i*a.itemSize,(i+1)*a.itemSize),j*a.itemSize));
+  const attr=new THREE.BufferAttribute(array,a.itemSize,a.normalized);attr.name=a.name;attr.setUsage(a.usage);result.setAttribute(name,attr);
+ }
+ result.setIndex(new THREE.BufferAttribute(new Index(indices),1));
+ return result;
+}
+export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=true}={}){
  if(!weapons.includes(weaponId))throw RangeError('Unknown starter art');
  // Normalize in actor-local space; reject transformed parents instead of silently mixing spaces.
  if(root.parent)throw Error('Decorate detached Knight clone before attaching to actor');
@@ -54,7 +85,7 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId){
    const s=new THREE.Shape();s.moveTo(-w/2,0);s.lineTo(w/2,0);s.lineTo(w*.42,h*.67);s.lineTo(bend,h);s.lineTo(-w*.46,h*.67);s.closePath();
    return mesh(g,new THREE.ExtrudeGeometry(s,{depth:d,bevelEnabled:true,bevelSize:d*.17,bevelThickness:d*.16,bevelSegments:1,steps:1,curveSegments:1}),mat,x,y,z-d/2);
   }
-  let authoredWeaponMeshes=0;
+  let authoredWeaponMeshes=0,packedBatches=0;
   // Merge only same-material geometry within one socket; preserve independently animated hands.
   // Source rig and shared cache-owned meshes are never merged or disposed here.
   function batchSocket(g){
@@ -65,8 +96,11 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId){
     const parts=[];
     try{
      for(const m of meshes){m.updateMatrix();const p=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();parts.push(p);p.applyMatrix4(m.matrix);}
-     const combined=mergeGeometries(parts,false);if(!combined)throw Error('Unable to batch socket geometry');
-     own(combined);combined.computeBoundingBox();combined.computeBoundingSphere();
+     const expanded=mergeGeometries(parts,false);if(!expanded)throw Error('Unable to batch socket geometry');
+     own(expanded);
+     const combined=packGeometry?packExactGeometry(expanded):expanded;
+     if(combined!==expanded){own(combined);owned.splice(owned.indexOf(expanded),1);expanded.dispose();packedBatches++;}
+     combined.computeBoundingBox();combined.computeBoundingSphere();
      const merged=new THREE.Mesh(combined,mat);merged.name='reforged-batched-'+g.name;g.add(merged);
      for(const m of meshes){m.removeFromParent();const ix=owned.indexOf(m.geometry);if(ix>=0){owned.splice(ix,1);m.geometry.dispose();}}
     }finally{for(const p of parts)p.dispose();}
@@ -95,6 +129,6 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId){
    }
    batchSocket(g);
   }
-  return Object.freeze({weaponId,root,dispose,diagnostics:()=>({bodyHeight:height,sourceHeight,scale:height/sourceHeight,sourceSockets:['handslot.l','handslot.r'],authoredWeaponMeshes,weaponMeshes:generated.reduce((n,g)=>n+g.children.length,0),stockPropsHidden:props.every(p=>!root.getObjectByName(p).visible),disposed})});
+  return Object.freeze({weaponId,root,dispose,diagnostics:()=>({bodyHeight:height,sourceHeight,scale:height/sourceHeight,sourceSockets:['handslot.l','handslot.r'],authoredWeaponMeshes,weaponMeshes:generated.reduce((n,g)=>n+g.children.length,0),packedBatches,weaponGeometryBytes:generated.reduce((n,g)=>n+g.children.reduce((bytes,m)=>bytes+geometryBytes(m.geometry),0),0),stockPropsHidden:props.every(p=>!root.getObjectByName(p).visible),disposed})});
  }catch(e){dispose();throw e;}
 }

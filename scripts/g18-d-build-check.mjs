@@ -7,11 +7,16 @@ const root=resolve('dist-g18');
 const source='bridgebound/g18-local-assets';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 await mkdir(join(root,'licenses'),{recursive:true});
-for(const name of ['LICENSE.txt','manifest.json'])await copyFile(join(source,name),join(root,'licenses',name));
+for(const name of ['LICENSE.txt','curated-manifest.json'])await copyFile(join(source,name),join(root,'licenses',name));
 const files=[];
 async function scan(dir){for(const e of await readdir(dir,{withFileTypes:true})){const p=join(dir,e.name);if(e.isDirectory())await scan(p);else if(e.isFile()){const b=await readFile(p);files.push({path:relative(root,p),bytes:b.length,gzipBytes:gzipSync(b).length,sha256:sha(b)});}else throw Error('Unexpected build entry '+p);}}
 await scan(root);
-const asset=files.filter(f=>f.path.endsWith('.glb'));assert.equal(asset.length,1);assert.equal(asset[0].sha256,'60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168');assert.equal(asset[0].bytes,3659532);
+const manifest=JSON.parse(await readFile(join(source,'curated-manifest.json'),'utf8'));
+assert.equal(manifest.originalSha256,'60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168');
+assert.equal(manifest.outputSha256,'e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a');
+assert.equal(manifest.outputBytes,1055944);
+assert.equal(manifest.licenseSha256,'ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629');
+const asset=files.filter(f=>f.path.endsWith('.glb'));assert.equal(asset.length,1);assert.equal(asset[0].sha256,'e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a');assert.equal(asset[0].bytes,1055944);
 assert.equal(files.find(f=>f.path==='licenses/LICENSE.txt')?.sha256,'ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629');
 assert(files.some(f=>f.path==='bridgebound/g18-reforged-review.html'));
 const raw=files.reduce((n,f)=>n+f.bytes,0),gzip=files.reduce((n,f)=>n+f.gzipBytes,0);

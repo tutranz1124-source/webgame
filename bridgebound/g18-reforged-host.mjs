@@ -4,7 +4,7 @@ import {createReforgedKnightDriver} from '../experiments/three-lab/creature/anim
 import {decorateReforgedKnight} from '../experiments/three-lab/creature/g18-reforged-knight-art.mjs';
 import {createReforgedCrossing} from './world-pins/g18-reforged-crossing.mjs';
 import {createSkinnedHeroDecorator} from './g18-skinned-hero.mjs';
-export function reforgedHostOptions(cache,{quality='standard',reduced=false}={}){
- return {heroDecorator:createSkinnedHeroDecorator({cache,createDriver:createReforgedKnightDriver,normalize:decorateReforgedKnight,createFrame:buildReforgedHostFrame,reduced}),
+export function reforgedHostOptions(cache,{quality='standard',reduced=false,grounding=true}={}){
+ return {heroDecorator:createSkinnedHeroDecorator({cache,createDriver:lease=>createReforgedKnightDriver(lease,{grounding}),normalize:decorateReforgedKnight,createFrame:buildReforgedHostFrame,reduced}),
  worldFactory:(_T,S,b,a)=>createReforgedCrossing(S,b,a,{quality:quality==='light'?'low':'medium'})};
 }

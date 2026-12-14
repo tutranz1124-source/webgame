@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 
-export const KNIGHT_SOURCE=Object.freeze({bytes:3659532,sha256:'60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168',clips:76,bones:41});
+export const KNIGHT_SOURCE=Object.freeze({bytes:1055944,sha256:'e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a',clips:16,bones:41,originalSha256:'60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168'});
+export const KNIGHT_CLIP_NAMES=Object.freeze(["Idle","Unarmed_Idle","Blocking","Walking_A","Running_A","Walking_Backwards","Running_Strafe_Left","Running_Strafe_Right","Unarmed_Melee_Attack_Punch_A","Unarmed_Melee_Attack_Punch_B","Dualwield_Melee_Attack_Slice","Dualwield_Melee_Attack_Chop","1H_Melee_Attack_Slice_Diagonal","Hit_A","Hit_B","Death_A"]);
 function checkGlb(bytes){
  const v=new DataView(bytes);
  if(v.byteLength<20||v.getUint32(0,true)!==0x46546c67||v.getUint32(4,true)!==2||v.getUint32(8,true)!==v.byteLength||v.getUint32(16,true)!==0x4e4f534a)throw Error('Invalid GLB');
@@ -11,6 +12,8 @@ function checkGlb(bytes){
  const d=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,n)));
  for(const item of [...(d.images??[]),...(d.buffers??[])])if(item.uri!==undefined)throw Error('External or inline URI not supported by pinned GLB loader');
  if(d.skins?.length!==1||d.animations?.length!==KNIGHT_SOURCE.clips||d.skins[0].joints.length!==KNIGHT_SOURCE.bones)throw Error('Pinned inventory mismatch');
+ const names=new Set(d.animations.map(a=>a.name));
+ if(names.size!==KNIGHT_CLIP_NAMES.length||KNIGHT_CLIP_NAMES.some(name=>!names.has(name)))throw Error('Pinned clip names mismatch');
  return d;
 }
 function resources(root){
