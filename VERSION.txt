@@ -1,3 +1,11 @@
+G18 BRIDGEBOUND experimental personal playtest (performance and visual acceptance HOLD)
+Source: f984571a327ac5fb03f40dcbe4d66b53a8f7cdbdb701878f85eccd4436ba109e
+CI: 49244368424
+Artifact: 16732155276
+SHA256: 5fee45e8e0536665c1af7a379f0bdb8fda509860b66d15693a599b7de51f7cbc
+Parent Pages: 7fa68eccb5319663492b9ece1688fccdb44806f9e4b7ee066008b3cbb901b5fb
+Staging CI: 49247467396
+
 G17 BRIDGEBOUND integrated personal playtest
 Implementation: d13861cb4a086dc9ffb941af3231f7d82ba44aba859f1107134abec9cce4b8c8
 Review: 06ff2d3774e13cd2d2bf0af206358574d8339df28794dd8558a0126168077d1f
