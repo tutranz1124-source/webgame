@@ -56,6 +56,8 @@ jobs:
         run: |
           npx playwright install chromium
           node --input-type=module -e "import {chromium} from 'playwright'; const b=await chromium.launch({headless:true}); await b.close()" || (npx playwright install --with-deps chromium && node --input-type=module -e "import {chromium} from 'playwright'; const b=await chromium.launch({headless:true}); await b.close()")
+      - name: G30 checkpoint resume browser smoke
+        run: node scripts/g30-checkpoint-browser.mjs
       - name: G20 browser compatibility
         run: node scripts/g18-user-feel-browser.mjs --g20
       - name: G21 browser progression, touch and restart
@@ -66,8 +68,6 @@ jobs:
         run: node scripts/g23-idle-browser.mjs
       - name: G26 loot and camp browser smoke
         run: node scripts/g23-idle-browser.mjs --loot
-      - name: G30 checkpoint resume browser smoke
-        run: node scripts/g30-checkpoint-browser.mjs
       - uses: actions/upload-artifact@v4
         if: ${{ success() && steps.candidate_build.outcome == 'success' }}
         with:
