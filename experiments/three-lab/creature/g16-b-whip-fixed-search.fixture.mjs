@@ -40,7 +40,7 @@ function collect(id,earned,seed=0,pattern='training'){
  let prev=run.snapshot(),pose=null,rx=null;const rows=[];
  for(let i=0;i<18000;i++){
   const skill=earned?prev.weaponSkills?.find(s=>s.available)?.id:null;
-  const angle=pattern==='orbit'&&i%900<240?(i%240)*Math.PI/120:pattern==='reversal'&&i%480<144?Math.floor(i/12)%2*Math.PI+Math.PI/4:!earned&&i<240?Math.floor(i/60)*Math.PI/2:null;
+  const angle=pattern==='orbit'&&i%900<240?(i%240)*Math.PI/120:pattern==='reversal'&&i%480<144?Math.floor(i/12)%2*Math.PI+Math.PI/4:pattern==='diagonal'&&i%720<180?(Math.floor(i/45)%4)*Math.PI/2+Math.PI/4:pattern==='shortOrbit'&&i%480<180?(i%180)*Math.PI/90:!earned&&i<240?Math.floor(i/60)*Math.PI/2:null;
   const input={autoEngage:angle===null,...(angle!==null?{movement:{x:Math.cos(angle),y:Math.sin(angle)}}:{}),...(skill?{weaponPurchase:{runId,skillId:skill}}:{}),...(earned&&prev.weaponSpecialization?.available?{specialize:{runId,specialization:'resolve'}}:{})};
   const events=run.step(input),s=run.snapshot(),r=reactions(rx,s,events);assert.ok(r&&!r.gap);rx=r.state;
   if(s.status!=='running')break;
@@ -56,15 +56,16 @@ function collect(id,earned,seed=0,pattern='training'){
  return rows;
 }
 const metric=()=>({hits:0,gaps:0,strikeGaps:0,sumGap:0,strikeSum:0,maxGap:0,maxStrikeGap:0,surfaceFrames:0,surfacePairs:0,surfaceTriangles:0,torsoSAT:0,armSAT:0,maxDepth:0,maxGrip:0,rejected:0});
-function evaluate(id,rig,rows,key,{surfaces=true}={}){
+function evaluate(id,rig,rows,key,{surfaces=true,clearance=true}={}){
  const out=metric();
  for(const row of rows){
   const f=candidate(id,row.frame,key);if(!f){out.rejected++;continue;}
   assert.ok(rig.update(f).ok);
   const e=row.receipt,input={source:e.sourcePosition,target:e.targetPosition,heading:f.heading,targetRadius:row.radius,hand:e.hand};
-  const p=renderedWeaponProjection(THREE,rig,input),h=renderedWeaponProjection(THREE,rig,{...input,meshFilter:m=>strike(id,m)}),c=rig.clearance();
+  const p=renderedWeaponProjection(THREE,rig,input),h=renderedWeaponProjection(THREE,rig,{...input,meshFilter:m=>strike(id,m)});
+  const c=clearance?rig.clearance():null;
   out.hits++;out.gaps+=Number(p.diskGap>1e-5);out.strikeGaps+=Number(h.diskGap>1e-5);out.sumGap+=p.diskGap;out.strikeSum+=h.diskGap;out.maxGap=Math.max(out.maxGap,p.diskGap);out.maxStrikeGap=Math.max(out.maxStrikeGap,h.diskGap);
-  out.torsoSAT+=c.torsoSAT;out.armSAT+=c.armSAT;out.maxDepth=Math.max(out.maxDepth,c.maxDepth);out.maxGrip=Math.max(out.maxGrip,f.gripCorrection);
+  if(c){out.torsoSAT+=c.torsoSAT;out.armSAT+=c.armSAT;out.maxDepth=Math.max(out.maxDepth,c.maxDepth);}out.maxGrip=Math.max(out.maxGrip,f.gripCorrection);
   if(surfaces){const t=weaponTorsoSurfaceCrossings(THREE,rig);out.surfaceFrames+=Number(t.crossingMeshPairs>0);out.surfacePairs+=t.crossingMeshPairs;out.surfaceTriangles+=t.crossingTrianglePairs;}
  }
  return out;
@@ -85,20 +86,25 @@ test('G16 chain whip fixed contact key training and untouched held-out trajector
  const id='chainWhip',bank=createBridgeboundEquipmentBank(THREE,mergeGeometries,{profile:'abyssForged'}),rig=createArsenalCombatRig(THREE,mergeGeometries,{id,equipmentBank:bank});
  try{
   const train=[...collect(id,false),...collect(id,true)],sample=representative(train);
-  // Choose keys using training receipts only; held-out runs are evaluated after selection.
+  // Full-population training planar screen (no surface/SAT until shortlist).
+  // Baseline itself is eligible; never promote a worse pose to a holdout.
   assert.ok(train.length>100&&sample.length>4);
+  const baseline=evaluate(id,rig,train,null);
+  const planarScore=(a,b)=>a.metrics.rejected-b.metrics.rejected||a.metrics.strikeGaps-b.metrics.strikeGaps||a.metrics.strikeSum-b.metrics.strikeSum||a.metrics.maxStrikeGap-b.metrics.maxStrikeGap;
+  const noninferior=(m,b)=>m.rejected===0&&m.hits===b.hits&&m.gaps<=b.gaps&&m.strikeGaps<=b.strikeGaps&&m.strikeSum<=b.strikeSum+1e-6&&m.maxStrikeGap<=b.maxStrikeGap+1e-6;
   const grid=[];
-  for(const yaw of [-.7,-.45,-.25,0,.25,.45,.7])for(const elevation of [-.1,.05,.2])for(const bend of [-.45,-.2,.04,.2,.45]){
-   const key=[yaw,elevation,bend],metrics=evaluate(id,rig,sample,key);grid.push({key,metrics});
+  for(const yaw of [-.45,-.35,-.25,-.15,-.05,.05,.15])for(const elevation of [-.1,.05,.2])for(const bend of [-.2,-.08,.04,.16,.28]){
+   const key=[yaw,elevation,bend],metrics=evaluate(id,rig,train,key,{surfaces:false,clearance:false});grid.push({key,metrics});
   }
-  const baselineSample=evaluate(id,rig,sample,null);grid.sort(score);
-  const finalists=grid.slice(0,6).map(v=>({key:v.key,metrics:evaluate(id,rig,train,v.key)})).sort(score);
-  const heldout=[...collect(id,true,2,'orbit'),...collect(id,true,5,'reversal')];
+  const eligible=grid.filter(v=>noninferior(v.metrics,baseline)).sort(planarScore);
+  const finalist=eligible.slice(0,6).map(v=>({key:v.key,metrics:evaluate(id,rig,train,v.key)})).filter(v=>noninferior(v.metrics,baseline)&&v.metrics.surfaceFrames<=baseline.surfaceFrames&&v.metrics.maxDepth<=baseline.maxDepth+1e-6).sort(planarScore);
+  // Fresh seed4/6 trajectories were never used in the original search.
+  const heldout=[...collect(id,true,4,'diagonal'),...collect(id,true,6,'shortOrbit')];
   assert.ok(heldout.length>200);
-  const baseline=evaluate(id,rig,train,null),holdBaseline=evaluate(id,rig,heldout,null);
-  const heldoutResults=finalists.slice(0,3).map(v=>({key:v.key,training:v.metrics,heldout:evaluate(id,rig,heldout,v.key)}));
-  const report={id,training:train.length,heldout:heldout.length,sample:sample.length,grid:grid.length,baselineSample,baseline,holdBaseline,heldoutResults,scope:'fixed key contact frames only; no target-specific steering, no full-swing or visual GO; torus links/extruded tip strike subset'};
-  fs.mkdirSync('preview',{recursive:true});fs.writeFileSync('preview/g16-b-whip-fixed-search.json',JSON.stringify(report));
-  console.log('G16_B_WHIP_FIXED '+JSON.stringify(report));
+  const holdBaseline=evaluate(id,rig,heldout,null);
+  const heldoutResults=finalist.slice(0,3).map(v=>({key:v.key,training:v.metrics,heldout:evaluate(id,rig,heldout,v.key)}));
+  const report={id,training:train.length,heldout:heldout.length,sample:sample.length,grid:grid.length,planarEligible:eligible.length,fullEligible:finalist.length,baseline,holdBaseline,heldoutResults,scope:'full-population training planar screen; baseline noninferiority; fresh heldout seed4/6; fixed contact frames only, torus links/extruded tip, no full swing'};
+  fs.mkdirSync('preview',{recursive:true});fs.writeFileSync('preview/g16-b-whip-population-search.json',JSON.stringify(report));
+  console.log('G16_B_WHIP_POPULATION '+JSON.stringify(report));
  }finally{rig.dispose();bank.dispose();}
 });
