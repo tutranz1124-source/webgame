@@ -3,7 +3,8 @@ import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 await mkdir('g18-polish-evidence',{recursive:true});
-const port=4181,url='http://127.0.0.1:'+port+'/bridgebound/g18-reforged-review.html?feel=1';
+const evolution=process.argv.includes('--g20');
+const port=4181,url='http://127.0.0.1:'+port+'/bridgebound/g18-reforged-review.html?'+(evolution?'g20=1':'feel=1');
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--config','vite.g18.config.mjs','--host','127.0.0.1','--port',String(port),'--strictPort'],{stdio:'inherit'});
 let browser;
 try{
@@ -13,12 +14,14 @@ try{
  for(const weapon of ['warGauntlets','dualBlades','claws']){
   const page=await browser.newPage({viewport:{width:1100,height:800}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
   try{
-   await page.goto(url);await page.bringToFront();assert(await page.locator('#playtest-feel').isChecked());
+   await page.goto(url);await page.bringToFront();assert(await page.locator(evolution?'#combat-evolution':'#playtest-feel').isChecked());
    await page.locator('#starter').selectOption(weapon);await page.locator('#start').click({timeout:30000});
    await page.waitForFunction(()=>{try{const s=JSON.parse(document.querySelector('#telemetry').textContent);return s.visual.warrior.skinned.active&&s.recentReceipts.some(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0);}catch{return false;}},{},{timeout:60000});
    const read=()=>page.evaluate(()=>JSON.parse(document.querySelector('#telemetry').textContent));
    const s=await read();assert.equal(s.weaponId,weapon);assert.equal(s.visual.warrior.skinned.visualScale,.60);assert.ok(Math.abs(s.visual.warrior.skinned.driver.headScale-.70)<1e-8);assert.equal(errors.length,0,errors.join('\n'));
-   assert((await page.locator('#deck-profile').textContent()).includes('Tuned playtest'));
+   assert((await page.locator('#deck-profile').textContent()).includes(evolution?'G20 Combat Evolution':'Tuned playtest'));
+   assert.equal(s.combatEvolution?.profile,evolution?'g20':undefined);
+   if(evolution)assert.equal(await page.locator('#combat-pressure').textContent(),'Opening');
    await page.waitForFunction(()=>[...document.querySelectorAll('.damage-number')].some(e=>!e.hidden&&e.dataset.incoming==='false'&&Number(e.textContent)>0),{},{timeout:60000});
    await page.screenshot({path:'g18-polish-evidence/'+weapon+'-combat.png'});
    await page.locator('#setup > summary').click();
@@ -32,6 +35,13 @@ try{
    assert.equal(await page.locator('#resume-menu').textContent(),'Close menu');
    await page.locator('#setup > summary').click();await page.waitForTimeout(200);assert.equal((await read()).tick,stopped.tick);
    await page.screenshot({path:'g18-polish-evidence/'+weapon+'-desktop.png'});
+   if(evolution){
+    await page.locator('#retry').click();
+    await page.waitForFunction(id=>{try{const cur=JSON.parse(document.querySelector('#telemetry').textContent);return cur.runId!==id&&cur.tick>0&&cur.visual.warrior.skinned.active;}catch{return false;}},s.runId);
+    const restarted=await read();
+    assert.equal(restarted.combatEvolution?.profile,'g20');
+    assert.equal(restarted.visual.warrior.skinned.failed,null);
+   }
    results.push({weapon,tick:s.tick,scale:s.visual.warrior.skinned.visualScale,headScale:s.visual.warrior.skinned.driver.headScale,pausedTick:stopped.tick,wideDistance:wide.camera.distance});
   }finally{await page.close();}
  }

@@ -327,10 +327,10 @@ export function createReforgedKnightDriver(lease,{grounding=true,polish=false}={
  const rakeLower=createLayer(clips.rake+'__claw_lower',clips.rake,t=>!upperTrack(t));
  const layers=[...maskedPunches.values(),rakeLower];
  const allActions=[...actions.values(),...layers.map(l=>l.action)];
- let last=null,transition=null,current=null,loopTime=0,hurt=null,deathTick=null,disposed=false,weights=new Map(),diag=null,previousPlan=null,stridePhase=0,terminal=null,strideHz=0;
+ let last=null,sampledTick=null,transition=null,current=null,loopTime=0,hurt=null,deathTick=null,disposed=false,weights=new Map(),diag=null,previousPlan=null,stridePhase=0,terminal=null,strideHz=0;
  function reset(){
   restoreHead();contactAssist?.clear();support?.clear();
-  last=null;transition=null;current=null;loopTime=0;hurt=null;deathTick=null;weights=new Map();diag=null;previousPlan=null;stridePhase=0;terminal=null;strideHz=0;
+  last=null;sampledTick=null;transition=null;current=null;loopTime=0;hurt=null;deathTick=null;weights=new Map();diag=null;previousPlan=null;stridePhase=0;terminal=null;strideHz=0;
   for(const a of allActions){a.time=0;a.setEffectiveWeight(0);}
  }
  // Optional terminal playback is a visual timeline only. It accepts absolute
@@ -368,9 +368,12 @@ export function createReforgedKnightDriver(lease,{grounding=true,polish=false}={
   if(frame?.version!==1||!frame.hero||!Number.isSafeInteger(frame.tick))throw Error('A v1 presentation frame required');
   if(!last||frame.runId!==last.runId){reset();}
   else if(frame.tick<last.tick||frame.tick>last.tick+1)throw Error('Presentation tick discontinuity');
-  else if(frame.tick===last.tick)return diag;
-  const dt=last?frame.tick-last.tick:0;last={runId:frame.runId,tick:frame.tick};
-  if(frame.paused)return diag;
+  last={runId:frame.runId,tick:frame.tick};
+  // Pause snapshots can share a tick with the first live pose. Validate the
+  // observed clock independently of whether the mixer actually sampled it.
+  if(frame.paused||frame.tick===sampledTick)return diag;
+  const dt=sampledTick===null?0:1;
+  sampledTick=frame.tick;
   contactAssist?.restore();
   if(animateTerminal&&frame.status==='defeat'&&frame.hero.hp<=0)return beginTerminal(frame);
   const positive=frame.receipts.filter(r=>r.positiveImpact&&r.targetId===frame.hero.id);

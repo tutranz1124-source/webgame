@@ -1,10 +1,13 @@
 // Original procedural combat SFX. No music, external assets, network or core authority.
 import {advanceBridgeboundSignatures} from './owner-pins/three-lab/creature/animation/bridgebound-signatures.mjs';
+import {evolvedContactVariant} from './g20-combat-cues.mjs';
 const MAX_VOICES=4;
+const evolutionSounds={bladeEcho:'bladeEcho',clawInterrupt:'clawInterrupt',clawBleed:'clawBleed',counter:'counterStrike',gauntletFollowup:'followup'};
 const presets=Object.freeze({
  punch:[.15,115,48,.30,.48],followup:[.19,145,41,.39,.50],bite:[.18,92,38,.55,.40],
  guard:[.16,430,100,.24,.36],ward:[.23,260,56,.44,.42],guardWard:[.25,340,48,.42,.44],
- infernoFist:[.32,170,36,.70,.44],seismicFist:[.36,85,26,.48,.50],defeat:[.32,100,31,.20,.42],bladeSlash:[.16,680,155,.68,.33],clawRake:[.12,410,92,.82,.36],clawFollowup:[.14,510,115,.86,.40],heavyThud:[.20,105,34,.36,.53]
+ infernoFist:[.32,170,36,.70,.44],seismicFist:[.36,85,26,.48,.50],defeat:[.32,100,31,.20,.42],bladeSlash:[.16,680,155,.68,.33],clawRake:[.12,410,92,.82,.36],clawFollowup:[.14,510,115,.86,.40],heavyThud:[.20,105,34,.36,.53],
+ bladeEcho:[.12,825,255,.60,.37],clawInterrupt:[.16,230,54,.66,.47],clawBleed:[.14,470,135,.89,.34],counterStrike:[.22,190,30,.27,.51]
 });
 export function contactSound(e,{feelFirst=false}={}){
  if(e?.kind!=='contact'||!['hit','fatal'].includes(e.result)||!Number.isFinite(e.hpDamage)||e.hpDamage<=0)return null;
@@ -22,7 +25,7 @@ export function synthCombatSound(kind,sampleRate){
  const p=Object.hasOwn(presets,kind)?presets[kind]:null;
  if(!p||!Number.isInteger(sampleRate)||sampleRate<8000||sampleRate>192000)throw RangeError('Invalid audio preset');
  const [duration,start,end,noiseMix,level]=p,count=Math.ceil(duration*sampleRate);
- const metal=kind==='guard'||kind==='guardWard'||kind==='bladeSlash';
+ const metal=kind==='guard'||kind==='guardWard'||kind==='bladeSlash'||kind==='bladeEcho';
  const samples=new Float32Array(count);let phase=0,noiseState=0x6d2b79f5,low=0;
  for(let i=0;i<count;i++){
    const t=i/sampleRate,u=t/duration,frequency=end+(start-end)*Math.exp(-7*u);
@@ -120,7 +123,19 @@ export function createCombatAudio({feelFirst=false,sampleBank=null,createContext
    cursor=n.state.cursor;
    // A signature replaces its originating ordinary hit sound, not a second fake hit.
    const origins=new Set(n.released.map(r=>r.originEventId));
-   const cues=[],windows=new Set();for(const e of fresh){if(origins.has(e.eventId))continue;const kind=contactSound(e,{feelFirst:typeof feelFirst==='function'?!!feelFirst():!!feelFirst});if(!kind)continue;if(['bladeSlash','clawRake','clawFollowup'].includes(kind)){const key=e.attackId+':'+e.windowId;if(windows.has(key))continue;windows.add(key);}cues.push(kind);}
+   const cues=[],windows=new Set();
+   for(const e of fresh){
+     if(origins.has(e.eventId))continue;
+     const variant=evolvedContactVariant(s,e,fresh);
+     const kind=evolutionSounds[variant]??contactSound(e,{feelFirst:typeof feelFirst==='function'?!!feelFirst():!!feelFirst});
+     if(!kind)continue;
+     if(variant||['bladeSlash','clawRake','clawFollowup'].includes(kind)){
+       const key=e.attackId+':'+e.windowId;
+       if(windows.has(key))continue;
+       windows.add(key);
+     }
+     cues.push(kind);
+   }
    for(const r of n.released)cues.push(r.signature);
    // Priority for distinct signature/defense cues if a multi-step frame exhausts voices.
    cues.sort((a,b)=>(priority(b)-priority(a)));for(const k of cues)play(k);
