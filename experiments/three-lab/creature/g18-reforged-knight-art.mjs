@@ -5,16 +5,39 @@ export const KNIGHT_ART_SOURCE=Object.freeze({ref:'672074b73ba276876a19e8816ecdc
 const weapons=['warGauntlets','dualBlades','claws'];
 const props=['1H_Sword_Offhand','Badge_Shield','Rectangle_Shield','Round_Shield','Spike_Shield','1H_Sword','2H_Sword'];
 function visibleBounds(root){
- root.updateWorldMatrix(true,true);const b=new THREE.Box3();
- root.traverseVisible(o=>{if(!o.isMesh)return;if(o.isSkinnedMesh){o.computeBoundingBox();b.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld));}else{if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();b.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));}});
+ root.updateWorldMatrix(true,true);const b=new THREE.Box3(),meshBounds=new THREE.Box3();
+ root.traverseVisible(o=>{
+  if(!o.isMesh)return;
+  if(o.isSkinnedMesh){o.computeBoundingBox();meshBounds.copy(o.boundingBox);}
+  else{if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();meshBounds.copy(o.geometry.boundingBox);}
+  b.union(meshBounds.applyMatrix4(o.matrixWorld));
+ });
  if(b.isEmpty()||!Number.isFinite(b.max.y-b.min.y))throw Error('Empty art envelope');
  return b;
 }
-function socket(root,name){const decoded=THREE.PropertyBinding.sanitizeNodeName(name),matches=[];root.traverse(o=>{if(o.isBone&&o.name===decoded)matches.push(o);});if(matches.length!==1)throw Error('Knight socket missing or ambiguous: '+name+' (decoded '+decoded+')');return matches[0];}
+function sourceNodes(root){
+ const slots=['handslot.l','handslot.r'];
+ const decoded=slots.map(name=>THREE.PropertyBinding.sanitizeNodeName(name));
+ const sockets=new Map(),stock=new Map();
+ root.traverse(o=>{
+  if(o.isBone&&decoded.includes(o.name)){
+   if(sockets.has(o.name))throw Error('Ambiguous Knight socket: '+o.name);
+   sockets.set(o.name,o);
+  }
+  if(props.includes(o.name)&&!stock.has(o.name))stock.set(o.name,o);
+ });
+ const hands=decoded.map((name,i)=>{
+  const hand=sockets.get(name);
+  if(!hand)throw Error('Missing Knight socket: '+slots[i]);
+  return hand;
+ });
+ for(const name of props)if(!stock.has(name))throw Error('Missing pinned prop '+name);
+ return {hands,stock};
+}
 function propFrame(slot,prop){
  // Grip axis derived from the actual source sword mesh envelope in socket space.
- slot.updateWorldMatrix(true,true);const inverse=slot.matrixWorld.clone().invert(),local=new THREE.Box3(),v=new THREE.Vector3();
- prop.traverse(o=>{if(!o.isMesh)return;const p=o.geometry.getAttribute('position'),m=inverse.clone().multiply(o.matrixWorld);for(let i=0;i<p.count;i++)local.expandByPoint(v.fromBufferAttribute(p,i).applyMatrix4(m));});
+ const inverse=slot.matrixWorld.clone().invert(),local=new THREE.Box3(),v=new THREE.Vector3(),m=new THREE.Matrix4();
+ prop.traverse(o=>{if(!o.isMesh)return;const p=o.geometry.getAttribute('position');m.multiplyMatrices(inverse,o.matrixWorld);for(let i=0;i<p.count;i++)local.expandByPoint(v.fromBufferAttribute(p,i).applyMatrix4(m));});
  if(local.isEmpty())throw Error('Missing source prop geometry');
  const size=local.getSize(new THREE.Vector3()),center=local.getCenter(new THREE.Vector3());
  const axes=['x','y','z'].sort((a,b)=>size[b]-size[a]),axis=axes[0],length=size[axis];if(!Number.isFinite(length)||length<1e-5)throw Error('Invalid sword reference envelope');
@@ -60,19 +83,28 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
  const own=x=>(owned.push(x),x);
  function dispose(){if(disposed)return;disposed=true;for(const g of generated)g.removeFromParent();for(const undo of restore.reverse())undo();root.scale.copy(originalScale);root.position.copy(originalPosition);for(const o of owned.reverse())o.dispose();}
  try{
-  const left=socket(root,'handslot.l'),right=socket(root,'handslot.r');
-  const sourceL=root.getObjectByName('1H_Sword_Offhand'),sourceR=root.getObjectByName('1H_Sword');
-  if(!sourceL||!sourceR)throw Error('Missing source sword references');
-  const frames=[propFrame(left,sourceL),propFrame(right,sourceR)];
-  for(const name of props){const node=root.getObjectByName(name);if(!node)throw Error('Missing pinned prop '+name);const old=node.visible;restore.push(()=>{node.visible=old;});node.visible=false;}
+  const {hands,stock}=sourceNodes(root);
+  root.updateWorldMatrix(false,true);
+  const frames=[propFrame(hands[0],stock.get('1H_Sword_Offhand')),propFrame(hands[1],stock.get('1H_Sword'))];
+  for(const node of stock.values()){const old=node.visible;restore.push(()=>{node.visible=old;});node.visible=false;}
   // Preserve embedded palette and texture. Clone per-lease materials, never mutate cache-owned originals.
+  const tinted=new Map();
+  function tint(material){
+   let clone=tinted.get(material);
+   if(!clone){
+    clone=own(material.clone());
+    if(clone.color)clone.color.multiplyScalar(.79);
+    if('roughness'in clone)clone.roughness=.78;
+    tinted.set(material,clone);
+   }
+   return clone;
+  }
   root.traverseVisible(o=>{if(!o.isMesh||!o.material)return;const old=o.material;
-   const tint=m=>{const n=own(m.clone());if(n.color)n.color.multiplyScalar(.79);if('roughness'in n)n.roughness=.78;return n;};
    o.material=Array.isArray(old)?old.map(tint):tint(old);restore.push(()=>{o.material=old;});
   });
   const body=visibleBounds(root),fallback=visibleBounds(fallbackRoot),height=fallback.max.y-fallback.min.y,sourceHeight=body.max.y-body.min.y;
   if(!(height>0&&sourceHeight>0))throw Error('Invalid body normalization');
-  root.scale.multiplyScalar(height/sourceHeight);root.updateWorldMatrix(true,true);
+  root.scale.multiplyScalar(height/sourceHeight);
   const grounded=visibleBounds(root);root.position.y-=grounded.min.y;root.updateWorldMatrix(true,true);
   const metal=own(new THREE.MeshStandardMaterial({color:0x3f5361,metalness:.74,roughness:.38}));
   const edge=own(new THREE.MeshStandardMaterial({color:0xa9c1c9,metalness:.83,roughness:.27}));
@@ -106,7 +138,7 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
     }finally{for(const p of parts)p.dispose();}
    }
   }
-  for(const [i,slot] of [left,right].entries()){
+  for(const [i,slot] of hands.entries()){
    const {length:L,direction}=frames[i],g=new THREE.Group();g.name='reforged-'+weaponId+'-'+(i?'right':'left');g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction);slot.add(g);generated.push(g);
    if(weaponId==='warGauntlets'){
     mesh(g,new THREE.CylinderGeometry(L*.12,L*.145,L*.19,8),dark,0,-L*.07,0);
@@ -129,6 +161,6 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
    }
    batchSocket(g);
   }
-  return Object.freeze({weaponId,root,dispose,diagnostics:()=>({bodyHeight:height,sourceHeight,scale:height/sourceHeight,sourceSockets:['handslot.l','handslot.r'],authoredWeaponMeshes,weaponMeshes:generated.reduce((n,g)=>n+g.children.length,0),packedBatches,weaponGeometryBytes:generated.reduce((n,g)=>n+g.children.reduce((bytes,m)=>bytes+geometryBytes(m.geometry),0),0),stockPropsHidden:props.every(p=>!root.getObjectByName(p).visible),disposed})});
+  return Object.freeze({weaponId,root,dispose,diagnostics:()=>({bodyHeight:height,sourceHeight,scale:height/sourceHeight,sourceSockets:['handslot.l','handslot.r'],authoredWeaponMeshes,weaponMeshes:generated.reduce((n,g)=>n+g.children.length,0),packedBatches,weaponGeometryBytes:generated.reduce((n,g)=>n+g.children.reduce((bytes,m)=>bytes+geometryBytes(m.geometry),0),0),stockPropsHidden:[...stock.values()].every(node=>!node.visible),disposed})});
  }catch(e){dispose();throw e;}
 }
