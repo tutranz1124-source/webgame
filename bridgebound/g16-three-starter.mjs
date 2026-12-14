@@ -2,6 +2,7 @@
 // No geometry, IK, damage, or timing changes.
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createArsenalCombatRig} from './g16-pins/c/bridgebound-arsenal-combat-rig.mjs';
+import {createWeaponTipTrails} from './g17-weapon-tip-trails.mjs';
 import {createWarriorPresentation} from './warrior-presentation.mjs';
 import {createBridgeboundWarrior,bridgeboundWarriorAnchors,BRIDGEBOUND_WARRIOR_JOINTS as joints} from './g16-pins/c/bridgebound-warrior-model.mjs';
 import {sampleArsenalKinematics} from './g16-pins/b/experiments/three-lab/creature/animation/bridgebound-arsenal-kinematics.mjs';
@@ -14,22 +15,23 @@ export const REVIEW_STARTERS=Object.freeze(['warGauntlets','dualBlades','claws']
 export function createThreeStarterReview(THREE,scene,{weaponId='warGauntlets',profile='grandCrossingHammerTrial',...options}={}){
  if(!REVIEW_STARTERS.includes(weaponId))throw RangeError('Starter held for visual alignment');
  const feelFirst=profile==='g17OpenCrossing';
- if(weaponId==='warGauntlets')return createG16Diagnostic(THREE,scene,{...options,weaponId,profile,...(feelFirst?{heroFactory:(T,S,R,o)=>createWarriorPresentation(T,S,R,{...o,modelFactory:(T,M)=>createBridgeboundWarrior(T,M,{silhouette:'boxer'})})}:{})});
+ if(weaponId==='warGauntlets')return createG16Diagnostic(THREE,scene,{...options,weaponId,profile,...(feelFirst?{heroFactory:(T,S,R,o)=>createWarriorPresentation(T,S,R,{...o,modelFactory:(T,M)=>createBridgeboundWarrior(T,M,{silhouette:'boxer'})}),heroFatalFactory:id=>{if(id!=='warGauntlets')throw Error('Fatal weapon identity mismatch');const model=createBridgeboundWarrior(THREE,mergeGeometries,{silhouette:'boxer'});return {...model,artProfile:'boxer'};}}:{})});
  const variants=buildRenaissanceSkillVariants({weaponId,catalog:WEAPON_SKILL_TRIAL,ruleFactory:(id,owned,opening,choice)=>g16WeaponSkillRules(id,owned,opening,choice,profile),opening:'midgameTrial',specializationProfile:'specializationTrial'});
  if(!variants?.length)throw Error('Missing legal historical variants');
  const heroFactory=(THREE,scene,rules,{reduced})=>{
   const rig=createArsenalCombatRig(THREE,mergeGeometries,{id:weaponId,feelFirstArt:feelFirst}),anchors=bridgeboundWarriorAnchors();scene.add(rig.root);
+  const trails=feelFirst?createWeaponTipTrails(THREE,scene,{weaponId,parts:rig.attachment.parts,reduced}):null;
   let prior=null,frame=null,frames=0,contacts=0,second=0,clamps=0,disposed=false;
-  const reset=()=>{prior=frame=null;frames=contacts=second=clamps=0;rig.root.visible=false;};
-  return {root:rig.root,reset,step(s,rx){if(disposed)return;if(s.status!=='running'){rig.root.visible=false;return;}
+  const reset=()=>{prior=frame=null;frames=contacts=second=clamps=0;rig.root.visible=false;trails?.reset();};
+  return {root:rig.root,reset,step(s,rx){if(disposed)return;if(s.status!=='running'){rig.root.visible=false;trails?.reset();return;}
    if(s.weaponId!==weaponId)throw Error('Weapon identity mismatch');const p=s.player.position,dx=prior?p.x-prior.x:0,dz=prior?p.y-prior.y:0;
    const q=sampleArsenalKinematics(frame?.state,{snapshot:s,roster,rules,joints,anchors,reactionState:rx,reduced,renaissanceMotion:true,feelFirst,skillChoreography:true,g16SkillVariants:variants,idleHeading:Math.hypot(dx,dz)>.001?Math.atan2(dx,dz):frame?.frame.heading??0});
-   if(!q||!rig.update(q.frame).ok)throw Error('Rejected arsenal frame '+weaponId+' '+s.tick);prior={...p};frame=q;frames++;clamps+=q.frame.unreachable??0;
+   if(!q||!rig.update(q.frame).ok)throw Error('Rejected arsenal frame '+weaponId+' '+s.tick);trails?.update(s,q.frame);prior={...p};frame=q;frames++;clamps+=q.frame.unreachable??0;
    if(q.frame.phase==='contact'){contacts++;second+=Number(q.frame.windowId===1);}
-  },dispose(){if(!disposed){disposed=true;rig.dispose();}},// Frozen last accepted actual solved pose, consumed by the existing fatal receipt adapter.
-  poseRows:()=>frame?[{actorId:0,frame:frame.frame}]:[],diagnostics:()=>({weaponId,frames,contactFrames:contacts,secondWindows:second,legClamps:clamps,visible:rig.root.visible,heroFatalSupported:true,phase:frame?.frame.phase??null,windowId:frame?.frame.windowId??null,attackId:frame?.frame.attackId??null})};
+  },dispose(){if(!disposed){disposed=true;trails?.dispose();rig.dispose();}},// Frozen last accepted actual solved pose, consumed by the existing fatal receipt adapter.
+  poseRows:()=>frame?[{actorId:0,frame:frame.frame}]:[],diagnostics:()=>({weaponId,frames,contactFrames:contacts,secondWindows:second,legClamps:clamps,visible:rig.root.visible,heroFatalSupported:true,tipTrails:trails?.diagnostics()??null,phase:frame?.frame.phase??null,windowId:frame?.frame.windowId??null,attackId:frame?.frame.attackId??null})};
  };
- const heroFatalFactory=id=>{if(id!==weaponId)throw Error('Fatal weapon identity mismatch');const rig=createArsenalCombatRig(THREE,mergeGeometries,{id,feelFirstArt:feelFirst});return {root:rig.root,update:frame=>rig.update(frame).ok,dispose:()=>rig.dispose()};};
+ const heroFatalFactory=id=>{if(id!==weaponId)throw Error('Fatal weapon identity mismatch');const rig=createArsenalCombatRig(THREE,mergeGeometries,{id,feelFirstArt:feelFirst});return {root:rig.root,artProfile:feelFirst?(id==='dualBlades'?'bladed':'rake'):'classic',update:frame=>rig.update(frame).ok,dispose:()=>rig.dispose()};};
  return createG16Diagnostic(THREE,scene,{...options,weaponId,profile,heroFactory,heroFatalFactory});
 }
 export function earnedStarterIntent(s){

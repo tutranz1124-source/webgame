@@ -1,3 +1,4 @@
+import {g16DefenseReceipt} from './g16-defense-receipt.mjs';
 // G16 D read adapter against the published A candidate v1 contract. No core authority.
 const POLICIES=['balanced','survival','aggressive','manual'],OPTIONS={vitality:'Vitality · heal',fury:'Fury · melee damage',fortitude:'Fortitude · mitigation'};
 export function blessingView(view,tick,running){
@@ -17,15 +18,15 @@ export function policyIntent(view,runId,policy,running){
 }
 export function createRenaissanceReport(){
  let data=null;
- function reset(s){data={runId:s.runId,tick:s.tick,cursor:0,firstPointTick:null,contactsOut:0,contactsIn:0,damageOut:0,damageIn:0,mitigated:0,purchases:0,blessings:{offered:0,chosen:0,healed:0,requested:0,fortitude:0,grace:0,choices:{vitality:0,fury:0,fortitude:0},last:null},firstAttunementTick:null,checkpoints:[],lastHit:null,hp:s.player.hp,xp:s.xp,status:s.status,kills:s.kills};}
+ function reset(s){data={runId:s.runId,tick:s.tick,cursor:0,firstPointTick:null,contactsOut:0,contactsIn:0,damageOut:0,damageIn:0,mitigated:0,totalMitigated:0,purchases:0,blessings:{offered:0,chosen:0,healed:0,requested:0,fortitude:0,grace:0,choices:{vitality:0,fury:0,fortitude:0},last:null},firstAttunementTick:null,checkpoints:[],lastHit:null,hp:s.player.hp,xp:s.xp,status:s.status,kills:s.kills};}
  function consume(s,events){
   if(!data||s.runId!==data.runId)throw Error('Report run mismatch');
   if(s.tick===data.tick){if(events.some(e=>e.runId!==s.runId||e.eventId>data.cursor))throw Error('Report replay mismatch');return;}
   if(s.tick!==data.tick+1)throw Error('Report tick gap');
   let cursor=data.cursor;for(const e of events)if(e.runId!==s.runId||e.tick!==s.tick||e.eventId!==++cursor)throw Error('Report receipt gap');
   for(const e of events){
-   if(e.kind==='contact'&&e.hpDamage>0){if(e.sourceId===0){data.contactsOut++;data.damageOut+=e.hpDamage;}if(e.targetId===0){data.contactsIn++;data.damageIn+=e.hpDamage;data.lastHit={tick:s.tick,amount:e.hpDamage,eventId:e.eventId};}}
-   if(e.kind==='contact'&&e.targetId===0)data.mitigated+=(e.guardMitigation??0)+(e.earthMitigation??0);
+   if(e.kind==='contact'&&e.hpDamage>0){if(e.sourceId===0){data.contactsOut++;data.damageOut+=e.hpDamage;}if(e.targetId===0){data.contactsIn++;data.damageIn+=e.hpDamage;data.lastHit={tick:s.tick,amount:e.hpDamage,eventId:e.eventId,defense:g16DefenseReceipt(e)};}}
+   if(e.kind==='contact'&&e.targetId===0){data.mitigated+=(e.guardMitigation??0)+(e.earthMitigation??0);data.totalMitigated+=(g16DefenseReceipt(e)?.total??((e.guardMitigation??0)+(e.earthMitigation??0)));}
    if(e.kind==='skillPurchased'||e.kind==='weaponSkillPurchased')data.purchases++;
    if(e.kind==='contact'&&e.targetId===0){data.blessings.fortitude+=e.g16?.blessingMitigation??0;data.blessings.grace+=e.g16?.graceMitigation??0;}
    if(e.kind==='blessingOffered')data.blessings.offered++;
