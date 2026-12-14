@@ -16,7 +16,7 @@ for(const element of ['fire','earth'])test('actual earned '+element+' guidance, 
   if(g.stage==='attune')assert.ok(s.attunementAvailable);
   if(g.stage==='ready')assert.ok(s.signature?.unlocked&&s.signature.charge===s.signature.chargeRequired);
   if(g.stage==='charge')assert.ok(s.signature?.unlocked&&s.signature.charge<s.signature.chargeRequired);
-  const skill=s.skills.find(k=>k.available);
+  const skill=s.skills.find(k=>k.available&&['doubleStrike','ironGuard','resonantImpact'].includes(k.id));
   const input={purchase:skill?{runId:s.runId,skillId:skill.id}:undefined,attune:s.attunementAvailable?{runId:s.runId,element}:undefined};
   if(skill)assert.equal(progressionGuidance(s,{pendingSkill:skill.id}).stage,'pending');
   if(input.attune)assert.equal(progressionGuidance(s,{pendingElement:element}).stage,'pending');

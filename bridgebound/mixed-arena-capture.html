@@ -13,6 +13,9 @@ window.captureMixed=kind=>{
   arena.step(s,events);const d=arena.diagnostics();
   if(kind==='mixed'&&!(d.warrior.visible&&d.crawlers.visible&&d.elite.actors.some(a=>a.kind==='active')))continue;
   if(kind==='warning'&&!d.warning.rows.length)continue;
+  if(kind==='heavy'&&!d.heavy.active)continue;
+  if(kind==='signature'&&!d.signature.active)continue;
+  if(kind==='elemental'&&!d.elemental.active)continue;
   if(kind==='death'&&!d.elite.actors.some(a=>a.kind==='death'))continue;
   const f=mixedCameraFrame(s,camera.aspect);camera.position.set(...f.position);camera.lookAt(...f.target);renderer.render(scene,camera);
   return {kind,tick:s.tick,visual:d,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles};

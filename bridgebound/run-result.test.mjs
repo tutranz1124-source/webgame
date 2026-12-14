@@ -33,7 +33,7 @@ for(const [seed,element] of [[1,'fire'],[0,'earth']])test('actual '+element+' up
  try{
  const first=h.start(seed,{scheduleFrames:false});
  for(let i=0;i<36000&&h.snapshot().status==='running';i++){
-   const s=h.snapshot(),skill=s.skills.find(k=>k.available);
+   const s=h.snapshot(),skill=s.skills.find(k=>k.available&&['doubleStrike','ironGuard','resonantImpact'].includes(k.id));
    h.setAutoEngage(s.tick<10800);
    if(skill)assert.equal(h.requestPurchase(s.runId,skill.id),true);
    if(s.attunementAvailable)assert.equal(h.requestAttunement(s.runId,element),true);

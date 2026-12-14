@@ -9,6 +9,10 @@ import {createCrawlerIngressPresentation} from './crawler-ingress-presentation.m
 import {createFatalPresentation} from './fatal-presentation.mjs';
 import {createStonebackRigHost} from './stoneback-rig-host.mjs';
 import {createStonebackTelegraph} from './stoneback-telegraph.mjs';
+import {createPairedImpactPresentation} from './paired-impact-presentation.mjs';
+import {createSignaturePresentation} from './signature-presentation.mjs';
+import {createBridgeboundElementalImpacts} from '../experiments/three-lab/creature/bridgebound-elemental-impacts.mjs';
+import {createStonebackImpact} from './stoneback-impact.mjs';
 import {bridgeboundCameraFrame} from './combat-camera.mjs';
 export function mixedCameraFrame(s,aspect){
  const f=bridgeboundCameraFrame(s,R.bounds,aspect);
@@ -21,7 +25,7 @@ export function mixedCameraFrame(s,aspect){
 }
 export function createMixedArena(THREE,scene,{reduced=false}={}){
  const owned=[];let disposed=false,previous=null,reaction=null,visible=new Set(),faulted=false;
- const own=x=>(owned.push(x),x);let hero,crawlers,fatal,elite,warning;
+ const own=x=>(owned.push(x),x);let hero,crawlers,fatal,elite,warning,paired,signature,elemental,heavy;
  function dispose(){if(disposed)return;disposed=true;const errors=[];for(const r of owned.reverse())try{r.dispose();}catch(e){errors.push(e);}if(errors.length)throw new AggregateError(errors,'Mixed arena cleanup');}
  try{
   elite=own(createStonebackRigHost(THREE,scene,{holdProfile:'classic',turnSmoothing:true,reduced}));
@@ -30,8 +34,12 @@ export function createMixedArena(THREE,scene,{reduced=false}={}){
   crawlers=own(createCrawlerIngressPresentation(THREE,scene,layout,sampleBridgeboundIngress,{rules:R,reduced,activeSampler:sampleBridgeboundCrawler}));
   fatal=own(createFatalPresentation(THREE,scene,{reduced}));
   warning=own(createStonebackTelegraph(THREE,scene,{reduced}));
+  paired=own(createPairedImpactPresentation(THREE,scene,{reduced}));
+  signature=own(createSignaturePresentation(THREE,scene,{reduced}));
+  elemental=own(createBridgeboundElementalImpacts(THREE,scene));elemental.root.visible=false;
+  heavy=own(createStonebackImpact(THREE,scene,{reduced}));
  }catch(e){dispose();throw e;}
- function reset(){hero.reset();crawlers.reset();fatal.reset();elite.reset();warning.reset();previous=null;reaction=null;visible=new Set();faulted=false;}
+ function reset(){hero.reset();crawlers.reset();fatal.reset();elite.reset();warning.reset();paired.reset();signature.reset();elemental.root.visible=false;heavy.reset();previous=null;reaction=null;visible=new Set();faulted=false;}
  function step(s,events){
   if(disposed||faulted)throw Error('Mixed arena unavailable');
   try{
@@ -43,11 +51,14 @@ export function createMixedArena(THREE,scene,{reduced=false}={}){
    for(const e of events)if(e.runId!==s.runId||e.tick!==s.tick||e.eventId!==++cursor)throw Error('Mixed receipt discontinuity');
    const next=advanceBridgeboundReactions(reaction,s,events);if(!next||next.gap)throw Error('Reaction discontinuity');
    fatal.step(previous,s,events,[...hero.poseRows(),...crawlers.poseRows()]);
-   elite.step(s,events);warning.update(s);reaction=next.state;hero.step(s,reaction);
+   elite.step(s,events);warning.update(s);
+   const releases=signature.update(s,events);paired.update(s,events,releases);
+   elemental.root.visible=true;elemental.update(s,events,{reduced});heavy.update(s,events);
+   reaction=next.state;hero.step(s,reaction);
    visible=crawlers.update({...s,creatures:s.creatures.filter(a=>a.species==='abyssCrawler')},reaction);previous=s;
   }catch(e){faulted=true;throw e;}
  }
  function advanceTerminal(seconds){if(previous?.status!=='defeat')return false;const a=fatal.advanceTerminal(seconds),b=elite.advanceTerminal(seconds);return a||b;}
- function diagnostics(){return {tick:previous?.tick??null,cursor:reaction?.cursor??0,faulted,warrior:hero.diagnostics(),crawlers:crawlers.diagnostics(),crawlerIds:[...visible],elite:elite.diagnostics(),fatal:fatal.diagnostics(),warning:warning.diagnostics()};}
+ function diagnostics(){return {tick:previous?.tick??null,cursor:reaction?.cursor??0,faulted,warrior:hero.diagnostics(),crawlers:crawlers.diagnostics(),crawlerIds:[...visible],elite:elite.diagnostics(),fatal:fatal.diagnostics(),warning:warning.diagnostics(),paired:paired.diagnostics(),signature:signature.diagnostics(),elemental:elemental.root.visible?elemental.stats():null,heavy:heavy.diagnostics()};}
  return {step,reset,dispose,advanceTerminal,diagnostics};
 }
