@@ -6,7 +6,13 @@ export function createSkinnedHeroDecorator({cache,createDriver,normalize,createF
  return (fallback,scene)=>{
   let lease=null,driver=null,art=null,frame=null,failed=null,disposed=false,active=false,terminalFrame=null;
   const group=new THREE.Group();group.name='g18-skinned-hero';
-  function drop(error){failed=String(error?.message??error);active=false;terminalFrame=null;group.visible=false;try{driver?.dispose?.();}catch{}finally{driver=null;try{art?.dispose?.();}catch{}finally{art=null;lease?.release();lease=null;}}}
+  // Object3D.visible skips projection, not scene matrix propagation. Only park
+  // the direct scene-owned fallback; custom parent hierarchies stay untouched.
+  const fallbackRoot=fallback.root,canPark=fallbackRoot.parent===scene;
+  let parked=false;
+  function parkFallback(){if(canPark&&!parked&&fallbackRoot.parent===scene){fallbackRoot.removeFromParent();parked=true;}}
+  function restoreFallback(){if(parked){scene.add(fallbackRoot);parked=false;}}
+  function drop(error){failed=String(error?.message??error);active=false;terminalFrame=null;group.visible=false;restoreFallback();try{driver?.dispose?.();}catch{}finally{driver=null;try{art?.dispose?.();}catch{}finally{art=null;lease?.release();lease=null;}}}
   try{lease=cache.acquire();group.visible=false;scene.add(group);}
   catch(e){drop(e);}
   function step(s,reaction,events=[]){
@@ -27,13 +33,14 @@ export function createSkinnedHeroDecorator({cache,createDriver,normalize,createF
     const animateTerminal=s.status==='defeat'&&wasActive&&typeof driver.sampleTerminal==='function';
     const result=driver.step({snapshot:s,pose:fallback.poseRows()[0]?.frame??null,reaction,frame,facing:{x:Math.sin(fallback.root.rotation.y),y:Math.cos(fallback.root.rotation.y)},animateTerminal});
     if(animateTerminal){if(!result?.terminal)throw Error('Missing skeletal terminal sample');terminalFrame=(reduced?driver.sampleTerminal({elapsedSeconds:0,reducedMotion:true}):result).terminal;}
-    group.visible=show||!!terminalFrame;active=group.visible;if(active){fallback.root.visible=false;if(!wasActive)fallback.clearVisualTrails?.();}else if(skipMesh&&visible)fallback.restoreVisualPose();
+    group.visible=show||!!terminalFrame;active=group.visible;if(active){fallback.root.visible=false;parkFallback();if(!wasActive)fallback.clearVisualTrails?.();}
+    else{restoreFallback();if(skipMesh&&visible)fallback.restoreVisualPose();}
    }catch(e){drop(e);fallback.root.visible=visible;if(skipMesh&&visible)fallback.restoreVisualPose();}
   }
   function advanceTerminal(seconds){
    if(!terminalFrame||terminalFrame.complete||!Number.isFinite(seconds)||seconds<=0)return false;
    try{const elapsedSeconds=terminalFrame.elapsedSeconds+Math.min(.1,seconds);const next=driver.sampleTerminal({elapsedSeconds,reducedMotion:reduced});if(!next?.terminal)throw Error('Missing skeletal terminal sample');terminalFrame=next.terminal;return true;}catch(e){drop(e);return true;}
   }
-  return {...fallback,get root(){return active?group:fallback.root;},step,advanceTerminal,hasSkeletalTerminal:()=>!!terminalFrame,reset(){frame=null;terminalFrame=null;fallback.reset();group.visible=false;active=false;try{driver?.reset?.();}catch(e){drop(e);}},dispose(){if(disposed)return;disposed=true;drop('disposed');group.removeFromParent();fallback.dispose();},diagnostics:()=>({...fallback.diagnostics(),skinned:{active,failed,terminal:terminalFrame,frameTick:frame?.tick??null,frameCursor:frame?.cursor??null,art:art?.diagnostics?.()??null,driver:driver?.diagnostics?.()??null}})};
+  return {...fallback,get root(){return active?group:fallback.root;},step,advanceTerminal,hasSkeletalTerminal:()=>!!terminalFrame,reset(){frame=null;terminalFrame=null;restoreFallback();fallback.reset();group.visible=false;active=false;try{driver?.reset?.();}catch(e){drop(e);}},dispose(){if(disposed)return;disposed=true;drop('disposed');group.removeFromParent();fallback.dispose();},diagnostics:()=>({...fallback.diagnostics(),skinned:{active,failed,fallbackParked:parked,terminal:terminalFrame,frameTick:frame?.tick??null,frameCursor:frame?.cursor??null,art:art?.diagnostics?.()??null,driver:driver?.diagnostics?.()??null}})};
  };
 }

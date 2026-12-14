@@ -1,12 +1,12 @@
 // D cosmetic punctuation for actual Stoneback positive contact; B14 excludes slam.
 export function createStonebackImpact(THREE,scene,{reduced=false}={}){
- const root=new THREE.Group();root.name='d-stoneback-impact';scene.add(root);
+ const root=new THREE.Group();root.name='d-stoneback-impact';root.visible=false;scene.add(root);
  const geometry=new THREE.RingGeometry(.82,1,32),slots=Array.from({length:8},()=>{
   const material=new THREE.MeshBasicMaterial({color:0xe89b66,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide});
-  const mesh=new THREE.Mesh(geometry,material);mesh.rotation.x=-Math.PI/2;mesh.visible=false;root.add(mesh);return mesh;
+  material.forceSinglePass=true;const mesh=new THREE.Mesh(geometry,material);mesh.rotation.x=-Math.PI/2;mesh.visible=false;root.add(mesh);return mesh;
  });
  let runId=null,cursor=0,tick=-1,rows=[],accepted=0,disposed=false;
- function reset(){runId=null;cursor=0;tick=-1;rows=[];accepted=0;for(const m of slots)m.visible=false;}
+ function reset(){runId=null;cursor=0;tick=-1;rows=[];accepted=0;root.visible=false;for(const m of slots)m.visible=false;}
  function update(s,events){
   if(disposed)throw Error('Heavy impact disposed');
   if(s.runId!==runId){reset();runId=s.runId;}
@@ -20,6 +20,8 @@ export function createStonebackImpact(THREE,scene,{reduced=false}={}){
    accepted++;rows.push({eventId:e.eventId,tick:e.tick,x:e.targetPosition.x,z:e.targetPosition.y,defended:e.mitigatedDamage>0,hpDamage:e.hpDamage});
   }
   tick=s.tick;rows=s.status==='running'?rows.filter(r=>tick-r.tick<12).slice(-8):[];
+  if(!rows.length&&!root.visible)return;
+  root.visible=rows.length>0;
   slots.forEach((m,i)=>{const r=rows[i];m.visible=!!r;if(!r)return;const u=(tick-r.tick)/12;
    m.position.set(r.x,1.5,r.z);m.scale.setScalar(5+(reduced?2:6)*u);m.material.color.setHex(r.defended?0xc5c9ae:0xe89b66);m.material.opacity=(1-u)*(reduced?.30:.64);
   });

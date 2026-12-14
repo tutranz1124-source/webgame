@@ -46,10 +46,15 @@ window.g18Smoke=async({ticks=600}={})=>{
  a.release();b.release();assert(cache.diagnostics().active===0,'lease leak');
  // Exercise the D visibility boundary separately from the immutable A simulation.
  const poseRoot=new THREE.Group(),hiddenScene=sceneFor(),frameTicks=[],driverTicks=[];
+ hiddenScene.add(poseRoot);
  const f={root:poseRoot,step(s){poseRoot.visible=s.visible;},poseRows:()=>[],reset(){},dispose(){},diagnostics:()=>({})};
  const gated=createSkinnedHeroDecorator({cache,normalize:()=>null,createFrame:(p,s,e)=>{assert(!p||s.tick===p.tick+1,'frame gap');frameTicks.push(s.tick);return {tick:s.tick,cursor:e.length};},createDriver:()=>({step({frame}){driverTicks.push(frame.tick);},dispose(){}})})(f,hiddenScene);
- for(let i=0;i<7;i++)gated.step({tick:i,visible:i===2||i===6,status:'running',weaponId:'warGauntlets'},null,[]);
- same(frameTicks,[0,1,2,3,4,5,6],'hidden authoritative frames dropped');same(driverTicks,[2,3,4,5,6],'loaded driver skipped hidden ticks');assert(gated.diagnostics().skinned.active,'failed resume');gated.dispose();assert(cache.diagnostics().active===0,'gated lease leak');
+ for(let i=0;i<7;i++){
+  const visible=i===2||i===6;
+  gated.step({tick:i,visible,status:'running',weaponId:'warGauntlets'},null,[]);
+  assert(poseRoot.parent===(visible?null:hiddenScene),'fallback parking visibility mismatch');
+ }
+ same(frameTicks,[0,1,2,3,4,5,6],'hidden authoritative frames dropped');same(driverTicks,[2,3,4,5,6],'loaded driver skipped hidden ticks');assert(gated.diagnostics().skinned.active,'failed resume');gated.reset();assert(poseRoot.parent===hiddenScene&&!gated.diagnostics().skinned.fallbackParked,'reset failed to restore fallback');gated.dispose();assert(cache.diagnostics().active===0,'gated lease leak');
  const fallbackResults=[];
  // Actual G17 rig restored after a mid-run B failure, after many suppressed mesh updates.
  for(const id of ['warGauntlets','dualBlades','claws']){
@@ -61,7 +66,7 @@ window.g18Smoke=async({ticks=600}={})=>{
    for(let i=0;i<240;i++){
     const input={autoEngage:i>=120,...(i<120?{movement:{x:i<60?1:-1,y:0}}:{}),...earnedStarterIntent(h.snapshot())};
     same(h.step(input),r.step(input),'restoration event parity');same(h.snapshot(),r.snapshot(),'restoration snapshot parity');
-    if(i+1<failAt)assert(h.diagnostics().visual.warrior.skinned.active,'premature fallback');
+    if(i+1<failAt){assert(h.diagnostics().visual.warrior.skinned.active,'premature fallback');assert(h.diagnostics().visual.warrior.skinned.fallbackParked&&!scene.getObjectByName('bridgebound-warrior'),'hidden fallback still in scene');}
     if(i+1===failAt){const d=h.diagnostics().visual.warrior.skinned;assert(!d.active&&d.failed==='Injected driver failure','fallback not restored');
      const x=scene.getObjectByName('bridgebound-warrior'),y=referenceScene.getObjectByName('bridgebound-warrior');assert(x?.visible&&y?.visible,'fallback root not visible');
      x.updateMatrixWorld(true);y.updateMatrixWorld(true);

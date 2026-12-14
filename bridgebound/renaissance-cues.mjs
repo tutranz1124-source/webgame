@@ -26,8 +26,8 @@ export function createRenaissanceCueStream({capacity=8}={}){
 }
 export function createRenaissanceCues(THREE,scene,{reduced=false}={}){
  const stream=createRenaissanceCueStream(),root=new THREE.Group(),geometry=new THREE.RingGeometry(11,12,32),pool=[],colors={vitality:0x75d6a0,fury:0xe8a354,fortitude:0x76b4e9,mitigation:0xb9ccde};
- root.name='d-renaissance-receipt-cues';scene.add(root);let disposed=false;
- for(let i=0;i<8;i++){const material=new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide});const mesh=new THREE.Mesh(geometry,material);mesh.rotation.x=-Math.PI/2;mesh.visible=false;root.add(mesh);pool.push(mesh);}
- function apply(){const {tick,rows}=stream.read();for(let i=0;i<pool.length;i++){const m=pool[i],r=rows[i];m.visible=!!r;if(!r)continue;const age=(tick-r.startTick)/(r.endTick-r.startTick);m.position.set(r.x,.18+i*.015,r.z);m.scale.setScalar(reduced?1:1+age*.35);m.material.color.setHex(colors[r.kind]);m.material.opacity=(reduced?.28:.62)*(1-age);}}
+ root.name='d-renaissance-receipt-cues';root.visible=false;scene.add(root);let disposed=false;
+ for(let i=0;i<8;i++){const material=new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide});material.forceSinglePass=true;const mesh=new THREE.Mesh(geometry,material);mesh.rotation.x=-Math.PI/2;mesh.visible=false;root.add(mesh);pool.push(mesh);}
+ function apply(){const {tick,rows}=stream.read();if(!rows.length&&!root.visible)return;root.visible=rows.length>0;for(let i=0;i<pool.length;i++){const m=pool[i],r=rows[i];m.visible=!!r;if(!r)continue;const age=(tick-r.startTick)/(r.endTick-r.startTick);m.position.set(r.x,.18+i*.015,r.z);m.scale.setScalar(reduced?1:1+age*.35);m.material.color.setHex(colors[r.kind]);m.material.opacity=(reduced?.28:.62)*(1-age);}}
  return {update(s,e){if(disposed)throw Error('Cue disposed');stream.update(s,e);apply();},reset(){stream.reset();apply();},diagnostics:stream.read,dispose(){if(disposed)return;disposed=true;root.removeFromParent();for(const m of pool)m.material.dispose();geometry.dispose();root.clear();}};
 }

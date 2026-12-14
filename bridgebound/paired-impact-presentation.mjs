@@ -4,7 +4,7 @@ import {advanceBridgeboundImpactPairs,sampleBridgeboundImpactPairs} from './owne
 import {g16DefenseReceipt} from './g16-defense-receipt.mjs';
 import {elementalContactCue} from '../experiments/three-lab/creature/bridgebound-elemental-impacts.mjs';
 export function createPairedImpactPresentation(THREE,scene,{reduced=false}={}){
- const root=new THREE.Group();root.name='bridgebound-paired-impacts';
+ const root=new THREE.Group();root.name='bridgebound-paired-impacts';root.visible=false;
  const owned=[],own=r=>(owned.push(r),r);
  const streak=own(new THREE.OctahedronGeometry(1)),ring=own(new THREE.RingGeometry(.84,1,32));
  const slots=[],palette={punch:0xffd49b,followup:0xffebbe,bite:0xe48a75,guard:0xbfd2e4,ward:0xc8c8a0,guardWard:0xb7c5b1};
@@ -15,11 +15,11 @@ export function createPairedImpactPresentation(THREE,scene,{reduced=false}={}){
    const m=own(new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));
    const mesh=new THREE.Mesh(geometry,m);mesh.visible=false;root.add(mesh);return mesh;
   };
-  const source=make(streak),target=make(ring);target.rotation.x=-Math.PI/2;
+  const source=make(streak),target=make(ring);target.material.forceSinglePass=true;target.rotation.x=-Math.PI/2;
   slots.push({source,target});
  }
  scene.add(root);
- function clear(){for(const x of slots){x.source.visible=false;x.target.visible=false;}rows=[];}
+ function clear(){if(root.visible){for(const x of slots){x.source.visible=false;x.target.visible=false;}}root.visible=false;rows=[];}
  function reset(){clear();state=null;accepted=signatureSuppressed=elementalTargets=g16Accepted=0;suppressed.clear();elemental.clear();for(const k of Object.keys(counts))delete counts[k];}
  function update(s,events=[],releases=[]){
   if(disposed)return;
@@ -61,7 +61,7 @@ export function createPairedImpactPresentation(THREE,scene,{reduced=false}={}){
    if(suppressed.has(q.eventId))continue; // B11 owns the entire signature release accent.
    const source=q.sourceWeight>0,target=!q.g16Defense&&q.victimWeight>0&&!elemental.has(q.eventId);
    if(!source&&!target)continue;
-   const slot=slots[rows.length],color=palette[q.style];
+   const slot=slots[rows.length],color=palette[q.style];root.visible=true;
    // Source streak is an approximate presentation anchor between the two
    // authoritative centers, NOT a measured wrist/teeth contact socket.
    if(source){
