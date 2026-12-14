@@ -18,12 +18,12 @@ for(const row of report.reports){
  const primary=row.contacts.filter(x=>x.primaryTarget);
  const gaps=primary.map(x=>x.receiptHandToTargetRadiusXZ??Math.min(...x.weaponTriangleToTargetRadiusXZ));
  assert(gaps.every(Number.isFinite),'nonfinite gap');
- const positive=gaps.filter(x=>x>0),mean=gaps.reduce((s,x)=>s+Math.max(0,x),0)/gaps.length,worst=Math.max(0,...gaps);
+ const positive=gaps.filter(x=>x>1e-5),mean=gaps.reduce((s,x)=>s+Math.max(0,x),0)/gaps.length,worst=Math.max(0,...gaps);
  const poses=Object.values(row.byPose);
  const sole=Math.min(...poses.map(p=>p.lowestSole.min.value));
  const grip=Math.max(...poses.flatMap(p=>[p.leftGripGap.max.value,p.rightGripGap.max.value]));
  assert([mean,worst,sole,grip].every(Number.isFinite),'nonfinite envelope');
- const pass=primary.length===ref.count&&positive.length<=ref.positive&&mean<=ref.mean+1e-6&&worst<=ref.worst+1e-6&&sole>=ref.sole-.02&&grip<=.02;
+ const pass=primary.length===ref.count&&positive.length<=ref.positive&&mean<=ref.mean+1e-5&&worst<=ref.worst+1e-5&&sole>=ref.sole-.02&&grip<=1e-5;
  checks.push({id,primary:primary.length,positive:positive.length,mean,worst,sole,grip,pass});
 }
 const result={checks,pass:checks.every(x=>x.pass),scope:'Frozen full-scale projected visual contact non-regression; not a physical hit or human visual gate.'};

@@ -2,7 +2,7 @@ name: G18 C adopted-host sole and grip evidence
 on:
   push:
     branches: [dev/g18-c-contact-evidence]
-    paths: ['.github/workflows/g18-c-contact-evidence.yml']
+    paths: ['.github/workflows/g18-c-contact-evidence.yml', 'scripts/g18-c-combined-contact-gate.mjs']
 permissions:
   contents: read
   actions: read
