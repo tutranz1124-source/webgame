@@ -89,7 +89,7 @@ export function sampleArsenalGripIntent(snapshot,roster,{idleHeading=0,reduced=f
  const q=sampleWindow(snapshot,w,skillChoreography,g16SkillVariants);if(!q)return null;
  // Second claw rake mirrors the active-side bias; second spear thrust uses a
  // tighter retraction and a slightly longer extension, same rigid axis.
- const authored=feelFirst?feelFirstArsenalKeys(snapshot.weaponId,p.keys):gripRefinement&&snapshot.weaponId==='warhammer'?[[0,37,11,-1.2,.5],[0,47,3,-1.3,1.1],[0,34,18,-1.4,-.35],[0,32,13,-1.6,-.55]]:p.keys;
+ const authored=feelFirst&&q.phase!=='contact'?feelFirstArsenalKeys(snapshot.weaponId,p.keys):gripRefinement&&snapshot.weaponId==='warhammer'?[[0,37,11,-1.2,.5],[0,47,3,-1.3,1.1],[0,34,18,-1.4,-.35],[0,32,13,-1.6,-.55]]:p.keys;
  const keys=q.windowId===1?authored.map((v,i)=>{
   if(i===0)return v;
   if(snapshot.weaponId==='claws')return [-v[5],v[6],v[7],-v[8],v[9],-v[0],v[1],v[2],-v[3],v[4]];
