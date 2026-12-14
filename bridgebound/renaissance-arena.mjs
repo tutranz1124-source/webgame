@@ -64,10 +64,16 @@ export function createRenaissanceArena(THREE,scene,{reduced=false,rules=R,layout
    const releases=signature.update(s,events);paired.update(s,events,releases);
    elemental.root.visible=true;elemental.update(s,events,{reduced});heavy.update(s,events);cues.update(s,events);
    reaction=next.state;hero.step(s,reaction,events);
+   if(hero.hasSkeletalTerminal?.())fatal.setHeroVisible(false);
    visible=crawlers.update({...s,creatures:s.creatures.filter(a=>a.species==='abyssCrawler')},reaction);previous=s;
   }catch(e){faulted=true;throw e;}
  }
- function advanceTerminal(seconds){if(previous?.status!=='defeat')return false;const a=fatal.advanceTerminal(seconds),b=elite.advanceTerminal(seconds);return a||b;}
+ function advanceTerminal(seconds){if(previous?.status!=='defeat')return false;const skinned=hero.advanceTerminal?.(seconds)??false;
+  // Keep the fallback fully sampled (its floor calculation needs visible vertices).
+  // No draw occurs between the temporary reveal and restoring its final visibility.
+  if(hero.hasSkeletalTerminal)fatal.setHeroVisible(true);
+  try{const a=fatal.advanceTerminal(seconds),b=elite.advanceTerminal(seconds);return a||b||skinned;}finally{if(hero.hasSkeletalTerminal?.())fatal.setHeroVisible(false);}
+ }
  function diagnostics(){return {tick:previous?.tick??null,cursor:reaction?.cursor??0,faulted,world:{profile:worldProfile,bounds:layout.bounds,area:(layout.bounds.maxX-layout.bounds.minX)*(layout.bounds.maxZ-layout.bounds.minZ),anchors:layout.entries.length},cues:cues.diagnostics(),warrior:hero.diagnostics(),crawlers:crawlers.diagnostics(),crawlerIds:[...visible],elite:elite.diagnostics(),fatal:fatal.diagnostics(),warning:warning.diagnostics(),paired:paired.diagnostics(),signature:signature.diagnostics(),elemental:elemental.root.visible?elemental.stats():null,heavy:heavy.diagnostics()};}
  return {step,reset,dispose,advanceTerminal,diagnostics,measureHero:(camera,width,height)=>disposed||faulted?null:measureHeroProjection(THREE,hero.root,camera,width,height)};
 }

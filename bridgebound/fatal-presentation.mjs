@@ -66,5 +66,6 @@ export function createFatalPresentation(THREE,scene,{reduced=false,heroFatalFact
  function needsTerminalFrame(){return terminal&&[...rows.values()].some(r=>!r.finished);}
  function dispose(){if(disposed)return;reset();disposed=true;}
  function diagnostics(){return {runId,tick,captured,removed,evicted,heroCaptured,secondaryCaptured,visible:rows.size,terminalAge,needsTerminalFrame:needsTerminalFrame(),rows:[...rows.values()].map(r=>({actorId:r.c.actorId,weaponId:r.c.actorId===0?(r.c.pose.weaponId??'warGauntlets'):null,artProfile:r.artProfile,palette:r.palette,eventId:r.c.eventId,cause:r.c.cause,age:r.age,floor:r.floor,fade:r.fade,finished:r.finished}))};}
- return {step,reset,dispose,advanceTerminal,needsTerminalFrame,diagnostics};
+ function setHeroVisible(visible){const row=rows.get(0);if(row)row.model.root.visible=!!visible;}
+ return {step,reset,dispose,advanceTerminal,needsTerminalFrame,diagnostics,setHeroVisible};
 }

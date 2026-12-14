@@ -1,12 +1,12 @@
 // D-only visual adapter. B provides driver; C provides normalization.
  // Existing procedural presentation still owns pose rows/fatal fallback and authoritative projection.
 import * as THREE from 'three';
-export function createSkinnedHeroDecorator({cache,createDriver,normalize,createFrame=null}){
+export function createSkinnedHeroDecorator({cache,createDriver,normalize,createFrame=null,reduced=false}){
  if(typeof createDriver!=='function'||typeof normalize!=='function')throw TypeError('Explicit animation and normalization adapters required');
  return (fallback,scene)=>{
-  let lease=null,driver=null,art=null,frame=null,failed=null,disposed=false,active=false;
+  let lease=null,driver=null,art=null,frame=null,failed=null,disposed=false,active=false,terminalFrame=null;
   const group=new THREE.Group();group.name='g18-skinned-hero';
-  function drop(error){failed=String(error?.message??error);active=false;group.visible=false;try{driver?.dispose?.();}catch{}finally{driver=null;try{art?.dispose?.();}catch{}finally{art=null;lease?.release();lease=null;}}}
+  function drop(error){failed=String(error?.message??error);active=false;terminalFrame=null;group.visible=false;try{driver?.dispose?.();}catch{}finally{driver=null;try{art?.dispose?.();}catch{}finally{art=null;lease?.release();lease=null;}}}
   try{lease=cache.acquire();group.visible=false;scene.add(group);}
   catch(e){drop(e);}
   function step(s,reaction,events=[]){
@@ -24,10 +24,16 @@ export function createSkinnedHeroDecorator({cache,createDriver,normalize,createF
     if(!driver&&show){art=normalize(lease.root,fallback.root,s.weaponId,lease);group.add(lease.root);driver=createDriver(lease);if(typeof driver?.step!=='function')throw Error('Missing skeletal pose driver');}
     if(!driver){group.visible=false;active=false;return;}
     group.position.copy(fallback.root.position);group.quaternion.copy(fallback.root.quaternion);
-    driver.step({snapshot:s,pose:fallback.poseRows()[0]?.frame??null,reaction,frame,facing:{x:Math.sin(fallback.root.rotation.y),y:Math.cos(fallback.root.rotation.y)}});
-    group.visible=show;active=show;if(show){fallback.root.visible=false;if(!wasActive)fallback.clearVisualTrails?.();}else if(skipMesh&&visible)fallback.restoreVisualPose();
+    const animateTerminal=s.status==='defeat'&&wasActive&&typeof driver.sampleTerminal==='function';
+    const result=driver.step({snapshot:s,pose:fallback.poseRows()[0]?.frame??null,reaction,frame,facing:{x:Math.sin(fallback.root.rotation.y),y:Math.cos(fallback.root.rotation.y)},animateTerminal});
+    if(animateTerminal){if(!result?.terminal)throw Error('Missing skeletal terminal sample');terminalFrame=(reduced?driver.sampleTerminal({elapsedSeconds:0,reducedMotion:true}):result).terminal;}
+    group.visible=show||!!terminalFrame;active=group.visible;if(active){fallback.root.visible=false;if(!wasActive)fallback.clearVisualTrails?.();}else if(skipMesh&&visible)fallback.restoreVisualPose();
    }catch(e){drop(e);fallback.root.visible=visible;if(skipMesh&&visible)fallback.restoreVisualPose();}
   }
-  return {...fallback,get root(){return active?group:fallback.root;},step,reset(){frame=null;fallback.reset();group.visible=false;active=false;try{driver?.reset?.();}catch(e){drop(e);}},dispose(){if(disposed)return;disposed=true;drop('disposed');group.removeFromParent();fallback.dispose();},diagnostics:()=>({...fallback.diagnostics(),skinned:{active,failed,frameTick:frame?.tick??null,frameCursor:frame?.cursor??null,art:art?.diagnostics?.()??null,driver:driver?.diagnostics?.()??null}})};
+  function advanceTerminal(seconds){
+   if(!terminalFrame||terminalFrame.complete||!Number.isFinite(seconds)||seconds<=0)return false;
+   try{const elapsedSeconds=terminalFrame.elapsedSeconds+Math.min(.1,seconds);const next=driver.sampleTerminal({elapsedSeconds,reducedMotion:reduced});if(!next?.terminal)throw Error('Missing skeletal terminal sample');terminalFrame=next.terminal;return true;}catch(e){drop(e);return true;}
+  }
+  return {...fallback,get root(){return active?group:fallback.root;},step,advanceTerminal,hasSkeletalTerminal:()=>!!terminalFrame,reset(){frame=null;terminalFrame=null;fallback.reset();group.visible=false;active=false;try{driver?.reset?.();}catch(e){drop(e);}},dispose(){if(disposed)return;disposed=true;drop('disposed');group.removeFromParent();fallback.dispose();},diagnostics:()=>({...fallback.diagnostics(),skinned:{active,failed,terminal:terminalFrame,frameTick:frame?.tick??null,frameCursor:frame?.cursor??null,art:art?.diagnostics?.()??null,driver:driver?.diagnostics?.()??null}})};
  };
 }

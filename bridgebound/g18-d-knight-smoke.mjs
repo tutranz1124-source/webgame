@@ -72,6 +72,38 @@ window.g18Smoke=async({ticks=600}={})=>{
   }finally{h.dispose();r.dispose();}
   assert(cache.diagnostics().active===0,'fallback restore lease leak');
  }
+ const terminalResults=[];
+ // A's natural manual/Fury traces through actual D host and renderer.
+ for(const [id,mode] of [['warGauntlets','normal'],['dualBlades','normal'],['claws','normal'],['warGauntlets','reduced'],['warGauntlets','failure']]){
+  const opts={weaponId:id,profile:'g17OpenCrossing',runId:'g18-terminal-'+id,seed:5,policy:'manual'},scene=sceneFor(),reduced=mode==='reduced';
+  const custom=mode==='failure'?{heroDecorator:createSkinnedHeroDecorator({cache,normalize:decorateReforgedKnight,createFrame:buildReforgedHostFrame,createDriver(lease){const d=createReforgedKnightDriver(lease);return {...d,sampleTerminal(){throw Error('Injected terminal failure');}};}})}:{};
+  const host=createThreeStarterReview(THREE,scene,{...opts,reduced,...reforgedHostOptions(cache,{reduced}),...custom}),control=createG16Run(opts);
+  try{
+   const moves=[{x:1,y:0},{x:0,y:1},{x:-1,y:0},{x:0,y:-1}];
+   let fatal=0,defeats=0;
+   for(let i=0;i<18000&&host.snapshot().status==='running';i++){
+    const s=host.snapshot(),offer=s.g16.blessings.offer,input={autoEngage:false,...(i<480?{movement:moves[Math.floor(i/120)]}:{})};
+    if(offer)assert(host.requestBlessing('fury'),'manual fury rejected');
+    const events=host.step(input),expected=control.step({...input,...(offer?{blessing:{runId:s.runId,sequence:offer.sequence,choice:'fury'}}:{})});
+    same(events,expected,'terminal receipt parity');same(host.snapshot(),control.snapshot(),'terminal snapshot parity');
+    fatal+=events.filter(e=>e.kind==='contact'&&e.targetId===0&&e.result==='fatal').length;defeats+=events.filter(e=>e.kind==='defeat').length;
+   }
+   const snapshot=host.snapshot(),expectedTick={warGauntlets:2537,dualBlades:4862,claws:5074}[id],d=()=>host.diagnostics().visual.warrior.skinned;
+   assert(snapshot.status==='defeat'&&snapshot.tick===expectedTick&&fatal===1&&defeats===1,'natural defeat trace mismatch '+id);
+   const corpse=scene.getObjectByName('bridgebound-fallen-warrior'),group=scene.getObjectByName('g18-skinned-hero');
+   assert(corpse&&!corpse.visible&&group.visible&&d().terminal,'skeletal terminal not exclusively visible');
+   const cursor=host.diagnostics().visual.cursor;assert(host.diagnostics().visual.fatal.heroCaptured===1,'fatal capture not preserved');
+   draw(host,scene);window.g18Images??={};if(mode==='normal')window.g18Images[id+'-death-start']=renderer.domElement.toDataURL('image/png');
+   const initial=d().terminal.elapsedSeconds;host.pause('manual',true);assert(!host.advanceTerminal(.1),'paused terminal advanced');assert(d().terminal.elapsedSeconds===initial,'paused visual time changed');host.pause('manual',false);
+   if(mode==='reduced')assert(d().terminal.complete,'reduced motion did not finish immediately');
+   else if(mode==='failure'){host.advanceTerminal(.1);assert(corpse.visible&&!group.visible&&d().failed==='Injected terminal failure','terminal failure did not reveal fallback');}
+   else{for(let i=0;i<4;i++)host.advanceTerminal(.1);assert(d().terminal.elapsedSeconds>0&&!d().terminal.complete,'missing terminal mid pose');draw(host,scene);window.g18Images[id+'-death-mid']=renderer.domElement.toDataURL('image/png');for(let i=0;i<20;i++)host.advanceTerminal(.1);assert(d().terminal.complete&&group.visible&&!corpse.visible,'terminal final pose not held');draw(host,scene);window.g18Images[id+'-death-final']=renderer.domElement.toDataURL('image/png');}
+   same(host.step({autoEngage:true}),[],'post-defeat events');same(host.snapshot(),snapshot,'terminal core advanced');assert(host.diagnostics().visual.cursor===cursor,'terminal receipt cursor advanced');
+   terminalResults.push({id,mode,tick:snapshot.tick,cursor,fatal,defeats,terminal:d().terminal,failed:d().failed});
+  }finally{host.dispose();}
+  assert(cache.diagnostics().active===0&&!scene.getObjectByName('g18-skinned-hero')&&!scene.getObjectByName('bridgebound-fallen-warrior'),'terminal cleanup leak');
+  const restart=createThreeStarterReview(THREE,scene,{...opts,...reforgedHostOptions(cache)});try{assert(restart.snapshot().tick===0&&restart.diagnostics().visual.warrior.skinned.active&&!restart.diagnostics().visual.warrior.skinned.terminal,'same-ID restart leaked terminal');}finally{restart.dispose();}
+ }
  const results=[];
  for(const id of ['warGauntlets','dualBlades','claws']){
   const {scene,host,control}=run(id,candidate);activeHost=host;activeScene=scene;
@@ -103,5 +135,5 @@ window.g18Smoke=async({ticks=600}={})=>{
  const {host,scene}=run('warGauntlets',{heroDecorator:createSkinnedHeroDecorator({cache:broken,createDriver:makeDriver,normalize})});
  assert(!host.diagnostics().visual.warrior.skinned.active,'fallback not selected');host.step({autoEngage:true});draw(host,scene);host.dispose();broken.dispose();
  const lease=cache.acquire();cache.dispose();assert(cache.diagnostics().active===1,'active lease lost during close');lease.release();assert(cache.diagnostics().active===0,'deferred disposal leak');
- renderer.dispose();return {results,fallbackResults,webgl2:renderer.capabilities.isWebGL2,scope:'integrated exact A/B/C candidate; technical smoke, not final artistic acceptance'};
+ renderer.dispose();return {results,fallbackResults,terminalResults,webgl2:renderer.capabilities.isWebGL2,scope:'integrated exact A/B/C candidate; technical smoke, not final artistic acceptance'};
 };
