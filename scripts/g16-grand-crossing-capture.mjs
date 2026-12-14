@@ -11,6 +11,6 @@ try{
  const {canvas,...r}=await page.evaluate(x=>window.drawCrossing(...x),[variant,stage,portrait,quality]);assert.ok(r.draws>0&&r.draws<=45&&r.triangles<11000);
  const png=Buffer.from(canvas.split(',')[1],'base64');assert.ok(png.length>1000);await writeFile(out+'/'+[variant,stage,portrait?'portrait':'desktop',quality].join('-')+'.png',png);rows.push({...r,hash:createHash('sha256').update(png).digest('hex')});
  }assert.deepEqual(errors,[]);assert.equal(rows.length,12);
- for(let i=0;i<6;i++){const a=rows[i],b=rows[i+6];assert.equal(a.area,64400);assert.equal(b.area,96000);assert.equal(a.frameTick,b.frameTick);assert.notEqual(a.hash,b.hash);}
+ for(let i=0;i<6;i++){const a=rows[i],b=rows[i+6];assert.equal(a.area,64400);assert.equal(b.area,96000);assert.equal(a.frameTick,b.frameTick);if(a.stage.startsWith('move-')||a.stage==='contact')assert.ok(Number.isSafeInteger(a.frameTick)&&a.frameTick>0);assert.notEqual(a.hash,b.hash);}
  console.log('G16_C_GRAND_CROSSING_RENDER '+JSON.stringify(rows));
 }finally{await writeFile(out+'/manifest.json',JSON.stringify(rows,null,2));await browser.close();}
