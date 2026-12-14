@@ -1,0 +1,22 @@
+<!doctype html><html><head><meta charset="utf-8"><title>A19 mixed capture</title><style>body{margin:0}canvas{display:block}</style></head><body><script type="module">
+import * as THREE from 'three';
+import {BridgeboundRun} from '../src/core/bridgebound.ts';
+import {createMixedArena,mixedCameraFrame} from './mixed-arena.mjs';
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x12151b);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(40,980/700,1,3000),key=new THREE.DirectionalLight(0xffe0b5,2.6);key.position.set(500,180,700);scene.add(key,new THREE.HemisphereLight(0xdce5ff,0x514236,2.1));
+let arena,run;
+window.captureMixed=kind=>{
+ arena?.dispose();arena=createMixedArena(THREE,scene);run=new BridgeboundRun('mixed-capture-'+kind,0,'breach');arena.step(run.snapshot(),[]);
+ for(let i=0;i<24000;i++){
+  const b=run.snapshot(),skill=b.skills.find(x=>x.available),events=run.step({purchase:skill?{runId:b.runId,skillId:skill.id}:undefined,attune:b.attunementAvailable?{runId:b.runId,element:'fire'}:undefined}),s=run.snapshot();
+  arena.step(s,events);const d=arena.diagnostics();
+  if(kind==='mixed'&&!(d.warrior.visible&&d.crawlers.visible&&d.elite.actors.some(a=>a.kind==='active')))continue;
+  if(kind==='warning'&&!d.warning.rows.length)continue;
+  if(kind==='death'&&!d.elite.actors.some(a=>a.kind==='death'))continue;
+  const f=mixedCameraFrame(s,camera.aspect);camera.position.set(...f.position);camera.lookAt(...f.target);renderer.render(scene,camera);
+  return {kind,tick:s.tick,visual:d,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+ }throw Error('Missing actual mixed stage '+kind);
+};
+window.finish=()=>{arena?.dispose();renderer.dispose();return !scene.getObjectByName('bridgebound-stone-bridge')&&!scene.getObjectByName('d-stoneback-actors')&&!scene.getObjectByName('bridgebound-warrior');};document.body.dataset.ready='true';window.addEventListener('pagehide',()=>window.finish(),{once:true});
+</script></body></html>
