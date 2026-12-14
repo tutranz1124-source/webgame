@@ -28,3 +28,16 @@ BridgeboundRun trailing optional combatEvolution=false after playtestFeel. Enabl
 
 ## Token discipline
 Inspect git status, diff/log from exact base and this handoff first. No complete history/ledger reread, no full-repo audit or unrelated refactoring. Use targeted rg, reuse existing scripts/artifacts, one install, run small regressions before costly browser suites, benchmark only meaningful candidates. Keep reports factual and concise. No fabricated results. If missing curated asset or environment, mark blocked and complete feasible tests.
+
+
+## G20.1 delta — earned weapon mastery (core commit 64b8e3aef79b68482a2038e4185093814af46dfe6870655f63e2305469cac5ca)
+Additive contract; runtime branch can finish G20.0 first, then fetch/cherry-pick the core delta before final integration. No new event kinds or host file writes.
+- `snapshot.combatEvolution.mastery` is null before unlocking, otherwise {id,charge,threshold,expiresTick,ready}. Charge uses active ticks; terminal clears meter, pause cannot advance it.
+- `attackStarted.attack.g20Mastery`, active attack view and direct contact receipt optionally carry {id,empowered}. Locked at commitment; skill purchase mid-attack does not retroactively change existing attack. Empowered charge consumed at commitment even on miss; no recharge from empowered attack. No metadata in disabled mode.
+- Momentum: Double Strike unlocks; three distinct landed unempowered attack IDs, successive five-active-second expiry. Next attack gets +10 raw first-window damage; existing second window unchanged.
+- Blade Dance: Flow unlocks; three distinct landed unempowered attack IDs, successive five-second expiry. Incoming damage or fully missed unempowered commitment resets meter. Next attack broadens arc to 240 degrees and adds one eligible target per window (max four). No reach change.
+- Predator Frenzy: Twin Rake unlocks; two distinct directly lethal unempowered attack IDs (not DOT kills), successive seven-second expiry. Next attack +4 raw first-window damage, cycle reduced up to eight ticks while preserving final follow-through. No extra windows.
+- Multi-target and second-window hits cannot charge twice per commitment; all damage, kill and XP receipts remain existing authoritative types. No new splash damage, healing or invulnerability.
+- Codex VFX: display optional meter and ready state, use committed empowered flag for windup/trail; target-local impact only on actual hit/fatal receipts. Blade Dance must show widened arc without false hits. Keep existing contact geometry gate meaningful (disabled comparison + enabled legal windows).
+- Add focused tests: skill gate, mid-commit purchase, unique attack ID charge, full whiff/incoming reset for blades, expiry/pause, consumption on miss, no empowered recharge, first-window-only bonus, blade arc/cap, claw recovery floor, direct fatal vs bleed kill, terminal reset and disabled parity. Benchmark G20.0 and G20.1 independently only when necessary; final matched candidate is priority.
+- Static diff reviewed; no native tests in ChatGPT environment (GitHub network unavailable from shell). Values provisional pending Codex acceptance.
