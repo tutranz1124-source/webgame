@@ -1,6 +1,8 @@
 // C-only diagnostic; actual G16 A and B review pins installed in CI worktree only.
 import {BridgeboundRun,BRIDGEBOUND_V1 as rules} from '../../../src/core/bridgebound.ts';
 import {BRIDGEBOUND_WEAPON_ROSTER as roster} from '../../../src/core/bridgebound-weapon-roster.ts';
+import {WEAPON_SKILL_TRIAL,weaponSkillRules} from '../../../src/core/bridgebound-weapon-skills.ts';
+import {buildRenaissanceSkillVariants} from '../../../bridgebound/owner-pins/three-lab/creature/animation/bridgebound-renaissance-contract.mjs';
 import {sampleArsenalKinematics as arsenal} from '../../../bridgebound/owner-pins/three-lab/creature/animation/bridgebound-arsenal-kinematics.mjs';
 import {sampleBridgeboundGauntletFrame as gauntlet} from '../../../bridgebound/owner-pins/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs';
 import {sampleBridgeboundCrawler as crawler} from '../../../bridgebound/owner-pins/three-lab/creature/animation/bridgebound-crawler-frame.mjs';
@@ -9,33 +11,40 @@ import {advanceBridgeboundReactions as reactions} from './animation/bridgebound-
 import {bridgeboundWarriorAnchors,BRIDGEBOUND_WARRIOR_JOINTS as joints} from './bridgebound-warrior-model.mjs';
 import {grandCrossingSnapshotInput} from '../world/bridgebound-grand-crossing-snapshot.mjs';
 import {grandCrossingLayout} from '../world/bridgebound-grand-crossing.mjs';
-export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000},visit){
+export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,earned=false,compareCrawlerCompact=false},visit){
  // Rank-one art diagnostic: no purchases, forced HP/XP or guardian.
- const run=new BridgeboundRun('c-g16-'+id+'-'+seed,seed,'steady','classic','baseline','baseline','none',id,'none','baseline','none','grandCrossing','balanced');
+ const g=id==='warGauntlets',runId='c-g16-'+id+'-'+seed+(earned?'-earned':'');
+ const run=earned?new BridgeboundRun(runId,seed,'breach','riposte','viabilityTrial','momentumTrial','none',id,g?'none':'skillTrial',g?'baseline':'midgameTrial',g?'none':'specializationTrial','grandCrossing','balanced'):new BridgeboundRun(runId,seed,'steady','classic','baseline','baseline','none',id,'none','baseline','none','grandCrossing','balanced');
+ const variants=earned&&!g?buildRenaissanceSkillVariants({weaponId:id,catalog:WEAPON_SKILL_TRIAL,ruleFactory:weaponSkillRules,opening:'midgameTrial',specializationProfile:'specializationTrial'}):null;
+ if(earned&&!g&&!variants?.length)throw Error('Missing historical legal variants');
  const start=run.snapshot(),world=grandCrossingSnapshotInput(start),layout=grandCrossingLayout(world.bounds,world.anchors),anchors=bridgeboundWarriorAnchors();
  if(layout.area!==96000)throw Error('Actual G16 arena required');
- let previous=null,rx=null,enemies=new Map(),prior=start;
+ let previous=null,rx=null,enemies=new Map(),compactEnemies=new Map(),prior=start;
  for(let i=0;i<horizon;i++){
-  const input=i<240?{autoEngage:false,movement:{x:Math.cos(Math.floor(i/60)*Math.PI/2),y:Math.sin(Math.floor(i/60)*Math.PI/2)}}:{autoEngage:true};
+  let input=i<240?{autoEngage:false,movement:{x:Math.cos(Math.floor(i/60)*Math.PI/2),y:Math.sin(Math.floor(i/60)*Math.PI/2)}}:{autoEngage:true};
+  if(earned){const skill=g?['doubleStrike','ironGuard','resonantImpact','counterPunch'].find(k=>prior.skills.some(s=>s.id===k&&s.available)):prior.weaponSkills?.find(s=>s.available)?.id;
+   input={autoEngage:true,...(skill?(g?{purchase:{runId,skillId:skill}}:{weaponPurchase:{runId,skillId:skill}}):{}),...(g&&prior.attunementAvailable?{attune:{runId,element:'fire'}}:{}),...(prior.weaponSpecialization?.available?{specialize:{runId,specialization:'resolve'}}:{})};}
   const events=run.step(input),snapshot=run.snapshot(),r=reactions(rx,snapshot,events);
   if(!r||r.gap)throw Error('Incomplete actual receipts');rx=r.state;
   if(snapshot.status!=='running')return {snapshot,events};
   const args={snapshot,roster,rules,joints,anchors,reactionState:rx,reduced,renaissanceMotion:true};
-  const q=id==='warGauntlets'?gauntlet(previous,{...args,weightedChoreography:true,observedLocomotion:true,boundedFootwork:true,smoothAttackTurn:true,guardedGait:true}):arsenal(previous,args);
+  const q=id==='warGauntlets'?gauntlet(previous,{...args,weightedChoreography:true,observedLocomotion:true,boundedFootwork:true,smoothAttackTurn:true,guardedGait:true}):arsenal(previous,earned?{...args,skillChoreography:true,g16SkillVariants:variants}:args);
   if(!q)throw Error('Rejected hero pose '+id+' '+snapshot.tick);previous=q.state;
   const frame=id==='warGauntlets'?{...q.frame,weaponId:id,root:[snapshot.player.position.x,0,snapshot.player.position.y]}:q.frame;
-  const actors=[],next=new Map();
+  const actors=[],next=new Map(),compactNext=new Map();
   for(const a of snapshot.creatures.filter(a=>a.species==='abyssCrawler')){
    if(a.state==='queued')continue;
    if(a.state==='active'){
     const p=crawler(enemies.get(a.id),{snapshot,actorId:a.id,rules,reactionState:rx,reduced,renaissanceMotion:true});
-    if(!p)throw Error('Rejected active crawler '+a.id+' '+snapshot.tick);next.set(a.id,p.state);actors.push({actor:a,frame:p.frame});
+    if(!p)throw Error('Rejected active crawler '+a.id+' '+snapshot.tick);next.set(a.id,p.state);let compact=null;
+    if(compareCrawlerCompact){const alt=crawler(compactEnemies.get(a.id),{snapshot,actorId:a.id,rules,reactionState:rx,reduced,renaissanceMotion:true,renaissanceCrawlerCompactGait:true});if(!alt)throw Error('Rejected compact crawler '+a.id+' '+snapshot.tick);compactNext.set(a.id,alt.state);compact=alt.frame;}
+    actors.push({actor:a,frame:p.frame,compact});
    }else{
     const entry=layout.entries.find(e=>e.index===a.anchor),p=ingress(snapshot,a.id,entry,{reduced});
     if(!p)throw Error('Rejected ingress '+a.id+' '+snapshot.tick);actors.push({actor:a,frame:p});
    }
   }
-  enemies=next;
+  enemies=next;compactEnemies=compactNext;
   if(visit({snapshot,events,frame,actors,layout,prior})===false)return {snapshot,events};
   prior=snapshot;
  }
