@@ -4,8 +4,8 @@ import {sampleBridgeboundGauntletFrame} from './g16-pins/b/experiments/three-lab
 import {sampleBridgeboundCrawler} from './g16-pins/b/experiments/three-lab/creature/animation/bridgebound-crawler-frame.mjs';
 import {createGrandCrossingSession} from './renaissance-session.mjs';
 export {R};
-export function createG16Run({runId,seed=0,policy='balanced'}){return new BridgeboundRun(runId,seed,'breach','riposte','viabilityTrial','momentumTrial','none','warGauntlets','none','baseline','none','grandCrossing',policy);}
-export function createG16Diagnostic(THREE,scene,{compactCrawler=true,...options}={}){
+export function createG16Run({runId,seed=0,policy='balanced',profile='grandCrossingHammerTrial'}){if(!['grandCrossing','grandCrossingHammerTrial'].includes(profile))throw RangeError('Unsupported G16 profile');return new BridgeboundRun(runId,seed,'breach','riposte','viabilityTrial','momentumTrial','none','warGauntlets','none','baseline','none',profile,policy);}
+export function createG16Diagnostic(THREE,scene,{compactCrawler=true,profile='grandCrossingHammerTrial',...options}={}){
  if(typeof compactCrawler!=='boolean')throw TypeError('Invalid crawler gait selection');
  const gait={compact:compactCrawler,frames:0,legClamps:0,armClamps:0,maxFootStep:0},positions=new Map();
  const crawlerSampler=(previous,args)=>{
@@ -16,6 +16,6 @@ export function createG16Diagnostic(THREE,scene,{compactCrawler=true,...options}
   positions.set(f.actorId,ends.map(e=>[...e]));gait.frames++;gait.legClamps+=f.legs.filter(l=>l.clamped).length;gait.armClamps+=f.arms.filter(l=>l.clamped).length;
   return result;
  };
- const session=createGrandCrossingSession(THREE,scene,{...options,createRun:createG16Run,rules:R,warriorSampler:sampleBridgeboundGauntletFrame,crawlerSampler});
+ const session=createGrandCrossingSession(THREE,scene,{...options,createRun:args=>createG16Run({...args,profile}),expectedProfile:profile,rules:R,warriorSampler:sampleBridgeboundGauntletFrame,crawlerSampler});
  return {...session,step(input){const events=session.step(input),active=new Set(session.snapshot().creatures.filter(a=>a.state==='active').map(a=>a.id));for(const id of positions.keys())if(!active.has(id))positions.delete(id);return events;},dispose(){positions.clear();session.dispose();},diagnostics(){const d=session.diagnostics();return {...d,visual:{...d.visual,crawlerGait:{...gait,trackedActors:positions.size}}};}};
 }
