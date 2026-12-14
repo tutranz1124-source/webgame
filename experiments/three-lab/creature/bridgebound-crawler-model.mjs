@@ -6,7 +6,7 @@ import {anatomyProfile,minimalEnemyPoint} from '../anatomy.mjs';
 import {facePose,createSpeciesTeeth,toothLayout} from './species-face.mjs';
 const activePhases=new Set(['idle','move','windup','contact','followThrough','recovery','stagger']);
 const valid=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite);
-const rows=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(r=>r&&[r.root,r.joint,r.end].every(valid));
+const rows=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(r=>r&&valid(r.root)&&valid(r.joint)&&valid(r.end));
 export function createBridgeboundCrawler(THREE,mergeGeometries){
  const root=new THREE.Group(),body=new THREE.Group(),owned=[];root.name='bridgebound-crawler';root.add(body);root.visible=false;let disposed=false;
  const own=r=>(owned.push(r),r);
@@ -113,37 +113,44 @@ export function createBridgeboundCrawler(THREE,mergeGeometries){
    return {upper,lower,joint,end};
   });
   const arms=limbs(2,true),legs=limbs(4,false);
-  const up=new THREE.Vector3(0,1,0),a=new THREE.Vector3(),b=new THREE.Vector3(),d=new THREE.Vector3();
-  function segment(m,start,end,radius){
-   a.set(...start);b.set(...end);d.subVectors(b,a);const len=d.length();m.visible=len>1e-7;if(!m.visible)return;
-   m.position.copy(a).addScaledVector(d,.5);m.quaternion.setFromUnitVectors(up,d.multiplyScalar(1/len));m.scale.set(radius,len,radius);
+  const up=new THREE.Vector3(0,1,0),start=new THREE.Vector3(),mid=new THREE.Vector3(),end=new THREE.Vector3(),direction=new THREE.Vector3();
+  function localPoint(out,point,origin,c,s,k){
+   const dx=point[0]-origin[0],dz=point[2]-origin[2];
+   out.set((c*dx-s*dz)/k,(point[1]-origin[1])/k,(s*dx+c*dz)/k);
   }
-  function update(frame){
-   if(disposed)throw Error('Crawler disposed');
-   if(!frame||!valid(frame.root)||![frame.yaw,frame.pitch,frame.scale].every(Number.isFinite)||frame.scale<.55||frame.scale>.8||!rows(frame.arms,2)||!rows(frame.legs,4)){root.visible=false;return false;}
-   root.position.set(...frame.root);root.rotation.set(0,frame.yaw,0);root.scale.setScalar(frame.scale);body.rotation.set(frame.pitch,0,0);
-   const [x,y,z]=frame.root,c=Math.cos(frame.yaw),s=Math.sin(frame.yaw),k=frame.scale;
-   const local=v=>{const dx=v[0]-x,dz=v[2]-z;return [(c*dx-s*dz)/k,(v[1]-y)/k,(s*dx+c*dz)/k];};
-   const active=frame.state===undefined&&activePhases.has(frame.phase)&&Math.abs(y)<1e-5;
-   // End pads extend toward the joint, not past the solved contact along
-   // that axis. Oblique contact and other limb/body intersections remain
-   // subject to actual stone clearance review.
-   for(const [list,solved,arm] of [[arms,frame.arms,true],[legs,frame.legs,false]])for(let i=0;i<list.length;i++){
-    const o=list[i],r=solved[i],start=local(r.root),mid=local(r.joint),end=local(r.end);
+  function segment(m,start,end,radius){
+   direction.subVectors(end,start);const len=direction.length();m.visible=len>1e-7;if(!m.visible)return;
+   m.position.copy(start).addScaledVector(direction,.5);m.quaternion.setFromUnitVectors(up,direction.multiplyScalar(1/len));m.scale.set(radius,len,radius);
+  }
+  function poseLimbs(list,solved,arm,groundFoot,origin,c,s,k){
+   for(let i=0;i<list.length;i++){
+    const o=list[i],r=solved[i];
+    localPoint(start,r.root,origin,c,s,k);localPoint(mid,r.joint,origin,c,s,k);localPoint(end,r.end,origin,c,s,k);
     segment(o.upper,start,mid,arm?2.6:2.2);segment(o.lower,mid,end,arm?1.9:1.5);
-    o.joint.position.set(...mid);o.joint.scale.setScalar(arm?2.1:1.7);
-    o.end.position.set(...end);d.set(...mid).sub(a.set(...end));
-    o.end.visible=d.lengthSq()>1e-12;
-    const groundFoot=active&&!arm;
-    o.end.geometry=groundFoot?sole:pad;
+    o.joint.position.copy(mid);o.joint.scale.setScalar(arm?2.1:1.7);
+    o.end.position.copy(end);direction.subVectors(mid,end);
+    o.end.visible=direction.lengthSq()>1e-12;
+    const geometry=groundFoot?sole:pad;
+    if(o.end.geometry!==geometry)o.end.geometry=geometry;
     if(groundFoot){
      // Mesh is root-local; root rotates only about world Y.
      o.end.quaternion.identity();o.end.scale.set(.60,.80,.55);
     }else{
-     if(o.end.visible)o.end.quaternion.setFromUnitVectors(up,d.normalize());
+     if(o.end.visible)o.end.quaternion.setFromUnitVectors(up,direction.normalize());
      o.end.scale.set(arm?.85:.60,arm?1.10:.80,arm?.78:.55);
     }
    }
+  }
+  function update(frame){
+   if(disposed)throw Error('Crawler disposed');
+   if(!frame||!valid(frame.root)||!Number.isFinite(frame.yaw)||!Number.isFinite(frame.pitch)||!Number.isFinite(frame.scale)||
+    frame.scale<.55||frame.scale>.8||!rows(frame.arms,2)||!rows(frame.legs,4)){root.visible=false;return false;}
+   root.position.set(...frame.root);root.rotation.set(0,frame.yaw,0);root.scale.setScalar(frame.scale);body.rotation.set(frame.pitch,0,0);
+   const c=Math.cos(frame.yaw),s=Math.sin(frame.yaw),k=frame.scale;
+   const grounded=frame.state===undefined&&activePhases.has(frame.phase)&&Math.abs(frame.root[1])<1e-5;
+   // End pads extend toward the joint from the solved contact.
+   poseLimbs(arms,frame.arms,true,false,frame.root,c,s,k);
+   poseLimbs(legs,frame.legs,false,grounded,frame.root,c,s,k);
    applyMouth(frame.jawOpen);
    applyFatalFade(frame.deathFade);
    root.visible=true;return true;
