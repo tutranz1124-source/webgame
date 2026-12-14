@@ -62,7 +62,10 @@ export class IdleLoot{
   emit({kind:'lootDropped',item});this.insert(item,emit);
  }
  command(c:LootCommand,stage:number,emit:(e:LootEvent)=>void){
-  if(typeof c.autoEquip==='boolean')this.autoEquip=c.autoEquip;
+  if(typeof c.autoEquip==='boolean'){
+   this.autoEquip=c.autoEquip;
+   if(c.autoEquip)for(const slot of LOOT_SLOTS){const best=this.items.filter(i=>i.slot===slot).sort((a,b)=>lootPower(b)-lootPower(a)||a.id-b.id)[0];if(best)this.equip(best.id,emit);}
+  }
   if(typeof c.autoSalvage==='boolean')this.autoSalvage=c.autoSalvage;
   if(c.equip!==undefined)this.equip(c.equip,emit);
   else if(c.salvage!==undefined)this.salvage(c.salvage,emit);
