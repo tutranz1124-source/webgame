@@ -3,8 +3,8 @@ import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 await mkdir('g18-polish-evidence',{recursive:true});
-const evolution=process.argv.includes('--g20');
-const port=4181,url='http://127.0.0.1:'+port+'/bridgebound/g18-reforged-review.html?'+(evolution?'g20=1':'feel=1');
+const content=process.argv.includes('--g21'),evolution=process.argv.includes('--g20')||content;
+const port=4181,url='http://127.0.0.1:'+port+'/bridgebound/g18-reforged-review.html?'+(content?'g21=1':evolution?'g20=1':'feel=1');
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--config','vite.g18.config.mjs','--host','127.0.0.1','--port',String(port),'--strictPort'],{stdio:'inherit'});
 let browser;
 try{
@@ -19,9 +19,20 @@ try{
    await page.waitForFunction(()=>{try{const s=JSON.parse(document.querySelector('#telemetry').textContent);return s.visual.warrior.skinned.active&&s.recentReceipts.some(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0);}catch{return false;}},{},{timeout:60000});
    const read=()=>page.evaluate(()=>JSON.parse(document.querySelector('#telemetry').textContent));
    const s=await read();assert.equal(s.weaponId,weapon);assert.equal(s.visual.warrior.skinned.visualScale,.60);assert.ok(Math.abs(s.visual.warrior.skinned.driver.headScale-.70)<1e-8);assert.equal(errors.length,0,errors.join('\n'));
-   assert((await page.locator('#deck-profile').textContent()).includes(evolution?'G20 Combat Evolution':'Tuned playtest'));
+   assert((await page.locator('#deck-profile').textContent()).includes(content?'G21 Content & Progression':evolution?'G20 Combat Evolution':'Tuned playtest'));
    assert.equal(s.combatEvolution?.profile,evolution?'g20':undefined);
    if(evolution)assert.match(await page.locator('#combat-pressure').textContent(),/^Opening(?:$| · )/);
+   if(content){
+    assert.equal(s.contentProgression?.profile,'g21');
+    await page.waitForFunction(()=>{try{return JSON.parse(document.querySelector('#telemetry').textContent).contentProgression.offer!==null;}catch{return false;}},{},{timeout:90000});
+    const offer=(await read()).contentProgression.offer;
+    assert.equal(offer.options.length,3);await page.locator('#g21-choices button').first().click();
+    await page.waitForFunction(id=>JSON.parse(document.querySelector('#telemetry').textContent).contentProgression.talents.some(t=>t.id===id),offer.options[0].id,{timeout:30000});
+    await page.locator('[data-ability="weaponArt"]').click();
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).contentProgression.abilities.find(a=>a.id==='weaponArt').readyTick>0,{},{timeout:30000});
+    await page.locator('#arena').focus();await page.keyboard.press('q');
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).contentProgression.abilities.find(a=>a.id==='dash').readyTick>0,{},{timeout:30000});
+   }
    await page.waitForFunction(()=>[...document.querySelectorAll('.damage-number')].some(e=>!e.hidden&&e.dataset.incoming==='false'&&Number(e.textContent)>0),{},{timeout:60000});
    await page.screenshot({path:'g18-polish-evidence/'+weapon+'-combat.png'});
    await page.locator('#setup > summary').click();
@@ -44,6 +55,7 @@ try{
     await page.waitForFunction(id=>{try{const cur=JSON.parse(document.querySelector('#telemetry').textContent);return cur.runId!==id&&cur.tick>0&&cur.visual.warrior.skinned.active;}catch{return false;}},s.runId);
     const restarted=await read();
     assert.equal(restarted.combatEvolution?.profile,'g20');
+    if(content){assert.equal(restarted.contentProgression?.profile,'g21');assert.deepEqual(restarted.contentProgression.talents,[]);}
     assert.equal(restarted.visual.warrior.skinned.failed,null);
    }
    results.push({weapon,tick:s.tick,scale:s.visual.warrior.skinned.visualScale,headScale:s.visual.warrior.skinned.driver.headScale,pausedTick:stopped.tick,wideDistance:wide.camera.distance});
@@ -60,6 +72,8 @@ try{
   assert.equal(mobileKnight.visualScale,.60);
   assert.ok(Math.abs(mobileKnight.driver.headScale-.70)<1e-8);
   for(const selector of ['#arena','.combat-hud','.controls','.movement','.tray','#setup'])await inside(selector);
+  if(content){await inside('#g21-panel');await inside('#g21-actions');await mobile.locator('[data-ability="dash"]').tap();
+   await mobile.waitForFunction(()=>JSON.parse(document.querySelector('#telemetry').textContent).contentProgression.abilities.find(a=>a.id==='dash').readyTick>0,{},{timeout:30000});}
   const move=mobile.locator('[data-move="ArrowRight"]'),b=await move.boundingBox();
   // A held pointer exercises the same input path as touch movement; inspect two live stride samples.
   await mobile.mouse.move(b.x+b.width/2,b.y+b.height/2);await mobile.mouse.down();
