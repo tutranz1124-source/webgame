@@ -1,17 +1,17 @@
 {
-  "scope": "A4a25cc2 approved core, exact B7c2914a compact runtime delta on B e14f52f closure; isolated diagnostic only",
+  "scope": "Exact approved A163529d calibrated core delta with unchanged A4a25cc2 dependencies, B7c2914a compact closure; isolated diagnostic only",
   "pins": [
     {
-      "owner": "4a25cc2dff64b4c3f29432006ce8a1fad17bbec142f1876056b156671ea5d93d",
+      "owner": "163529dc17b8025255d27ca811a13b0d87beabf3e25cc8fee5e7ff527738db9e",
       "source": "src/core/bridgebound.ts",
       "target": "bridgebound/g16-pins/a/src/core/bridgebound.ts",
-      "blob": "62c1ba567554d3e6b797f5160ad3c0294904c356cb77c35b797ce72a4c02f4a0"
+      "blob": "f5e33ad5d6280e5ef12beeb9419b061fda6af5d5610125c8d7ccf275d67ff9a6"
     },
     {
-      "owner": "4a25cc2dff64b4c3f29432006ce8a1fad17bbec142f1876056b156671ea5d93d",
+      "owner": "163529dc17b8025255d27ca811a13b0d87beabf3e25cc8fee5e7ff527738db9e",
       "source": "src/core/bridgebound-g16.ts",
       "target": "bridgebound/g16-pins/a/src/core/bridgebound-g16.ts",
-      "blob": "c8a7f4dec9b6f345fa29b2bb723c71dbcfe589ebd9791fb60ff6e3fb7d1488ec"
+      "blob": "4cf97672d19e6d8ba1790193d7d50b651acec01a3ea883b583ee3a722f13e899"
     },
     {
       "owner": "4a25cc2dff64b4c3f29432006ce8a1fad17bbec142f1876056b156671ea5d93d",
