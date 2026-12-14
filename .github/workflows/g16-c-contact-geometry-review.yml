@@ -1,0 +1,138 @@
+name: G16 C actual contact projection and boot geometry control
+on:
+  push:
+    branches: [dev/g16-c-contact-geometry-full-review]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Exact SHA-256 checkout
+        shell: bash
+        run: |
+          case "${#GITHUB_SHA}" in
+            40) format=sha1 ;;
+            64) format=sha256 ;;
+            *) exit 1 ;;
+          esac
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" || git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Verify exact source closure and approved owner pins
+        shell: bash
+        run: |
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 0b47a5b420438f0333210e01bde3c6dbc37ed2bc85f64c2c8ce33a0370c97975
+          test "$(git rev-parse FETCH_HEAD)" = "0b47a5b420438f0333210e01bde3c6dbc37ed2bc85f64c2c8ce33a0370c97975"
+          git diff --exit-code "0b47a5b420438f0333210e01bde3c6dbc37ed2bc85f64c2c8ce33a0370c97975" HEAD -- . ':(exclude).github/workflows/g16-c-contact-geometry-review.yml'
+          test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = "498e254cafeda468e822146a2e57063645d0c3d0e2851e1ed1ee1d86e104f6a0"
+          test "$(git rev-parse HEAD:src/core/bridgebound-weapon-roster.ts)" = "b6bf42a50966a73932f2145ce98140c3aad1fd37a41568e81f0d9474873e849b"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-arsenal-pose.mjs)" = "93ec902e6c312d73aeb4487f9fc9623698b5b900c68152eb75f0b3d771abcaf0"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-arsenal-kinematics.mjs)" = "0ef4b56d10cfb65426035752e3a877694abb488f7179e39ccec1e7500bac79cc"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs)" = "4dd7a8aed9a16bbd8ead1afcbcfc8e47c9f7d9409564dd18e44d7df5e9df9d6a"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-gauntlet-weighted.mjs)" = "d220459d5f789e5f48a5e9782cc46eda81eb478e9a08d37e9e79c617835a9b07"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-weighted-replay.mjs)" = "e50a07ee988755230693bbf5762c3a011b5561603b724bdb0fb29c9f3e293527"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-warrior-weighted-rig.fixture.mjs)" = "3ef450d586b9f07127a643af9942bc9f6da669ebab1ba924db3a7a957ddc8e8f"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-weighted-gallery.html)" = "393e40c1c43a7f5630009a2be9195ee5baa00761210df98996b548002be922fa"
+          test "$(git rev-parse HEAD:scripts/g15-warrior-weighted-capture.mjs)" = "7ebb4d4a7d4736b25771177ef3d8b23968cd9d51c63b612c0cedda3fc5f0f3a8"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-art.mjs)" = "50a5d4daddfe84161692b5f7815fd0fdacf67c13820068005365510685800d66"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-equipment-bank.mjs)" = "d129d3831d63a4a6879d275edf669d7021171bf29ab718ecd9cb06ef9724d572"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-model.mjs)" = "c20aea741a640af523ad7eaa5966b605acd3ac7ea70a1ebbe664eabdda26d665"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-gauntlet-attunement.mjs)" = "375b39999f19e68c15175a3d0cabb5ea74b38dd9b8336fdb74a739dce2c4fd53"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/hero-render-frame.mjs)" = "9453ab13aedc3127ba62ac73697c4089184f630657e110c1923c2f75f7024eb7"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/hero-humanoid-study.mjs)" = "74b63e4e5e58d01287990003969c9755a8ceb87a49af8560df6ea0bd943827d5"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reactions.mjs)" = "6e5dcd2ac15deb944d8d98ba3c90e6fa992eb6288fa69475a285671ed570af3e"
+          test "$(git rev-parse HEAD:src/core/feasibility.ts)" = "58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-gauntlet-pose.mjs)" = "02208d2594720ed510f685139824d902a3a495d9d927907d99e8b7de4e5f229b"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-reactions.mjs)" = "6e5dcd2ac15deb944d8d98ba3c90e6fa992eb6288fa69475a285671ed570af3e"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/humanoid-posture.mjs)" = "66b031b6ba4be6facbf1e038ddf4a475fc42c02040fb5aa63f4ba0dd97b457ea"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/humanoid-kinematics.mjs)" = "ad13c4640f22efbf4df55b23266b3b9cbee39ce8260dcbb962afeca7346bbbab"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/starter-motion.mjs)" = "288d3721a60fd07a77ce1bb099105caa2495b0adcdebb38223064307075c7724"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/weapon-choreography.mjs)" = "d8e341109c01dab9ecc18bd99cb0007a3e582d92ddae3152f6cbafba2807c082"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/ik.mjs)" = "0f9834050ee3ffe350f605e46dab2552df27436c3865ce18c15c6fb386b070c2"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-warrior-elemental-art.fixture.mjs)" = "b7730e8460f0e5141492caefc9339895d63cd9f3d864c63cac76c702d75176cf"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-footwork-replay.mjs)" = "32a054171e0a5c2b026b18d67fd74c74a66ff5c90fcec59922e4a2fa37a61f5e"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-warrior-footwork-rig.fixture.mjs)" = "3fdd76781dc88c4fbd689b377ca099876aa81df011075a188cdde64ddd80d61f"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-footwork-gallery.html)" = "002ff10019cf46061d01f0f62b4d8c88cc34c9b488958c1c2ddbc2334b8e5df6"
+          test "$(git rev-parse HEAD:scripts/g15-warrior-footwork-capture.mjs)" = "aa2b9bc19895884f14e2f48cd90f2f70ad671a9d50c633a5c43aef135d028ae2"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-warrior-footwork.mjs)" = "94e4bdadb4a7749a206f566ed8225a6d9c5aeba84980c30312a23e635247539a"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-warrior-locomotion.mjs)" = "3bf6e68ef7e76385dde380994eb9f179d963fb9cb348bf1eb65dc9df53b30eeb"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-boot-overlap.mjs)" = "aeec6375edc0b173a2fc17c5f5c268f7195d7f6c93e3bc9f5e105e793ff95722"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-warrior-attack-boot.fixture.mjs)" = "01643433f6eb39409bedbea1e32871cd4d2955c42dd0d191e291232d234a62d3"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-attack-turn-gallery.html)" = "fea3702d0a1e0cb0dd9e672a0394baf34e2e3c6d6a4d761ed7f4d6909db6182c"
+          test "$(git rev-parse HEAD:scripts/g15-warrior-attack-turn-capture.mjs)" = "a1af9ad08edb38aaba36da0d7eab8237bededcea9369566702dd721bf5a94b94"
+          test "$(git rev-parse HEAD:bridgebound/owner-pins/three-lab/creature/animation/bridgebound-warrior-gait.mjs)" = "62def27247767fead2e616226401e189ac0f7be1870ea21b4403f10ad5998bd4"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm ci --no-audit --no-fund
+      - name: Actual A29 six weapon mesh, sockets and clearance
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-arsenal-combat-rig.fixture.mjs
+      - name: Six isolated weapon meshes, grips and disposal
+        run: node --test experiments/three-lab/creature/g15-bridgebound-arsenal-art.fixture.mjs
+      - name: Six weapon socket constraints and articulated chain
+        run: node --test experiments/three-lab/creature/g15-bridgebound-arsenal-attachment.fixture.mjs
+      - name: G16 flush deck, authoritative anchor mapping and disposal
+        run: node --experimental-strip-types --test experiments/three-lab/world/g16-grand-crossing.test.mjs
+      - name: G16 contact projection and actual G15 control floor metrics
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g16-contact-geometry-control.fixture.mjs
+      - run: npm run typecheck
+      - run: npx playwright install --with-deps chromium
+      - name: Actual six weapon WebGL comparisons
+        shell: bash
+        run: |
+          npm run dev -- --port 4174 --strictPort > /tmp/g15-c-weighted.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:4174/experiments/three-lab/creature/bridgebound-arsenal-combat-gallery.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4174/experiments/three-lab/creature/bridgebound-arsenal-combat-gallery.html >/dev/null
+          node scripts/g15-arsenal-combat-capture.mjs
+          node scripts/g16-grand-crossing-capture.mjs
+          node scripts/g16-contact-geometry-capture.mjs
+          node scripts/g15-arsenal-art-capture.mjs
+          node scripts/g15-arsenal-attachment-capture.mjs
+
+
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g15-c-arsenal-art-captures
+          path: preview/g15-arsenal-art/
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g15-c-arsenal-attachment-captures
+          path: preview/g15-arsenal-attachment/
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g15-c-arsenal-combat-rig-captures
+          path: preview/g15-arsenal-combat-rig/
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g16-c-grand-crossing-captures
+          path: preview/g16-grand-crossing/
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g16-c-contact-geometry-captures
+          path: preview/g16-contact-geometry/
+          if-no-files-found: warn
