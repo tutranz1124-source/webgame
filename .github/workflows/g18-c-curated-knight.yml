@@ -1,0 +1,74 @@
+name: G18 C lossless curated Knight candidate
+on:
+  push:
+    branches: [dev/g18-c-curated-knight]
+    paths: ['.github/workflows/g18-c-curated-knight.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  curated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Exact source and B clip contract
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 4fc558927299b866b4d3d719207473956d969ec05e669fb8961c2059804d4e65 649f9865011ff4a249c7bc630c113176b37d16bfeade9d9ce5b4959d07f40865
+          git checkout --detach 4fc558927299b866b4d3d719207473956d969ec05e669fb8961c2059804d4e65
+          test "$(git rev-parse HEAD)" = "4fc558927299b866b4d3d719207473956d969ec05e669fb8961c2059804d4e65"
+          test "$(git rev-parse 649f9865011ff4a249c7bc630c113176b37d16bfeade9d9ce5b4959d07f40865:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = b7628d40eab94acc98ec2914ce5c04ba4f473514256e4231df13f336132f7f4f
+          git show "649f9865011ff4a249c7bc630c113176b37d16bfeade9d9ce5b4959d07f40865:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs" > /tmp/g18-b-driver.mjs
+          python - <<'PY'
+          import runpy,re,pathlib
+          source=pathlib.Path('/tmp/g18-b-driver.mjs').read_text()
+          match=re.search(r'const clips\s*=\s*Object\.freeze\(\{(.*?)\}\);',source,re.S)
+          assert match
+          names=set(re.findall(r":\s*'([^']+)'",match.group(1)))
+          assert names==runpy.run_path('scripts/g18-c-curate-knight.py')['CLIPS'],names
+          print('G18_C_B_CLIPS',sorted(names))
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: g18-kaykit-knight-pinned-source
+          run-id: '49234355745'
+          github-token: ${{ github.token }}
+          path: bridgebound/g18-local-assets
+      - name: Verify original asset and license
+        run: |
+          cd bridgebound/g18-local-assets
+          test "$(stat -c %s Knight.glb)" = 3659532
+          echo '60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168  Knight.glb' | sha256sum -c -
+          echo 'ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629  LICENSE.txt' | sha256sum -c -
+      - name: Deterministic lossless curation
+        run: |
+          python -m py_compile scripts/g18-c-curate-knight.py
+          python scripts/g18-c-curate-knight.py bridgebound/g18-local-assets/Knight.glb bridgebound/g18-local-assets/Knight.curated.glb bridgebound/g18-local-assets/curated-manifest.json
+          python - <<'PY'
+          import gzip,json,pathlib,hashlib
+          p=pathlib.Path('bridgebound/g18-local-assets')
+          m=json.loads((p/'curated-manifest.json').read_text())
+          m.update(creator='Kay Lousberg',license='CC0-1.0',sourceRef='672074b73ba276876a19e8816ecdc5241817ab47',sourcePath='addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb',sourceUrl='https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0',licenseSha256=hashlib.sha256((p/'LICENSE.txt').read_bytes()).hexdigest(),driverSource='649f9865011ff4a249c7bc630c113176b37d16bfeade9d9ce5b4959d07f40865',driverBlob='b7628d40eab94acc98ec2914ce5c04ba4f473514256e4231df13f336132f7f4f',curationSource='4fc558927299b866b4d3d719207473956d969ec05e669fb8961c2059804d4e65',originalGzipBytes=len(gzip.compress((p/'Knight.glb').read_bytes(),mtime=0)),outputGzipBytes=len(gzip.compress((p/'Knight.curated.glb').read_bytes(),mtime=0)))
+          (p/'curated-manifest.json').write_text(json.dumps(m,indent=2)+'\n')
+          print('G18_C_CURATED_PACKAGE',json.dumps(m))
+          PY
+      - run: node --check bridgebound/g18-c-curated-review.mjs && node --check scripts/g18-c-curated-review.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/g18-c-curated-review.mjs
+      - name: Stage candidate only
+        run: |
+          mkdir -p g18-c-curated-runtime
+          cp bridgebound/g18-local-assets/Knight.curated.glb g18-c-curated-runtime/Knight.glb
+          cp bridgebound/g18-local-assets/{LICENSE.txt,curated-manifest.json,curated-webgl-report.json} g18-c-curated-runtime/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g18-c-lossless-knight-candidate
+          path: g18-c-curated-runtime/
+          if-no-files-found: error
+          retention-days: 14
