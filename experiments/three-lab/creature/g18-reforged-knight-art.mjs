@@ -12,9 +12,9 @@ function visibleBounds(root){
 function socket(root,name){const matches=[];root.traverse(o=>{if(o.name===name)matches.push(o);});if(matches.length!==1||!matches[0].isBone)throw Error('Knight socket missing or ambiguous: '+name);return matches[0];}
 function propFrame(slot,prop){
  // Grip axis derived from the actual source sword mesh envelope in socket space.
- slot.updateWorldMatrix(true,true);const world=new THREE.Box3().setFromObject(prop,true);
- const inverse=slot.matrixWorld.clone().invert(),local=new THREE.Box3();
- for(const x of [world.min.x,world.max.x])for(const y of [world.min.y,world.max.y])for(const z of [world.min.z,world.max.z])local.expandByPoint(new THREE.Vector3(x,y,z).applyMatrix4(inverse));
+ slot.updateWorldMatrix(true,true);const inverse=slot.matrixWorld.clone().invert(),local=new THREE.Box3(),v=new THREE.Vector3();
+ prop.traverse(o=>{if(!o.isMesh)return;const p=o.geometry.getAttribute('position'),m=inverse.clone().multiply(o.matrixWorld);for(let i=0;i<p.count;i++)local.expandByPoint(v.fromBufferAttribute(p,i).applyMatrix4(m));});
+ if(local.isEmpty())throw Error('Missing source prop geometry');
  const size=local.getSize(new THREE.Vector3()),center=local.getCenter(new THREE.Vector3());
  const axes=['x','y','z'].sort((a,b)=>size[b]-size[a]),axis=axes[0],length=size[axis];if(!Number.isFinite(length)||length<1e-5)throw Error('Invalid sword reference envelope');
  const direction=new THREE.Vector3();direction[axis]=center[axis]<0?-1:1;
