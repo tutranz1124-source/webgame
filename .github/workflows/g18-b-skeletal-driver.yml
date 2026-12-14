@@ -1,0 +1,56 @@
+name: G18 B matched art review
+on:
+  push:
+    branches: [dev/g18-b-matched-art-review]
+permissions:
+  contents: read
+jobs:
+  actual-motion:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Exact source and workflow-only delta
+        shell: bash
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 7116b67809ec4b3fd49b31365326fb9529630c1c17cff7b0da53e6cfbaa7f31a
+          test "$(git rev-parse FETCH_HEAD)" = "7116b67809ec4b3fd49b31365326fb9529630c1c17cff7b0da53e6cfbaa7f31a"
+          git diff --exit-code 7116b67809ec4b3fd49b31365326fb9529630c1c17cff7b0da53e6cfbaa7f31a HEAD -- . ':(exclude).github/workflows/g18-b-skeletal-driver.yml'
+      - name: Exact accepted C art adopted by D (review only)
+        shell: bash
+        run: |
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin feeb1df86403103c219bc9e2d5bf49cb6c66e765971acbc5d399a71fedb19532
+          test "$(git rev-parse FETCH_HEAD)" = "feeb1df86403103c219bc9e2d5bf49cb6c66e765971acbc5d399a71fedb19532"
+          test "$(git rev-parse FETCH_HEAD:experiments/three-lab/creature/g18-reforged-knight-art.mjs)" = "ac9a1e7e189bd03ff23c0f20b124b65dd56f72551c0b68b81d1480158ab5e633"
+          git show "FETCH_HEAD:experiments/three-lab/creature/g18-reforged-knight-art.mjs" > "experiments/three-lab/creature/g18-reforged-knight-art.mjs"
+          test "$(git hash-object "experiments/three-lab/creature/g18-reforged-knight-art.mjs")" = "ac9a1e7e189bd03ff23c0f20b124b65dd56f72551c0b68b81d1480158ab5e633"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm ci --no-audit --no-fund
+      - name: Exact source asset, local only
+        run: |
+          mkdir -p public/g18-b-local
+          curl -fL --retry 3 --max-time 120 --max-filesize 4000000 'https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb' -o public/g18-b-local/Knight.glb
+          echo '60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168  public/g18-b-local/Knight.glb' | sha256sum -c
+      - run: npm run typecheck
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install ffmpeg
+      - name: Actual skinned WebGL and tick parity
+        shell: bash
+        run: |
+          npx vite --host 127.0.0.1 --port 4173 --strictPort > /tmp/g18-b-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:4173/experiments/three-lab/creature/g18-knight-motion-review.html >/dev/null && break; sleep 1; done
+          G18_B_MATCHED_ART=1 node scripts/g18-b-knight-motion-review.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g18-b-knight-motion-evidence
+          path: g18-b-evidence
+          retention-days: 7
