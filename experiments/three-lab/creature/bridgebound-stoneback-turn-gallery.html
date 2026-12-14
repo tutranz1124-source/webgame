@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Stoneback actual turn review</title><style>body{margin:0;background:#171d25;color:#eee;font:14px system-ui}canvas{display:block}#label{position:absolute;top:12px;left:16px;pointer-events:none}</style></head><body><div id="label"></div><script type="module">
+import * as THREE from 'three';
+import {replayStonebackLifecycle} from './bridgebound-stoneback-lifecycle-replay.mjs';
+import {createBridgeboundStoneback} from './bridgebound-stoneback-model.mjs';
+const baseline=new Map(),windowRows=[];let found=false;
+replayStonebackLifecycle(0,'earth',false,({snapshot:s,out})=>{for(const r of out.active)baseline.set(s.tick+':'+r.actorId,r);});
+replayStonebackLifecycle(0,'earth',false,({snapshot:s,out})=>{
+ for(const r of out.active){
+  const last=windowRows.at(-1);
+  if(last&&(last.pose.actorId!==r.actorId||last.pose.tick+1!==s.tick))windowRows.length=0;
+  if(!windowRows.length&&!r.turn.turning)continue;
+  windowRows.push(r);if(windowRows.length===6){found=true;return false;}
+ }
+},{turnSmoothing:true});
+if(!found)throw Error('Missing actual six tick turn sequence');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x171d25);const model=createBridgeboundStoneback(THREE);scene.add(model.root);
+const floorGeo=new THREE.PlaneGeometry(220,220),floorMat=new THREE.MeshStandardMaterial({color:0x89898b,roughness:.94}),floor=new THREE.Mesh(floorGeo,floorMat);floor.rotation.x=-Math.PI/2;scene.add(floor);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(37,980/700,1,1400),first=windowRows[0].pose,[x,,z]=first.root,yaw=first.yaw+.65;
+floor.position.set(x,0,z);camera.position.set(x+Math.sin(yaw)*130,75,z+Math.cos(yaw)*130);camera.lookAt(x,17,z);
+scene.add(new THREE.HemisphereLight(0xd2ddeb,0x807770,2));const key=new THREE.DirectionalLight(0xffe0b5,2.5),fill=new THREE.DirectionalLight(0x9bbddd,1.4);key.position.set(x+60,100,z+80);fill.position.set(x-80,50,z-60);scene.add(key,fill);
+window.drawTurn=(index,variant)=>{
+ const v=windowRows[index],r=variant==='turn'?v:baseline.get(v.pose.tick+':'+v.actorId);
+ if(!r||!model.updateReaction(r.pose,r.stance,r.reaction))throw Error('Actual turn pose rejected');
+ scene.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(model.root,true);
+ renderer.render(scene,camera);document.querySelector('#label').textContent='Actual '+variant+' · tick '+r.pose.tick;
+ return {index,variant,tick:r.pose.tick,actorId:r.actorId,root:r.pose.root,yaw:r.pose.yaw,phase:r.pose.phase,attackId:r.pose.attackId,turning:v.turn.turning,min:b.min.toArray(),max:b.max.toArray(),drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+};
+window.drawTurn(0,'turn');document.body.dataset.ready='true';
+window.addEventListener('pagehide',()=>{model.dispose();floorGeo.dispose();floorMat.dispose();renderer.dispose();},{once:true});
+</script></body></html>

@@ -3,7 +3,7 @@ name: 3D regression gate
 on:
   push:
     branches:
-      - dev/g15-c-split-grip-full-review
+      - dev/g15-c-turn-rig-full-review
   workflow_dispatch:
 
 permissions:
@@ -62,14 +62,14 @@ jobs:
           echo "Expected checkout: $GITHUB_SHA; actual: $actual"
           test "$actual" = "$GITHUB_SHA"
       - name: Verify pinned owner candidate source parity
-        if: github.ref == 'refs/heads/dev/g15-c-split-grip-full-review'
+        if: github.ref == 'refs/heads/dev/g15-c-turn-rig-full-review'
         shell: bash
         env:
           B_SOURCE: 'a036b5e8f04d8c60293a9efaadc17f0cca5a3f099c25fdab3106033424558e6b'
         run: |
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
           test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
-          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)src/core/bridgebound.ts' ':(exclude)src/core/feasibility.ts' ':(exclude)experiments/three-lab/creature/bridgebound-stoneback-model.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-lifecycle-rig.test.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-art.fixture.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-stoneback-gallery.html' ':(exclude)scripts/g15-stoneback-capture.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-gait-rig.fixture.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-ingress-rig.fixture.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-stoneback-ingress-gallery.html' ':(exclude)scripts/g15-stoneback-ingress-capture.mjs' ':(exclude)experiments/three-lab/creature/BRIDGEBOUND_STONEBACK_ART_HANDOFF.md' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-ingress.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-gait.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-stance.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-real-bridge.fixture.mjs' ':(exclude)experiments/three-lab/world/bridgebound-stone-bridge.mjs' ':(exclude)experiments/three-lab/world/g15-bridgebound-stone-bridge.test.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-stoneback-lifecycle-replay.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-receipt-rig.fixture.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-stoneback-lifecycle-gallery.html' ':(exclude)scripts/g15-stoneback-lifecycle-capture.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-presentation.mjs' ':(exclude)scripts/g15-stoneback-split-holds-capture.mjs'
+          git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)src/core/bridgebound.ts' ':(exclude)src/core/feasibility.ts' ':(exclude)experiments/three-lab/creature/bridgebound-stoneback-model.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-lifecycle-rig.test.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-art.fixture.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-stoneback-gallery.html' ':(exclude)scripts/g15-stoneback-capture.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-gait-rig.fixture.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-ingress-rig.fixture.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-stoneback-ingress-gallery.html' ':(exclude)scripts/g15-stoneback-ingress-capture.mjs' ':(exclude)experiments/three-lab/creature/BRIDGEBOUND_STONEBACK_ART_HANDOFF.md' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-ingress.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-gait.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-stance.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-real-bridge.fixture.mjs' ':(exclude)experiments/three-lab/world/bridgebound-stone-bridge.mjs' ':(exclude)experiments/three-lab/world/g15-bridgebound-stone-bridge.test.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-stoneback-lifecycle-replay.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-receipt-rig.fixture.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-stoneback-lifecycle-gallery.html' ':(exclude)scripts/g15-stoneback-lifecycle-capture.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-presentation.mjs' ':(exclude)scripts/g15-stoneback-split-holds-capture.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-stoneback-turn-rig.fixture.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-stoneback-turn-gallery.html' ':(exclude)scripts/g15-stoneback-turn-capture.mjs' ':(exclude)experiments/three-lab/creature/animation/bridgebound-stoneback-turn.mjs'
           test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = 'aecc1b8cea5c3ea72f3a8e8b9faaf754b6d07c9b580590ddd218e3fcf39a4025'
           test "$(git rev-parse HEAD:src/core/feasibility.ts)" = '58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-stoneback-model.mjs)" = '678372f8aa7a91023908f4c53f01bb1a0e44420bb8fa8dca79b93c0630bf827b'
@@ -83,18 +83,22 @@ jobs:
           test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-stoneback-ingress.mjs)" = '3bbfc8337b52a578c9a10fb375e20455bf2691ba4277130d321b968215ec0b94'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-stoneback-ingress-gallery.html)" = '17223201cc710549add5c6b467c3194af45ff4508f901cbf83e17cb480e40d36'
           test "$(git rev-parse HEAD:scripts/g15-stoneback-ingress-capture.mjs)" = '0e68408bdd90d3a8489cda92be7ccacf00283db8f8ee534cbd6b8f6a38e6a69f'
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/BRIDGEBOUND_STONEBACK_ART_HANDOFF.md)" = 'd5902b7f9feda02d6b675e32c19111f62dfa8c21535efc6727beeeb89ab94ad8'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/BRIDGEBOUND_STONEBACK_ART_HANDOFF.md)" = '6eba8da8252a6a9cf093a3e843e41a19109ce25ed9fee5b024458fc7d8d8698c'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-stoneback-lifecycle-rig.test.mjs)" = '796dc72829238a146e6de37503f0f7ab10acb42a0a4b0631085f3479288ddafd'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-stoneback-real-bridge.fixture.mjs)" = '27483fcf50a089a95b77e2d937c21f6dfeac3d3ed031a8b9d2bbe944729e6e29'
           test "$(git rev-parse HEAD:experiments/three-lab/world/bridgebound-stone-bridge.mjs)" = '76db030df412d44a387aad3f46dcc0be7604855b688598c72405e8d7e9b65178'
           test "$(git rev-parse HEAD:experiments/three-lab/world/g15-bridgebound-stone-bridge.test.mjs)" = '33e1ab4cc8cd10c08d62c1424b99046609b3ccaf85cf5a99c227f58fafea60f4'
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-stoneback-lifecycle-replay.mjs)" = '8f28dac860598e38f647bcb7a849b74d1a2b0d367c48b34290fdf9b9ba00e68b'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-stoneback-lifecycle-replay.mjs)" = '3e877e4293b11af31676885eb0aa0aa26ddba9d2e74bdda157d6651f8867c015'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-stoneback-receipt-rig.fixture.mjs)" = '69d1569b35ad5992c0c4b013a8e2f6d16ae065201d9467d5b24ea49cbc7e076a'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-stoneback-lifecycle-gallery.html)" = 'ce0673d24345f958d4dc2490c5b0e8c71d6742600960f3935ce7146dc0215e3b'
           test "$(git rev-parse HEAD:scripts/g15-stoneback-lifecycle-capture.mjs)" = 'ae5aaa19d15ed564ed005f803ee4b1af4e0c0388c1c7450a007502e90c59aae4'
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-stoneback-presentation.mjs)" = '403d6322e900cf6fade793f4a9f3e2f4dd1de39d5feabf16ffdb29174ec286e6'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-stoneback-presentation.mjs)" = 'e57d1169743cc688689e1b756b0b522645673268da1bc47e5361785f09477392'
           test "$(git rev-parse HEAD:scripts/g15-stoneback-split-holds-capture.mjs)" = '0256129efd154527baca0e617a27234a7a64c4f78f5f8d4edc68fa99a804ef5e'
-          echo 'Exact B20, A19 and optional C split grip pins verified'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-stoneback-turn-rig.fixture.mjs)" = '2d3de26242a19e06926fd14cd150a22cbcaeda03b85a1fcfd06c88b87690b3cc'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-stoneback-turn-gallery.html)" = 'fa83a96072e56dc5cb00f2f71248945582c4be7be6d609626fcdc69a18e5d657'
+          test "$(git rev-parse HEAD:scripts/g15-stoneback-turn-capture.mjs)" = 'f31e80cde70fe0d2a0ffe9397cb96c2d773d2cc2f59c76d82e3bdc579d6108c2'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-stoneback-turn.mjs)" = '33d527deed557bf2fcc6c8437a7292617b51fe05432116417e8a560ea256e518'
+          echo 'Exact B turn, A19 and C geometry pins verified'
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
@@ -124,8 +128,8 @@ jobs:
       - name: TypeScript
         run: npm run typecheck
       - name: G15 actual A19 Stoneback and inherited combat presentation
-        if: github.ref == 'refs/heads/dev/g15-c-split-grip-full-review'
-        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-elemental-frame.fixture.mjs experiments/three-lab/creature/g15-bridgebound-natural-ingress.fixture.mjs experiments/three-lab/creature/g15-bridgebound-crawler-combat.fixture.mjs experiments/three-lab/creature/g15-bridgebound-death.fixture.mjs experiments/three-lab/creature/g15-bridgebound-signatures.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-art.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-gait-rig.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-ingress-rig.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-lifecycle-rig.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-real-bridge.fixture.mjs experiments/three-lab/world/g15-bridgebound-stone-bridge.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-receipt-rig.fixture.mjs
+        if: github.ref == 'refs/heads/dev/g15-c-turn-rig-full-review'
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-elemental-frame.fixture.mjs experiments/three-lab/creature/g15-bridgebound-natural-ingress.fixture.mjs experiments/three-lab/creature/g15-bridgebound-crawler-combat.fixture.mjs experiments/three-lab/creature/g15-bridgebound-death.fixture.mjs experiments/three-lab/creature/g15-bridgebound-signatures.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-art.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-gait-rig.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-ingress-rig.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-lifecycle-rig.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-real-bridge.fixture.mjs experiments/three-lab/world/g15-bridgebound-stone-bridge.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-receipt-rig.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-turn-rig.fixture.mjs
       - name: Native gameplay regression
         run: npm test
       - name: Native 3D and engine regression
@@ -146,13 +150,13 @@ jobs:
           node --experimental-strip-types scripts/balance-probe.mjs 180 experimental-ecosystem > preview/ecosystem-b.json
           cmp preview/ecosystem-a.json preview/ecosystem-b.json
       - name: Install browser
-        if: github.ref == 'refs/heads/dev/g15-c-split-grip-full-review' || github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
+        if: github.ref == 'refs/heads/dev/g15-c-turn-rig-full-review' || github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
         run: npm exec -- playwright install --with-deps chromium
       - name: Browser acceptance
         if: github.ref == 'refs/heads/integration/g07-unified' || github.ref == 'refs/heads/integration/g03-creature-candidate' || github.ref == 'refs/heads/integration/g03-engine-candidate' || github.ref == 'refs/heads/prototype/g02-idle-arena' || github.base_ref == 'main'
         run: npm run test:browser
       - name: Actual Stoneback WebGL captures
-        if: github.ref == 'refs/heads/dev/g15-c-split-grip-full-review'
+        if: github.ref == 'refs/heads/dev/g15-c-turn-rig-full-review'
         shell: bash
         run: |
           npm run dev -- --port 4173 --strictPort > /tmp/g15-stoneback-vite.log 2>&1 &
@@ -167,6 +171,7 @@ jobs:
           node scripts/g15-stoneback-ingress-capture.mjs
           node scripts/g15-stoneback-lifecycle-capture.mjs
           node scripts/g15-stoneback-split-holds-capture.mjs
+          node scripts/g15-stoneback-turn-capture.mjs
       - name: Export diagnostic evidence
         if: always()
         uses: actions/upload-artifact@v4
