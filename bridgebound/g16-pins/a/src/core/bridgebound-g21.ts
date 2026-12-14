@@ -155,7 +155,7 @@ export class G21Progression {
   }
   const due=G21_CONFIG.objectiveTicks[this.nextObjective];
   if(!this.objective&&due!==undefined&&tick>=due){
-   const sequence=++this.nextObjective,kind=objectiveKinds[(sequence-1)%3]!;
+   const sequence=++this.nextObjective,kind=objectiveKinds[(sequence-1)%objectiveKinds.length]!;
    const xFraction=p.x<(bounds.minX+bounds.maxX)/2?.75:.25;
    const zFraction=mod(this.seed+sequence,2)?.3:.7;
    const position={x:bounds.minX+(bounds.maxX-bounds.minX)*xFraction,y:bounds.minZ+(bounds.maxZ-bounds.minZ)*zFraction};
