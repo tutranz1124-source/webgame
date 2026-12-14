@@ -16,6 +16,7 @@ export function sampleWeightedGauntletPose({element=null,...input}={}){
  const index=hand==='right'?0:1,other=1-index,profile=profiles[element??'neutral'];
  const f=variant==='followup'?.8:1;
  const k=e*gain*f;
+ if(k===0||phase==='guard')return base;
  // Torso pitch and roll are supported by the current C socket contract.
  // No independent torso yaw/shoulder translation or changes to foot targets.
  let sink=0,pitch=0,roll=0,draw=0,drive=0,guard=0;
