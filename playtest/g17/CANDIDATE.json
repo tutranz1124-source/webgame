@@ -1,0 +1,164 @@
+{
+  "status": "isolated playtest; not publication",
+  "implementation": "d13861cb4a086dc9ffb941af3231f7d82ba44aba859f1107134abec9cce4b8c8",
+  "review": "06ff2d3774e13cd2d2bf0af206358574d8339df28794dd8558a0126168077d1f",
+  "workflowRun": "49229972701",
+  "pins": {
+    "status": "isolated playtest candidate; publication not authorized",
+    "A": "b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970",
+    "B": "1d8a7618f8cde0ca740ef2dfe6630b7b6ee16ef96618b94fa27325c74e516e3b",
+    "C": "87bbf7504df4b629741c1a002405afc00d761bc61ae85ab4da7b518671cd8d7e",
+    "files": [
+      {
+        "ref": "b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970",
+        "path": "src/core/bridgebound.ts",
+        "dest": "bridgebound/g16-pins/a/src/core/bridgebound.ts",
+        "sha": "3598d8ba2e7a7f52be18ce4689fccaef038edc2eea03480d2628ff8ebc297cbc"
+      },
+      {
+        "ref": "b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970",
+        "path": "src/core/bridgebound-g16.ts",
+        "dest": "bridgebound/g16-pins/a/src/core/bridgebound-g16.ts",
+        "sha": "be9978eb3003ba7b66c1762955081421946272eabdf5c3e368f4561ed2dbe0c1"
+      },
+      {
+        "ref": "1d8a7618f8cde0ca740ef2dfe6630b7b6ee16ef96618b94fa27325c74e516e3b",
+        "path": "experiments/three-lab/creature/animation/bridgebound-feel-first.mjs",
+        "dest": "bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-feel-first.mjs",
+        "sha": "050bafe35c654cb601eab3334f472f1e605865495affd3e89d84332acd3346d5"
+      },
+      {
+        "ref": "1d8a7618f8cde0ca740ef2dfe6630b7b6ee16ef96618b94fa27325c74e516e3b",
+        "path": "experiments/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs",
+        "dest": "bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs",
+        "sha": "ef98dc0f266eab625cb366d4330c8ced6ffe7ea34569b9686b9f4ca08c4f5e62"
+      },
+      {
+        "ref": "1d8a7618f8cde0ca740ef2dfe6630b7b6ee16ef96618b94fa27325c74e516e3b",
+        "path": "experiments/three-lab/creature/animation/bridgebound-arsenal-pose.mjs",
+        "dest": "bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-arsenal-pose.mjs",
+        "sha": "0a17626b6132cec656580bf02fc6ec30e14e93c77337c4f2657aeecdbf37a046"
+      },
+      {
+        "ref": "1d8a7618f8cde0ca740ef2dfe6630b7b6ee16ef96618b94fa27325c74e516e3b",
+        "path": "experiments/three-lab/creature/animation/bridgebound-arsenal-kinematics.mjs",
+        "dest": "bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-arsenal-kinematics.mjs",
+        "sha": "2246f146f810b78a0705302bb9ee86c5b7badc6c78d63d71201d9811d9c258df"
+      },
+      {
+        "ref": "1d8a7618f8cde0ca740ef2dfe6630b7b6ee16ef96618b94fa27325c74e516e3b",
+        "path": "experiments/three-lab/creature/animation/bridgebound-reactions.mjs",
+        "dest": "bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-reactions.mjs",
+        "sha": "22bc1bd3496c5638ee85362a6379b0bfaf7b1958e893acd7210fb17cb9a9a63e"
+      },
+      {
+        "ref": "1d8a7618f8cde0ca740ef2dfe6630b7b6ee16ef96618b94fa27325c74e516e3b",
+        "path": "experiments/three-lab/creature/animation/bridgebound-renaissance-motion.mjs",
+        "dest": "bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-renaissance-motion.mjs",
+        "sha": "b55bbe9379ffe4711960a1f656b31e32d53c419001f9a78f1c39d98cd975abca"
+      },
+      {
+        "ref": "1d8a7618f8cde0ca740ef2dfe6630b7b6ee16ef96618b94fa27325c74e516e3b",
+        "path": "experiments/three-lab/creature/animation/bridgebound-crawler-frame.mjs",
+        "dest": "bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-crawler-frame.mjs",
+        "sha": "2388886134732f8fb0c62da9315e46b4d6f95fb475b4f6ee2cd4067a0152f33d"
+      },
+      {
+        "ref": "1d8a7618f8cde0ca740ef2dfe6630b7b6ee16ef96618b94fa27325c74e516e3b",
+        "path": "experiments/three-lab/creature/animation/bridgebound-renaissance-contract.mjs",
+        "dest": "bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-renaissance-contract.mjs",
+        "sha": "4f4ec01079c84c82cfd66362d0100e70742bc361a74cfd669260abcd6795a8c8"
+      },
+      {
+        "ref": "87bbf7504df4b629741c1a002405afc00d761bc61ae85ab4da7b518671cd8d7e",
+        "path": "experiments/three-lab/world/bridgebound-grand-crossing.mjs",
+        "dest": "bridgebound/world-pins/bridgebound-grand-crossing.mjs",
+        "sha": "8260be663a85a51f3523768ff04a4461366b394cbed545b3f973c48df0c61db3"
+      },
+      {
+        "ref": "87bbf7504df4b629741c1a002405afc00d761bc61ae85ab4da7b518671cd8d7e",
+        "path": "experiments/three-lab/world/bridgebound-grand-crossing-snapshot.mjs",
+        "dest": "bridgebound/world-pins/bridgebound-grand-crossing-snapshot.mjs",
+        "sha": "aafdd727357f14174311c543660b88270b6f3c1e2d2e1878df6b69cbaf7376e8"
+      },
+      {
+        "ref": "87bbf7504df4b629741c1a002405afc00d761bc61ae85ab4da7b518671cd8d7e",
+        "path": "experiments/three-lab/creature/bridgebound-arsenal-combat-rig.mjs",
+        "dest": "bridgebound/g16-pins/c/bridgebound-arsenal-combat-rig.mjs",
+        "sha": "ce0c997126b8b8c1fedf7dff94c1051179405a24944ac2edef8ef88f68e2d24a"
+      },
+      {
+        "ref": "87bbf7504df4b629741c1a002405afc00d761bc61ae85ab4da7b518671cd8d7e",
+        "path": "experiments/three-lab/creature/bridgebound-warrior-model.mjs",
+        "dest": "bridgebound/g16-pins/c/bridgebound-warrior-model.mjs",
+        "sha": "083935170b513d8ba7b05561763605fe338879bf405e5c39a4d6e2632bda15ac"
+      },
+      {
+        "ref": "87bbf7504df4b629741c1a002405afc00d761bc61ae85ab4da7b518671cd8d7e",
+        "path": "experiments/three-lab/creature/bridgebound-arsenal-attachment.mjs",
+        "dest": "bridgebound/g16-pins/c/bridgebound-arsenal-attachment.mjs",
+        "sha": "b9f54cac135c38129acd1a404077085cd52addeb1e077d5bd762673067986fa8"
+      },
+      {
+        "ref": "87bbf7504df4b629741c1a002405afc00d761bc61ae85ab4da7b518671cd8d7e",
+        "path": "experiments/three-lab/creature/bridgebound-arsenal-art.mjs",
+        "dest": "bridgebound/g16-pins/c/bridgebound-arsenal-art.mjs",
+        "sha": "c58848f0a3e68a26dd4f610d8aeaff125edd19c5c8c42e9ebdbe76c4399385e1"
+      },
+      {
+        "ref": "87bbf7504df4b629741c1a002405afc00d761bc61ae85ab4da7b518671cd8d7e",
+        "path": "experiments/three-lab/creature/bridgebound-warrior-art.mjs",
+        "dest": "bridgebound/g16-pins/c/bridgebound-warrior-art.mjs",
+        "sha": "6de9c1c8ffd1c73fac317586555e81b5eec1badd8ff9dc16a67575864a3442f5"
+      },
+      {
+        "ref": "87bbf7504df4b629741c1a002405afc00d761bc61ae85ab4da7b518671cd8d7e",
+        "path": "experiments/three-lab/creature/bridgebound-oriented-clearance.mjs",
+        "dest": "bridgebound/g16-pins/c/bridgebound-oriented-clearance.mjs",
+        "sha": "a785d85eb0df53af1868b176a45cd3564e6dcdf5c33a66559df0ae8d67f260e1"
+      },
+      {
+        "ref": "87bbf7504df4b629741c1a002405afc00d761bc61ae85ab4da7b518671cd8d7e",
+        "path": "experiments/three-lab/creature/hero-render-frame.mjs",
+        "dest": "bridgebound/g16-pins/c/hero-render-frame.mjs",
+        "sha": "9453ab13aedc3127ba62ac73697c4089184f630657e110c1923c2f75f7024eb7"
+      },
+      {
+        "ref": "87bbf7504df4b629741c1a002405afc00d761bc61ae85ab4da7b518671cd8d7e",
+        "path": "experiments/three-lab/creature/hero-humanoid-study.mjs",
+        "dest": "bridgebound/g16-pins/c/hero-humanoid-study.mjs",
+        "sha": "74b63e4e5e58d01287990003969c9755a8ceb87a49af8560df6ea0bd943827d5"
+      },
+      {
+        "ref": "87bbf7504df4b629741c1a002405afc00d761bc61ae85ab4da7b518671cd8d7e",
+        "path": "experiments/three-lab/creature/bridgebound-equipment-bank.mjs",
+        "dest": "bridgebound/g16-pins/c/bridgebound-equipment-bank.mjs",
+        "sha": "18e865597b3ecf380f1dae5e78c97c2eca48cb37f0c921b556ad99ff4b2536a6"
+      },
+      {
+        "ref": "b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970",
+        "path": "src/core/feasibility.ts",
+        "dest": "bridgebound/g16-pins/a/src/core/feasibility.ts",
+        "sha": "58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a"
+      },
+      {
+        "ref": "b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970",
+        "path": "src/core/bridgebound-weapon-roster.ts",
+        "dest": "bridgebound/g16-pins/a/src/core/bridgebound-weapon-roster.ts",
+        "sha": "6f3461b8d6e9de51b4491e11b4e485892227de2654f10f692e3aa56f256a08aa"
+      },
+      {
+        "ref": "b786eb843bcd184ea06f8fa25dc91a5732815dbcf5de84c6e12802f58f587970",
+        "path": "src/core/bridgebound-weapon-skills.ts",
+        "dest": "bridgebound/g16-pins/a/src/core/bridgebound-weapon-skills.ts",
+        "sha": "8c9618b58a0034504bf15fa143fc5f8ae59d9b06c4ec821099e964fe20c6ac65"
+      },
+      {
+        "ref": "1d8a7618f8cde0ca740ef2dfe6630b7b6ee16ef96618b94fa27325c74e516e3b",
+        "path": "experiments/three-lab/ik.mjs",
+        "dest": "bridgebound/g16-pins/b/experiments/three-lab/ik.mjs",
+        "sha": "2be01480528ac55636f1ed4b6afc7ae6d955a3ff85abdbd3215a2cabad9abb53"
+      }
+    ]
+  }
+}
