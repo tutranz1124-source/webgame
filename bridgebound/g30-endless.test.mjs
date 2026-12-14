@@ -71,3 +71,20 @@ test('local checkpoint store preserves corrupt input and detects competing write
  assert.equal(a.save(cp),false);assert.equal(a.read().blocked,true);assert.equal(a.discard(),false);
  data.set(CHECKPOINT_KEY,'{invalid');const c=createCheckpointStore(storage);assert.equal(c.save(cp),false);assert.equal(data.get(CHECKPOINT_KEY),'{invalid');assert.ok(c.discard());assert.ok(c.save(cp));
 });
+
+test('real Guardian at stage 50 advances to 51 instead of terminal, and at 200 terminates',()=>{
+ for(const stage of [50,200]){
+  const cp=clone(createG16Run(opts).checkpoint());
+  cp.xp=cp.idle.xp=1000000;cp.idle.stage=stage;cp.idle.cleared=stage-1;cp.idle.progress=12;cp.idle.preset='manual';
+  cp.idle.workshop={attack:40,vitality:40,defense:40,regen:40,art:40};cp.hp=1000;
+  const run=resume(cp);let guardian=false,cleared=false;
+  for(let i=0;i<30000;i++){
+   const events=run.step({autoEngage:true});
+   for(const e of events){if(e.kind==='guardianBreach')guardian=true;if(e.kind==='idleStage'&&e.cleared===stage)cleared=true;}
+   if(cleared)break;
+  }
+  assert.ok(guardian,'guardian spawn '+stage);assert.ok(cleared,'guardian clear '+stage);
+  const s=run.snapshot();assert.equal(s.status,stage===200?'victory':'running');assert.equal(s.idle.stage,stage===200?200:51);
+  if(stage===200)assert.equal(run.checkpoint(),null);else assert.equal(resume(clone(run.checkpoint())).snapshot().idle.stage,51);
+ }
+});
