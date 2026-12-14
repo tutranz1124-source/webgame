@@ -14,10 +14,11 @@ jobs:
         run: |
           git init --object-format=sha256 .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin ce16ad3f50fa17f0336f6b1a0e76df6265e515cd5011f573c317005f00326d4d
-          test "$(git rev-parse FETCH_HEAD)" = "ce16ad3f50fa17f0336f6b1a0e76df6265e515cd5011f573c317005f00326d4d"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 16f4a8451640b1e4be1bba2c991b04775782db21324e59aedb5c585842b36f18
+          test "$(git rev-parse FETCH_HEAD)" = "16f4a8451640b1e4be1bba2c991b04775782db21324e59aedb5c585842b36f18"
           git checkout --detach FETCH_HEAD
-          test "$(git hash-object src/core/bridgebound.ts)" = "7a05519acfdfecd241a8b94b4d6f11095b03ca5a5c6be6e12c41743f4a0503be"
+          test "$(git hash-object src/core/bridgebound.ts)" = "a4c253bb47a82c55fda479ebffecc2bb125647539f4480a0455a57a8ec464848"
+          test "$(git hash-object tests/g18-a-playtest-feel.test.mjs)" = "ebe6b68ba7755b65c6de9d366783e41d169d907110d2113ae68e953de2a53b50"
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
