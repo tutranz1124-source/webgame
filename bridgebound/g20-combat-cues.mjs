@@ -3,6 +3,11 @@
 export function evolvedContactVariant(snapshot,contact,events) {
  if(snapshot.combatEvolution?.profile!=='g20'||contact.kind!=='contact'||contact.sourceId!==0||
     contact.targetId<=0||contact.hpDamage<=0||!['hit','fatal'].includes(contact.result))return null;
+ if(snapshot.contentProgression?.profile==='g21'&&contact.g21Art&&contact.g21DamageBonus>0){
+  if(contact.definitionId==='gauntletStraight')return 'titanStrike';
+  if(contact.definitionId==='bladeCrossCut')return 'crosswind';
+  if(contact.definitionId==='clawRake')return 'bloodHunt';
+ }
  if(contact.g20Mastery?.empowered){
   if(contact.g20Mastery.id==='momentum'&&contact.windowId===0)return 'momentum';
   if(contact.g20Mastery.id==='bladeDance')return 'bladeDance';
