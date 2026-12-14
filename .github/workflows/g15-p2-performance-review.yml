@@ -1,7 +1,7 @@
-name: G15 P2 full performance playable artifact review
+name: G15 P2 local playtest report review
 on:
   push:
-    branches: [dev/g15-d-p2-performance-review]
+    branches: [dev/g15-d-p2-playtest-report-review]
 permissions:
   contents: read
 jobs:
@@ -23,6 +23,14 @@ jobs:
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Verify exact accepted base and D report source
+        run: |
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "101647b528118db92dab517c3710391de102c9d972357d5b60dadc7df8d579d0"
+          test "$(git rev-parse FETCH_HEAD)" = "101647b528118db92dab517c3710391de102c9d972357d5b60dadc7df8d579d0"
+          git diff --exit-code "101647b528118db92dab517c3710391de102c9d972357d5b60dadc7df8d579d0" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml' ':(exclude)bridgebound/P2_PLAYTEST.md' ':(exclude)bridgebound/playtest-report.mjs' ':(exclude)bridgebound/playtest-report.test.mjs' ':(exclude)bridgebound/run-hud.css' ':(exclude)bridgebound/simulation-review.html' ':(exclude)bridgebound/simulation-review.mjs' ':(exclude)scripts/g15-playtest-report-browser.mjs'
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "3e85f9d11931eff8fceec325c82aa7a9459c3066e1fedbc34f049acd64830544"
+          test "$(git rev-parse FETCH_HEAD)" = "3e85f9d11931eff8fceec325c82aa7a9459c3066e1fedbc34f049acd64830544"
+          git diff --exit-code "3e85f9d11931eff8fceec325c82aa7a9459c3066e1fedbc34f049acd64830544" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml'
       - name: Verify approved C18 warrior art
         run: test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-art.mjs)" = "18ffefa9e9091aa346e43f454514167b8fb54b94fcfbe9ac5aea22e3fccae9fe"
       - name: Verify exact approved A18 source and geometry
@@ -72,7 +80,7 @@ jobs:
       - name: Foundation isolation native checks
         run: node --test experiments/three-lab/engine/g15-shell-isolation.test.mjs experiments/three-lab/engine/g15-preview-stage.test.mjs experiments/three-lab/engine/g15-equipment-preview.test.mjs
       - name: Authoritative host and core native acceptance
-        run: node --experimental-strip-types --test bridgebound/run-host.test.mjs bridgebound/warrior-presentation.test.mjs bridgebound/crawler-ingress.test.mjs bridgebound/crawler-active.test.mjs bridgebound/run-hud.test.mjs bridgebound/run-result.test.mjs bridgebound/combat-camera.test.mjs bridgebound/elemental-combat.test.mjs bridgebound/fatal-presentation.test.mjs bridgebound/signature-presentation.test.mjs bridgebound/combat-audio.test.mjs bridgebound/paired-impact-presentation.test.mjs bridgebound/progression-guidance.test.mjs bridgebound/render-quality.test.mjs tests/g15-bridgebound.test.mjs
+        run: node --experimental-strip-types --test bridgebound/run-host.test.mjs bridgebound/warrior-presentation.test.mjs bridgebound/crawler-ingress.test.mjs bridgebound/crawler-active.test.mjs bridgebound/run-hud.test.mjs bridgebound/run-result.test.mjs bridgebound/combat-camera.test.mjs bridgebound/elemental-combat.test.mjs bridgebound/fatal-presentation.test.mjs bridgebound/signature-presentation.test.mjs bridgebound/combat-audio.test.mjs bridgebound/paired-impact-presentation.test.mjs bridgebound/progression-guidance.test.mjs bridgebound/render-quality.test.mjs bridgebound/playtest-report.test.mjs tests/g15-bridgebound.test.mjs
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:3d:integration
@@ -115,6 +123,7 @@ jobs:
           curl -fsS http://127.0.0.1:4175/preview/bridgebound/simulation-review.html >/dev/null
           node scripts/g15-packaged-playtest-browser.mjs
           node scripts/g15-performance-browser.mjs
+          node scripts/g15-playtest-report-browser.mjs
       - name: Upload isolated P2 artifact (review only)
         uses: actions/upload-artifact@v4
         with:
