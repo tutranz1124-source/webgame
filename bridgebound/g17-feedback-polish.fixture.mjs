@@ -15,7 +15,11 @@ test('tip history uses actual local-to-world landmarks, reduced motion off and r
  try{t.update(s,f);parts[0].position.x=13;t.update({...s,tick:1},{...f,phase:'contact'});const line=scene.getObjectByName('g17-actual-weapon-tips').children[0],a=line.geometry.attributes.position;
  assert.ok(Math.abs(a.getX(0)-11.4)<1e-5&&Math.abs(a.getX(1)-14.4)<1e-5);assert.equal(a.getY(0),56);assert.equal(a.getZ(0),30);assert.equal(t.diagnostics().active,2);
  t.update({...s,tick:1},{...f,phase:'contact'});assert.equal(t.diagnostics().maxPoints,2);t.update({...s,tick:2},{...f,windowId:1});assert.equal(t.diagnostics().active,0);
- t.reset();assert.equal(t.diagnostics().maxPoints,0);}finally{t.dispose();}
+ for(let tick=3;tick<=10;tick++){parts[0].position.x=tick;t.update({...s,tick},{...f,windowId:1,phase:'contact'});}
+  assert.equal(t.diagnostics().maxPoints,6);assert.equal(line.geometry.drawRange.count,6);assert.ok(Math.abs(a.getX(0)-6.4)<1e-5&&Math.abs(a.getX(5)-11.4)<1e-5);
+  t.update({...s,tick:11},{...f,phase:'recovery'});assert.equal(line.parent.visible,false);assert.equal(line.geometry.drawRange.count,0);const idle=a.version;
+  t.update({...s,tick:12},{...f,phase:'recovery'});assert.equal(a.version,idle);
+  t.reset();assert.equal(t.diagnostics().maxPoints,0);}finally{t.dispose();}
  const reduced=createWeaponTipTrails(THREE,scene,{weaponId:'dualBlades',parts,reduced:true});try{reduced.update(s,f);reduced.update({...s,tick:1},{...f,phase:'contact'});assert.equal(reduced.diagnostics().samples,0);}finally{reduced.dispose();}
  assert.equal(scene.children.length,2);
 });

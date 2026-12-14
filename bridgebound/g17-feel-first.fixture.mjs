@@ -23,3 +23,12 @@ test('paused hero projection measures posed skin vertices rather than bind geome
   mesh.visible=false;assert.equal(measureHeroProjection(THREE,root,camera,800,800),null);
  }finally{skeleton.dispose();geometry.dispose();material.dispose();}
 });
+
+test('fallback accents preserve bounded receipt order, expiry and fail-closed idle lifecycle',()=>{
+ const scene=new THREE.Scene(),fx=createFeelImpactAccents(THREE,scene),root=scene.getObjectByName('g17-d-contact-accents');
+ const s=tick=>({runId:'accents',tick,status:'running'}),e=(tick,eventId)=>({runId:'accents',tick,eventId,kind:'contact',result:'hit',hpDamage:1,sourceId:0,targetId:eventId,attackId:eventId,windowId:0,definitionId:'bladeCrossCut',targetPosition:{x:2,y:3},direction:{x:1,y:0}});
+ try{fx.update(s(0),[]);assert.equal(root.visible,false);assert.throws(()=>fx.update(s(1),[e(1,1),e(1,3)]),/gap/);assert.equal(fx.diagnostics().cursor,0);assert.equal(root.visible,false);
+ const events=Array.from({length:10},(_,i)=>e(1,i+1));fx.update(s(1),events);assert.equal(root.visible,true);assert.equal(fx.diagnostics().accepted,10);assert.deepEqual(fx.diagnostics().rows.map(q=>q.eventId),[3,4,5,6,7,8,9,10]);fx.update(s(1),events);assert.equal(fx.diagnostics().accepted,10);
+ for(let tick=2;tick<=10;tick++)fx.update(s(tick),[]);assert.equal(root.visible,false);assert.ok(root.children.every(o=>!o.visible));fx.setEnabled(false);fx.update(s(11),[e(11,11)]);assert.equal(fx.diagnostics().cursor,11);assert.equal(fx.diagnostics().accepted,10);fx.reset();assert.equal(fx.diagnostics().cursor,0);
+ }finally{fx.dispose();}assert.equal(scene.children.length,0);
+});

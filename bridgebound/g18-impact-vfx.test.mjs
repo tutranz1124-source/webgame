@@ -41,3 +41,17 @@ test('idle and light VFX do not upload spark buffers; active prefix is restored'
  assert.equal(sparks.count,0);assert.equal(sparks.visible,false);const expired=sparks.instanceMatrix.version;
  fx.update(snapshot(15),[]);fx.setEnabled(false);fx.update(snapshot(16),[]);assert.equal(sparks.instanceMatrix.version,expired);fx.dispose();
 });
+
+test('spark colors upload only for changed slot styles and retain unsubmitted tail',()=>{
+ const scene=new T.Scene(),fx=createReforgedImpacts(T,scene),sparks=scene.getObjectByName('g18-d-receipt-vfx').children.find(o=>o.isInstancedMesh);
+ const s=tick=>({runId:'colors',tick,status:'running'}),e=(tick,eventId,definitionId)=>({runId:'colors',tick,eventId,kind:'contact',result:'hit',hpDamage:1,sourceId:0,targetId:1,attackId:eventId,windowId:0,definitionId,targetPosition:{x:2,y:3},direction:{x:1,y:0}});
+ try{fx.update(s(0),[]);fx.update(s(1),[e(1,1,'gauntletStraight'),e(1,2,'bladeCrossCut')]);
+ const attribute=sparks.instanceColor,version=attribute.version,matrixVersion=sparks.instanceMatrix.version;assert.deepEqual(attribute.updateRanges,[{start:0,count:48}]);
+ fx.update(s(2),[]);assert.equal(attribute.version,version);assert.ok(sparks.instanceMatrix.version>matrixVersion);
+ fx.setQuality('light');fx.setQuality('standard');assert.equal(attribute.version,version);
+ for(let tick=3;tick<13;tick++)fx.update(s(tick),[]);
+ fx.update(s(13),[e(13,3,'clawRake')]);assert.equal(sparks.count,8);assert.ok(attribute.version>version);assert.deepEqual(attribute.updateRanges,[{start:0,count:48}]);
+ const expected=new T.Color(0xff9d9c),actual=new T.Color();sparks.getColorAt(0,actual);assert.ok(Math.abs(actual.r-expected.r)<1e-6&&Math.abs(actual.g-expected.g)<1e-6&&Math.abs(actual.b-expected.b)<1e-6);
+ attribute.clearUpdateRanges();const uploaded=attribute.version;fx.update(s(14),[]);assert.equal(attribute.version,uploaded);assert.deepEqual(attribute.updateRanges,[]);
+ }finally{fx.dispose();}
+});
