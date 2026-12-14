@@ -92,12 +92,41 @@ export function createReforgedKnightDriver(lease){
  const maskedPunches=new Map([clips.punchR,clips.punchL].map(name=>[name,createLayer(name+'__claw_upper',name,upperTrack)]));
  const rakeLower=createLayer(clips.rake+'__claw_lower',clips.rake,t=>!upperTrack(t));
  const layers=[...maskedPunches.values(),rakeLower];
- let last=null,transition=null,current=null,loopTime=0,hurt=null,deathTick=null,disposed=false,weights=new Map(),diag=null,previousPlan=null,stridePhase=0;
+ const allActions=[...actions.values(),...layers.map(l=>l.action)];
+ let last=null,transition=null,current=null,loopTime=0,hurt=null,deathTick=null,disposed=false,weights=new Map(),diag=null,previousPlan=null,stridePhase=0,terminal=null;
  function reset(){
-  last=null;transition=null;current=null;loopTime=0;hurt=null;deathTick=null;weights=new Map();diag=null;previousPlan=null;stridePhase=0;
-  for(const a of [...actions.values(),...layers.map(l=>l.action)]){a.time=0;a.setEffectiveWeight(0);}
+  last=null;transition=null;current=null;loopTime=0;hurt=null;deathTick=null;weights=new Map();diag=null;previousPlan=null;stridePhase=0;terminal=null;
+  for(const a of allActions){a.time=0;a.setEffectiveWeight(0);}
  }
- function step({frame,facing}){
+ // Optional terminal playback is a visual timeline only. It accepts absolute
+ // active visual seconds supplied by the host, never a simulation delta.
+ function sampleTerminal({elapsedSeconds=0,paused=false,reducedMotion=false}={}){
+  if(disposed)throw Error('Driver disposed');
+  if(!Number.isFinite(elapsedSeconds)||elapsedSeconds<0)throw RangeError('Invalid terminal visual elapsed seconds');
+  if(!terminal||paused)return diag;
+  const t=terminal,elapsed=reducedMotion?t.duration:Math.min(t.duration,Math.max(t.elapsed,elapsedSeconds));
+  if(t.sampled&&elapsed===t.elapsed)return diag;
+  t.elapsed=elapsed;t.sampled=true;
+  const u=clamp(elapsed/t.duration),fade=t.logicalFrom.size?smooth(elapsed/Math.min(.12,t.duration)):1;
+  const death=actions.get(clips.death);
+  death.setLoop(LoopOnce,1);death.clampWhenFinished=true;
+  death.time=Math.min(t.duration-1e-6,elapsed);
+  for(const a of allActions)a.setEffectiveWeight((t.from.get(a)??0)*(1-fade)+(a===death?fade:0));
+  weights=new Map();
+  for(const [name,w] of t.logicalFrom)if(w*(1-fade)>0)weights.set(name,w*(1-fade));
+  if(fade>0)weights.set(clips.death,(weights.get(clips.death)??0)+fade);
+  mixer.update(0);root.updateMatrixWorld(true);
+  diag=Object.freeze({tick:t.tick,clip:clips.death,mode:'death',normalizedTime:u,stridePhase:null,
+   gaitSamples:Object.freeze({}),overlay:null,overlayMask:null,weights:Object.freeze(Object.fromEntries(weights)),
+   attackId:null,windowId:null,contact:false,terminal:Object.freeze({tick:t.tick,elapsedSeconds:elapsed,durationSeconds:t.duration,complete:u===1})});
+  return diag;
+ }
+ function beginTerminal(frame){
+  terminal={tick:frame.tick,duration:owned.get(clips.death).duration,elapsed:0,sampled:false,
+   from:new Map(allActions.map(a=>[a,a.getEffectiveWeight()])),logicalFrom:new Map(weights)};
+  return sampleTerminal();
+ }
+ function step({frame,facing,animateTerminal=false}){
   if(disposed)throw Error('Driver disposed');
   if(frame?.version!==1||!frame.hero||!Number.isSafeInteger(frame.tick))throw Error('A v1 presentation frame required');
   if(!last||frame.runId!==last.runId){reset();}
@@ -105,6 +134,7 @@ export function createReforgedKnightDriver(lease){
   else if(frame.tick===last.tick)return diag;
   const dt=last?frame.tick-last.tick:0;last={runId:frame.runId,tick:frame.tick};
   if(frame.paused)return diag;
+  if(animateTerminal&&frame.status==='defeat'&&frame.hero.hp<=0)return beginTerminal(frame);
   const positive=frame.receipts.filter(r=>r.positiveImpact&&r.targetId===frame.hero.id);
   if(positive.length){
    const r=positive[positive.length-1],f=heading(facing)??heading(frame.hero.facing)??{x:1,y:0};
@@ -170,6 +200,6 @@ export function createReforgedKnightDriver(lease){
    overlay:plan.overlay?Object.freeze({...plan.overlay}):null,overlayMask:plan.overlay?'upper-body':null,weights:Object.freeze(Object.fromEntries(weights)),attackId:frame.hero.attack?.id??null,windowId:plan.windowId??null,contact:!!plan.contact});
   return diag;
  }
- function dispose(){if(disposed)return;disposed=true;for(const [name,a] of actions){a.stop();mixer.uncacheClip(owned.get(name));}for(const l of layers){l.action.stop();mixer.uncacheClip(l.clip);}maskedPunches.clear();actions.clear();owned.clear();}
- return {step,reset,dispose,diagnostics:()=>diag};
+ function dispose(){if(disposed)return;disposed=true;terminal=null;for(const [name,a] of actions){a.stop();mixer.uncacheClip(owned.get(name));}for(const l of layers){l.action.stop();mixer.uncacheClip(l.clip);}maskedPunches.clear();actions.clear();owned.clear();}
+ return {step,sampleTerminal,reset,dispose,diagnostics:()=>diag};
 }
