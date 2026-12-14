@@ -1,18 +1,15 @@
-name: G18 combined personal preview build and staging
+name: G18 presentation polish validation (no deployment)
 on:
   push:
-    branches: [release/g18-combined-playtest-source]
+    branches: [dev/g18-presentation-polish]
     paths: ['.github/workflows/g18-combined-playtest.yml']
 permissions:
-  contents: write
+  contents: read
   actions: read
 jobs:
-  build-stage:
+  validate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    env:
-      OLD_PAGES: '0b0e1ae07fc4236d043c9a80344a64fba146cf24b1c71fea03e35653f64388e7'
-      GH_TOKEN: ${{ github.token }}
+    timeout-minutes: 35
     steps:
       - name: Exact SHA256 source checkout
         shell: bash
@@ -24,7 +21,7 @@ jobs:
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/bridgebound.ts)" = a4c253bb47a82c55fda479ebffecc2bb125647539f4480a0455a57a8ec464848
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = b0ce29f939f9d692daf613906407a580f6c5442d40bde77a3a284127f23e94bd
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = 2678f8a0cdc31e2dd39dedc0461a18b4c20c941dcd30f3811578973594d99dec
           test "$(git rev-parse HEAD:bridgebound/world-pins/g18-reforged-crossing.mjs)" = 06111594d633c645098b4650f8946b5217d5bd62cc166988d016cd6b630c19d3
       - uses: actions/setup-node@v4
         with:
@@ -50,49 +47,55 @@ jobs:
       - run: node scripts/g18-user-feel-browser.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: g18-combined-user-playtest
+          name: g18-presentation-polish-build
           path: dist-g18/
           if-no-files-found: error
           retention-days: 7
-      - name: Stage new playtest while retaining all previous builds
+      - name: Capture game overlay evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: g18-polish-browser-evidence
+          path: g18-polish-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Reuse exact C contact projection probe (95% control vs 93% polish)
         shell: bash
         run: |
           set -euo pipefail
-          mkdir "$RUNNER_TEMP/pages"
-          git -C "$RUNNER_TEMP/pages" init --object-format=sha256
-          git -C "$RUNNER_TEMP/pages" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git -C "$RUNNER_TEMP/pages" -c protocol.version=2 fetch --no-tags --depth=1 origin "$OLD_PAGES"
-          test "$(git -C "$RUNNER_TEMP/pages" rev-parse FETCH_HEAD)" = "$OLD_PAGES"
-          git -C "$RUNNER_TEMP/pages" checkout --detach FETCH_HEAD
-          test -f "$RUNNER_TEMP/pages/.nojekyll"
-          test ! -e "$RUNNER_TEMP/pages/playtest/g18-combined"
-          mkdir -p "$RUNNER_TEMP/pages/playtest/g18-combined"
-          cp -a dist-g18/. "$RUNNER_TEMP/pages/playtest/g18-combined/"
-          cd "$RUNNER_TEMP/pages"
+          ref=77a88d1292bbc6dcaa5944b8b7c258bc4a381b0b3bc098f664d8393103430326
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$ref"
+          test "$(git rev-parse "$ref:bridgebound/g18-c-hero-scale-review.mjs")" = ecb77392839ab668d31850ad2bea8d2204c536e64cd707713e50d9b99c3c9840
+          test "$(git rev-parse "$ref:scripts/g18-c-hero-scale-review.mjs")" = 8ccf5ce9021eb6567a223a98416ed26789fe1d4d4960a2a761d96f8adf7a3fe4
+          git show "$ref:bridgebound/g18-c-hero-scale-review.mjs" > bridgebound/g18-c-hero-scale-review.mjs
+          git show "$ref:scripts/g18-c-hero-scale-review.mjs" > scripts/g18-c-hero-scale-review.mjs
           python3 - <<'PY'
-          import json,os,pathlib,hashlib
-          dest=pathlib.Path('playtest/g18-combined')
-          assert (dest/'bridgebound/g18-reforged-review.html').is_file()
-          glbs=list(dest.rglob('*.glb'))
-          assert len(glbs)==1 and hashlib.sha256(glbs[0].read_bytes()).hexdigest()=='e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a'
-          assert sum(p.stat().st_size for p in dest.rglob('*') if p.is_file())<=25*1024*1024
-          files={str(p.relative_to(dest)):hashlib.sha256(p.read_bytes()).hexdigest() for p in dest.rglob('*') if p.is_file()}
-          (dest/'CANDIDATE.json').write_text(json.dumps({'source':os.environ['GITHUB_SHA'],'workflowRun':int(os.environ['GITHUB_RUN_ID']),'status':'user-authorized experimental playtest; performance and human acceptance not established','files':files},indent=2))
-          p=pathlib.Path('index.html')
-          old=p.read_text()
-          assert '</header>' in old
-          card='<section><h2>G18 — Combined Reforged Playtest</h2><p>New integrated gameplay tuning, 95% Knight scale, contact animation, rendering and audio resilience. Experimental; performance and visual acceptance remain open.</p><a href="./playtest/g18-combined/bridgebound/g18-reforged-review.html?feel=1">Play latest G18</a></section>'
-          p.write_text(old.replace('</header>','</header>'+card,1))
-          v=pathlib.Path('VERSION.txt')
-          v.write_text('G18 combined personal playtest\nSource: '+os.environ['GITHUB_SHA']+'\nCI: '+os.environ['GITHUB_RUN_ID']+'\nParent Pages: '+os.environ['OLD_PAGES']+'\n\n'+v.read_text())
+          from pathlib import Path
+          def rep(s,a,b):
+              assert s.count(a)==1, a
+              return s.replace(a,b)
+          p=Path('bridgebound/g18-c-hero-scale-review.mjs')
+          s=p.read_text()
+          s=rep(s,'[1,.9].includes(bodyScale)','[.95,.93].includes(bodyScale)')
+          s=rep(s,'seed:0};','seed:0,playtestFeel:true};')
+          s=rep(s,'{heroScale:bodyScale}','{heroScale:bodyScale,polish:bodyScale===.93}')
+          s=rep(s,'contacts.length===94','contacts.length>=70')
+          s=rep(s,'const positive=events.filter','assert(Math.abs(d.driver.headScale-(bodyScale===.93?.82:1))<1e-8,"head scale drift");\n     const positive=events.filter')
+          p.write_text(s)
+          p=Path('scripts/g18-c-hero-scale-review.mjs')
+          s=p.read_text()
+          s=rep(s,'[1,.9]','[.95,.93]')
+          s=rep(s,"scale===1?'control':'smaller'","scale===.95?'control':'smaller'")
+          s=rep(s,'b.bodyHeight/a.bodyHeight-.9','b.bodyHeight/a.bodyHeight-.93/.95')
+          p.write_text(s)
           PY
-          git add -A
-          git diff --cached --check -- index.html VERSION.txt
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          tree=$(git write-tree)
-          commit=$(printf 'deploy: stage combined G18 personal playtest\n' | git commit-tree "$tree" -p "$OLD_PAGES")
-          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          echo "::add-mask::$auth"
-          git -c "http.extraheader=AUTHORIZATION: basic $auth" push origin "$commit:refs/heads/release/g18-combined-pages-preview"
-          echo "Staged $commit"
+          node --check bridgebound/g18-c-hero-scale-review.mjs
+          node --check scripts/g18-c-hero-scale-review.mjs
+          node scripts/g18-c-hero-scale-review.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g18-polish-contact-evidence
+          path: g18-c-hero-scale-review/
+          if-no-files-found: warn
+          retention-days: 7
