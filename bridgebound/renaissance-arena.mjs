@@ -16,6 +16,7 @@ import {createPairedImpactPresentation} from './paired-impact-presentation.mjs';
 import {createSignaturePresentation} from './signature-presentation.mjs';
 import {createBridgeboundElementalImpacts} from '../experiments/three-lab/creature/bridgebound-elemental-impacts.mjs';
 import {createStonebackImpact} from './stoneback-impact.mjs';
+import {measureHeroProjection} from './g17-feel-camera.mjs';
 import {bridgeboundCameraFrame} from './combat-camera.mjs';
 export function mixedCameraFrame(s,aspect){
  const f=bridgeboundCameraFrame(s,R.bounds,aspect);
@@ -68,5 +69,5 @@ export function createRenaissanceArena(THREE,scene,{reduced=false,rules=R,layout
  }
  function advanceTerminal(seconds){if(previous?.status!=='defeat')return false;const a=fatal.advanceTerminal(seconds),b=elite.advanceTerminal(seconds);return a||b;}
  function diagnostics(){return {tick:previous?.tick??null,cursor:reaction?.cursor??0,faulted,world:{profile:worldProfile,bounds:layout.bounds,area:(layout.bounds.maxX-layout.bounds.minX)*(layout.bounds.maxZ-layout.bounds.minZ),anchors:layout.entries.length},cues:cues.diagnostics(),warrior:hero.diagnostics(),crawlers:crawlers.diagnostics(),crawlerIds:[...visible],elite:elite.diagnostics(),fatal:fatal.diagnostics(),warning:warning.diagnostics(),paired:paired.diagnostics(),signature:signature.diagnostics(),elemental:elemental.root.visible?elemental.stats():null,heavy:heavy.diagnostics()};}
- return {step,reset,dispose,advanceTerminal,diagnostics};
+ return {step,reset,dispose,advanceTerminal,diagnostics,measureHero:(camera,width,height)=>disposed||faulted?null:measureHeroProjection(THREE,hero.root,camera,width,height)};
 }
