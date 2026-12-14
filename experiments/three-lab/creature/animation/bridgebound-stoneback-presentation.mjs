@@ -49,10 +49,10 @@ export function sampleStonebackHeavyReaction(hit,frame,{reduced=false}={}){
 // Call on every complete authoritative tick, starting at tick zero or tick one.
 // neutralFeet(frame) returns C-owned local neutral foot targets, or omit for raw gait.
 export function advanceBridgeboundStonebackPresentation(previous,before,snapshot,events,
- {eliteRules,ingressRules,anchors,neutralFeet,reduced=false,turnSmoothing=false}={}){
+ {eliteRules,ingressRules,anchors,neutralFeet,reduced=false,turnSmoothing=false,feelFirst=false}={}){
  if(!valid(snapshot)||!Array.isArray(events)||!Array.isArray(anchors)||!eliteRules||!ingressRules)return null;
  const {runId,tick}=snapshot,same=previous?.runId===runId&&previous.tick<=tick;
- if(typeof turnSmoothing!=='boolean'||same&&Boolean(previous.turnSmoothing)!==turnSmoothing)return null;
+ if(typeof turnSmoothing!=='boolean'||typeof feelFirst!=='boolean'||same&&(Boolean(previous.turnSmoothing)!==turnSmoothing||Boolean(previous.feelFirst)!==feelFirst))return null;
  if(same&&previous.tick===tick){
   if(events.some(e=>e?.runId===runId&&e.eventId>previous.cursor))return null;
   return {state:previous,active:previous.active,ingress:previous.ingress,deaths:previous.deaths.map(c=>sampleStonebackHeavyDeath(c,tick-c.tick,{reduced:previous.reduced})),
@@ -113,7 +113,7 @@ export function advanceBridgeboundStonebackPresentation(previous,before,snapshot
    const prior=priorRows.find(r=>r.actorId===a.id);
    if(live(a)){
     const entry=turnSmoothing&&same&&!gap?previous.ingress.find(p=>p.actorId===a.id):null;
-    const q=activePose(prior?.poseState,{snapshot,actorId:a.id,rules:eliteRules,reduced,...(entry?{idleHeading:entry.yaw}:{})});
+    const q=activePose(prior?.poseState,{snapshot,actorId:a.id,rules:eliteRules,reduced,feelFirst,...(entry?{idleHeading:entry.yaw}:{})});
     if(!q)continue;
     const t=turnSmoothing?sampleStonebackVisualTurn(prior?.turnState,q.frame,{entryYaw:entry?.yaw??null}):null;
     if(turnSmoothing&&!t)continue;
@@ -130,6 +130,6 @@ export function advanceBridgeboundStonebackPresentation(previous,before,snapshot
   }
  }
  const deaths=[...(same&&!gap?previous.deaths:[]),...captured].filter(c=>tick-c.tick>=0&&tick-c.tick<84).slice(-4);
- const state={runId,tick,cursor,gap,reduced,active,ingress,deaths,...(turnSmoothing?{turnSmoothing:true}:{}),hits:activeActors.length?[...hits.values()].filter(h=>actor(h.actorId)&&tick-h.tick<14):[]};
+ const state={runId,tick,cursor,gap,reduced,active,ingress,deaths,...(turnSmoothing?{turnSmoothing:true}:{}),...(feelFirst?{feelFirst:true}:{}),hits:activeActors.length?[...hits.values()].filter(h=>actor(h.actorId)&&tick-h.tick<14):[]};
  return {state,active,ingress,deaths:deaths.map(c=>sampleStonebackHeavyDeath(c,tick-c.tick,{reduced})),accepted,interruptions,captured,gap};
 }

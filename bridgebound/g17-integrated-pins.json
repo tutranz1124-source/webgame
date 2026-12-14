@@ -153,6 +153,19 @@
       "path": "experiments/three-lab/ik.mjs",
       "dest": "bridgebound/g16-pins/b/experiments/three-lab/ik.mjs",
       "sha": "2be01480528ac55636f1ed4b6afc7ae6d955a3ff85abdbd3215a2cabad9abb53"
+    },
+    {
+      "ref": "32eb73ee5ddfd536c1011a835390bda9994a73267854fce729e4ef153d3d7899",
+      "path": "experiments/three-lab/creature/animation/bridgebound-stoneback.mjs",
+      "dest": "experiments/three-lab/creature/animation/bridgebound-stoneback.mjs",
+      "sha": "9563661f3bca415a2c72dcd103cee81c048ec8f5b6fbaf640843c1a1b9fb318f"
+    },
+    {
+      "ref": "32eb73ee5ddfd536c1011a835390bda9994a73267854fce729e4ef153d3d7899",
+      "path": "experiments/three-lab/creature/animation/bridgebound-stoneback-presentation.mjs",
+      "dest": "experiments/three-lab/creature/animation/bridgebound-stoneback-presentation.mjs",
+      "sha": "cceeb36553c3cc6e920e40e34b46f328b1246c8baa35abd66887ab490dc1ad4c"
     }
-  ]
+  ],
+  "BStoneback": "32eb73ee5ddfd536c1011a835390bda9994a73267854fce729e4ef153d3d7899"
 }
