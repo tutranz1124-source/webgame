@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>G17 matched forged pigment review</title><style>body{margin:0;background:#17212a;color:#e7e2d4;font:14px system-ui;overflow:hidden}canvas{display:block}#caption{position:absolute;top:12px;left:12px;padding:9px 12px;background:#17212acc;white-space:pre;border-radius:6px;pointer-events:none}</style></head><body><div id="caption"></div><script type="module">
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {createBridgeboundEquipmentBank} from './bridgebound-equipment-bank.mjs';
+import {createArsenalCombatRig} from './bridgebound-arsenal-combat-rig.mjs';
+import {createBridgeboundCrawler} from './bridgebound-crawler-model.mjs';
+import {replayGrandCrossingRig} from './bridgebound-g16-rig-replay.mjs';
+import {createGrandCrossingFromSnapshot} from '../world/bridgebound-grand-crossing-snapshot.mjs';
+const query=new URLSearchParams(location.search),id=query.get('weapon'),mode=query.get('mode');
+if(!['warGauntlets','dualBlades','claws'].includes(id)||!['forged','readable'].includes(mode))throw Error('Invalid preview');
+const open=true,profile='g17OpenCrossing',scene=new THREE.Scene();scene.background=new THREE.Color(0x17212a);
+const bank=createBridgeboundEquipmentBank(THREE,mergeGeometries,{profile:mode==='readable'?'feelForged':'abyssForged'}),hero=createArsenalCombatRig(THREE,mergeGeometries,{id,equipmentBank:bank,feelFirstArt:open}),enemies=new Map();scene.add(hero.root);
+let world;const samples=[];
+replayGrandCrossingRig({id,profile,earned:true,feelFirstPreview:true,compareCrawlerCompact:true,compareCrawlerContinuous:true,compareFeelFirst:true,horizon:4500},({snapshot:s,events,frame,authored,actors})=>{
+ world??=createGrandCrossingFromSnapshot(THREE,scene,s);
+ if(s.tick<=900||s.tick>3900)samples.push({s,events,frame:open?authored:frame,actors});
+});
+if(samples.length!==1500)throw Error('Incomplete actual replay');
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setPixelRatio(1);renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(40,innerWidth/innerHeight,1,1800),key=new THREE.DirectionalLight(0xffe6c6,2.5);scene.add(new THREE.HemisphereLight(0xc5d6ed,0x51453b,2.2),key);key.position.set(710,180,710);
+const caption=document.querySelector('#caption'),distance=1.14*Math.max(170,66/(Math.tan(Math.PI/9)*camera.aspect));
+let draws=0,triangles=0,frames=0,last=-1,skips=0;const trace=[];
+function draw(index,overview=false){
+ const {s,frame,actors}=samples[index];if(!hero.update(frame).ok)throw Error('Invalid hero mesh');
+ for(const rig of enemies.values())rig.root.visible=false;
+ for(const a of actors){
+  let rig=enemies.get(a.actor.id);if(!rig){rig=createBridgeboundCrawler(THREE,mergeGeometries);enemies.set(a.actor.id,rig);scene.add(rig.root);}
+  if(!rig.update(open&&a.compact?a.compact:a.frame))throw Error('Invalid crawler mesh');
+ }
+ const x=s.player.position.x,z=s.player.position.y;
+ if(overview){const b=s.bounds,cx=(b.minX+b.maxX)/2,cz=(b.minZ+b.maxZ)/2;camera.position.set(cx,Math.max(700,(b.maxX-b.minX)/camera.aspect*1.55),cz+.01);camera.lookAt(cx,0,cz);}
+ else{camera.position.set(x,17+.6*distance,z+.8*distance);camera.lookAt(x,17,z);}
+ caption.textContent=mode.toUpperCase()+' / '+id+' / '+world.layout.area+' sq units\n'+(s.tick/60).toFixed(2)+'s | HP '+s.player.hp+' | XP '+s.xp+' | '+(s.player.attack?.phase??'movement/guard')+'\n'+(mode==='readable'?'Authored pose / readable forged pigment':'Authored pose / abyss forged pigment');
+ renderer.render(scene,camera);draws=Math.max(draws,renderer.info.render.calls);triangles=Math.max(triangles,renderer.info.render.triangles);
+ return {tick:s.tick,area:world.layout.area,profile:s.g16.profile,distance,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+}
+window.g17Overview=()=>draw(0,true);
+window.g17Frame=t=>{const index=samples.findIndex(q=>q.s.tick===t);if(index<0)throw Error('Tick outside captured intervals');return draw(index);};
+window.playG17=()=>new Promise((resolve,reject)=>{
+ const start=performance.now();let previous=-1;draws=triangles=frames=skips=0;trace.length=0;
+ function loop(now){try{
+  const elapsed=now-start,index=Math.min(samples.length-1,Math.floor(elapsed*60/1000));
+  if(index!==previous){if(previous>=0)skips+=Math.max(0,index-previous-1);draw(index);frames++;previous=index;
+   if(trace.length===0||samples[index].s.tick-trace.at(-1).tick>=60||index===samples.length-1){const {s,events}=samples[index];trace.push({tick:s.tick,elapsed,phase:s.player.attack?.phase??null,attackId:s.player.attack?.id??null,contacts:events.filter(e=>e.kind==='contact').map(e=>e.eventId)});}
+  }
+  if(elapsed<25000)requestAnimationFrame(loop);
+  else resolve({mode,id,elapsed,frames,skips,draws,triangles,lastTick:samples[previous].s.tick,clipBoundary:{openingEnd:900,earnedStart:3901},runId:samples[0].s.runId,trace,contacts:samples.flatMap(q=>q.events.filter(e=>e.kind==='contact'&&e.hpDamage>0).map(e=>({tick:q.s.tick,eventId:e.eventId,attackId:e.attackId,windowId:e.windowId,sourceId:e.sourceId,targetId:e.targetId}))),area:world.layout.area,distance});
+ }catch(e){reject(e);}}
+ requestAnimationFrame(loop);
+});
+draw(0);document.body.dataset.ready='true';
+window.addEventListener('pagehide',()=>{hero.dispose();enemies.forEach(r=>r.dispose());bank.dispose();world.dispose();renderer.dispose();},{once:true});
+</script></body></html>
