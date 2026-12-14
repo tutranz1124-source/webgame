@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>G16 crawler gait anomaly replay</title><style>body{margin:0;background:#18212b;color:white;font:14px monospace}canvas{display:block}#caption{position:absolute;top:12px;left:12px;background:#18212ddd;padding:10px;white-space:pre}</style></head><body><div id="caption"></div><script type="module">
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {createBridgeboundCrawler} from './bridgebound-crawler-model.mjs';
+import {crawlerFootMetrics} from './bridgebound-crawler-foot-metrics.mjs';
+import {replayGrandCrossingRig} from './bridgebound-g16-rig-replay.mjs';
+import {createGrandCrossingFromSnapshot} from '../world/bridgebound-grand-crossing-snapshot.mjs';
+const cases={dualBlades:[9028,62],warhammer:[736,3],spear:[14707,104]},id=new URLSearchParams(location.search).get('weapon');
+if(!Object.hasOwn(cases,id))throw Error('Unknown gait anomaly');
+const [center,actorId]=cases[id],scene=new THREE.Scene();scene.background=new THREE.Color(0x18212b);
+const rigs=[0,1].map(()=>createBridgeboundCrawler(THREE,mergeGeometries));rigs.forEach(r=>scene.add(r.root));
+let world;const samples=new Map();
+replayGrandCrossingRig({id,seed:1,earned:true,profile:'grandCrossingHammerTrial',heldoutManual:true,compareCrawlerCompact:true,compareCrawlerContinuous:true,horizon:center+2},({snapshot:s,actors})=>{
+ world??=createGrandCrossingFromSnapshot(THREE,scene,s);
+ if(Math.abs(s.tick-center)>2)return;
+ const a=actors.find(a=>a.actor.id===actorId&&a.actor.state==='active');if(!a?.compact)throw Error('Missing paired actor');
+ samples.set(s.tick,{frames:[a.frame,a.compact],bounds:s.bounds});
+});
+if(samples.size!==5)throw Error('Incomplete exact anomaly sequence');
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(960,680);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(38,960/680,1,1200),key=new THREE.DirectionalLight(0xffe0b5,2.5);scene.add(new THREE.HemisphereLight(0xc5d6ed,0x51453b,2.2),key);
+const anchor=samples.get(center).frames[0].root,x=anchor[0],z=anchor[2];key.position.set(x+80,130,z+80);
+window.drawG16Gait=(tick,variant,view)=>{
+ const s=samples.get(tick),i=['compact','continuous'].indexOf(variant);if(!s||i<0)throw Error('Invalid sample');
+ const f=s.frames[i],rig=rigs[i];rigs.forEach(r=>r.root.visible=false);if(!rig.update(f))throw Error('Invalid crawler pose');
+ const m=crawlerFootMetrics(THREE,rig.root,s.bounds);
+ if(view==='top'){camera.position.set(x,120,z+.01);camera.lookAt(x,0,z);}else if(view==='side'){camera.position.set(x+90,45,z+70);camera.lookAt(x,8,z);}else throw Error('Invalid view');
+ const prior=samples.get(tick-1)?.frames[i];const delta=prior?Math.max(...f.legs.map((l,k)=>Math.hypot(l.end[0]-prior.legs[k].end[0],l.end[2]-prior.legs[k].end[2]))):null;
+ document.querySelector('#caption').textContent=id+' / actor '+actorId+' / '+variant+' / tick '+tick+' / '+view+'\nClamps: '+f.unreachable+' | max solved step: '+(delta===null?'N/A':delta.toFixed(3))+' | min sole Y: '+m.minY.toFixed(3);
+ renderer.render(scene,camera);
+ return {id,actorId,tick,variant,view,root:f.root,yaw:f.yaw,phase:f.phase,clamps:f.unreachable,delta,sole:m,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+};
+window.g16GaitTicks=[...samples.keys()];window.drawG16Gait(center,'compact','top');document.body.dataset.ready='true';
+window.addEventListener('pagehide',()=>{rigs.forEach(r=>r.dispose());world.dispose();renderer.dispose();},{once:true});
+</script></body></html>
