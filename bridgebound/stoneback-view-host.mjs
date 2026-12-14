@@ -54,7 +54,7 @@ export function createStonebackViewHost({advance,sampleDeath,createView,options}
  // Age only the existing B captures after a true terminal snapshot. No extra receipt,
  // no new actor, no call to the core. Caller controls focus/pause and seconds.
  function advanceTerminal(seconds){
-  if(disposed||faulted||previous?.status!=='defeat'||!Number.isFinite(seconds)||seconds<=0||!views.size)return false;
+  if(disposed||faulted||!['defeat','victory'].includes(previous?.status)||!Number.isFinite(seconds)||seconds<=0||!views.size)return false;
   try{
    terminalAge+=Math.min(seconds,.1)*60;
    const deaths=state.deaths.map(c=>sampleDeath(c,state.tick-c.tick+terminalAge,{reduced:state.reduced}));
