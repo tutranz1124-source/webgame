@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>BRIDGEBOUND weighted warrior review</title><style>body{margin:0;background:#151921;color:#eee;font:14px system-ui}canvas{display:block}#label{position:absolute;top:12px;left:16px;pointer-events:none}</style></head><body><div id="label"></div><script type="module">
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {createBridgeboundEquipmentBank} from './bridgebound-equipment-bank.mjs';
+import {createBridgeboundWarrior} from './bridgebound-warrior-model.mjs';
+import {createBridgeboundGauntletAttunement} from './bridgebound-gauntlet-attunement.mjs';
+import {replayWeightedArt} from './bridgebound-warrior-weighted-replay.mjs';
+const q=new URLSearchParams(location.search),element=q.get('element')??'fire',rows=new Map();
+if(!['fire','earth'].includes(element))throw Error('Bad element');
+replayWeightedArt({element,profile:'masteryTrial',policy:'technique'},x=>{
+ const f=x.weighted;if(f.element!==element)return;
+ if(f.poseProgress>=.35&&f.poseProgress<=.65&&['windup','contact','follow-through','recovery'].includes(f.posePhase)&&JSON.stringify(x.base.arms)!==JSON.stringify(f.arms)&&!rows.has(f.posePhase))rows.set(f.posePhase,x);
+ if(!rows.has('receipt')&&x.events.some(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0))rows.set('receipt',x);
+ if(rows.size===5)return false;
+});
+if(rows.size!==5)throw Error('Missing actual weighted phases '+[...rows.keys()]);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x171d25);
+const bank=createBridgeboundEquipmentBank(THREE,mergeGeometries,{profile:'abyssForged'}),model=createBridgeboundWarrior(THREE,mergeGeometries,{equipmentBank:bank}),fx=createBridgeboundGauntletAttunement(THREE,mergeGeometries,model.root);scene.add(model.root);
+const floorGeo=new THREE.PlaneGeometry(200,200),floorMat=new THREE.MeshStandardMaterial({color:0x777e87,roughness:.94}),floor=new THREE.Mesh(floorGeo,floorMat);floor.rotation.x=-Math.PI/2;scene.add(floor);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(37,980/700,1,1000),key=new THREE.DirectionalLight(0xffe0b5,2.8),fill=new THREE.DirectionalLight(0x94baff,1.6);scene.add(new THREE.HemisphereLight(0xdce5ff,0x514236,2.1),key,fill);
+window.drawWeighted=(name,variant)=>{
+ const x=rows.get(name),f=x?.[variant];if(!f||!['base','weighted'].includes(variant))throw Error('Bad selection');
+ model.root.position.set(...x.root);model.root.rotation.y=f.heading;if(!model.update(f))throw Error('Pose rejected');fx.setElement(f.element);
+ const [px,,pz]=x.root,yaw=f.heading+.55;floor.position.set(px,0,pz);camera.position.set(px+Math.sin(yaw)*120,72,pz+Math.cos(yaw)*120);camera.lookAt(px,21,pz);key.position.set(px+60,100,pz+80);fill.position.set(px-80,50,pz-60);
+ scene.updateMatrixWorld(true);renderer.render(scene,camera);document.querySelector('#label').textContent=element+' · '+variant+' · '+name+' · tick '+x.snapshot.tick;
+ return {name,variant,element,tick:x.snapshot.tick,root:x.root,yaw:f.heading,attackId:f.attackId,windowId:f.windowId,phase:f.phase,progress:f.poseProgress,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+};
+window.drawWeighted('receipt','weighted');document.body.dataset.ready='true';
+window.addEventListener('pagehide',()=>{fx.dispose();model.dispose();bank.dispose();floorGeo.dispose();floorMat.dispose();renderer.dispose();},{once:true});
+</script></body></html>
