@@ -7,7 +7,7 @@ const ids=Object.keys(roster);
 function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='balanced',pacing='momentumTrial',manualPattern='immediate'){
  const gauntlet=id==='warGauntlets',run=new BridgeboundRun('g16-'+seed,seed,'breach','riposte','viabilityTrial',pacing,finale,id,gauntlet?'none':'skillTrial',gauntlet?'baseline':'midgameTrial',gauntlet?'none':'specializationTrial',profile,policy);
  let xp=0,received=0,heal=0,requested=0,firstPoint=null,firstBuy=null,fullBuild=null,specialization=null,attunement=null,eventId=0,direct=0,secondary=0,miss=0,hit=0,starts=0,travel=0,uptime=0,empty=0,guard=0,grace=0,fortitude=0,fury=0,peakAttackers=0,peakActors=0,peakBurst=0,edge=0,minHp=100;
- let buff=null,lastIncoming=null;const recent=[],attacks=new Map(),seen=new Set(),alive=new Set(),killed=new Set(),fatal=new Map(),offers=new Map(),choices=new Set(),choiceSources={auto:0,manual:0,expiry:0},blessings={vitality:0,fury:0,fortitude:0},milestones={};
+ let buff=null,lastIncoming=null,guardianSeen=null,victoryReceipt=null;const recent=[],attacks=new Map(),seen=new Set(),alive=new Set(),killed=new Set(),fatal=new Map(),offers=new Map(),choices=new Set(),choiceSources={auto:0,manual:0,expiry:0},blessings={vitality:0,fury:0,fortitude:0},milestones={};
  for(let i=0;i<limit;i++){
   const p=run.snapshot();const skill=gauntlet?['doubleStrike','ironGuard','resonantImpact','counterPunch'].find(id=>p.skills.some(s=>s.id===id&&s.available)):p.weaponSkills?.find(s=>s.available)?.id;
   const input={autoEngage:mode==='auto',...(mode==='idle'?{}:skill?(gauntlet?{purchase:{runId:p.runId,skillId:skill}}:{weaponPurchase:{runId:p.runId,skillId:skill}}):{}),...(mode!=='idle'&&gauntlet&&p.attunementAvailable?{attune:{runId:p.runId,element:'fire'}}:{}),...(mode!=='idle'&&p.weaponSpecialization?.available?{specialize:{runId:p.runId,specialization:'resolve'}}:{})};
@@ -39,6 +39,7 @@ function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='
    }
    if(['elementDamage','signatureDamage','bleedDamage'].includes(e.kind)){secondary+=e.hpDamage;if(e.result==='fatal')fatal.set(e.eventId,e.actorId);}
    if(e.kind==='kill'){assert.equal(fatal.get(e.causeEventId),e.actorId);assert.ok(alive.has(e.actorId)&&!killed.has(e.actorId));killed.add(e.actorId);xp+=e.xp;}
+   if(e.kind==='victory'){assert.equal(victoryReceipt,null);assert.equal(fatal.get(e.causeEventId),e.actorId);assert.ok(killed.has(e.actorId));assert.equal(q.finale?.actorId,e.actorId);assert.equal(q.status,'victory');victoryReceipt={tick:e.tick,eventId:e.eventId,actorId:e.actorId,causeEventId:e.causeEventId};}
    if(e.kind==='skillPurchased'||e.kind==='weaponSkillPurchased'){if(firstBuy===null)firstBuy=e.tick;}
    if(e.kind==='weaponSpecialized')specialization=e.tick;
    if(e.kind==='elementSelected')attunement=e.tick;
@@ -46,6 +47,7 @@ function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='
    if(e.kind==='blessingChosen'){assert.ok(offers.has(e.sequence)&&!choices.has(e.sequence));choices.add(e.sequence);assert.ok(Object.hasOwn(choiceSources,e.source));choiceSources[e.source]++;blessings[e.choice]++;assert.equal(e.hpAfter-e.hpBefore,e.actualHeal);assert.ok(e.hpAfter<=100&&e.actualHeal<=e.requestedHeal);heal+=e.actualHeal;requested+=e.requestedHeal;buff=e.buff;}
   }
   assert.equal(q.xp,xp);assert.equal(q.kills,killed.size);assert.equal(q.player.hp,100-received+heal);assert.ok(q.availableSkillPoints>=0);
+  if(q.finale?.actorId!=null&&guardianSeen===null){assert.ok(q.tick>=q.finale.eligibleTick);guardianSeen={tick:q.tick,actorId:q.finale.actorId};}
   if(q.earnedSkillPoints>0&&firstPoint===null)firstPoint=q.tick;
   if(fullBuild===null&&q.weaponSkills?.every(s=>s.owned))fullBuild=q.tick;
   const b=q.bounds,pos=q.player.position,r=BRIDGEBOUND_V1.player.radius;
@@ -57,11 +59,37 @@ function simulate(id,seed,profile,limit=18000,mode='auto',finale='none',policy='
   peakAttackers=Math.max(peakAttackers,ordinary);peakActors=Math.max(peakActors,q.creatures.length);assert.ok(peakActors<=8);
   if(q.player.attack)uptime++;if(q.creatures.length===0)empty++;minHp=Math.min(minHp,q.player.hp);
   if([3600,7200,18000].includes(q.tick))milestones[q.tick]={hp:q.player.hp,xp:q.xp,kills:q.kills};
-  if(q.status!=='running'){const s=q;run.setPaused(true);assert.deepEqual(run.step(),[]);assert.deepEqual(run.snapshot(),s);break;}
+  if(q.status!=='running'){const s=q;assert.equal(victoryReceipt!==null,q.status==='victory');if(q.g16?.blessings){assert.equal(q.g16.blessings.offer,null);assert.equal(q.g16.blessings.buff,null);}run.setPaused(true);assert.deepEqual(run.step(),[]);assert.deepEqual(run.snapshot(),s);run.setPaused(false);assert.deepEqual(run.step({autoEngage:true,blessing:{runId:q.runId,sequence:Math.floor(q.tick/G16_BLESSINGS.interval),choice:'vitality'}}),[]);assert.deepEqual(run.snapshot(),s);break;}
  }
- const q=run.snapshot();return {id,seed,profile,mode,limit,finale,policy,pacing,manualPattern,tick:q.tick,status:q.status,hp:q.player.hp,minHp,xp:q.xp,kills:q.kills,firstPoint,firstBuy,fullBuild,specialization,attunement,received,heal,overheal:requested-heal,blessings,choiceSources,direct,secondary,miss,hit,starts,travel,uptime:uptime/q.tick,empty:empty/q.tick,guard,grace,fortitude,fury,peakAttackers,peakActors,peakBurst,edge,aborted:q.aborted,dropped:q.siege.dropped,milestones};
+ const q=run.snapshot();return {id,seed,profile,mode,limit,finale,policy,pacing,manualPattern,guardianSeen,victoryReceipt,finaleState:q.finale?.state??null,tick:q.tick,status:q.status,hp:q.player.hp,minHp,xp:q.xp,kills:q.kills,firstPoint,firstBuy,fullBuild,specialization,attunement,received,heal,overheal:requested-heal,blessings,choiceSources,direct,secondary,miss,hit,starts,travel,uptime:uptime/q.tick,empty:empty/q.tick,guard,grace,fortitude,fury,peakAttackers,peakActors,peakBurst,edge,aborted:q.aborted,dropped:q.siege.dropped,milestones};
 }
-if(process.argv.includes('--calibrated-policies')){
+if(process.argv.includes('--calibrated-finale')){
+ const rows=[],arms=[
+  {name:'originalBalanced',profile:'grandCrossing',mode:'auto',policy:'balanced'},
+  {name:'calibratedBalanced',profile:'grandCrossingHammerTrial',mode:'auto',policy:'balanced'},
+  {name:'calibratedSurvival',profile:'grandCrossingHammerTrial',mode:'auto',policy:'survival'},
+  {name:'calibratedHybrid',profile:'grandCrossingHammerTrial',mode:'hybrid',policy:'balanced'}
+ ];
+ for(const id of ids)for(const seed of [0,1,2])for(const a of arms){
+  const row=simulate(id,seed,a.profile,54000,a.mode,'guardianTrial',a.policy);
+  if(row.status==='victory'){assert.equal(row.finaleState,'cleared');assert.ok(row.guardianSeen&&row.victoryReceipt);assert.equal(row.guardianSeen.actorId,row.victoryReceipt.actorId);assert.equal(row.victoryReceipt.tick,row.tick);}
+  else {assert.equal(row.victoryReceipt,null);assert.equal(row.finaleState,row.status==='defeat'?'failed':row.guardianSeen?'engaged':'waiting');}
+  rows.push({...row,arm:a.name});
+ }
+ assert.equal(rows.length,72);
+ for(const id of ids.filter(id=>id!=='warhammer'))for(const seed of [0,1,2]){
+  const a=rows.find(r=>r.id===id&&r.seed===seed&&r.arm==='originalBalanced');
+  const b=rows.find(r=>r.id===id&&r.seed===seed&&r.arm==='calibratedBalanced');
+  assert.deepEqual({...a,profile:b.profile,arm:b.arm},b,id+' balanced paired full-run parity');
+ }
+ const summary=ids.map(id=>({id,arms:arms.map(({name})=>{
+  const rs=rows.filter(r=>r.id===id&&r.arm===name);assert.equal(rs.length,3);
+  return {arm:name,victories:rs.filter(r=>r.status==='victory').length,defeats:rs.filter(r=>r.status==='defeat').length,capAlive:rs.filter(r=>r.status==='running').length,guardianSeen:rs.filter(r=>r.guardianSeen!==null).length,ticks:rs.map(r=>r.tick),hp:rs.map(r=>r.hp),xp:rs.map(r=>r.xp),guardianTicks:rs.map(r=>r.guardianSeen?.tick??null),victoryEvents:rs.map(r=>r.victoryReceipt?.eventId??null)};
+ })}));
+ const report={schema:1,scope:'natural guardianTrial exact approved profiles, three paired seeds, no practice/no forced spawn/no injected XP or HP; cap alive distinct from victory; diagnostic only',rows,summary};
+ fs.mkdirSync('preview',{recursive:true});fs.writeFileSync('preview/g16-a-calibrated-finale.json',JSON.stringify(report,null,2)+'\n');
+ console.log('G16_A_CALIBRATED_FINALE',JSON.stringify({rows:rows.length,summary}));
+}else if(process.argv.includes('--calibrated-policies')){
  const rows=[],arms=[
   {name:'balanced',mode:'auto',policy:'balanced'},
   {name:'survival',mode:'auto',policy:'survival'},
