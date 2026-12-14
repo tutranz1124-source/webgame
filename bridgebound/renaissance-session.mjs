@@ -24,5 +24,5 @@ export function createGrandCrossingSession(THREE,scene,{createRun,rules,warriorS
  }
  function dispose(){if(disposed)return;disposed=true;clear();arena.dispose();}
  try{report.reset(initial);arena.step(initial,[]);}catch(e){dispose();throw e;}
- return {snapshot,step,pause,requestBlessing,requestPolicy,dispose,advanceTerminal:seconds=>!disposed&&!faulted&&pauseReasons.size===0&&arena.advanceTerminal(seconds),diagnostics:()=>({faulted,pauseReasons:[...pauseReasons],pendingBlessing:choice?.choice??null,pendingPolicy:policyChange?.policy??null,visual:arena.diagnostics(),report:report.read()})};
+ return {snapshot,step,pause,requestBlessing,requestPolicy,dispose,measureHero:arena.measureHero,advanceTerminal:seconds=>!disposed&&!faulted&&pauseReasons.size===0&&arena.advanceTerminal(seconds),diagnostics:()=>({faulted,pauseReasons:[...pauseReasons],pendingBlessing:choice?.choice??null,pendingPolicy:policyChange?.policy??null,visual:arena.diagnostics(),report:report.read()})};
 }
