@@ -1,7 +1,7 @@
-name: G17 C final art envelope and owner pin review
+name: G17 C continuous support transfer mesh compatibility
 on:
   push:
-    branches: [dev/g17-c-final-art-envelope-review]
+    branches: [dev/g17-c-support-transfer-mesh-review]
   workflow_dispatch:
 permissions:
   contents: read
@@ -222,6 +222,18 @@ jobs:
           test "$(git rev-parse 1d8a7618f8cde0ca740ef2dfe6630b7b6ee16ef96618b94fa27325c74e516e3b:experiments/three-lab/creature/animation/bridgebound-renaissance-motion.mjs)" = "b55bbe9379ffe4711960a1f656b31e32d53c419001f9a78f1c39d98cd975abca"
           git show 1d8a7618f8cde0ca740ef2dfe6630b7b6ee16ef96618b94fa27325c74e516e3b:experiments/three-lab/creature/animation/bridgebound-renaissance-motion.mjs > bridgebound/owner-pins/three-lab/creature/animation/bridgebound-renaissance-motion.mjs
           git show 1d8a7618f8cde0ca740ef2dfe6630b7b6ee16ef96618b94fa27325c74e516e3b:experiments/three-lab/creature/animation/bridgebound-renaissance-motion.mjs | cmp - bridgebound/owner-pins/three-lab/creature/animation/bridgebound-renaissance-motion.mjs
+      - name: Overlay owner-approved B continuous support transfer (review only)
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 0d2677153c5cfa5d30775b37aa041c6b88e3ffdf798c1cd02f73b20fe1d687c8
+          test "$(git rev-parse FETCH_HEAD)" = "0d2677153c5cfa5d30775b37aa041c6b88e3ffdf798c1cd02f73b20fe1d687c8"
+          test "$(git rev-parse 0d2677153c5cfa5d30775b37aa041c6b88e3ffdf798c1cd02f73b20fe1d687c8:experiments/three-lab/creature/animation/bridgebound-feel-first.mjs)" = "cc978ba6be060e2eae5f94062f057f23b15edb9bd01570d6a951a8d5a898ae5f"
+          git show 0d2677153c5cfa5d30775b37aa041c6b88e3ffdf798c1cd02f73b20fe1d687c8:experiments/three-lab/creature/animation/bridgebound-feel-first.mjs > bridgebound/owner-pins/three-lab/creature/animation/bridgebound-feel-first.mjs
+          git show 0d2677153c5cfa5d30775b37aa041c6b88e3ffdf798c1cd02f73b20fe1d687c8:experiments/three-lab/creature/animation/bridgebound-feel-first.mjs | cmp - bridgebound/owner-pins/three-lab/creature/animation/bridgebound-feel-first.mjs
+          test "$(git rev-parse 0d2677153c5cfa5d30775b37aa041c6b88e3ffdf798c1cd02f73b20fe1d687c8:experiments/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs)" = "dc5aa7b8d1513bda1b6d7b89ac5c79e3bdd03a85fff46bff5f88b3a478ea7931"
+          git show 0d2677153c5cfa5d30775b37aa041c6b88e3ffdf798c1cd02f73b20fe1d687c8:experiments/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs > bridgebound/owner-pins/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs
+          git show 0d2677153c5cfa5d30775b37aa041c6b88e3ffdf798c1cd02f73b20fe1d687c8:experiments/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs | cmp - bridgebound/owner-pins/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs
       - name: Actual all-tick rendered boot vertices, pigment and contact parity
         run: node --experimental-strip-types --test experiments/three-lab/creature/g17-final-art-envelope.fixture.mjs
       - run: npm run typecheck
@@ -243,6 +255,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: g17-c-final-art-envelope
+          name: g17-c-support-transfer-mesh
           path: preview/g17-c-readable-forged/
           if-no-files-found: warn
