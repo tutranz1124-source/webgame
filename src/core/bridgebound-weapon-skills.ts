@@ -13,7 +13,7 @@ export const WEAPON_SKILL_TRIAL=Object.freeze({
 } satisfies Record<TrialWeaponId,readonly Node[]>);
 // Starter viability is an independent, opt-in balance axis. No XP threshold
 // changes, timed invulnerability, healing or reduced enemy damage.
-export type WeaponOpeningProfile='baseline'|'starterTrial';
+export type WeaponOpeningProfile='baseline'|'starterTrial'|'midgameTrial';
 export const WEAPON_STARTER_TRIAL=Object.freeze({
  dualBlades:Object.freeze({damage:18,guard:3}),
  claws:Object.freeze({damage:18,guard:3}),
@@ -38,17 +38,31 @@ export const WEAPON_RESOLVE_GUARD=Object.freeze({dualBlades:6,claws:6,warhammer:
 export type WeaponSkillRules=Readonly<{damage:number;reach:number;arcCos:number;maxTargets:number;duration:number;secondDamage:number;secondContact:number;guard:number;bleed:boolean;interrupt:boolean}>;
 export function weaponSkillRules(id:TrialWeaponId,owned:ReadonlySet<WeaponSkillId>,opening:WeaponOpeningProfile='baseline',specialization:WeaponSpecialization|null=null):WeaponSkillRules{
  const w=weaponSpec(id),nodes=WEAPON_SKILL_TRIAL[id];
- if(!nodes||(opening!=='baseline'&&opening!=='starterTrial'))throw new RangeError('Invalid trial weapon or opening profile');
- const starter=opening==='starterTrial'?WEAPON_STARTER_TRIAL[id]:{damage:w.damage,guard:0};
+ if(!nodes||(opening!=='baseline'&&opening!=='starterTrial'&&opening!=='midgameTrial'))throw new RangeError('Invalid trial weapon or opening profile');
+ const starter=opening!=='baseline'?WEAPON_STARTER_TRIAL[id]:{damage:w.damage,guard:0};
  for(const key of owned){const node=nodes.find(s=>s.id===key);if(!node||(node.requires&&!owned.has(node.requires)))throw new RangeError('Invalid trial skill ownership');}
- if(specialization!==null&&((specialization!=='assault'&&specialization!=='resolve')||opening!=='starterTrial'||nodes.some(n=>!owned.has(n.id))))throw new RangeError('Specialization requires complete starter trial build');
+ if(specialization!==null&&((specialization!=='assault'&&specialization!=='resolve')||opening==='baseline'||nodes.some(n=>!owned.has(n.id))))throw new RangeError('Specialization requires complete starter trial build');
  const bonus=specialization==='assault'?ASSAULT_BONUS[id]:{damage:0,cycle:0,second:0};
  const has=(s:WeaponSkillId)=>owned.has(s);
- const secondDamage=(has('twinRake')?10:has('doubleThrust')?12:0)+bonus.second;
+ const mid=opening==='midgameTrial';
+ // No changes before the first earned purchase. Preserve hammer as a measured
+ // reference instead of weakening it before the comparative data is available.
+ const earnedGuard=mid&&owned.size>0&&id!=='warhammer'?(id==='spear'?5:6):0;
+ const masteryGuard=mid&&owned.size>=2&&id!=='warhammer'?7:0;
+ const midDamage=mid?(has('crossCut')?2:has('arcLash')?4:0):0;
+ const midCycle=mid?((has('twinRake')?18:0)+(has('doubleThrust')?12:0)+(has('arcLash')?10:0)+(has('spacing')?6:0)):0;
+ const secondDamage=(has('twinRake')?(mid?18:10):has('doubleThrust')?12:0)+bonus.second;
  const secondContact=secondDamage?w.windup+w.followThrough+8:0;
- return Object.freeze({damage:starter.damage+(has('overheadCrush')?8:0)+bonus.damage,reach:w.reach+(has('predatorStep')?4:has('spacing')?8:has('footwork')?6:0),
+ return Object.freeze({damage:starter.damage+(has('overheadCrush')?8:0)+bonus.damage+midDamage,reach:w.reach+(has('predatorStep')?4:has('spacing')?8:has('footwork')?6:0),
  arcCos:has('arcLash')?0:w.arcCos,maxTargets:has('crossCut')?3:w.maxTargets,
- duration:w.duration+(secondDamage?24:0)-(has('flow')?6:0)-(has('perfectTempo')?6:0)-(has('crushingMomentum')?10:0)-bonus.cycle,
- secondDamage,secondContact,guard:Math.max(starter.guard,has('crushingMomentum')?6:has('bracedStance')?4:has('brace')?5:0,specialization==='resolve'?WEAPON_RESOLVE_GUARD[id]:0),bleed:has('deepWounds'),interrupt:has('hookControl')});
+ duration:w.duration+(secondDamage?24:0)-(has('flow')?6:0)-(has('perfectTempo')?6:0)-(has('crushingMomentum')?10:0)-bonus.cycle-midCycle,
+ secondDamage,secondContact,guard:Math.max(starter.guard,has('crushingMomentum')?6:has('bracedStance')?4:has('brace')?5:0,specialization==='resolve'?WEAPON_RESOLVE_GUARD[id]:0,earnedGuard,masteryGuard),bleed:has('deepWounds'),interrupt:has('hookControl')});
 }
 export const WEAPON_BLEED=Object.freeze({damage:3,interval:12,ticks:3,guardTicks:240});
+
+// Snapshot metadata for the opt-in rebalance; actual stats remain derived from weaponSkillRules.
+export function midgameSkillDescription(id:TrialWeaponId,node:WeaponSkillId,description:string):string{
+ const extra=node==='crossCut'?' Also add 2 base damage.':node==='twinRake'?'':node==='arcLash'?' Also add 4 damage and reduce cycle by 10 ticks.':node==='spacing'?' Also reduce cycle by 6 ticks.':node==='doubleThrust'?' Also reduce the upgraded cycle by 12 ticks.':'';
+ const text=node==='twinRake'?'Add a second 18-damage contact; combo cycle is 50 ticks.':description+extra;
+ return id==='warhammer'?text:text+' Earned defense: first owned skill raises contact guard to '+(id==='spear'?5:6)+', second raises it to 7 (stationary, one charge).';
+}

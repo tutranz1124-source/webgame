@@ -1,6 +1,6 @@
 import { battlefieldBounds, clampBattlefield, normalize, STEP, type Vec } from './feasibility.ts';
 import {BRIDGEBOUND_GAUNTLET_STARTER,weaponSpec,previewWeaponTargets,type WeaponId,type WeaponAttackId,type WeaponSpec} from './bridgebound-weapon-roster.ts';
-import {WEAPON_SKILL_TRIAL,WEAPON_BLEED,weaponSkillRules,type TrialWeaponId,type WeaponSkillId,type WeaponSkillRules,type WeaponOpeningProfile,WEAPON_SPECIALIZATIONS,type WeaponSpecialization,type WeaponSpecializationProfile} from './bridgebound-weapon-skills.ts';
+import {WEAPON_SKILL_TRIAL,WEAPON_BLEED,weaponSkillRules,type TrialWeaponId,type WeaponSkillId,type WeaponSkillRules,type WeaponOpeningProfile,WEAPON_SPECIALIZATIONS,type WeaponSpecialization,type WeaponSpecializationProfile,midgameSkillDescription} from './bridgebound-weapon-skills.ts';
 
 // G15 is opt-in and does not construct or mutate a legacy run or profile.
 // All timings are integer simulation ticks; these are initial tuning hypotheses.
@@ -290,9 +290,9 @@ export class BridgeboundRun {
     this.weapon=weaponSpec(weaponId);
     if((weaponProgression!=='none'&&weaponProgression!=='skillTrial')||(weaponProgression==='skillTrial'&&weaponId==='warGauntlets'))throw new RangeError('Invalid weapon progression profile');
     this.weaponProgression=weaponProgression;
-    if((weaponOpening!=='baseline'&&weaponOpening!=='starterTrial')||(weaponOpening==='starterTrial'&&weaponProgression!=='skillTrial'))throw new RangeError('Invalid weapon opening profile');
+    if((weaponOpening!=='baseline'&&weaponOpening!=='starterTrial'&&weaponOpening!=='midgameTrial')||(weaponOpening!=='baseline'&&weaponProgression!=='skillTrial'))throw new RangeError('Invalid weapon opening profile');
     this.weaponOpening=weaponOpening;
-    if((specializationProfile!=='none'&&specializationProfile!=='specializationTrial')||(specializationProfile==='specializationTrial'&&weaponOpening!=='starterTrial'))throw new RangeError('Invalid specialization profile');
+    if((specializationProfile!=='none'&&specializationProfile!=='specializationTrial')||(specializationProfile==='specializationTrial'&&weaponOpening==='baseline'))throw new RangeError('Invalid specialization profile');
     this.specializationProfile=specializationProfile;
     if(typeof runId!=='string'||!runId.trim()||!Number.isSafeInteger(seed))throw new RangeError('Invalid run identity or seed');
     if(encounterProfile!=='steady'&&encounterProfile!=='siege'&&encounterProfile!=='formation'&&encounterProfile!=='coordinated'&&encounterProfile!=='breach')throw new RangeError('Invalid encounter profile');
@@ -362,7 +362,7 @@ export class BridgeboundRun {
       ...(this.weapon.id==='warGauntlets'?{}:{weaponTrial:{rank:1,attackId:this.weapon.attackId,maxTargets:this.weapon.maxTargets,progressionEnabled:this.weaponProgression==='skillTrial'}}),
       ...(this.weaponOpening==='baseline'?{}:{weaponOpening:this.weaponOpening}),
       ...(this.specializationProfile==='none'?{}:{weaponSpecialization:{profile:this.specializationProfile,selected:this.specialization,available:this.canSpecialize(),options:Object.values(WEAPON_SPECIALIZATIONS).map(x=>({...x,available:this.canSpecialize()}))}}),
-      ...(this.weaponProgression==='skillTrial'?{weaponSkills:this.trialCatalog().map(n=>({...n,owned:this.trialSkills.has(n.id),available:this.trialAvailable(n.id)})),weaponRules:this.trialRules()}:{}),
+      ...(this.weaponProgression==='skillTrial'?{weaponSkills:this.trialCatalog().map(n=>({...n,...(this.weaponOpening==='midgameTrial'?{description:midgameSkillDescription(this.weapon.id as TrialWeaponId,n.id,n.description)}:{}),owned:this.trialSkills.has(n.id),available:this.trialAvailable(n.id)})),weaponRules:this.trialRules()}:{}),
       elite:{enabled:this.encounterProfile==='breach',nextEligibleTick:this.nextEliteTick,actorId:this.actors.find(a=>a.species==='stoneback')?.id??null},
       attackPressure:{enabled:this.coordinationActive(),lastStartTick:this.lastEnemyStartTick,
         nextStartTick:this.lastEnemyStartTick===null?0:this.lastEnemyStartTick+BRIDGEBOUND_ATTACK_PRESSURE.minStartGap,
