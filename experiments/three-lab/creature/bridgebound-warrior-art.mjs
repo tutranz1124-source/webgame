@@ -23,6 +23,9 @@ const FORGED_HELM=[[-.27,-1],[.27,-1],[.59,-.80],[.83,-.40],[1,.22],[.91,.64],[.
 const FORGED_CHEST=[[-.40,-1],[.40,-1],[.63,-.62],[.87,-.10],[1,.48],[.78,.83],[.47,1],[-.47,1],[-.78,.83],[-1,.48],[-.87,-.10],[-.63,-.62]];
 const FORGED_SHOULDER=[[-.63,-1],[.63,-1],[.89,-.45],[1,.04],[.79,.63],[.37,1],[-.37,1],[-.79,.63],[-1,.04],[-.89,-.45]];
 const FORGED_PANEL=[[-.58,-1],[.58,-1],[1,-.22],[.85,.53],[.42,1],[-.42,1],[-.85,.53],[-1,-.22]];
+// A six-vertex knuckle contour is enough at gameplay distance. Preserve
+// the original 8-point shapes only on large panels, not every small block.
+const FORGED_KNUCKLE=[[-.70,-1],[.70,-1],[1,.10],[.65,1],[-.65,1],[-1,.10]];
 function forgedRows(rows,part,profile){
  if(profile==='classic')return rows;
  return rows.map((r,i)=>{
@@ -33,12 +36,16 @@ function forgedRows(rows,part,profile){
   else if(outline===plate)outline=FORGED_PANEL;
   // Shaped main forged shells and independent finger plating rather than
   // rectangular blocks; dimensions and wrist-local attachment stay fixed.
-  if(part==='gauntlet'&&[1,3,4,5].includes(i))outline=FORGED_PANEL;
-  if(part==='gauntlet'&&i>=6&&i<=13&&i%2===0)outline=FORGED_PANEL;
+  if(part==='gauntlet'&&[1,3].includes(i))outline=FORGED_PANEL;
+  if(part==='gauntlet'&&i>=6&&i<=13&&i%2===0)outline=FORGED_KNUCKLE;
   if(part==='helmet'&&i===1)outline=FORGED_PANEL;
-  if(part==='helmet'&&i===4||part==='chest'&&i===7||part==='gauntlet'&&i===2)color=0xcc9c55;
-  if(part==='chest'&&i>=8&&i<=10)color=i%2?0x526d79:0x273e4b;
-  return {...r,outline,color};
+  // Select accent panels by their physical position rather than an index
+  // that shifts when a Master-tier rear plate is inserted.
+  if(part==='helmet'&&i===4||part==='gauntlet'&&i===2||
+     part==='chest'&&r.center[0]===0&&r.center[2]===1)color=0xcc9c55;
+  if(part==='chest'&&r.center[0]===0&&r.center[1]<0&&r.center[2]>.5)
+   color=r.center[1]===-.42?0x526d79:0x273e4b;
+  return {...r,outline,color,forged:true};
  });
 }
 // Chamfered polygon faces, actual beveled edges; no emissive material.
@@ -53,10 +60,16 @@ function make(THREE,mergeGeometries,rows){
    shape.moveTo(...points[0]);for(const v of points.slice(1))shape.lineTo(...v);shape.closePath();
    const g=new THREE.ExtrudeGeometry(shape,{depth:d-2*b,bevelEnabled:true,bevelThickness:b,bevelSize:b,bevelSegments:1,steps:1,curveSegments:1});parts.push(g);
    g.translate(0,0,-d/2+b);
+   const p=g.attributes.position,c=new THREE.Color(r.color),colors=new Float32Array(p.count*3),n=g.attributes.normal;
+   // Baked, panel-local pigment gradient emphasizes upper edges and bevels.
+   // No new triangles, texture, material slot, shader or runtime light.
+   // Classic retains the original uniform vertex colors byte-for-byte.
+   for(let i=0;i<p.count;i++){
+    const shade=r.forged?Math.max(.82,Math.min(1.12,.95+.12*Math.max(-1,Math.min(1,p.getY(i)/(h*.5)))+.05*Math.abs(n.getX(i)))):1;
+    colors.set([Math.min(1,c.r*shade),Math.min(1,c.g*shade),Math.min(1,c.b*shade)],i*3);
+   }
    if(r.tilt)g.rotateZ(r.tilt);
    g.translate(...r.center);
-   const p=g.attributes.position,c=new THREE.Color(r.color),colors=new Float32Array(p.count*3);
-   for(let i=0;i<p.count;i++)colors.set([c.r,c.g,c.b],i*3);
    g.setAttribute('color',new THREE.BufferAttribute(colors,3));
   }
   const g=mergeGeometries(parts,false);if(!g)throw Error('Equipment geometry merge failed');

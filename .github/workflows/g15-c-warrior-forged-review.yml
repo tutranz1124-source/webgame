@@ -29,14 +29,14 @@ jobs:
           git -c protocol.version=2 fetch --no-tags --depth=1 origin a3ec6a0077bfa0c51c1042ecbcb53f951fb9af81ff795382e732e611846d19e8
           test "$(git rev-parse FETCH_HEAD)" = "a3ec6a0077bfa0c51c1042ecbcb53f951fb9af81ff795382e732e611846d19e8"
           git diff --exit-code "a3ec6a0077bfa0c51c1042ecbcb53f951fb9af81ff795382e732e611846d19e8" HEAD -- . ':(exclude)experiments/three-lab/creature/bridgebound-warrior-art.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-equipment-bank.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-warrior-art-replay.mjs' ':(exclude)experiments/three-lab/creature/g15-bridgebound-warrior-forged.fixture.mjs' ':(exclude)experiments/three-lab/creature/bridgebound-warrior-forged-gallery.html' ':(exclude)scripts/g15-warrior-forged-capture.mjs' ':(exclude).github/workflows/g15-c-warrior-forged-review.yml'
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-art.mjs)" = "74016637e4f49e651a085c5fb8374f7dba2747d84f306f9fdabced2e2c03e7f4"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-art.mjs)" = "50a5d4daddfe84161692b5f7815fd0fdacf67c13820068005365510685800d66"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-equipment-bank.mjs)" = "d129d3831d63a4a6879d275edf669d7021171bf29ab718ecd9cb06ef9724d572"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-art-replay.mjs)" = "1d9640bea7ac791e604539434563ad9d2e7f7f4858143cd335bed2e984c68a2b"
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-warrior-forged.fixture.mjs)" = "2d88b027060daa312ca67ed903300d90791a09242dbd99614df82cdba8dc6500"
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-forged-gallery.html)" = "07c311fc253a6169f962494631893996186f11d8da226080119df822e62abea6"
-          test "$(git rev-parse HEAD:scripts/g15-warrior-forged-capture.mjs)" = "7343fcb0be147c725c9715c2c851ab9f699e448dc23d87995ee323a913d4e080"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-warrior-forged.fixture.mjs)" = "3cf0d8c188aacb6edd3f2e47e678005d7d40ffeac92f8d4812cc22de801025fb"
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-forged-gallery.html)" = "32be5c9b874835d9e0c5e7672179d2e15f47b10e2463d47eb98de54b8b3c6740"
+          test "$(git rev-parse HEAD:scripts/g15-warrior-forged-capture.mjs)" = "50a2a73d46002764ee1402e64f48351eaac4b2401f8f6ea7259c6c46adb6007a"
       - name: Verify C optional forged candidate art
-        run: test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-art.mjs)" = "74016637e4f49e651a085c5fb8374f7dba2747d84f306f9fdabced2e2c03e7f4"
+        run: test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-art.mjs)" = "50a5d4daddfe84161692b5f7815fd0fdacf67c13820068005365510685800d66"
       - name: Verify exact approved A18 source and geometry
         run: |
           test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = "5f9e9ae20f961968f77ebb3730e27d257ae06f30f9d337bc729cb4c1663d6045"

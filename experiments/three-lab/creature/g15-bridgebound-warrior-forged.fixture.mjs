@@ -14,14 +14,24 @@ test('C forged profile changes real armor silhouette and pigment without changin
   try{for(const [key,g] of Object.entries(y.bundle.geometries)){
    const old=x.bundle.geometries[key];assert.notEqual(g,old);assert.notDeepEqual(g.attributes.color.array,old.attributes.color.array);
    for(const k of ['position','normal','color','uv'])assert.ok(g.attributes[k].array.every(Number.isFinite));
-   assert.ok(g.attributes.position.count/3<2200);assert.ok(g.attributes.position.count<=old.attributes.position.count*1.65);
+   const count=g.attributes.position.count,prior=old.attributes.position.count;
+   console.log('G15_C_FORGED_PART '+JSON.stringify({tier,key,classic:prior/3,forged:count/3,ratio:count/prior}));
+   assert.ok(count/3<2200,tier+' '+key+' absolute budget');
+   assert.ok(count<=prior*1.65,tier+' '+key+' relative budget '+count/prior);
    for(const k of ['x','y','z']){assert.ok(g.boundingBox.min[k]>=old.boundingBox.min[k]-.025,key+' min '+k);assert.ok(g.boundingBox.max[k]<=old.boundingBox.max[k]+.025,key+' max '+k);}
    if(['helmet','chest','pauldron','leftGauntlet','rightGauntlet'].includes(key))assert.notDeepEqual(g.attributes.position.array,old.attributes.position.array);
    if(key.endsWith('Gauntlet')){const p=g.attributes.position;for(let i=0;i<p.count;i++)assert.ok(Math.hypot(p.getX(i),p.getY(i),p.getZ(i))<=WAR_GAUNTLET_ART.maxRadius+1e-6);}
    if(key==='boot')assert.deepEqual(g.attributes.position.array,old.attributes.position.array);
+   const colors=g.attributes.color.array;assert.ok(colors.every(v=>Number.isFinite(v)&&v>=0&&v<=1));
+   assert.ok(new Set(Array.from({length:colors.length/3},(_,i)=>colors.slice(i*3,i*3+3).join(','))).size>1);
    stats.push({tier,key,classic:old.attributes.position.count/3,forged:g.attributes.position.count/3});
   }}finally{x.release();y.release();}
- }assert.deepEqual(a.stats(),b.stats());}finally{a.dispose();b.dispose();}
+ }for(const tier of ['initiate','adept','master']){
+   // Weighted actual model: helmet/chest once, bilateral equipment twice.
+   const p=stats.filter(x=>x.tier===tier),sum=k=>p.reduce((n,x)=>n+x[k]*(['helmet','chest','leftGauntlet','rightGauntlet'].includes(x.key)?1:2),0);
+   assert.ok(sum('forged')<=sum('classic')*1.35,tier+' total equipment triangle budget');
+   console.log('G15_C_FORGED_TOTAL '+JSON.stringify({tier,classic:sum('classic'),forged:sum('forged')}));
+  }assert.deepEqual(a.stats(),b.stats());}finally{a.dispose();b.dispose();}
  assert.throws(()=>createBridgeboundEquipmentBank(THREE,mergeGeometries,{profile:'unknown'}),RangeError);
  console.log('G15_C_FORGED_ART '+JSON.stringify(stats));
 });
