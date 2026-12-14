@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>G16 contact geometry diagnostic — G15 control</title><style>body{margin:0;background:#18212b}canvas{display:block}</style></head><body><script type="module">
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {createBridgeboundEquipmentBank} from './bridgebound-equipment-bank.mjs';
+import {createArsenalCombatRig} from './bridgebound-arsenal-combat-rig.mjs';
+import {replayArsenalCombat} from './bridgebound-arsenal-combat-replay.mjs';
+import {renderedWeaponProjection,renderedBootMetrics} from './bridgebound-contact-geometry.mjs';
+import {ARSENAL_ART_IDS} from './bridgebound-arsenal-art.mjs';
+const id=new URLSearchParams(location.search).get('weapon')??'warGauntlets';if(!ARSENAL_ART_IDS.includes(id))throw Error('Unknown weapon');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x18212b);
+const bank=createBridgeboundEquipmentBank(THREE,mergeGeometries,{profile:'abyssForged'}),rig=createArsenalCombatRig(THREE,mergeGeometries,{id,equipmentBank:bank});scene.add(rig.root);
+let sample=null,previous=new Map(),max=-1;
+replayArsenalCombat({id},x=>{
+ if(!rig.update(x.frame).ok)throw Error('Invalid actual pose');
+ for(const e of x.events.filter(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0)){
+ const actor=x.snapshot.creatures.find(a=>a.id===e.targetId)??previous.get(e.targetId);if(!actor)throw Error('Missing target');
+ const p=renderedWeaponProjection(THREE,rig,{source:e.sourcePosition,target:e.targetPosition,heading:x.frame.heading,targetRadius:actor.radius,hand:e.hand});
+ if(p.diskGap>max){max=p.diskGap;sample={frame:x.frame,tick:x.snapshot.tick,e,radius:actor.radius,p,bounds:x.snapshot.bounds};}
+ }previous=new Map(x.snapshot.creatures.map(a=>[a.id,a]));
+});
+if(!sample||!rig.update(sample.frame).ok)throw Error('Missing actual contact');
+const {e,radius,p}=sample;
+const geo=new THREE.PlaneGeometry(220,220),mat=new THREE.MeshStandardMaterial({color:0x515e69,roughness:.95}),floor=new THREE.Mesh(geo,mat);floor.rotation.x=-Math.PI/2;floor.position.set(e.sourcePosition.x,-.03,e.sourcePosition.y);scene.add(floor);
+const ringGeo=new THREE.RingGeometry(radius-.65,radius,48),ringMat=new THREE.MeshBasicMaterial({color:0xf7c674,side:THREE.DoubleSide}),ring=new THREE.Mesh(ringGeo,ringMat);ring.rotation.x=-Math.PI/2;ring.position.set(e.targetPosition.x,.05,e.targetPosition.y);scene.add(ring);
+const lineGeo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(e.sourcePosition.x,.1,e.sourcePosition.y),new THREE.Vector3(e.targetPosition.x,.1,e.targetPosition.y)]),lineMat=new THREE.LineBasicMaterial({color:0xf7c674}),line=new THREE.Line(lineGeo,lineMat);scene.add(line);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(40,980/700,1,1200),key=new THREE.DirectionalLight(0xffe0b5,2.5);scene.add(new THREE.HemisphereLight(0xc5d6ed,0x51453b,2.2),key);key.position.set(e.sourcePosition.x+80,130,e.sourcePosition.y+80);
+window.drawContact=view=>{
+ const x=(e.sourcePosition.x+e.targetPosition.x)/2,z=(e.sourcePosition.y+e.targetPosition.y)/2;
+ if(view==='top'){camera.position.set(x,220,z+.01);camera.lookAt(x,0,z);}else if(view==='side'){camera.position.set(x+150,100,z+120);camera.lookAt(x,20,z);}else throw Error('Invalid view');
+ renderer.render(scene,camera);return {id,view,tick:sample.tick,eventId:e.eventId,attackId:e.attackId,targetId:e.targetId,radius,projection:p,boot:renderedBootMetrics(THREE,rig.root,sample.bounds),draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,canvas:renderer.domElement.toDataURL('image/png')};
+};
+window.drawContact('top');document.body.dataset.ready='true';
+window.addEventListener('pagehide',()=>{rig.dispose();bank.dispose();for(const r of [geo,mat,ringGeo,ringMat,lineGeo,lineMat])r.dispose();renderer.dispose();},{once:true});
+</script></body></html>
