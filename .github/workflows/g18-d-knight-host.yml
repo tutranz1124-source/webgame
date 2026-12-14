@@ -1,0 +1,41 @@
+name: G18 D isolated Knight host smoke
+on:
+  push:
+    branches: [dev/g18-d-skinned-host-bootstrap]
+    paths: ['.github/workflows/g18-d-knight-host.yml','bridgebound/g18-*.mjs','bridgebound/g18-*.html','bridgebound/g16-diagnostic.mjs','scripts/g18-d-knight-smoke.mjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: g18-kaykit-knight-pinned-source
+          run-id: '49234355745'
+          github-token: ${{ github.token }}
+          path: bridgebound/g18-local-assets
+      - name: Verify exact acquired GLB and license
+        run: |
+          cd bridgebound/g18-local-assets
+          echo '60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168  Knight.glb' | sha256sum -c -
+          echo 'ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629  LICENSE.txt' | sha256sum -c -
+      - run: npm ci
+      - run: npm run typecheck
+      - run: node --experimental-strip-types --test bridgebound/g17-integrated-host.fixture.mjs
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/g18-d-knight-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g18-d-knight-host-smoke
+          path: g18-d-evidence/
+          if-no-files-found: error
+          retention-days: 7

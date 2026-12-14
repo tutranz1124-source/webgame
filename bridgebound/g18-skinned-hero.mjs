@@ -11,6 +11,7 @@ export function createSkinnedHeroDecorator({cache,createDriver,normalize}){
   catch(e){drop(e);}
   function step(s,reaction){
    if(disposed)return;
+   if(active)fallback.root.visible=true;
    fallback.step(s,reaction);
    const visible=fallback.root.visible;
    if(!lease||s.status!=='running'||!visible){group.visible=false;active=false;return;}
