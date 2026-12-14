@@ -1,4 +1,5 @@
 // G15B02: candidate V1 adapter; renderer-only, no events, damage, time integration or root movement.
+import {stepWarriorFeet} from './bridgebound-warrior-footwork.mjs';
 import {sampleWarriorLocomotion} from './bridgebound-warrior-locomotion.mjs';
 import {sampleWeightedGauntletPose} from './bridgebound-gauntlet-weighted.mjs';
 import {sampleGauntletPose} from './bridgebound-gauntlet-pose.mjs';
@@ -81,7 +82,7 @@ export function sampleBridgeboundDefense(previous,{player,tick,phase,reduced=fal
  const k=effective*(reduced?.35:1);
  return {state:{tick,target,weight},guardReady,wardReady,weight:effective,bodyY:-.4*k,pitch:-.035*k,wristOffsets:[[ -.035*k,.055*k,.025*k],[.035*k,.055*k,.025*k]]};
 }
-export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,anchors,reactionState=null,idleHeading=0,scale=1,reduced=false,speed=0,world=Infinity,weightedChoreography=false,observedLocomotion=false}={}){
+export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,anchors,reactionState=null,idleHeading=0,scale=1,reduced=false,speed=0,world=Infinity,weightedChoreography=false,observedLocomotion=false,boundedFootwork=false}={}){
   // Approved A01/A02 V1 read-only adapter. Unknown version/technique is unsupported.
   if(snapshot?.mode!=='bridgebound'||snapshot.version!==1||snapshot.weaponId!=='warGauntlets'||rules?.mode!=='bridgebound'||rules.version!==1||rules.weapon?.attackId!=='gauntletStraight')return null;
   if(snapshot.status!=='running')return null;
@@ -100,6 +101,7 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
   const reset=previous?.runId!==runId||tick<(previous?.tick??0);
   if(typeof weightedChoreography!=='boolean'||!reset&&Boolean(previous?.weightedChoreography)!==weightedChoreography)return null;
   if(typeof observedLocomotion!=='boolean'||!reset&&Boolean(previous?.observedLocomotion)!==observedLocomotion)return null;
+  if(typeof boundedFootwork!=='boolean'||boundedFootwork&&!observedLocomotion||!reset&&Boolean(previous?.boundedFootwork)!==boundedFootwork)return null;
   const motion=observedLocomotion?sampleWarriorLocomotion(reset?null:previous?.locomotion,{runId,tick,x:player.position.x,z:player.position.y,heading,attack:a??null,reduced}):null;
   if(observedLocomotion&&!motion)return null;
   if(motion)heading=motion.frame.heading;
@@ -125,9 +127,9 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
   });
   const solved=sampleHumanoidKinematics(reset?null:previous.kinematics,{
     ...posture,x:player.position.x,z:player.position.y,heading,scale,time:tick*rules.tickSeconds,
-    world,speed:motion?.frame.speed??speed,stance:motion?.frame.stance,reduced,paused:snapshot.paused===true,handTargets
+    world,speed:motion?.frame.speed??speed,stance:motion?.frame.stance,reduced,paused:snapshot.paused===true,handTargets,...(boundedFootwork?{footSolver:stepWarriorFeet}:{})
   });
-  return {state:{runId,tick,kinematics:solved.state,defense: defense.state,...(weightedChoreography?{weightedChoreography:true}:{}),...(motion?{observedLocomotion:true,locomotion:motion.state}:{})},frame:{
+  return {state:{runId,tick,kinematics:solved.state,defense: defense.state,...(weightedChoreography?{weightedChoreography:true}:{}),...(motion?{observedLocomotion:true,locomotion:motion.state}:{}),...(boundedFootwork?{boundedFootwork:true}:{})},frame:{
     body:posture.body,heading,arms:solved.pose.arms,legs:solved.pose.legs,unreachable:solved.pose.unreachable,
     element,guardReady:defense.guardReady,wardReady:defense.wardReady,defenseWeight:defense.weight,reactionEventId:reaction?.eventId??null,attackId:a?.id??null,windowId,hand:a?.hand??null,phase:a?.phase??null,posePhase:phase,poseProgress:progress,poseVariant,...(motion?{locomotion:motion.frame}:{})
   }};
