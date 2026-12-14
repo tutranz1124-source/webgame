@@ -102,3 +102,5 @@
 
 .render-controls{font-size:.78rem;color:#c9c4bb;border:1px solid #49474c;border-radius:6px;padding:6px 8px;margin:6px 0;background:#1b1e25}
 .render-controls summary{cursor:pointer;min-height:28px}.render-controls select{max-width:100%;min-height:44px;background:#24262b;color:#eee1cb;border:1px solid #625b4f;border-radius:5px;font:inherit}.render-controls p{margin:4px 0}
+
+.playtest-report{margin:12px 0;border:1px solid #49474c;border-radius:6px;padding:8px;color:#c9c4bb;font-size:.8rem;background:#1b1e25}.playtest-report summary{cursor:pointer}.playtest-report textarea{display:block;width:100%;max-width:100%;box-sizing:border-box;background:#24262b;color:#eee1cb;border:1px solid #625b4f;border-radius:4px;padding:8px;font:inherit;margin:6px 0}.playtest-report button{min-height:44px;max-width:100%;font:inherit;color:#eee1cb;background:#292b30;border:1px solid #625b4f;border-radius:4px;padding:6px 12px}

@@ -1,3 +1,4 @@
+import {createPlaytestReport} from './playtest-report.mjs';
 import {setText,setProperty,setAttributeValue} from './render-quality.mjs';
 import {progressionGuidance} from './progression-guidance.mjs';
 import {createCombatAudio} from './combat-audio.mjs';
@@ -28,6 +29,19 @@ $('sound-volume').addEventListener('input',()=>{sound.setVolume(Number($('sound-
 renderSound();
 const hud=createRunHud(document,BRIDGEBOUND_V1);
 const result=createRunResult(document,BRIDGEBOUND_V1,BRIDGEBOUND_SKILLS);
+const report=createPlaytestReport(BRIDGEBOUND_V1.tickSeconds);
+let reportRun=null;
+$('report-export').addEventListener('click',()=>{
+ const data=report.read();if(!data)return;
+ const payload={...data,notes:$('report-notes').value.slice(0,1000),environment:{
+  viewport:{width:window.innerWidth,height:window.innerHeight},devicePixelRatio:window.devicePixelRatio,
+  reducedMotion:window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  quality:$('render-quality').value,renderBuffer:arena?.qualityInfo()??null,
+  droppedHostSeconds:host.diagnostics().droppedSeconds}};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download='bridgebound-playtest-'+data.tick+'.json';
+ document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
 let outgoing=0,incoming=0,admitted=0,manualPaused=false,purchases=0;
 let guideVisible=true,guide=null,guideKey='';
 const skillCards=new Map();
@@ -153,6 +167,7 @@ function terminalLoop(now){
 }
 const host=createRunHost({
   onStep(s,events){
+    report.consume(s,events);
     sound.consume(s,events);arena?.step(s,events);hud.consume(s,events);result.consume(s,events);
     for(const e of events){
       if(e.kind==='contact'&&e.hpDamage>0){if(e.sourceId===0)outgoing++;if(e.targetId===0)incoming++;}
@@ -166,6 +181,8 @@ const host=createRunHost({
     }
   },
   onState(s){
+    if((s?.runId??null)!==reportRun){reportRun=s?.runId??null;report.reset(s);$('report-notes').value='';}
+    setProperty($('report-export'),'disabled',!s||host.diagnostics().faulted);
     sound.setRun(s);renderSound();arena?.render(s);hud.render(s);result.render(s);renderGuide(s);updateSkills(s);updateElements(s);updateSignature(s);
     setProperty($('start'),'disabled',!!s);setProperty($('pause'),'disabled',!s||s.status!=='running');setProperty($('restart'),'disabled',!s);
     setText($('state'),s?s.status+(s.paused?' / paused':''):'Not started');
@@ -174,7 +191,7 @@ const host=createRunHost({
     $('telemetry').textContent=s?JSON.stringify({runId:s.runId,tick:s.tick,hp:s.player.hp,xp:s.xp,kills:s.kills,position:s.player.position,creatures:s.creatures.map(c=>({id:c.id,state:c.state})),outgoing,incoming,admitted,purchases,element:s.element,attunementAvailable:s.attunementAvailable,secondary,guardHits,wardHits,signature:s.signature,signatureDamage,signatureReleases,availableSkillPoints:s.availableSkillPoints,skills:s.skills.map(n=>({id:n.id,owned:n.owned})),cursor:host.diagnostics().cursor,guidance:guide,audio:sound.diagnostics(),visual:arena?.diagnostics()??null,hud:hud.diagnostics(),result:result.diagnostics()},null,2):'';
     scheduleTerminal(s);
   },
-  onError(error){stopTerminal();sound.setRun(null);renderSound();$('state').textContent='Simulation stopped: '+error.message;hud.render(host.snapshot());$('pause').disabled=true;}
+  onError(error){$('report-export').disabled=true;stopTerminal();sound.setRun(null);renderSound();$('state').textContent='Simulation stopped: '+error.message;hud.render(host.snapshot());$('pause').disabled=true;}
 });
 function fresh(){
   clearMovement();outgoing=incoming=admitted=purchases=secondary=guardHits=wardHits=signatureDamage=signatureReleases=0;manualPaused=false;$('skill-feedback').textContent='Earn XP through combat to unlock skills.';
