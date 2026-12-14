@@ -37,3 +37,28 @@ test('D host composes exact A02 B04 C05 live warrior and C04 stone bridge',()=>{
   }finally{hero.dispose();stone.dispose();}
   assert.equal(scene.children.length,0);
 });
+
+test('D opt-in forged art preserves actual B13 transforms and receipts with distinct geometry',()=>{
+ const scene=new THREE.Scene(),a=createWarriorPresentation(THREE,scene,R),b=createWarriorPresentation(THREE,scene,R,{artProfile:'abyssForged'});
+ const run=new BridgeboundRun('forged-pair',0);let reaction=null,contacts=0,changed=0;
+ function geometry(hero){let n=0;hero.root.traverse(o=>{if(o.isMesh)n+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;});return n;}
+ try{
+  a.step(run.snapshot(),null);b.step(run.snapshot(),null);
+  assert.equal(a.diagnostics().artProfile,'classic');assert.equal(b.diagnostics().artProfile,'abyssForged');
+  const classic=geometry(a),forged=geometry(b);assert.ok(forged>classic&&forged<=classic*1.35);
+  for(let i=0;i<3600;i++){
+   const before=run.snapshot(),skill=before.skills.find(x=>x.available);
+   const events=run.step({purchase:skill?{runId:before.runId,skillId:skill.id}:undefined}),s=run.snapshot();
+   const n=advanceBridgeboundReactions(reaction,s,events);assert.ok(n&&!n.gap);reaction=n.state;
+   a.step(s,reaction);b.step(s,reaction);
+   assert.deepEqual(a.poseRows(),b.poseRows());assert.deepEqual(a.root.position.toArray(),b.root.position.toArray());
+   assert.deepEqual(a.root.quaternion.toArray(),b.root.quaternion.toArray());
+   const da=a.diagnostics(),db=b.diagnostics();assert.deepEqual({...da,artProfile:null},{...db,artProfile:null});
+   contacts+=events.filter(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0).length;
+   if(a.root.visible)changed++;
+   if(s.status==='defeat')break;
+  }
+  assert.ok(contacts>0&&changed>0);console.log('G15_D_FORGED_HOST '+JSON.stringify({classic,forged,contacts,frames:changed}));
+ }finally{a.dispose();b.dispose();}
+ assert.equal(scene.children.length,0);
+});

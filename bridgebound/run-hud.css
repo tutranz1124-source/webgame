@@ -104,3 +104,5 @@
 .render-controls summary{cursor:pointer;min-height:28px}.render-controls select{max-width:100%;min-height:44px;background:#24262b;color:#eee1cb;border:1px solid #625b4f;border-radius:5px;font:inherit}.render-controls p{margin:4px 0}
 
 .playtest-report{margin:12px 0;border:1px solid #49474c;border-radius:6px;padding:8px;color:#c9c4bb;font-size:.8rem;background:#1b1e25}.playtest-report summary{cursor:pointer}.playtest-report textarea{display:block;width:100%;max-width:100%;box-sizing:border-box;background:#24262b;color:#eee1cb;border:1px solid #625b4f;border-radius:4px;padding:8px;font:inherit;margin:6px 0}.playtest-report button{min-height:44px;max-width:100%;font:inherit;color:#eee1cb;background:#292b30;border:1px solid #625b4f;border-radius:4px;padding:6px 12px}
+
+#art-choices[hidden]{display:none}#art-choices{max-width:440px;margin:0 0 8px;grid-template-columns:repeat(2,minmax(0,1fr))}#art-choices a{display:flex;align-items:center;justify-content:center;min-height:44px;padding:4px;text-align:center;color:#e9ddc6;border:1px solid #625b4f;border-radius:5px;font-size:.8rem}#art-choices a[aria-current=true]{border-color:#b5a06a;background:#393127}
