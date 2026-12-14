@@ -1,0 +1,185 @@
+name: G16 D three starter actual host review
+on:
+  push:
+    branches: [dev/g16-d-guardian-terminal-review]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Exact checkout and isolated owner pins
+        shell: bash
+        run: |
+          case "${#GITHUB_SHA}" in
+            40) format=sha1 ;;
+            64) format=sha256 ;;
+            *) exit 1 ;;
+          esac
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" || git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 92f4b424e2fb737bf87355acdee2a675ceea45ae004cb0b8b58bca319e44429d
+          test "$(git rev-parse FETCH_HEAD)" = "92f4b424e2fb737bf87355acdee2a675ceea45ae004cb0b8b58bca319e44429d"
+          git diff --exit-code 92f4b424e2fb737bf87355acdee2a675ceea45ae004cb0b8b58bca319e44429d HEAD -- . ':(exclude).github/workflows/g16-d-actual-crossing-review.yml' ':(exclude)bridgebound/G16_ACTUAL_DIAGNOSTIC.md' ':(exclude)bridgebound/renaissance-session.mjs' ':(exclude)bridgebound/renaissance-arena.mjs' ':(exclude)bridgebound/paired-impact-presentation.mjs' ':(exclude)bridgebound/stoneback-rig-host.mjs' ':(exclude)bridgebound/stoneback-view-host.mjs' ':(exclude)bridgebound/g16-guardian-host.fixture.mjs' ':(exclude)bridgebound/fatal-presentation.mjs' ':(exclude)bridgebound/g16-three-starter.mjs' ':(exclude)bridgebound/g16-three-starter.fixture.mjs' ':(exclude)bridgebound/g16-diagnostic-review.html' ':(exclude)bridgebound/g16-diagnostic-review.mjs' ':(exclude)bridgebound/g16-diagnostic.fixture.mjs' ':(exclude)bridgebound/g16-diagnostic.mjs' ':(exclude)bridgebound/g16-pins/a/src/core/bridgebound-g16.ts' ':(exclude)bridgebound/g16-pins/a/src/core/bridgebound-weapon-roster.ts' ':(exclude)bridgebound/g16-pins/a/src/core/bridgebound-weapon-skills.ts' ':(exclude)bridgebound/g16-pins/a/src/core/bridgebound.ts' ':(exclude)bridgebound/g16-pins/a/src/core/feasibility.ts' ':(exclude)bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-crawler-frame.mjs' ':(exclude)bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs' ':(exclude)bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-gauntlet-pose.mjs' ':(exclude)bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-gauntlet-weighted.mjs' ':(exclude)bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-reactions.mjs' ':(exclude)bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-renaissance-contract.mjs' ':(exclude)bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-renaissance-motion.mjs' ':(exclude)bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-warrior-footwork.mjs' ':(exclude)bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-warrior-gait.mjs' ':(exclude)bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-warrior-locomotion.mjs' ':(exclude)bridgebound/g16-pins/b/experiments/three-lab/creature/animation/humanoid-kinematics.mjs' ':(exclude)bridgebound/g16-pins/b/experiments/three-lab/creature/animation/humanoid-posture.mjs' ':(exclude)bridgebound/g16-pins/b/experiments/three-lab/creature/animation/starter-motion.mjs' ':(exclude)bridgebound/g16-pins/b/experiments/three-lab/creature/animation/weapon-choreography.mjs' ':(exclude)bridgebound/g16-pins/b/experiments/three-lab/ik.mjs' ':(exclude)bridgebound/g16-pins/manifest.json' ':(exclude)scripts/g16-d-actual-browser.mjs'
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin a6a6fe9e1bb40444e7d9a6b70c7ca7fbe58b0603b980446363247241a1783b69
+          test "$(git rev-parse FETCH_HEAD)" = "a6a6fe9e1bb40444e7d9a6b70c7ca7fbe58b0603b980446363247241a1783b69"
+          git diff --exit-code a6a6fe9e1bb40444e7d9a6b70c7ca7fbe58b0603b980446363247241a1783b69 HEAD -- . ':(exclude).github/workflows/g16-d-actual-crossing-review.yml'
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 4a25cc2dff64b4c3f29432006ce8a1fad17bbec142f1876056b156671ea5d93d
+          test "$(git rev-parse FETCH_HEAD)" = "4a25cc2dff64b4c3f29432006ce8a1fad17bbec142f1876056b156671ea5d93d"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 163529dc17b8025255d27ca811a13b0d87beabf3e25cc8fee5e7ff527738db9e
+          test "$(git rev-parse FETCH_HEAD)" = "163529dc17b8025255d27ca811a13b0d87beabf3e25cc8fee5e7ff527738db9e"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff
+          test "$(git rev-parse FETCH_HEAD)" = "e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 7c2914a585ba232bf7724ce22f6bee05446ff352f0a1aba0b1b2d575573ea34b
+          test "$(git rev-parse FETCH_HEAD)" = "7c2914a585ba232bf7724ce22f6bee05446ff352f0a1aba0b1b2d575573ea34b"
+          test "$(git rev-parse 163529dc17b8025255d27ca811a13b0d87beabf3e25cc8fee5e7ff527738db9e:src/core/bridgebound.ts)" = "f5e33ad5d6280e5ef12beeb9419b061fda6af5d5610125c8d7ccf275d67ff9a6"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/bridgebound.ts)" = "f5e33ad5d6280e5ef12beeb9419b061fda6af5d5610125c8d7ccf275d67ff9a6"
+          test "$(git rev-parse 163529dc17b8025255d27ca811a13b0d87beabf3e25cc8fee5e7ff527738db9e:src/core/bridgebound-g16.ts)" = "4cf97672d19e6d8ba1790193d7d50b651acec01a3ea883b583ee3a722f13e899"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/bridgebound-g16.ts)" = "4cf97672d19e6d8ba1790193d7d50b651acec01a3ea883b583ee3a722f13e899"
+          test "$(git rev-parse 4a25cc2dff64b4c3f29432006ce8a1fad17bbec142f1876056b156671ea5d93d:src/core/feasibility.ts)" = "58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/feasibility.ts)" = "58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a"
+          test "$(git rev-parse 4a25cc2dff64b4c3f29432006ce8a1fad17bbec142f1876056b156671ea5d93d:src/core/bridgebound-weapon-roster.ts)" = "6f3461b8d6e9de51b4491e11b4e485892227de2654f10f692e3aa56f256a08aa"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/bridgebound-weapon-roster.ts)" = "6f3461b8d6e9de51b4491e11b4e485892227de2654f10f692e3aa56f256a08aa"
+          test "$(git rev-parse 4a25cc2dff64b4c3f29432006ce8a1fad17bbec142f1876056b156671ea5d93d:src/core/bridgebound-weapon-skills.ts)" = "8c9618b58a0034504bf15fa143fc5f8ae59d9b06c4ec821099e964fe20c6ac65"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/bridgebound-weapon-skills.ts)" = "8c9618b58a0034504bf15fa143fc5f8ae59d9b06c4ec821099e964fe20c6ac65"
+          test "$(git rev-parse e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff:experiments/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs)" = "de30aa051a2841ef93e557e620973f25f3dbf26b58d142284020e3fc24fa3d97"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs)" = "de30aa051a2841ef93e557e620973f25f3dbf26b58d142284020e3fc24fa3d97"
+          test "$(git rev-parse 7c2914a585ba232bf7724ce22f6bee05446ff352f0a1aba0b1b2d575573ea34b:experiments/three-lab/creature/animation/bridgebound-crawler-frame.mjs)" = "46c67ec811964de635f72004a059f3bd6664aed2f0847ff72b037bd05b38114a"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-crawler-frame.mjs)" = "46c67ec811964de635f72004a059f3bd6664aed2f0847ff72b037bd05b38114a"
+          test "$(git rev-parse e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff:experiments/three-lab/creature/animation/bridgebound-renaissance-contract.mjs)" = "4f4ec01079c84c82cfd66362d0100e70742bc361a74cfd669260abcd6795a8c8"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-renaissance-contract.mjs)" = "4f4ec01079c84c82cfd66362d0100e70742bc361a74cfd669260abcd6795a8c8"
+          test "$(git rev-parse e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff:experiments/three-lab/creature/animation/bridgebound-renaissance-motion.mjs)" = "5c426609b3e4bfdb530507db9ff7ad9ad52128885f2e41a60d832c0660c4640f"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-renaissance-motion.mjs)" = "5c426609b3e4bfdb530507db9ff7ad9ad52128885f2e41a60d832c0660c4640f"
+          test "$(git rev-parse e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff:experiments/three-lab/creature/animation/bridgebound-warrior-gait.mjs)" = "62def27247767fead2e616226401e189ac0f7be1870ea21b4403f10ad5998bd4"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-warrior-gait.mjs)" = "62def27247767fead2e616226401e189ac0f7be1870ea21b4403f10ad5998bd4"
+          test "$(git rev-parse e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff:experiments/three-lab/creature/animation/bridgebound-warrior-footwork.mjs)" = "94e4bdadb4a7749a206f566ed8225a6d9c5aeba84980c30312a23e635247539a"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-warrior-footwork.mjs)" = "94e4bdadb4a7749a206f566ed8225a6d9c5aeba84980c30312a23e635247539a"
+          test "$(git rev-parse e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff:experiments/three-lab/creature/animation/bridgebound-warrior-locomotion.mjs)" = "3bf6e68ef7e76385dde380994eb9f179d963fb9cb348bf1eb65dc9df53b30eeb"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-warrior-locomotion.mjs)" = "3bf6e68ef7e76385dde380994eb9f179d963fb9cb348bf1eb65dc9df53b30eeb"
+          test "$(git rev-parse e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff:experiments/three-lab/creature/animation/bridgebound-gauntlet-weighted.mjs)" = "d220459d5f789e5f48a5e9782cc46eda81eb478e9a08d37e9e79c617835a9b07"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-gauntlet-weighted.mjs)" = "d220459d5f789e5f48a5e9782cc46eda81eb478e9a08d37e9e79c617835a9b07"
+          test "$(git rev-parse e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff:experiments/three-lab/creature/animation/bridgebound-gauntlet-pose.mjs)" = "02208d2594720ed510f685139824d902a3a495d9d927907d99e8b7de4e5f229b"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-gauntlet-pose.mjs)" = "02208d2594720ed510f685139824d902a3a495d9d927907d99e8b7de4e5f229b"
+          test "$(git rev-parse e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff:experiments/three-lab/creature/animation/humanoid-posture.mjs)" = "66b031b6ba4be6facbf1e038ddf4a475fc42c02040fb5aa63f4ba0dd97b457ea"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/b/experiments/three-lab/creature/animation/humanoid-posture.mjs)" = "66b031b6ba4be6facbf1e038ddf4a475fc42c02040fb5aa63f4ba0dd97b457ea"
+          test "$(git rev-parse e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff:experiments/three-lab/creature/animation/humanoid-kinematics.mjs)" = "ad13c4640f22efbf4df55b23266b3b9cbee39ce8260dcbb962afeca7346bbbab"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/b/experiments/three-lab/creature/animation/humanoid-kinematics.mjs)" = "ad13c4640f22efbf4df55b23266b3b9cbee39ce8260dcbb962afeca7346bbbab"
+          test "$(git rev-parse e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff:experiments/three-lab/creature/animation/bridgebound-reactions.mjs)" = "6e5dcd2ac15deb944d8d98ba3c90e6fa992eb6288fa69475a285671ed570af3e"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-reactions.mjs)" = "6e5dcd2ac15deb944d8d98ba3c90e6fa992eb6288fa69475a285671ed570af3e"
+          test "$(git rev-parse e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff:experiments/three-lab/creature/animation/starter-motion.mjs)" = "288d3721a60fd07a77ce1bb099105caa2495b0adcdebb38223064307075c7724"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/b/experiments/three-lab/creature/animation/starter-motion.mjs)" = "288d3721a60fd07a77ce1bb099105caa2495b0adcdebb38223064307075c7724"
+          test "$(git rev-parse e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff:experiments/three-lab/creature/animation/weapon-choreography.mjs)" = "d8e341109c01dab9ecc18bd99cb0007a3e582d92ddae3152f6cbafba2807c082"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/b/experiments/three-lab/creature/animation/weapon-choreography.mjs)" = "d8e341109c01dab9ecc18bd99cb0007a3e582d92ddae3152f6cbafba2807c082"
+          test "$(git rev-parse 7c2914a585ba232bf7724ce22f6bee05446ff352f0a1aba0b1b2d575573ea34b:experiments/three-lab/ik.mjs)" = "f9ba967f7583326f0930e042c59e2edbb3adfbb2aa2aa6c8af9a93c4ac915c82"
+          test "$(git rev-parse HEAD:bridgebound/g16-pins/b/experiments/three-lab/ik.mjs)" = "f9ba967f7583326f0930e042c59e2edbb3adfbb2aa2aa6c8af9a93c4ac915c82"
+          test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = "aecc1b8cea5c3ea72f3a8e8b9faaf754b6d07c9b580590ddd218e3fcf39a4025"
+      - name: Stage exact additional B/C review-only starter closure
+        shell: bash
+        run: |
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5
+          test "$(git rev-parse FETCH_HEAD)" = "5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5"
+          mkdir -p bridgebound/g16-pins/c
+          test "$(git rev-parse 7c2914a585ba232bf7724ce22f6bee05446ff352f0a1aba0b1b2d575573ea34b:experiments/three-lab/creature/animation/bridgebound-arsenal-pose.mjs)" = "755526ba64e53d591b18a6cddc7b175823271b1fe71bc1df4260f51322dc8dfc"
+          git show 7c2914a585ba232bf7724ce22f6bee05446ff352f0a1aba0b1b2d575573ea34b:experiments/three-lab/creature/animation/bridgebound-arsenal-pose.mjs > bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-arsenal-pose.mjs
+          test "$(git hash-object bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-arsenal-pose.mjs)" = "755526ba64e53d591b18a6cddc7b175823271b1fe71bc1df4260f51322dc8dfc"
+          test "$(git rev-parse 7c2914a585ba232bf7724ce22f6bee05446ff352f0a1aba0b1b2d575573ea34b:experiments/three-lab/creature/animation/bridgebound-arsenal-kinematics.mjs)" = "6a1758278eab39777a44cc8ad2829290e2105982ddc6ccd259fae02e1c2c0734"
+          git show 7c2914a585ba232bf7724ce22f6bee05446ff352f0a1aba0b1b2d575573ea34b:experiments/three-lab/creature/animation/bridgebound-arsenal-kinematics.mjs > bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-arsenal-kinematics.mjs
+          test "$(git hash-object bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-arsenal-kinematics.mjs)" = "6a1758278eab39777a44cc8ad2829290e2105982ddc6ccd259fae02e1c2c0734"
+          test "$(git rev-parse 5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5:experiments/three-lab/creature/bridgebound-arsenal-combat-rig.mjs)" = "9fb2e750c00c0ba1bc1440b3e1b5efa1c48b4ec1084fc3ad6cd40a73681333f0"
+          git show 5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5:experiments/three-lab/creature/bridgebound-arsenal-combat-rig.mjs > bridgebound/g16-pins/c/bridgebound-arsenal-combat-rig.mjs
+          test "$(git hash-object bridgebound/g16-pins/c/bridgebound-arsenal-combat-rig.mjs)" = "9fb2e750c00c0ba1bc1440b3e1b5efa1c48b4ec1084fc3ad6cd40a73681333f0"
+          test "$(git rev-parse 5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5:experiments/three-lab/creature/bridgebound-arsenal-attachment.mjs)" = "b9f54cac135c38129acd1a404077085cd52addeb1e077d5bd762673067986fa8"
+          git show 5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5:experiments/three-lab/creature/bridgebound-arsenal-attachment.mjs > bridgebound/g16-pins/c/bridgebound-arsenal-attachment.mjs
+          test "$(git hash-object bridgebound/g16-pins/c/bridgebound-arsenal-attachment.mjs)" = "b9f54cac135c38129acd1a404077085cd52addeb1e077d5bd762673067986fa8"
+          test "$(git rev-parse 5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5:experiments/three-lab/creature/bridgebound-arsenal-art.mjs)" = "c58848f0a3e68a26dd4f610d8aeaff125edd19c5c8c42e9ebdbe76c4399385e1"
+          git show 5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5:experiments/three-lab/creature/bridgebound-arsenal-art.mjs > bridgebound/g16-pins/c/bridgebound-arsenal-art.mjs
+          test "$(git hash-object bridgebound/g16-pins/c/bridgebound-arsenal-art.mjs)" = "c58848f0a3e68a26dd4f610d8aeaff125edd19c5c8c42e9ebdbe76c4399385e1"
+          test "$(git rev-parse 5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5:experiments/three-lab/creature/bridgebound-oriented-clearance.mjs)" = "a785d85eb0df53af1868b176a45cd3564e6dcdf5c33a66559df0ae8d67f260e1"
+          git show 5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5:experiments/three-lab/creature/bridgebound-oriented-clearance.mjs > bridgebound/g16-pins/c/bridgebound-oriented-clearance.mjs
+          test "$(git hash-object bridgebound/g16-pins/c/bridgebound-oriented-clearance.mjs)" = "a785d85eb0df53af1868b176a45cd3564e6dcdf5c33a66559df0ae8d67f260e1"
+          test "$(git rev-parse 5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5:experiments/three-lab/creature/bridgebound-warrior-model.mjs)" = "4ab735811a2a911a204b5a5915c7c3ca49a6ba7a0a7dec9702ed8d00623051d1"
+          git show 5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5:experiments/three-lab/creature/bridgebound-warrior-model.mjs > bridgebound/g16-pins/c/bridgebound-warrior-model.mjs
+          test "$(git hash-object bridgebound/g16-pins/c/bridgebound-warrior-model.mjs)" = "4ab735811a2a911a204b5a5915c7c3ca49a6ba7a0a7dec9702ed8d00623051d1"
+          test "$(git rev-parse 5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5:experiments/three-lab/creature/bridgebound-warrior-art.mjs)" = "50a5d4daddfe84161692b5f7815fd0fdacf67c13820068005365510685800d66"
+          git show 5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5:experiments/three-lab/creature/bridgebound-warrior-art.mjs > bridgebound/g16-pins/c/bridgebound-warrior-art.mjs
+          test "$(git hash-object bridgebound/g16-pins/c/bridgebound-warrior-art.mjs)" = "50a5d4daddfe84161692b5f7815fd0fdacf67c13820068005365510685800d66"
+          test "$(git rev-parse 5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5:experiments/three-lab/creature/bridgebound-equipment-bank.mjs)" = "d129d3831d63a4a6879d275edf669d7021171bf29ab718ecd9cb06ef9724d572"
+          git show 5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5:experiments/three-lab/creature/bridgebound-equipment-bank.mjs > bridgebound/g16-pins/c/bridgebound-equipment-bank.mjs
+          test "$(git hash-object bridgebound/g16-pins/c/bridgebound-equipment-bank.mjs)" = "d129d3831d63a4a6879d275edf669d7021171bf29ab718ecd9cb06ef9724d572"
+          test "$(git rev-parse 5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5:experiments/three-lab/creature/hero-render-frame.mjs)" = "9453ab13aedc3127ba62ac73697c4089184f630657e110c1923c2f75f7024eb7"
+          git show 5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5:experiments/three-lab/creature/hero-render-frame.mjs > bridgebound/g16-pins/c/hero-render-frame.mjs
+          test "$(git hash-object bridgebound/g16-pins/c/hero-render-frame.mjs)" = "9453ab13aedc3127ba62ac73697c4089184f630657e110c1923c2f75f7024eb7"
+          test "$(git rev-parse 5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5:experiments/three-lab/creature/hero-humanoid-study.mjs)" = "74b63e4e5e58d01287990003969c9755a8ceb87a49af8560df6ea0bd943827d5"
+          git show 5eb3c3f976b3943cbbb911751d91ecd8b41546bcff6f9697165e53ce9adc85b5:experiments/three-lab/creature/hero-humanoid-study.mjs > bridgebound/g16-pins/c/hero-humanoid-study.mjs
+          test "$(git hash-object bridgebound/g16-pins/c/hero-humanoid-study.mjs)" = "74b63e4e5e58d01287990003969c9755a8ceb87a49af8560df6ea0bd943827d5"
+      - name: Stage exact Guardian presentation closure
+        shell: bash
+        run: |
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin d63e36abc1eed1eadca624c5be5888f47940eb6de31974a8ad53316e328df081
+          test "$(git rev-parse FETCH_HEAD)" = "d63e36abc1eed1eadca624c5be5888f47940eb6de31974a8ad53316e328df081"
+          mkdir -p bridgebound/g16-pins/guardian
+          test "$(git rev-parse d63e36abc1eed1eadca624c5be5888f47940eb6de31974a8ad53316e328df081:experiments/three-lab/creature/animation/bridgebound-stoneback-presentation.mjs)" = "9f3c3fdcf9c266be7220d47b707e60cbd5d0b53437468b0e87202956326461ad"
+          git show d63e36abc1eed1eadca624c5be5888f47940eb6de31974a8ad53316e328df081:experiments/three-lab/creature/animation/bridgebound-stoneback-presentation.mjs > bridgebound/g16-pins/guardian/bridgebound-stoneback-presentation.mjs
+          test "$(git hash-object bridgebound/g16-pins/guardian/bridgebound-stoneback-presentation.mjs)" = "9f3c3fdcf9c266be7220d47b707e60cbd5d0b53437468b0e87202956326461ad"
+          test "$(git rev-parse d63e36abc1eed1eadca624c5be5888f47940eb6de31974a8ad53316e328df081:experiments/three-lab/creature/animation/bridgebound-stoneback.mjs)" = "768fa3495b69b06ebcc098ffaf3e5476e3eb34d20c4c502fbc267a7b3bcd5c71"
+          git show d63e36abc1eed1eadca624c5be5888f47940eb6de31974a8ad53316e328df081:experiments/three-lab/creature/animation/bridgebound-stoneback.mjs > bridgebound/g16-pins/guardian/bridgebound-stoneback.mjs
+          test "$(git hash-object bridgebound/g16-pins/guardian/bridgebound-stoneback.mjs)" = "768fa3495b69b06ebcc098ffaf3e5476e3eb34d20c4c502fbc267a7b3bcd5c71"
+          test "$(git rev-parse d63e36abc1eed1eadca624c5be5888f47940eb6de31974a8ad53316e328df081:experiments/three-lab/creature/animation/bridgebound-stoneback-gait.mjs)" = "4bcdd604d0242df092f074c6f47cf4a455a780c4c1901dacba4305df9bff5992"
+          git show d63e36abc1eed1eadca624c5be5888f47940eb6de31974a8ad53316e328df081:experiments/three-lab/creature/animation/bridgebound-stoneback-gait.mjs > bridgebound/g16-pins/guardian/bridgebound-stoneback-gait.mjs
+          test "$(git hash-object bridgebound/g16-pins/guardian/bridgebound-stoneback-gait.mjs)" = "4bcdd604d0242df092f074c6f47cf4a455a780c4c1901dacba4305df9bff5992"
+          test "$(git rev-parse d63e36abc1eed1eadca624c5be5888f47940eb6de31974a8ad53316e328df081:experiments/three-lab/creature/animation/bridgebound-stoneback-stance.mjs)" = "eb86654cbdb75bd70abb9637e4977cbe762df9cbc6bb6bdfb0a2af99ff7e68c0"
+          git show d63e36abc1eed1eadca624c5be5888f47940eb6de31974a8ad53316e328df081:experiments/three-lab/creature/animation/bridgebound-stoneback-stance.mjs > bridgebound/g16-pins/guardian/bridgebound-stoneback-stance.mjs
+          test "$(git hash-object bridgebound/g16-pins/guardian/bridgebound-stoneback-stance.mjs)" = "eb86654cbdb75bd70abb9637e4977cbe762df9cbc6bb6bdfb0a2af99ff7e68c0"
+          test "$(git rev-parse d63e36abc1eed1eadca624c5be5888f47940eb6de31974a8ad53316e328df081:experiments/three-lab/creature/animation/bridgebound-stoneback-ingress.mjs)" = "3bbfc8337b52a578c9a10fb375e20455bf2691ba4277130d321b968215ec0b94"
+          git show d63e36abc1eed1eadca624c5be5888f47940eb6de31974a8ad53316e328df081:experiments/three-lab/creature/animation/bridgebound-stoneback-ingress.mjs > bridgebound/g16-pins/guardian/bridgebound-stoneback-ingress.mjs
+          test "$(git hash-object bridgebound/g16-pins/guardian/bridgebound-stoneback-ingress.mjs)" = "3bbfc8337b52a578c9a10fb375e20455bf2691ba4277130d321b968215ec0b94"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm ci --no-audit --no-fund
+      - name: Native actual 300 active seconds and baseline control
+        run: node --experimental-strip-types --test bridgebound/g16-diagnostic.fixture.mjs bridgebound/renaissance-session.fixture.mjs bridgebound/g16-three-starter.fixture.mjs bridgebound/g16-guardian-host.fixture.mjs
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Production exclusion
+        run: |
+          test ! -e dist/bridgebound/g16-diagnostic-review.html
+          test ! -e dist/bridgebound/renaissance-review.html
+      - run: npx playwright install --with-deps chromium
+      - name: Isolated actual G16 package
+        shell: bash
+        run: |
+          cat > vite.g16-actual.config.mjs <<'EOF'
+          import {defineConfig} from 'vite';
+          export default defineConfig({base:'./',build:{outDir:'dist-g16-actual',emptyOutDir:true,rollupOptions:{input:{review:'bridgebound/g16-diagnostic-review.html'}}}});
+          EOF
+          npx vite build --config vite.g16-actual.config.mjs
+          test -f dist-g16-actual/bridgebound/g16-diagnostic-review.html
+          test ! -e dist-g16-actual/index.html
+      - name: Actual WebGL and first real blessing
+        shell: bash
+        run: |
+          python3 -m http.server 4174 --bind 127.0.0.1 --directory dist-g16-actual > /tmp/g16-actual.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:4174/bridgebound/g16-diagnostic-review.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4174/bridgebound/g16-diagnostic-review.html >/dev/null
+          node scripts/g16-d-actual-browser.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bridgebound-g16-actual-diagnostic
+          path: dist-g16-actual/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g16-actual-captures
+          path: artifacts/g16-d-actual/
+          if-no-files-found: warn
