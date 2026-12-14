@@ -65,7 +65,7 @@ export class G22Expedition{
   if(command.id==='mend')heal(18);return true;
  }
  advance(tick:number,p:Point,bounds:BattlefieldBounds,playerRadius:number,emit:(e:G22Event)=>void,hit:(v:Vent)=>boolean){
-  const next=G22_REGIONS.findLastIndex(r=>tick>=r.tick);
+  let next=0;for(let i=1;i<G22_REGIONS.length;i++)if(tick>=G22_REGIONS[i]!.tick)next=i;
   if(next!==this.regionIndex){this.regionIndex=next;emit({kind:'g22RegionEntered',region:G22_REGIONS[next]!.id});}
   if(this.merchant&&tick>=this.merchant.expiresTick){emit({kind:'g22MerchantClosed',sequence:this.merchant.sequence});this.merchant=null;}
   const due=merchantTicks[this.nextMerchant];
