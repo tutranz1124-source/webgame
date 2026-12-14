@@ -23,7 +23,7 @@ try{
  await playable.waitForFunction(()=>{try{const r=JSON.parse(document.querySelector('#telemetry').textContent);return r.tick>=60&&r.visual.warrior.skinned.active;}catch{return false;}},{},{timeout:30000});
  await playable.screenshot({path:'g18-d-evidence/playable.png'});
  await playable.locator('#pause').click();
- await playable.locator('#starter').selectOption('dualBlades');await playable.locator('#retry').click();
+ await playable.locator('#setup summary').click();await playable.locator('#starter').selectOption('dualBlades');await playable.locator('#retry').click();
  await playable.waitForFunction(()=>{try{const r=JSON.parse(document.querySelector('#telemetry').textContent);return r.weaponId==='dualBlades'&&r.tick>=60&&r.visual.warrior.skinned.active;}catch{return false;}},{},{timeout:30000});
  await playable.screenshot({path:'g18-d-evidence/playable-dual.png'});
  if(errors.length)throw Error(errors.join('\n'));

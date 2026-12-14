@@ -22,7 +22,7 @@ try{
    const read=()=>page.evaluate(()=>JSON.parse(document.querySelector('#telemetry').textContent));
    await page.waitForFunction(()=>{try{return JSON.parse(document.querySelector('#telemetry').textContent).tick>=1;}catch{return false;}});
    // Same legal UI input: automatic engagement, same seed and no manual purchase override.
-   const begin=await read();const wall=Date.now();await page.waitForTimeout(12000);
+   const begin=await read();assert.equal(await page.locator('#setup').evaluate(e=>e.open),false,'setup must collapse on start');const arenaBox=await page.locator('#arena').boundingBox();assert(arenaBox&&arenaBox.height>=220,'arena not usable');if(viewport.width<600)assert(arenaBox.y+arenaBox.height<=viewport.height+1,'portrait arena not above fold');const wall=Date.now();await page.waitForTimeout(12000);
    data=await read();const wallMs=Date.now()-wall;
    assert(data.tick>begin.tick&&data.weaponId===weapon,'playable progression stopped '+label);
    assert.equal(Boolean(data.visual.warrior.skinned?.active),reforged,'unexpected hero mode '+label);
@@ -30,7 +30,7 @@ try{
    assert(data.performance.rafMs?.samples>0,'missing RAF samples');
    await page.locator('#pause').click();const paused=await read();await page.waitForTimeout(400);assert.equal((await read()).tick,paused.tick,'pause advanced');
    await page.screenshot({path:folder+'/'+label+'.png'});
-   results.push({label,viewport,weapon,reforged,wallMs,startTick:begin.tick,tick:data.tick,hp:data.hp,xp:data.xp,raf:data.performance.rafMs,submit:data.performance.cpuSubmitMs,drawCalls:data.drawCalls,triangles:data.triangles,visual:data.visual.warrior.skinned??null,external,bad});
+   results.push({label,viewport,weapon,reforged,wallMs,startTick:begin.tick,tick:data.tick,hp:data.hp,xp:data.xp,raf:data.performance.rafMs,submit:data.performance.cpuSubmitMs,drawCalls:data.drawCalls,triangles:data.triangles,visual:data.visual.warrior.skinned??null,arenaBox,external,bad});
   }finally{await context.close();if(video)await video.saveAs(folder+'/'+label+'.webm');}
  }
  const pairs=results.filter(r=>r.reforged).map(r=>{const base=results.find(b=>!b.reforged&&b.weapon===r.weapon&&b.viewport.width===r.viewport.width);const ratio=r.raf.p95/base.raf.p95;return {label:r.label,g17P95:base.raf.p95,g18P95:r.raf.p95,ratio,within20Percent:ratio<=1.2};});
