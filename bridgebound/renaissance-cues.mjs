@@ -1,3 +1,4 @@
+import {g16DefenseReceipt} from './g16-defense-receipt.mjs';
 // D-only presentation. No timer rewards, stat mutation, inferred heal or block.
 const ids=['vitality','fury','fortitude'];
 export function createRenaissanceCueStream({capacity=8}={}){
@@ -15,13 +16,11 @@ export function createRenaissanceCueStream({capacity=8}={}){
     if(e.choice==='vitality'&&!(e.actualHeal>0))continue;
     if(e.choice!=='vitality'&&(e.buff?.id!==e.choice||e.buff.startTick!==s.tick||!(e.buff.endTick>s.tick)))continue;
     incoming.push({kind:e.choice,eventId:e.eventId,amount:e.choice==='vitality'?e.actualHeal:null});
-   }else if(e.kind==='contact'&&e.targetId===0&&e.hpDamage>0&&(e.g16?.graceMitigation>0||e.g16?.blessingMitigation>0)){
-    incoming.push({kind:'mitigation',eventId:e.eventId,amount:(e.g16.graceMitigation??0)+(e.g16.blessingMitigation??0)});
-   }
+   }else{const q=g16DefenseReceipt(e);if(q)incoming.push({kind:'mitigation',...q});}
   }
   tick=s.tick;cursor=next;rows=rows.filter(r=>r.endTick>tick);
   if(s.status!=='running'){rows=[];return;}
-  for(const e of incoming){if(rows.length===capacity){rows.shift();evicted++;}rows.push({...e,x:s.player.position.x,z:s.player.position.y,startTick:tick,endTick:tick+(e.kind==='mitigation'?12:30)});accepted++;}
+  for(const e of incoming){if(rows.length===capacity){rows.shift();evicted++;}rows.push({...e,x:e.x??s.player.position.x,z:e.z??s.player.position.y,startTick:tick,endTick:tick+(e.kind==='mitigation'?12:30)});accepted++;}
  }
  return {reset,update,read:()=>({runId,tick,cursor,accepted,evicted,rows:rows.map(r=>({...r}))})};
 }
