@@ -37,12 +37,24 @@ function run(weaponId,hostOptions){const opts={weaponId,profile:'g17OpenCrossing
 window.g18Smoke=async({ticks=600}={})=>{
  assert([600,18000].includes(ticks),'unsupported test duration');
  await Promise.all([cache.load(),cache.load()]);
- const a=cache.acquire(),b=cache.acquire();
+ const a=cache.acquire(),b=cache.acquire({shareSkeletons:false});
  const aa=bone(a),bb=bone(b);assert(aa!==bb,'shared bone');
  const before=aa.quaternion.clone(),independent=bb.quaternion.clone();
  a.mixer.clipAction(a.clips.get('Running_A')).play();a.mixer.setTime(.25);
  assert(aa.quaternion.angleTo(before)>1e-4,'no skeletal motion');
  assert(bb.quaternion.angleTo(independent)<1e-6,'clone skeleton leaked');
+ // Verify identical vertices with separate skeletons as the reference.
+ b.mixer.clipAction(b.clips.get('Running_A')).play();b.mixer.setTime(.25);
+ const meshes=lease=>{const rows=[];lease.root.updateMatrixWorld(true);lease.root.traverse(o=>{if(o.isSkinnedMesh)rows.push(o);});return rows;};
+ const am=meshes(a),bm=meshes(b),av=new THREE.Vector3(),bv=new THREE.Vector3();
+ assert(am.length===bm.length&&am.length>0,'skin mesh inventory differs');
+ assert(a.skeletonStats.original===b.skeletonStats.original&&a.skeletonStats.unique<=b.skeletonStats.unique,'palette inventory mismatch');
+ assert(new Set(am.map(m=>m.skeleton)).size===a.skeletonStats.unique,'incorrect shared palette count');
+ assert(am.every(m=>!bm.some(n=>n.skeleton===m.skeleton)),'cross-lease palette sharing');
+ let comparedVertices=0;
+ for(let j=0;j<am.length;j++){const x=am[j],y=bm[j];assert(x.bindMatrix.equals(y.bindMatrix)&&x.bindMatrixInverse.equals(y.bindMatrixInverse),'changed bind matrices');const count=x.geometry.getAttribute('position').count;assert(count===y.geometry.getAttribute('position').count,'changed skin vertices');for(let i=0;i<count;i++){x.getVertexPosition(i,av);y.getVertexPosition(i,bv);assert(av.distanceTo(bv)<1e-6,'palette sharing changed skinned vertex');comparedVertices++;}}
+ const paletteEvidence={...a.skeletonStats,meshes:am.length,comparedVertices};
+ console.log('G18_D_SKIN_PALETTES '+JSON.stringify(paletteEvidence));
  a.release();b.release();assert(cache.diagnostics().active===0,'lease leak');
  // Exercise the D visibility boundary separately from the immutable A simulation.
  const poseRoot=new THREE.Group(),hiddenScene=sceneFor(),frameTicks=[],driverTicks=[];
@@ -135,5 +147,5 @@ window.g18Smoke=async({ticks=600}={})=>{
  const {host,scene}=run('warGauntlets',{heroDecorator:createSkinnedHeroDecorator({cache:broken,createDriver:makeDriver,normalize})});
  assert(!host.diagnostics().visual.warrior.skinned.active,'fallback not selected');host.step({autoEngage:true});draw(host,scene);host.dispose();broken.dispose();
  const lease=cache.acquire();cache.dispose();assert(cache.diagnostics().active===1,'active lease lost during close');lease.release();assert(cache.diagnostics().active===0,'deferred disposal leak');
- renderer.dispose();return {results,fallbackResults,terminalResults,webgl2:renderer.capabilities.isWebGL2,scope:'integrated exact A/B/C candidate; technical smoke, not final artistic acceptance'};
+ renderer.dispose();return {results,fallbackResults,terminalResults,paletteEvidence,webgl2:renderer.capabilities.isWebGL2,scope:'integrated exact A/B/C candidate; technical smoke, not final artistic acceptance'};
 };

@@ -33,7 +33,7 @@ export async function profileCost(){
      scene.add(key,new THREE.HemisphereLight(0xdce5ff,0x514236,2.1));
      const opts={weaponId,profile:'g17OpenCrossing',runId:'g18-d-cost-'+weaponId,seed:0};
      const host=createThreeStarterReview(THREE,scene,{...opts,...(reforged?reforgedHostOptions(cache,{grounding}):{})});
-     const control=createG16Run(opts),fx=reforged?createReforgedImpacts(THREE,scene):createFeelImpactAccents(THREE,scene);
+     const control=createG16Run(opts),fx=reforged?createReforgedImpacts(THREE,scene,{deferDraw:true}):createFeelImpactAccents(THREE,scene);
      const phase=grounding?modes:['full'],samples=Object.fromEntries(phase.map(k=>[k,{submit:[],sync:[],calls:[],triangles:[]}]));
      const cpu=[],trace=[];let rendered=0;
      try{
@@ -44,6 +44,7 @@ export async function profileCost(){
        if(i>=120)cpu.push(performance.now()-start);
        same(events,control.step(intent),'event parity '+i);same(snap,control.snapshot(),'snapshot parity '+i);
        if(i%12!==11)continue;
+       fx.flush?.();
        const f=feelFirstCamera(null,snap,camera.aspect,snap.bounds,'default');
        camera.position.set(...f.position);camera.lookAt(...f.target);camera.updateMatrixWorld(true);
        const hero=scene.getObjectByName('g18-skinned-hero'),world=scene.getObjectByName('reforged-crossing-art');
@@ -83,6 +84,6 @@ export async function profileCost(){
     }
    }
   }
-  return {scope:'fixed legal ticks; software WebGL; CPU step+FX and synchronized readPixels wall time, not hardware GPU timings; ablations are not playable quality presets',results};
+  return {scope:'fixed legal ticks; software WebGL; CPU step+receipt processing excludes deferred VFX mesh preparation; synchronized readPixels wall time excludes pre-render flush and is not hardware GPU timing; ablations are not playable quality presets',results};
  }finally{renderer.dispose();cache.dispose();}
 }

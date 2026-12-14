@@ -13,11 +13,15 @@ export function createGrandCrossingSession(THREE,scene,{createRun,rules,warriorS
  const report=createRenaissanceReport(),pauseReasons=new Set();let disposed=false,faulted=false,choice=null,policyChange=null;
  function snapshot(){return run.snapshot();}
  function clear(){choice=policyChange=null;}
- function running(){return !disposed&&!faulted&&pauseReasons.size===0&&snapshot().status==='running';}
+ function activeSnapshot(){
+  if(disposed||faulted||pauseReasons.size)return null;
+  const s=snapshot();
+  return s.status==='running'?s:null;
+ }
  function pause(reason,on){if(disposed)return;if(!['manual','blur','hidden','context'].includes(reason))throw RangeError('Unknown pause reason');if(on)pauseReasons.add(reason);else pauseReasons.delete(reason);clear();run.setPaused(pauseReasons.size>0||faulted);}
- function requestBlessing(id){if(!running()||choice)return false;const s=snapshot();choice=blessingIntent(blessingView(s.g16.blessings,s.tick,true),s.runId,id);return !!choice;}
- function requestPolicy(id){if(!running()||policyChange)return false;const s=snapshot();policyChange=policyIntent(blessingView(s.g16.blessings,s.tick,true),s.runId,id,true);return !!policyChange;}
- function step(input={}){if(!running())return [];const s=snapshot(),offer=s.g16.blessings.offer,pending=choice&&offer?.sequence===choice.sequence&&s.tick<offer.expiresTick?choice:null,policy=policyChange;clear();
+ function requestBlessing(id){const s=activeSnapshot();if(!s||choice)return false;choice=blessingIntent(blessingView(s.g16.blessings,s.tick,true),s.runId,id);return !!choice;}
+ function requestPolicy(id){const s=activeSnapshot();if(!s||policyChange)return false;policyChange=policyIntent(blessingView(s.g16.blessings,s.tick,true),s.runId,id,true);return !!policyChange;}
+ function step(input={}){const s=activeSnapshot();if(!s)return [];const offer=s.g16.blessings.offer,pending=choice&&offer?.sequence===choice.sequence&&s.tick<offer.expiresTick?choice:null,policy=policyChange;clear();
   // Reconstruct allowed host commands explicitly. A still validates all gameplay intent.
   const {movement,autoEngage,purchase,attune,weaponPurchase,specialize}=input;
   try{const events=run.step({movement,autoEngage,purchase,attune,...(expectedWeapon!=='warGauntlets'?{weaponPurchase,specialize}:{}),...(pending?{blessing:pending}:{}),...(policy?{blessingPolicy:policy}:{})}),next=snapshot();if(next.tick!==s.tick+1)throw Error('Unexpected core step');arena.step(next,events);report.consume(next,events);return events;}catch(e){faulted=true;clear();run.setPaused(true);throw e;}

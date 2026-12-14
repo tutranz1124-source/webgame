@@ -41,3 +41,22 @@ test('idle and light VFX do not upload spark buffers; active prefix is restored'
  assert.equal(sparks.count,0);assert.equal(sparks.visible,false);const expired=sparks.instanceMatrix.version;
  fx.update(snapshot(15),[]);fx.setEnabled(false);fx.update(snapshot(16),[]);assert.equal(sparks.instanceMatrix.version,expired);fx.dispose();
 });
+
+test('deferred receipt meshes equal eager final tick without intermediate uploads',()=>{
+ const scenes=[new T.Scene(),new T.Scene()],eager=createReforgedImpacts(T,scenes[0]),deferred=createReforgedImpacts(T,scenes[1],{deferDraw:true});
+ const roots=scenes.map(s=>s.getObjectByName('g18-d-receipt-vfx')),sparks=roots.map(r=>r.children.find(o=>o.isInstancedMesh));
+ const snap=tick=>({runId:'deferred',tick,status:'running'});
+ const hit=(tick,eventId)=>({runId:'deferred',tick,eventId,kind:'contact',result:'hit',hpDamage:1,sourceId:0,targetId:1,attackId:eventId,windowId:0,definitionId:'gauntletStraight',targetPosition:{x:2,y:3},direction:{x:1,y:0}});
+ const update=(tick,events)=>{eager.update(snap(tick),events);deferred.update(snap(tick),events);assert.deepEqual(deferred.diagnostics(),eager.diagnostics());};
+ update(0,[]);const initial=sparks[1].instanceMatrix.version;
+ update(1,[hit(1,1)]);update(2,[hit(2,2)]);update(3,[]);
+ assert.equal(sparks[1].instanceMatrix.version,initial);assert.equal(roots[1].visible,false);
+ deferred.flush();assert.equal(sparks[1].instanceMatrix.version,initial+1);assert.equal(sparks[1].count,sparks[0].count);
+ for(const [attr,stride] of [['instanceMatrix',16],['instanceColor',3]])assert.deepEqual(sparks[1][attr].array.slice(0,sparks[1].count*stride),sparks[0][attr].array.slice(0,sparks[0].count*stride));
+ for(let i=1;i<roots[0].children.length;i++){const a=roots[0].children[i],b=roots[1].children[i];assert.equal(a.visible,b.visible);if(a.visible){assert.deepEqual(a.position.toArray(),b.position.toArray());assert.deepEqual(a.scale.toArray(),b.scale.toArray());assert.equal(a.material.opacity,b.material.opacity);}}
+ deferred.flush();assert.equal(sparks[1].instanceMatrix.version,initial+1);
+ assert.throws(()=>deferred.update(snap(4),[hit(4,4)]),/gap/);assert.deepEqual(deferred.diagnostics(),eager.diagnostics());
+ for(const fx of [eager,deferred])fx.setQuality('light');deferred.flush();assert.equal(sparks[1].count,0);assert.equal(sparks[1].instanceMatrix.version,initial+1);
+ for(const fx of [eager,deferred])fx.setEnabled(false);deferred.flush();assert.equal(roots[1].visible,false);assert.deepEqual(deferred.diagnostics(),eager.diagnostics());
+ for(const fx of [eager,deferred])fx.dispose();assert.ok(scenes.every(s=>s.children.length===0));
+});
