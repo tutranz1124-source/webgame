@@ -1,0 +1,25 @@
+// D-only visual adapter. B provides driver; C provides normalization.
+ // Existing procedural presentation still owns pose rows/fatal fallback and authoritative projection.
+import * as THREE from 'three';
+export function createSkinnedHeroDecorator({cache,createDriver,normalize}){
+ if(typeof createDriver!=='function'||typeof normalize!=='function')throw TypeError('Explicit animation and normalization adapters required');
+ return (fallback,scene)=>{
+  let lease=null,driver=null,failed=null,disposed=false,active=false;
+  const group=new THREE.Group();group.name='g18-skinned-hero';
+  function drop(error){failed=String(error?.message??error);active=false;group.visible=false;try{driver?.dispose?.();}catch{}finally{driver=null;lease?.release();lease=null;}}
+  try{lease=cache.acquire();normalize(lease.root,fallback.root);group.add(lease.root);group.visible=false;scene.add(group);driver=createDriver(lease);if(typeof driver?.step!=='function')throw Error('Missing skeletal pose driver');}
+  catch(e){drop(e);}
+  function step(s,reaction){
+   if(disposed)return;
+   fallback.step(s,reaction);
+   const visible=fallback.root.visible;
+   if(!lease||s.status!=='running'||!visible){group.visible=false;active=false;return;}
+   try{
+    group.position.copy(fallback.root.position);group.quaternion.copy(fallback.root.quaternion);
+    driver.step({snapshot:s,pose:fallback.poseRows()[0]?.frame??null,reaction});
+    group.visible=true;active=true;fallback.root.visible=false;
+   }catch(e){drop(e);fallback.root.visible=visible;}
+  }
+  return {...fallback,get root(){return active?group:fallback.root;},step,reset(){fallback.reset();group.visible=false;active=false;try{driver?.reset?.();}catch(e){drop(e);}},dispose(){if(disposed)return;disposed=true;drop('disposed');group.removeFromParent();fallback.dispose();},diagnostics:()=>({...fallback.diagnostics(),skinned:{active,failed,driver:driver?.diagnostics?.()??null}})};
+ };
+}
