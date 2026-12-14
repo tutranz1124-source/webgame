@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Guardian actual finale rig</title><style>body{margin:0;background:#171d25}canvas{display:block}</style></head><body><script type="module">
+import * as THREE from 'three';
+import {createBridgeboundStoneback} from './bridgebound-stoneback-model.mjs';
+import {replayGuardianRig} from './bridgebound-guardian-rig-replay.mjs';
+const reduced=new URLSearchParams(location.search).get('reduced')==='1',rows=new Map();
+replayGuardianRig({reduced,profile:'guardianPatternPractice'},x=>{
+ const {guardian:g,out,snapshot:s,victory,corpse}=x;
+ if(g?.attack?.phase==='windup'){const r=out.active.find(r=>r.actorId===g.id),key=g.attack.guardianPattern;if(r&&!rows.has(key))rows.set(key,{row:r,kind:'active',tick:s.tick,actorId:g.id,root:r.pose.root,yaw:r.pose.yaw});}
+ if(victory){for(const age of [0,12,27,54,83]){const d=x.sampleDeath(corpse,age);rows.set('death-'+age,{row:d,kind:'death',tick:s.tick,actorId:corpse.actorId,eventId:corpse.eventId,killEventId:corpse.terminalEventId,root:[d.position.x,0,d.position.y],yaw:d.yaw});}}
+});
+if(rows.size!==7)throw Error('Missing actual Guardian samples '+[...rows.keys()]);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x171d25);
+const model=createBridgeboundStoneback(THREE);scene.add(model.root);
+const floorGeo=new THREE.PlaneGeometry(200,200),floorMat=new THREE.MeshStandardMaterial({color:0x72777d,roughness:.94}),floor=new THREE.Mesh(floorGeo,floorMat);floor.rotation.x=-Math.PI/2;scene.add(floor);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(37,980/700,1,1400),key=new THREE.DirectionalLight(0xffe0b5,2.5),fill=new THREE.DirectionalLight(0x9bbddd,1.4);scene.add(new THREE.HemisphereLight(0xd2ddeb,0x807770,2),key,fill);
+window.drawGuardian=name=>{const x=rows.get(name);if(!x)throw Error('Unknown sample');const ok=x.kind==='active'?model.updateReaction(x.row.pose,x.row.stance,x.row.reaction):model.updateDeath(x.row);if(!ok||!model.root.visible)throw Error('Rejected actual Guardian sample');
+const [px,,pz]=x.root,yaw=x.yaw+.65;floor.position.set(px,0,pz);camera.position.set(px+Math.sin(yaw)*130,75,pz+Math.cos(yaw)*130);camera.lookAt(px,16,pz);key.position.set(px+60,100,pz+80);fill.position.set(px-80,50,pz-60);scene.updateMatrixWorld(true);renderer.render(scene,camera);
+return {name,tick:x.tick,actorId:x.actorId,eventId:x.eventId??null,killEventId:x.killEventId??null,reduced,fade:x.row.deathFade??0,minY:new THREE.Box3().setFromObject(model.root,true).min.y,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,canvas:renderer.domElement.toDataURL('image/png')};};
+window.drawGuardian('heavy');document.body.dataset.ready='true';window.addEventListener('pagehide',()=>{model.dispose();floorGeo.dispose();floorMat.dispose();renderer.dispose();},{once:true});
+</script></body></html>
