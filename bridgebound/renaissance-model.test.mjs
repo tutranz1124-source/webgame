@@ -1,0 +1,12 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {renaissanceCamera,tacticalMarkers} from './renaissance-camera.mjs';
+import {blessingView,blessingIntent,createRenaissanceReport} from './renaissance-model.mjs';
+const bounds={minX:360,maxX:840,minZ:500,maxZ:700};
+const snap=(tick,x=600,y=600)=>({runId:'r',tick,bounds,status:'running',player:{position:{x,y},hp:100},creatures:[],xp:0,kills:0,earnedSkillPoints:0});
+test('camera handles wider bounds, edges, portrait, replay and resize',()=>{
+ for(const aspect of [.55,1,2])for(const [x,y] of [[360,500],[840,700],[600,600]]){const s=snap(0,x,y),f=renaissanceCamera(null,s,aspect,bounds);assert.ok(f.distance<=310);assert.deepEqual(renaissanceCamera(f,s,aspect,bounds),f);assert.ok(f.target[0]>=360&&f.target[0]<=840&&f.target[2]>=500&&f.target[2]<=700);assert.ok(f.position.every(Number.isFinite));}
+ const s=snap(1,602,600),f=renaissanceCamera(renaissanceCamera(null,snap(0),1,bounds),s,1,bounds);assert.ok(Math.abs(f.target[0]-602)<=22);assert.equal(renaissanceCamera(f,s,.55,bounds).aspect,.55);
+ const m=tacticalMarkers({...snap(0,360,700),creatures:[{id:1,state:'active',position:{x:840,y:500}},{id:2,state:'queued',position:{x:0,y:0}}]});assert.deepEqual(m,{hero:{x:0,y:1},actors:[{id:1,active:true,x:1,y:0}]});
+});
+test('blessing view does not invent timer, choices or rewards',()=>{assert.equal(blessingView(null,0,true).available,false);const v={policy:'manual',nextTick:3000,offer:{token:'o',expiryTick:1740,choices:[{id:'vitality',label:'Heal'}]}};const a=blessingView(v,1500,true);assert.equal(a.nextTicks,1500);assert.deepEqual(blessingIntent(a,'r','vitality'),{runId:'r',token:'o',choice:'vitality'});assert.equal(blessingIntent(a,'r','fury'),null);assert.equal(blessingView(v,1740,true).canChoose,false);assert.equal(blessingView(v,1500,false).canChoose,false);});
+test('report accepts exactly once, rejects gaps and counts only actual receipts',()=>{const m=createRenaissanceReport();m.reset(snap(0));const e={kind:'contact',runId:'r',tick:1,eventId:1,targetId:0,sourceId:1,hpDamage:5,guardMitigation:2};const s={...snap(1),earnedSkillPoints:1,player:{...snap(1).player,hp:95}};m.consume(s,[e]);m.consume(s,[e]);assert.equal(m.read().damageIn,5);assert.equal(m.read().mitigated,2);assert.equal(m.read().firstPointTick,1);assert.throws(()=>m.consume(snap(2),[{...e,tick:2,eventId:3}]));assert.equal(m.read().cursor,1);m.reset({...snap(0),runId:'retry'});assert.equal(m.read().damageIn,0);});
