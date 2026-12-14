@@ -25,6 +25,7 @@ export function createRenaissanceReport(){
   if(s.tick!==data.tick+1)throw Error('Report tick gap');
   let cursor=data.cursor;for(const e of events)if(e.runId!==s.runId||e.tick!==s.tick||e.eventId!==++cursor)throw Error('Report receipt gap');
   for(const e of events){
+   if(e.kind==='g21HazardDamage'){data.contactsIn++;data.damageIn+=e.hpDamage;data.totalMitigated+=e.mitigatedDamage;data.mitigated+=e.g21BraceMitigation;data.lastHit={tick:s.tick,amount:e.hpDamage,eventId:e.eventId,defense:null};}
    if(e.kind==='contact'&&e.hpDamage>0){if(e.sourceId===0){data.contactsOut++;data.damageOut+=e.hpDamage;}if(e.targetId===0){data.contactsIn++;data.damageIn+=e.hpDamage;data.lastHit={tick:s.tick,amount:e.hpDamage,eventId:e.eventId,defense:g16DefenseReceipt(e)};}}
    if(e.kind==='contact'&&e.targetId===0){data.mitigated+=(e.guardMitigation??0)+(e.earthMitigation??0);data.totalMitigated+=(g16DefenseReceipt(e)?.total??((e.guardMitigation??0)+(e.earthMitigation??0)));}
    if(e.kind==='skillPurchased'||e.kind==='weaponSkillPurchased')data.purchases++;
