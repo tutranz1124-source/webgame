@@ -21,7 +21,7 @@ jobs:
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD:bridgebound/g16-pins/a/src/core/bridgebound.ts)" = a4c253bb47a82c55fda479ebffecc2bb125647539f4480a0455a57a8ec464848
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = 2678f8a0cdc31e2dd39dedc0461a18b4c20c941dcd30f3811578973594d99dec
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = d31828f753afd3938f22050624af56116be5007c0dd26b842406e0b23060d47b
           test "$(git rev-parse HEAD:bridgebound/world-pins/g18-reforged-crossing.mjs)" = 06111594d633c645098b4650f8946b5217d5bd62cc166988d016cd6b630c19d3
       - uses: actions/setup-node@v4
         with:
@@ -43,7 +43,8 @@ jobs:
       - run: node --experimental-strip-types scripts/g18-user-feel-core.mjs
       - run: npx vite build --config vite.g18.config.mjs
       - run: node scripts/g18-d-build-check.mjs
-      - run: npx playwright install --with-deps chromium
+      - id: browser_setup
+        run: npx playwright install --with-deps chromium
       - run: node scripts/g18-user-feel-browser.mjs
       - uses: actions/upload-artifact@v4
         with:
@@ -59,7 +60,8 @@ jobs:
           path: g18-polish-evidence/
           if-no-files-found: warn
           retention-days: 7
-      - name: Reuse exact C contact projection probe (matched 95% classic vs polished)
+      - name: Reuse exact C contact projection probe (matched 60% classic vs polished)
+        if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -76,19 +78,20 @@ jobs:
               return s.replace(a,b)
           p=Path('bridgebound/g18-c-hero-scale-review.mjs')
           s=p.read_text()
-          s=rep(s,'async(bodyScale=1)=>','async(bodyScale=.95,polish=false)=>')
-          s=rep(s,'[1,.9].includes(bodyScale)','bodyScale===.95')
+          s=rep(s,'async(bodyScale=1)=>','async(bodyScale=.60,polish=false)=>')
+          s=rep(s,'[1,.9].includes(bodyScale)','bodyScale===.60')
           s=rep(s,'seed:0};','seed:0,playtestFeel:true};')
           s=rep(s,'{heroScale:bodyScale}','{heroScale:bodyScale,polish}')
           s=rep(s,'contacts.length===94','contacts.length>=70')
-          s=rep(s,'const positive=events.filter','assert(Math.abs(d.driver.headScale-(polish?.82:1))<1e-8,"head scale drift");\n     const positive=events.filter')
+          s=rep(s,'const positive=events.filter','assert(Math.abs(d.driver.headScale-(polish ? .70 : 1))<1e-8,"head scale drift");\n     const positive=events.filter')
           p.write_text(s)
           p=Path('scripts/g18-c-hero-scale-review.mjs')
           s=p.read_text()
           s=rep(s,'for(const scale of [1,.9])','for(const polish of [false,true])')
-          s=rep(s,'page.evaluate(s=>window.g18CContact(s),scale)','page.evaluate(p=>window.g18CContact(.95,p),polish)')
+          s=rep(s,'page.evaluate(s=>window.g18CContact(s),scale)','page.evaluate(p=>window.g18CContact(.60,p),polish)')
           s=rep(s,"scale===1?'control':'smaller'","polish?'polished':'control'")
           s=rep(s,'b.bodyHeight/a.bodyHeight-.9','b.bodyHeight/a.bodyHeight-1')
+          s=rep(s,"smaller hero rejected by contact, grounding or grip gate","matched 60% polish rejected by contact, grounding or grip gate")
           p.write_text(s)
           PY
           node --check bridgebound/g18-c-hero-scale-review.mjs

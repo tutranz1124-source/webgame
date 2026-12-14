@@ -17,7 +17,7 @@ try{
    await page.locator('#starter').selectOption(weapon);await page.locator('#start').click({timeout:30000});
    await page.waitForFunction(()=>{try{const s=JSON.parse(document.querySelector('#telemetry').textContent);return s.visual.warrior.skinned.active&&s.recentReceipts.some(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0);}catch{return false;}},{},{timeout:60000});
    const read=()=>page.evaluate(()=>JSON.parse(document.querySelector('#telemetry').textContent));
-   const s=await read();assert.equal(s.weaponId,weapon);assert.equal(s.visual.warrior.skinned.visualScale,.95);assert.ok(Math.abs(s.visual.warrior.skinned.driver.headScale-.82)<1e-8);assert.equal(errors.length,0,errors.join('\n'));
+   const s=await read();assert.equal(s.weaponId,weapon);assert.equal(s.visual.warrior.skinned.visualScale,.60);assert.ok(Math.abs(s.visual.warrior.skinned.driver.headScale-.70)<1e-8);assert.equal(errors.length,0,errors.join('\n'));
    assert((await page.locator('#deck-profile').textContent()).includes('Tuned playtest'));
    await page.waitForFunction(()=>[...document.querySelectorAll('.damage-number')].some(e=>!e.hidden&&e.dataset.incoming==='false'&&Number(e.textContent)>0),{},{timeout:60000});
    await page.screenshot({path:'g18-polish-evidence/'+weapon+'-combat.png'});
@@ -28,11 +28,11 @@ try{
    await page.locator('#resume-menu').click();
    await page.waitForFunction(t=>JSON.parse(document.querySelector('#telemetry').textContent).tick>t,menuTick,{timeout:30000});
    await page.locator('#pause').click();const stopped=await read();await page.waitForTimeout(400);assert.equal((await read()).tick,stopped.tick);
-   await page.locator('#setup > summary').click();await page.locator('#camera-mode').selectOption('wide');const wide=await read();assert.equal(wide.tick,stopped.tick);assert.equal(wide.camera.mode,'wide');assert.ok(wide.camera.distance>stopped.camera.distance);assert.equal(wide.visual.warrior.skinned.visualScale,.95);
+   await page.locator('#setup > summary').click();await page.locator('#camera-mode').selectOption('wide');const wide=await read();assert.equal(wide.tick,stopped.tick);assert.equal(wide.camera.mode,'wide');assert.ok(wide.camera.distance>stopped.camera.distance);assert.equal(wide.visual.warrior.skinned.visualScale,.60);
    assert.equal(await page.locator('#resume-menu').textContent(),'Close menu');
    await page.locator('#setup > summary').click();await page.waitForTimeout(200);assert.equal((await read()).tick,stopped.tick);
    await page.screenshot({path:'g18-polish-evidence/'+weapon+'-desktop.png'});
-   results.push({weapon,tick:s.tick,scale:s.visual.warrior.skinned.visualScale,pausedTick:stopped.tick,wideDistance:wide.camera.distance});
+   results.push({weapon,tick:s.tick,scale:s.visual.warrior.skinned.visualScale,headScale:s.visual.warrior.skinned.driver.headScale,pausedTick:stopped.tick,wideDistance:wide.camera.distance});
   }finally{await page.close();}
  }
  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true}); 
@@ -42,6 +42,9 @@ try{
   await inside('#arena');await inside('#setup');
   await mobile.locator('#auto').uncheck();await mobile.locator('#start').click({timeout:30000});
   await mobile.waitForFunction(()=>{try{return JSON.parse(document.querySelector('#telemetry').textContent).visual.warrior.skinned.active;}catch{return false;}},{},{timeout:30000});
+  const mobileKnight=await mobile.evaluate(()=>JSON.parse(document.querySelector('#telemetry').textContent).visual.warrior.skinned);
+  assert.equal(mobileKnight.visualScale,.60);
+  assert.ok(Math.abs(mobileKnight.driver.headScale-.70)<1e-8);
   for(const selector of ['#arena','.combat-hud','.controls','.movement','.tray','#setup'])await inside(selector);
   const move=mobile.locator('[data-move="ArrowRight"]'),b=await move.boundingBox();
   // A held pointer exercises the same input path as touch movement; inspect two live stride samples.

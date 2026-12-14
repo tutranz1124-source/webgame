@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 export function createSkinnedHeroDecorator({cache,createDriver,normalize,createFrame=null,reduced=false,heroScale=1}){
  if(typeof createDriver!=='function'||typeof normalize!=='function')throw TypeError('Explicit animation and normalization adapters required');
- if(!Number.isFinite(heroScale)||heroScale<.8||heroScale>1.2)throw RangeError('Invalid visual hero scale');
+ if(heroScale!==.60&&(!Number.isFinite(heroScale)||heroScale<.8||heroScale>1.2))throw RangeError('Invalid visual hero scale');
  return (fallback,scene)=>{
   let lease=null,driver=null,art=null,frame=null,failed=null,disposed=false,active=false,terminalFrame=null;
   const group=new THREE.Group();group.name='g18-skinned-hero';group.scale.setScalar(heroScale);

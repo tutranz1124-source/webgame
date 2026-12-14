@@ -137,7 +137,15 @@ function createSoleSupport(root){
 // The coarse extremal-point proxy is not a collision or damage calculation.
 function createScaleContactAssist(root,polish=false){
  const parent=root.parent;
- if(parent?.name!=='g18-skinned-hero'||!parent.scale.toArray().every(x=>Math.abs(x-.95)<1e-6||(polish&&Math.abs(x-.93)<1e-6)))return null;
+ if(parent?.name!=='g18-skinned-hero')return null;
+ const {x:visualScale,y,z}=parent.scale;
+ const isScale=value=>Math.abs(visualScale-value)<1e-6&&Math.abs(y-value)<1e-6&&Math.abs(z-value)<1e-6;
+ const compactPolish=polish&&isScale(.60);
+ if(!compactPolish&&!isScale(.95)&&!(polish&&isScale(.93)))return null;
+ // Keep the approved larger-scale poses on their existing bounds. At 60%,
+ // recover projection through visual joint rotation within the same contact pulse.
+ const assistT=compactPolish?clamp((1-visualScale)/.4):0;
+ const armLimit=.18+.16*assistT,torsoLimit=.16+.14*assistT;
  const clean=n=>n.toLowerCase().replace(/[^a-z0-9]/g,'');
  const arms=[],v=new Vector3(),m=new Matrix4(),inv=new Matrix4(),pivot=new Vector3(),target=new Vector3(),from=new Vector3(),to=new Vector3(),q=new Quaternion(),parentQ=new Quaternion(),localQ=new Quaternion(),identity=new Quaternion();
  const directions=[new Vector3(1,0,0),new Vector3(-1,0,0),new Vector3(0,1,0),new Vector3(0,-1,0),new Vector3(0,0,1),new Vector3(0,0,-1)];
@@ -212,7 +220,7 @@ function createScaleContactAssist(root,polish=false){
   if(receipt)anchor={key,position:receipt.targetPosition};
   const p=anchor?.key===key&&offset>=0?anchor.position:frame.actors.find(a=>a.id===attack.targetId&&a.state==='active')?.position;
   if(!p||![p.x,p.y].every(Number.isFinite))return null;
-  const hand=receipt?.hand??window.hand??null,pulse=smooth(1-Math.abs(offset)/6),limit=.18*pulse;
+  const hand=receipt?.hand??window.hand??null,pulse=smooth(1-Math.abs(offset)/6),limit=armLimit*pulse;
   parent.updateWorldMatrix(true,false);root.updateMatrixWorld(true);
   const selected=[],eligible=arms.filter(a=>(hand!=='left'&&hand!=='right')||a.side===hand);
   // Lean forward through the upper torso rather than extending a weapon or
@@ -228,7 +236,7 @@ function createScaleContactAssist(root,polish=false){
     const leanError=rotation=>{let e=Infinity;for(const a of eligible)e=Math.min(e,projectedError(a,rotation,leanTarget));return e;};
     const baseline=leanError(identity);let error=baseline,angle=0;
     for(const fraction of [.25,.5,.75,1]){
-     const candidate=.16*pulse*fraction;leanQ.setFromAxisAngle(leanAxis,candidate);
+     const candidate=torsoLimit*pulse*fraction;leanQ.setFromAxisAngle(leanAxis,candidate);
      const e=leanError(leanQ);if(e<error-1e-6){error=e;angle=candidate;bestLean.copy(leanQ);}
     }
     if(angle>0){rotateWorld(torso,bestLean);root.updateMatrixWorld(true);selected.push({side:'torso',angle,before:Math.sqrt(baseline),after:Math.sqrt(error)});}
@@ -282,7 +290,7 @@ export function createReforgedKnightDriver(lease,{grounding=true,polish=false}={
  const head=headBones[0],sampledHeadScale=new Vector3();
  let headAdjusted=false;
  function restoreHead(){if(headAdjusted){head.scale.copy(sampledHeadScale);headAdjusted=false;}}
- function samplePose(){restoreHead();mixer.update(0);if(head){sampledHeadScale.copy(head.scale);head.scale.multiplyScalar(.82);headAdjusted=true;}root.updateMatrixWorld(true);}
+ function samplePose(){restoreHead();mixer.update(0);if(head){sampledHeadScale.copy(head.scale);head.scale.multiplyScalar(.70);headAdjusted=true;}root.updateMatrixWorld(true);}
  const actions=new Map(),owned=new Map();
  for(const name of new Set(Object.values(clips))){
   const original=source.get(name);
