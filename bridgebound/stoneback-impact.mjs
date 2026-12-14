@@ -9,7 +9,7 @@ export function createStonebackImpact(THREE,scene,{reduced=false}={}){
  function reset(){runId=null;cursor=0;tick=-1;rows=[];accepted=0;for(const m of slots)m.visible=false;}
  function update(s,events){
   if(disposed)throw Error('Heavy impact disposed');
-  if(s.runId!==runId){reset();runId=s.runId;}
+  if(s.runId!==runId){reset();runId=s.runId;if(s.checkpointRestored&&events.length===0)tick=s.tick-1;}
   if(s.tick<tick||s.tick>tick+1)throw Error('Heavy impact tick gap');
   for(const e of events){
    if(e.eventId<=cursor)continue;
