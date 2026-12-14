@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>BRIDGEBOUND actual arsenal combat rig</title><style>body{margin:0;background:#171d25}canvas{display:block}</style></head><body><script type="module">
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {createBridgeboundEquipmentBank} from './bridgebound-equipment-bank.mjs';
+import {ARSENAL_ART_IDS} from './bridgebound-arsenal-art.mjs';
+import {createArsenalCombatRig} from './bridgebound-arsenal-combat-rig.mjs';
+import {replayArsenalCombat} from './bridgebound-arsenal-combat-replay.mjs';
+const params=new URLSearchParams(location.search),id=params.get('weapon')??'warGauntlets',reduced=params.get('reduced')==='1';
+if(!ARSENAL_ART_IDS.includes(id))throw Error('Unknown weapon');
+let windup=null,contact=null,previous=null;
+replayArsenalCombat({id,reduced},x=>{
+ if(x.frame.phase==='windup')previous=x;
+ if(x.events.some(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0)&&previous?.frame.attackId===x.frame.attackId){windup=previous;contact=x;return false;}
+});
+if(!windup||!contact)throw Error('Missing actual contact and anticipation');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x171d25);
+const bank=createBridgeboundEquipmentBank(THREE,mergeGeometries,{profile:'abyssForged'}),rig=createArsenalCombatRig(THREE,mergeGeometries,{id,equipmentBank:bank});scene.add(rig.root);
+const geo=new THREE.PlaneGeometry(240,240),mat=new THREE.MeshStandardMaterial({color:0x656d75,roughness:.94}),floor=new THREE.Mesh(geo,mat);floor.rotation.x=-Math.PI/2;scene.add(floor);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(38,980/700,1,1200),key=new THREE.DirectionalLight(0xffe0b5,2.8),fill=new THREE.DirectionalLight(0x94baff,1.6);scene.add(new THREE.HemisphereLight(0xdce5ff,0x514236,2.1),key,fill);
+window.drawArsenalCombat=stage=>{
+ const x=stage==='windup'?windup:stage==='contact'?contact:null;if(!x)throw Error('Unknown stage');
+ const f=x.frame,r=rig.update(f);if(!r.ok)throw Error(r.reason);
+ const [px,,pz]=f.root,yaw=f.heading+.8;floor.position.set(px,0,pz);
+ camera.position.set(px+Math.sin(yaw)*185,100,pz+Math.cos(yaw)*185);camera.lookAt(px,36,pz);key.position.set(px+60,100,pz+80);fill.position.set(px-80,50,pz-60);renderer.render(scene,camera);
+ return {id,reduced,stage,tick:x.snapshot.tick,attackId:f.attackId,windowId:f.windowId,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,canvas:renderer.domElement.toDataURL('image/png')};
+};
+window.drawArsenalCombat('windup');document.body.dataset.ready='true';window.addEventListener('pagehide',()=>{rig.dispose();bank.dispose();geo.dispose();mat.dispose();renderer.dispose();},{once:true});
+</script></body></html>
