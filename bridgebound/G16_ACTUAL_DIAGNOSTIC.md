@@ -18,3 +18,6 @@ Three-starter native 11/11 and live WebGL passed on exact b626564 review. New we
 
 ## Terminal experience and browser evidence
 Native weapon-specific fatal lifecycle passed 13/13, natural idle defeat tick4610 on dual and claws, exact fatal receipt398 and age72 floor0. End card now shows actual run result, elapsed active time, kills and XP, disables terminal blessing choices, retries through same cleanup boundary; selected specialization is labelled. JSON export includes weapon identity, actual earned skills/specialization and terminal presentation receipt. New real browser defeat/retry/export gates for dual desktop and claws portrait, with no accelerated or injected gameplay. New screenshots and report artifacts pending CI. No release or aesthetic/device performance claim.
+
+## Continuous gait isolated branch
+Exact two B8f0597f runtime blobs replace compact pin only in this review branch, default remains compact; continuous is explicit next-run opt-in. Native paired actual 300s hybrid movement on three available starters seed7 survival, compare core/events and observe solved endpoint max step and clamps separately from B foot-state metrics. Existing dual/claws browser earned runs opt in, gauntlet control unchanged. No claim C geometry or visual acceptance. This branch is separate from Guardian terminal correction.
