@@ -10,7 +10,7 @@ const profiles=Object.freeze({
 });
 
 function stoneTextures(profile,own){
- const n=profile.resolution,data=new Uint8Array(n*n*4),relief=profile.bump?new Uint8Array(n*n*4):null;
+ const n=profile.resolution,data=new Uint8Array(n*n*4),relief=profile.bump?new Uint8Array(n*n):null;
  let seed=0x18c0ffee;
  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
  // Periodic lattice avoids a hard discontinuity at repeated UV boundaries.
@@ -22,10 +22,11 @@ function stoneTextures(profile,own){
   const i=(y*n+x)*4,g=grain(x,y),fine=random(),pit=fine<.025?8:0;
   const c=Math.round(214+g*23+fine*5-pit);
   data[i]=c;data[i+1]=Math.max(0,c-2);data[i+2]=Math.max(0,c-4);data[i+3]=255;
-  if(relief){const h=Math.round(118+g*38+fine*6-pit);relief[i]=relief[i+1]=relief[i+2]=h;relief[i+3]=255;}
+  if(relief)relief[y*n+x]=Math.round(118+g*38+fine*6-pit);
  }
- function texture(bytes,colorSpace){const t=own(new THREE.DataTexture(bytes,n,n,THREE.RGBAFormat));t.colorSpace=colorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return t;}
- return {map:texture(data,THREE.SRGBColorSpace),bumpMap:relief?texture(relief,THREE.NoColorSpace):null,bytes:data.byteLength+(relief?.byteLength??0)};
+ function texture(bytes,colorSpace,format=THREE.RGBAFormat){const t=own(new THREE.DataTexture(bytes,n,n,format));t.colorSpace=colorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return t;}
+ return {map:texture(data,THREE.SRGBColorSpace),// Three r180 bump shader samples only .x; retain the same height in R8.
+ bumpMap:relief?texture(relief,THREE.NoColorSpace,THREE.RedFormat):null,bytes:data.byteLength+(relief?.byteLength??0)};
 }
 
 export function createReforgedCrossing(scene,bounds,anchors,{quality='medium'}={}){
@@ -101,13 +102,22 @@ export function createReforgedCrossing(scene,bounds,anchors,{quality='medium'}={
    }
   }
   const box=own(new THREE.BoxGeometry(1,1,1)),tmp=new THREE.Object3D();
+  // Same opaque material properties, original linear colors and matrix order.
+  // Consolidate the three exterior batches without dropping any architecture.
+  const palette={stone:0x4c5459,trim:0x84745d,ruin:0x303b45};
+  const count=Object.values(groups).reduce((n,rows)=>n+rows.length,0);
+  const mat=own(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.95}));
+  const mesh=own(new THREE.InstancedMesh(box,mat,count));mesh.name='reforged-architecture';
+  const color=new THREE.Color();let index=0;
   for(const [part,rows] of Object.entries(groups)){
-   if(!rows.length)continue;
-   const mat=own(new THREE.MeshStandardMaterial({color:{stone:0x4c5459,trim:0x84745d,ruin:0x303b45}[part],roughness:.95}));
-   const mesh=own(new THREE.InstancedMesh(box,mat,rows.length));mesh.name='reforged-'+part;
-   rows.forEach((r,i)=>{tmp.position.set(r.x,r.y,r.z);tmp.rotation.set(0,0,r.rotation);tmp.scale.set(r.w,r.h,r.d);tmp.updateMatrix();mesh.setMatrixAt(i,tmp.matrix);});
-   mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingBox();mesh.computeBoundingSphere();group.add(mesh);
+   color.setHex(palette[part]);
+   for(const r of rows){
+    tmp.position.set(r.x,r.y,r.z);tmp.rotation.set(0,0,r.rotation);tmp.scale.set(r.w,r.h,r.d);tmp.updateMatrix();
+    mesh.setMatrixAt(index,tmp.matrix);mesh.setColorAt(index,color);index++;
+   }
   }
+  mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;
+  mesh.computeBoundingBox();mesh.computeBoundingSphere();group.add(mesh);
   scene.add(group);return Object.freeze({group,base,layout:base.layout,dispose,diagnostics:()=>({area:base.layout.area,anchors:base.layout.entries.length,additionalInstances:Object.values(groups).reduce((n,g)=>n+g.length,0),additionalDrawCalls:group.children.length,textureBytes:textures.bytes,textureResolution:profile.resolution,bump:profile.bump,archBlocks,pavingCells,jointCells,quality,disposed})});
  }catch(e){dispose();throw e;}
 }
