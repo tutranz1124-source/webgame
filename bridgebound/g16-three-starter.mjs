@@ -25,7 +25,7 @@ export function createThreeStarterReview(THREE,scene,{weaponId='warGauntlets',pr
    if(!q||!rig.update(q.frame).ok)throw Error('Rejected arsenal frame '+weaponId+' '+s.tick);prior={...p};frame=q;frames++;clamps+=q.frame.unreachable??0;
    if(q.frame.phase==='contact'){contacts++;second+=Number(q.frame.windowId===1);}
   },dispose(){if(!disposed){disposed=true;rig.dispose();}},// Frozen last accepted actual solved pose, consumed by the existing fatal receipt adapter.
-  poseRows:()=>frame?[{actorId:0,frame:frame.frame}]:[],diagnostics:()=>({weaponId,frames,contactFrames:contacts,secondWindows:second,legClamps:clamps,visible:rig.root.visible,heroFatalSupported:true,attackId:frame?.frame.attackId??null})};
+  poseRows:()=>frame?[{actorId:0,frame:frame.frame}]:[],diagnostics:()=>({weaponId,frames,contactFrames:contacts,secondWindows:second,legClamps:clamps,visible:rig.root.visible,heroFatalSupported:true,phase:frame?.frame.phase??null,windowId:frame?.frame.windowId??null,attackId:frame?.frame.attackId??null})};
  };
  const heroFatalFactory=id=>{if(id!==weaponId)throw Error('Fatal weapon identity mismatch');const rig=createArsenalCombatRig(THREE,mergeGeometries,{id});return {root:rig.root,update:frame=>rig.update(frame).ok,dispose:()=>rig.dispose()};};
  return createG16Diagnostic(THREE,scene,{...options,weaponId,profile,heroFactory,heroFatalFactory});
