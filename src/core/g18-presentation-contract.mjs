@@ -6,7 +6,20 @@ const unit=p=>{const n=Math.hypot(p.x,p.y);return n>1e-9?point({x:p.x/n,y:p.y/n}
 const clamp01=x=>Math.max(0,Math.min(1,x));
 const clone=value=>structuredClone(value);
 const freezeDeep=value=>{if(value&&typeof value==='object'&&!Object.isFrozen(value)){for(const v of Object.values(value))freezeDeep(v);Object.freeze(value);}return value;};
-function attackFrame(a,tick){
+// Reuse only detached frozen plain-data values from the preceding frame.
+// No global cache or source-object identity assumption: snapshot() recreates anchors and windows.
+function sameData(a,b){
+ if(Object.is(a,b))return true;
+ if(!a||!b||typeof a!=='object'||typeof b!=='object')return false;
+ const arrays=Array.isArray(a);
+ if(arrays!==Array.isArray(b))return false;
+ if(arrays&&a.length!==b.length)return false;
+ if(!arrays&&(Object.getPrototypeOf(a)!==Object.prototype||Object.getPrototypeOf(b)!==Object.prototype))return false;
+ const keys=Object.keys(a);
+ return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&sameData(a[k],b[k]));
+}
+const retained=(previous,value)=>previous&&Object.isFrozen(previous)&&sameData(previous,value)?previous:clone(value);
+function attackFrame(a,tick,previous){
  if(!a)return null;
  const w=a.windows.find(w=>w.windowId===a.windowId);
  if(!w||w.tick!==a.contactTick||a.endTick<=a.startTick||tick<a.startTick)throw new RangeError('Invalid authoritative attack window');
@@ -14,12 +27,12 @@ function attackFrame(a,tick){
  const phaseProgress=a.phase==='contact'?1:a.phase==='windup'?clamp01(phaseElapsedTicks/Math.max(1,a.contactTick-a.phaseStartTick)):a.phase==='recovery'?clamp01(phaseElapsedTicks/Math.max(1,a.endTick-a.phaseStartTick)):null;
  return freezeDeep({id:a.id,definitionId:a.definitionId,targetId:a.targetId,heading:point(a.heading),hand:a.hand,
   phase:a.phase,windowId:a.windowId,startTick:a.startTick,contactTick:a.contactTick,endTick:a.endTick,phaseStartTick:a.phaseStartTick,phaseElapsedTicks,phaseProgress,
-  attackProgress:clamp01((tick-a.startTick)/(a.endTick-a.startTick)),windows:clone(a.windows),
-  modifiers:{doubleStrike:a.doubleStrike,element:a.element,resonant:a.resonant,counterLeadTicks:a.counterLeadTicks,counterOriginEventId:a.counterOriginEventId,weaponSkills:clone(a.weaponSkills??null),reach:a.g16Reach??null,fury:a.g16Fury===true}});
+  attackProgress:clamp01((tick-a.startTick)/(a.endTick-a.startTick)),windows:retained(previous?.windows,a.windows),
+  modifiers:{doubleStrike:a.doubleStrike,element:a.element,resonant:a.resonant,counterLeadTicks:a.counterLeadTicks,counterOriginEventId:a.counterOriginEventId,weaponSkills:retained(previous?.modifiers.weaponSkills,a.weaponSkills??null),reach:a.g16Reach??null,fury:a.g16Fury===true}});
 }
 function actorFrame(actor,tick,previous,stopped){
  const velocity=point(stopped?{x:0,y:0}:actor.motion?.velocity??{x:0,y:0});
- const attack=attackFrame(actor.attack,tick);
+ const attack=attackFrame(actor.attack,tick,previous?.attack);
  // Facing is a presentation suggestion, not a new gameplay state. Attack heading wins.
  const facing=attack?unit(attack.heading):unit(velocity);
  return freezeDeep({id:actor.id,position:point(actor.position),velocity,facing:facing??previous?.facing??null,
@@ -52,10 +65,14 @@ function advance(previous,snapshot,events){
  const actors=snapshot.creatures.map(a=>actorFrame(a,snapshot.tick,oldActors.get(a.id),stopped));
  // Preserve exact receipt source/target anchors, including off-axis secondary hits.
  // A miss is still a receipt but is not a positive impact. No inferred mesh collision.
- const receipts=events.filter(e=>e.kind==='contact').map(e=>freezeDeep({...clone(e),positiveImpact:e.hpDamage>0&&(e.result==='hit'||e.result==='fatal')}));
+ const detached=freezeDeep(clone(events));
+ const receipts=[],interruptions=[],terminal=[];
+ for(const e of detached){
+  if(e.kind==='contact')receipts.push(freezeDeep({...e,positiveImpact:e.hpDamage>0&&(e.result==='hit'||e.result==='fatal')}));
+  else if(e.kind==='attackInterrupted')interruptions.push(e);
+  else if(e.kind==='defeat'||e.kind==='victory')terminal.push(e);
+ }
  return freezeDeep({version:1,runId:snapshot.runId,tick:snapshot.tick,cursor,weaponId:snapshot.weaponId,paused:snapshot.paused,status:snapshot.status,
-  bounds:clone(snapshot.bounds),anchors:clone(snapshot.g16.anchors),hero,actors,receipts,
-  interruptions:events.filter(e=>e.kind==='attackInterrupted').map(clone),
-  terminal:events.filter(e=>e.kind==='defeat'||e.kind==='victory').map(clone),
-  events:events.map(clone)});
+  bounds:retained(previous?.bounds,snapshot.bounds),anchors:retained(previous?.anchors,snapshot.g16.anchors),hero,actors,receipts,
+  interruptions,terminal,events:detached});
 }
