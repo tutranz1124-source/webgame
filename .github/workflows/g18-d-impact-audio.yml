@@ -1,0 +1,33 @@
+name: G18 D official impact audio acquisition
+on:
+  push:
+    branches: [dev/g18-d-impact-audio-acquisition]
+    paths: ['scripts/g18-d-acquire-impact-audio.py','.github/workflows/g18-d-impact-audio.yml']
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Exact checkout
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+      - run: python3 -m py_compile scripts/g18-d-acquire-impact-audio.py
+      - run: python3 scripts/g18-d-acquire-impact-audio.py
+      - name: Validate selected decoded audio
+        run: |
+          for f in g18-d-audio-evidence/*.ogg; do
+            ffprobe -v error -show_entries stream=codec_name,sample_rate,channels:format=duration -of json "$f"
+            ffmpeg -v error -i "$f" -f null -
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g18-d-kenney-impact-audio-review
+          path: g18-d-audio-evidence/
+          if-no-files-found: error
+          retention-days: 14
