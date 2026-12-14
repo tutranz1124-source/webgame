@@ -1,4 +1,5 @@
 // G15B03: receipt-only V1 reaction state; no gameplay, mesh or clock ownership.
+import {feelFirstReaction} from './bridgebound-feel-first.mjs';
 export function advanceBridgeboundReactions(previous,snapshot,events=[]){
  if(snapshot?.mode!=='bridgebound'||snapshot.version!==1||typeof snapshot.runId!=='string'||!snapshot.runId||!Number.isSafeInteger(snapshot.tick)||snapshot.tick<0||!Array.isArray(snapshot.creatures)||!Array.isArray(events))return null;
  const {runId,tick}=snapshot,same=previous?.runId===runId&&previous.tick<=tick;
@@ -25,12 +26,13 @@ export function advanceBridgeboundReactions(previous,snapshot,events=[]){
  if(snapshot.status!=='running'||gap)hits.clear();
  return {state:{runId,tick,cursor,hits:[...hits.values()].filter(h=>active.has(h.targetId)&&tick-h.tick<18&&tick>=h.tick)},accepted,fatal,gap};
 }
-export function sampleBridgeboundReaction(state,{runId,tick,actorId,heading,reduced=false,committed=false}={}){
+export function sampleBridgeboundReaction(state,{runId,tick,actorId,heading,reduced=false,committed=false,feelFirst=false,weaponId=null}={}){
  if(state?.runId!==runId||state.tick!==tick||!Number.isFinite(heading))return null;
  const hit=state.hits.find(h=>h.targetId===actorId);
  if(!hit)return null;
  const age=tick-hit.tick;
  if(age<0||age>=18)return null;
+ if(feelFirst)return {eventId:hit.eventId,attackId:hit.attackId,windowId:hit.windowId,sourceId:hit.sourceId,...feelFirstReaction(hit,{actorId,heading,reduced,committed,age,weaponId})};
  const u=1-age/18,weight=u*u*(3-2*u);
  const strength=Math.min(1,hit.hpDamage/(actorId===0?12:20))*weight*(reduced?.35:1)*(committed?.45:1);
  const c=Math.cos(heading),s=Math.sin(heading),x=c*hit.dx-s*hit.dz,z=s*hit.dx+c*hit.dz;
