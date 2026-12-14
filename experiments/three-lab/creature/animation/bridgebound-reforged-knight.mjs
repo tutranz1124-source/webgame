@@ -153,7 +153,11 @@ function createScaleContactAssist(root){
    }
   });
   const points=best.filter(b=>Number.isFinite(b.score)).map(b=>b.p);
-  if(points.length)arms.push({side,bone,weapon,points,world:points.map(()=>new Vector3()),original:new Quaternion(),changed:false});
+  if(points.length){
+   let handBone=weapon.parent;while(handBone&&handBone!==bone&&!new RegExp('^(hand|wrist)'+side[0]+'$').test(clean(handBone.name)))handBone=handBone.parent;
+   const wrist=handBone?.isBone&&handBone!==bone?{bone:handBone,original:new Quaternion(),changed:false}:null;
+   arms.push({side,bone,weapon,points,world:points.map(()=>new Vector3()),original:new Quaternion(),changed:false,wrist,bladeLine:weapon.name.includes('dualBlades')&&points.length===directions.length});
+  }
  }
  if(!arms.length)return null;
  // A smaller rig loses radial reach as well as lateral alignment. Select an
@@ -173,7 +177,23 @@ function createScaleContactAssist(root){
   a.original.copy(a.bone.quaternion);a.bone.quaternion.premultiply(localQ);a.changed=true;
  }
  let anchor=null;
- function restore(){for(const a of [...arms,...(torso?[torso]:[])])if(a.changed){a.bone.quaternion.copy(a.original);a.changed=false;}}
+ function restore(){
+  for(const a of arms){if(a.changed){a.bone.quaternion.copy(a.original);a.changed=false;}if(a.wrist?.changed){a.wrist.bone.quaternion.copy(a.wrist.original);a.wrist.changed=false;}}
+  if(torso?.changed){torso.bone.quaternion.copy(torso.original);torso.changed=false;}
+ }
+ // The sword spans a long segment, not just its sampled vertices.
+ // Include a projected segment proxy, preserving exact independent triangle review.
+ const lineA=new Vector3(),lineB=new Vector3(),mid=new Vector3();
+ function projectedError(a,rotation,target){
+  let e=Infinity;for(const point of a.world){v.copy(point).applyQuaternion(rotation);e=Math.min(e,(v.x-target.x)**2+(v.z-target.z)**2);}
+  if(a.bladeLine){
+   lineA.copy(a.world[2]).applyQuaternion(rotation);lineB.copy(a.world[3]).applyQuaternion(rotation);
+   const dx=lineB.x-lineA.x,dz=lineB.z-lineA.z,den=dx*dx+dz*dz;
+   const u=den>1e-12?clamp(((target.x-lineA.x)*dx+(target.z-lineA.z)*dz)/den):0;
+   e=Math.min(e,(lineA.x+dx*u-target.x)**2+(lineA.z+dz*u-target.z)**2);
+  }
+  return e;
+ }
  function clear(){restore();anchor=null;}
  function apply(frame,plan){
   const attack=frame.hero.attack;if(!attack||plan.mode!=='attack'){anchor=null;return null;}
@@ -197,7 +217,7 @@ function createScaleContactAssist(root){
    if(horizontal>1e-6){
     leanAxis.set(leanTarget.z/horizontal,0,-leanTarget.x/horizontal);
     for(const a of eligible)for(let i=0;i<a.points.length;i++)a.world[i].copy(a.points[i]).applyMatrix4(a.weapon.matrixWorld).sub(leanPivot);
-    const leanError=rotation=>{let e=Infinity;for(const a of eligible)for(const point of a.world){v.copy(point).applyQuaternion(rotation);e=Math.min(e,(v.x-leanTarget.x)**2+(v.z-leanTarget.z)**2);}return e;};
+    const leanError=rotation=>{let e=Infinity;for(const a of eligible)e=Math.min(e,projectedError(a,rotation,leanTarget));return e;};
     const baseline=leanError(identity);let error=baseline,angle=0;
     for(const fraction of [.25,.5,.75,1]){
      const candidate=.16*pulse*fraction;leanQ.setFromAxisAngle(leanAxis,candidate);
@@ -206,15 +226,16 @@ function createScaleContactAssist(root){
     if(angle>0){rotateWorld(torso,bestLean);root.updateMatrixWorld(true);selected.push({side:'torso',angle,before:Math.sqrt(baseline),after:Math.sqrt(error)});}
    }
   }
-  for(const a of eligible){
-   a.bone.getWorldPosition(pivot);target.set(p.x-pivot.x,0,p.y-pivot.z);
-   const distance=target.length();if(distance<1e-6)continue;
+  function articulate(a,joint,side){
+   joint.bone.getWorldPosition(pivot);target.set(p.x-pivot.x,0,p.y-pivot.z);
+   const distance=target.length();if(distance<1e-6)return;
    for(let i=0;i<a.points.length;i++)a.world[i].copy(a.points[i]).applyMatrix4(a.weapon.matrixWorld).sub(pivot);
-   const error=rotation=>{let e=Infinity;for(const point of a.world){v.copy(point).applyQuaternion(rotation);e=Math.min(e,(v.x-target.x)**2+(v.z-target.z)**2);}return e;};
+   const error=rotation=>projectedError(a,rotation,target);
    const baseline=error(identity);let bestError=baseline,bestAngle=0;const bestQ=new Quaternion();
    // Derive candidate rotations from real attached vertices toward the
    // authoritative primary target; choose only a better bounded projection.
-   for(const point of a.world){
+   const candidates=a.bladeLine?[...a.world,mid.copy(a.world[2]).lerp(a.world[3],.5)]:a.world;
+   for(const point of candidates){
     const length=point.length();if(length<1e-6)continue;
     const horizontal=Math.min(distance,length);
     from.copy(point).divideScalar(length);to.copy(target).multiplyScalar(horizontal/distance);
@@ -223,11 +244,16 @@ function createScaleContactAssist(root){
     q.slerp(identity,1-Math.min(1,limit/angle));
     const e=error(q);if(e<bestError-1e-6){bestError=e;bestQ.copy(q);bestAngle=Math.min(angle,limit);}
    }
-   if(bestAngle===0)continue;
+   if(bestAngle===0)return;
    // Convert world rotation to parent-local delta, preserving the authored
    // bone length, elbow/wrist local transforms and socket attachment.
-   rotateWorld(a,bestQ);
-   selected.push({side:a.side,angle:bestAngle,before:Math.sqrt(baseline),after:Math.sqrt(bestError)});
+   rotateWorld(joint,bestQ);
+   selected.push({side,angle:bestAngle,before:Math.sqrt(baseline),after:Math.sqrt(bestError)});
+   if(a.bladeLine)root.updateMatrixWorld(true);
+  }
+  for(const a of eligible){
+   articulate(a,a,a.side);
+   if(a.bladeLine&&a.wrist)articulate(a,a.wrist,a.side+'-wrist');
   }
   if(selected.length)root.updateMatrixWorld(true);
   return selected.length?Object.freeze(selected.map(Object.freeze)):null;
