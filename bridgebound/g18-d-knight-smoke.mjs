@@ -28,7 +28,7 @@ function normalize(root,fallback){
 const decorator=createSkinnedHeroDecorator({cache,createDriver:makeDriver,normalize});
 function sceneFor(){const s=new THREE.Scene();s.background=new THREE.Color(0x19202b);s.add(new THREE.HemisphereLight(0xd6eaff,0x574239,2.0));const light=new THREE.DirectionalLight(0xffe7ce,2.4);light.position.set(100,180,60);s.add(light);return s;}
 function draw(host,scene){const s=host.snapshot(),f=feelFirstCamera(null,s,camera.aspect,s.bounds,'default');camera.position.set(...f.position);camera.lookAt(...f.target);camera.updateMatrixWorld(true);renderer.render(scene,camera);}
-function bone(lease){let result;lease.root.traverse(o=>{if(o.isBone&&o.name==='upperleg.l')result=o;});assert(result,'bone missing');return result;}
+function bone(lease){const result=lease.bones.get('upperleg.l');assert(result?.isBone,'bone missing');return result;}
 function run(weaponId,heroDecorator){const opts={weaponId,profile:'g17OpenCrossing',runId:'g18-d-smoke-'+weaponId,seed:0};const scene=sceneFor(),host=createThreeStarterReview(THREE,scene,{...opts,heroDecorator}),control=createG16Run(opts);return {scene,host,control};}
 window.g18Smoke=async()=>{
  await Promise.all([cache.load(),cache.load()]);

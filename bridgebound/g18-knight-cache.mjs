@@ -10,7 +10,8 @@ function checkGlb(bytes){
  const n=v.getUint32(12,true);if(n>v.byteLength-20)throw Error('Invalid GLB chunk');
  const d=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,n)));
  for(const item of [...(d.images??[]),...(d.buffers??[])])if(item.uri!==undefined)throw Error('External or inline URI not supported by pinned GLB loader');
- if(d.skins?.length!==1||d.animations?.length!==KNIGHT_SOURCE.clips)throw Error('Pinned inventory mismatch');
+ if(d.skins?.length!==1||d.animations?.length!==KNIGHT_SOURCE.clips||d.skins[0].joints.length!==KNIGHT_SOURCE.bones)throw Error('Pinned inventory mismatch');
+ return d;
 }
 function resources(root){
  const geometries=new Set(),materials=new Set(),textures=new Set(),skeletons=new Set();
@@ -38,12 +39,16 @@ export function createPinnedKnightCache({url,fetcher=globalThis.fetch.bind(globa
     if(offset!==data.length)throw Error('Knight length mismatch');
     const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),v=>v.toString(16).padStart(2,'0')).join('');
     if(digest!==KNIGHT_SOURCE.sha256)throw Error('Knight digest mismatch');
-    checkGlb(data.buffer);
+    const doc=checkGlb(data.buffer);
     const gltf=await new GLTFLoader().parseAsync(data.buffer,'');
     template=gltf;
     const skinned=[];gltf.scene.traverse(o=>{if(o.isSkinnedMesh)skinned.push(o);});
     const names=new Set(skinned.flatMap(o=>o.skeleton.bones.map(b=>b.name)));
-    if(!skinned.length||names.size!==KNIGHT_SOURCE.bones||!['root','hips','handslot.l','handslot.r'].every(n=>names.has(n))||new Set(gltf.animations.map(c=>c.name)).size!==KNIGHT_SOURCE.clips)throw Error('Decoded Knight inventory mismatch');
+    const original=doc.skins[0].joints.map(i=>doc.nodes[i].name);
+    const expected=new Set(original.map(n=>THREE.PropertyBinding.sanitizeNodeName(n)));
+    const clips=new Set(gltf.animations.map(c=>c.name));
+    if(!skinned.length||names.size!==KNIGHT_SOURCE.bones||expected.size!==KNIGHT_SOURCE.bones||[...expected].some(n=>!names.has(n))||!['root','hips','handslot.l','handslot.r'].every(n=>original.includes(n))||clips.size!==KNIGHT_SOURCE.clips||doc.animations.some(a=>!clips.has(a.name)))throw Error('Decoded Knight inventory mismatch: '+JSON.stringify({names:[...names],expected:[...expected],clips:clips.size,meshes:skinned.length}));
+    template.originalBoneNames=original;
     if(closed)throw Error('Cache closed during load');
     return true;
    }catch(e){reason=String(e?.message??e);if(template){releaseTemplate(template.scene);template=null;}throw e;}
@@ -55,7 +60,9 @@ export function createPinnedKnightCache({url,fetcher=globalThis.fetch.bind(globa
   const root=clone(template.scene),mixer=new THREE.AnimationMixer(root),skeletons=resources(root).skeletons;
   // Each actor owns its skeleton/mixer; geometry, materials and textures are cache-owned.
   active++;let released=false;
-  return {root,mixer,clips:new Map(template.animations.map(c=>[c.name,c])),release(){if(released)return;released=true;mixer.stopAllAction();mixer.uncacheRoot(root);root.removeFromParent();for(const s of skeletons)s.dispose();active--;cleanup();}};
+  const bones=new Map();const all=new Map();root.traverse(o=>{if(o.isBone)all.set(o.name,o);});
+  for(const name of template.originalBoneNames)bones.set(name,all.get(THREE.PropertyBinding.sanitizeNodeName(name)));
+  return {root,mixer,bones,clips:new Map(template.animations.map(c=>[c.name,c])),release(){if(released)return;released=true;mixer.stopAllAction();mixer.uncacheRoot(root);root.removeFromParent();for(const s of skeletons)s.dispose();active--;cleanup();}};
  }
  return {load,acquire,dispose(){if(closed)return;closed=true;abort.abort();cleanup();},diagnostics:()=>({ready:!!template&&!closed,active,closed,reason})};
 }

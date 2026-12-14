@@ -63,7 +63,7 @@ export function createRenaissanceArena(THREE,scene,{reduced=false,rules=R,layout
    elite.step(s,events);warning.update(s);
    const releases=signature.update(s,events);paired.update(s,events,releases);
    elemental.root.visible=true;elemental.update(s,events,{reduced});heavy.update(s,events);cues.update(s,events);
-   reaction=next.state;hero.step(s,reaction);
+   reaction=next.state;hero.step(s,reaction,events);
    visible=crawlers.update({...s,creatures:s.creatures.filter(a=>a.species==='abyssCrawler')},reaction);previous=s;
   }catch(e){faulted=true;throw e;}
  }

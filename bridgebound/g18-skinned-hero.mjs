@@ -1,26 +1,28 @@
 // D-only visual adapter. B provides driver; C provides normalization.
  // Existing procedural presentation still owns pose rows/fatal fallback and authoritative projection.
 import * as THREE from 'three';
-export function createSkinnedHeroDecorator({cache,createDriver,normalize}){
+export function createSkinnedHeroDecorator({cache,createDriver,normalize,createFrame=null}){
  if(typeof createDriver!=='function'||typeof normalize!=='function')throw TypeError('Explicit animation and normalization adapters required');
  return (fallback,scene)=>{
-  let lease=null,driver=null,failed=null,disposed=false,active=false;
+  let lease=null,driver=null,art=null,frame=null,failed=null,disposed=false,active=false;
   const group=new THREE.Group();group.name='g18-skinned-hero';
-  function drop(error){failed=String(error?.message??error);active=false;group.visible=false;try{driver?.dispose?.();}catch{}finally{driver=null;lease?.release();lease=null;}}
-  try{lease=cache.acquire();normalize(lease.root,fallback.root);group.add(lease.root);group.visible=false;scene.add(group);driver=createDriver(lease);if(typeof driver?.step!=='function')throw Error('Missing skeletal pose driver');}
+  function drop(error){failed=String(error?.message??error);active=false;group.visible=false;try{driver?.dispose?.();}catch{}finally{driver=null;try{art?.dispose?.();}catch{}finally{art=null;lease?.release();lease=null;}}}
+  try{lease=cache.acquire();group.add(lease.root);group.visible=false;scene.add(group);}
   catch(e){drop(e);}
-  function step(s,reaction){
+  function step(s,reaction,events=[]){
    if(disposed)return;
    if(active)fallback.root.visible=true;
-   fallback.step(s,reaction);
+   fallback.step(s,reaction,events);
    const visible=fallback.root.visible;
    if(!lease||s.status!=='running'||!visible){group.visible=false;active=false;return;}
    try{
+    if(!driver){art=normalize(lease.root,fallback.root,s.weaponId,lease);driver=createDriver(lease);if(typeof driver?.step!=='function')throw Error('Missing skeletal pose driver');}
+    if(createFrame)frame=createFrame(frame,s,events);
     group.position.copy(fallback.root.position);group.quaternion.copy(fallback.root.quaternion);
-    driver.step({snapshot:s,pose:fallback.poseRows()[0]?.frame??null,reaction});
+    driver.step({snapshot:s,pose:fallback.poseRows()[0]?.frame??null,reaction,frame,facing:{x:Math.sin(fallback.root.rotation.y),y:Math.cos(fallback.root.rotation.y)}});
     group.visible=true;active=true;fallback.root.visible=false;
    }catch(e){drop(e);fallback.root.visible=visible;}
   }
-  return {...fallback,get root(){return active?group:fallback.root;},step,reset(){fallback.reset();group.visible=false;active=false;try{driver?.reset?.();}catch(e){drop(e);}},dispose(){if(disposed)return;disposed=true;drop('disposed');group.removeFromParent();fallback.dispose();},diagnostics:()=>({...fallback.diagnostics(),skinned:{active,failed,driver:driver?.diagnostics?.()??null}})};
+  return {...fallback,get root(){return active?group:fallback.root;},step,reset(){frame=null;fallback.reset();group.visible=false;active=false;try{driver?.reset?.();}catch(e){drop(e);}},dispose(){if(disposed)return;disposed=true;drop('disposed');group.removeFromParent();fallback.dispose();},diagnostics:()=>({...fallback.diagnostics(),skinned:{active,failed,driver:driver?.diagnostics?.()??null}})};
  };
 }
