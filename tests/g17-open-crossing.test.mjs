@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {BridgeboundRun,BRIDGEBOUND_V1,BRIDGEBOUND_ANCHORS,bridgeboundCrowdStep} from '../src/core/bridgebound.ts';
-import {OPEN_CROSSING_BOUNDS,GRAND_CROSSING_BOUNDS,G16_COMBAT,G16_BLESSINGS,G16_PROFILES,g16WeaponSkillRules} from '../src/core/bridgebound-g16.ts';
+import {OPEN_CROSSING_BOUNDS,GRAND_CROSSING_BOUNDS,G16_COMBAT,G17_OPENING_PACING,G16_BLESSINGS,G16_PROFILES,g16WeaponSkillRules} from '../src/core/bridgebound-g16.ts';
 
 const make=(profile,seed=0)=>new BridgeboundRun('g17-boundary',seed,'breach','riposte','viabilityTrial','momentumTrial','none','warGauntlets','none','baseline','none',profile,'balanced');
 
@@ -73,4 +73,21 @@ test('G17 first blessing stays at 1500 active ticks and pause advances nothing',
  run.setPaused(false);
  const next=run.step({autoEngage:true});const offer=next.find(e=>e.kind==='blessingOffered');
  assert.ok(offer);assert.equal(offer.tick,G16_BLESSINGS.interval);assert.equal(offer.offer.sequence,1);
+});
+
+
+test('G17 opening commitments have full two-second recovery gate, without altering attack windows',()=>{
+ const run=make('g17OpenCrossing',5);let last=null,early=0,late=0;
+ for(let i=0;i<4500;i++){
+  const p=run.snapshot(),skill=['doubleStrike','ironGuard','resonantImpact','counterPunch'].find(id=>p.skills.some(s=>s.id===id&&s.available));
+  const events=run.step({autoEngage:true,...(skill?{purchase:{runId:p.runId,skillId:skill}}:{}),...(p.attunementAvailable?{attune:{runId:p.runId,element:'fire'}}:{})});
+  for(const e of events.filter(e=>e.kind==='attackStarted'&&e.sourceId!==0)){
+   if(last!==null)assert.ok(e.tick-last>=(last<=G16_COMBAT.earlyUntil?G17_OPENING_PACING.minEnemyStartGap:18));
+   assert.equal(e.attack.windows[0].tick,e.tick+G16_COMBAT.ordinaryWindup);
+   assert.equal(e.attack.endTick,e.tick+G16_COMBAT.ordinaryDuration);
+   last=e.tick;if(last<=G16_COMBAT.earlyUntil)early++;else late++;
+  }
+  assert.equal(run.snapshot().attackPressure.nextStartTick,last===null?0:last+(last<=G16_COMBAT.earlyUntil?G17_OPENING_PACING.minEnemyStartGap:18));
+ }
+ assert.ok(early>=2);assert.ok(late>=1);assert.equal(run.snapshot().tick,4500);
 });
