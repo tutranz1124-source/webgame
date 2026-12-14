@@ -1,6 +1,8 @@
-import { battlefieldBounds, clampBattlefield, normalize, STEP, type Vec } from './feasibility.ts';
+import { battlefieldBounds, clampBattlefield, normalize, STEP, type Vec, type BattlefieldBounds } from './feasibility.ts';
 import {BRIDGEBOUND_GAUNTLET_STARTER,weaponSpec,previewWeaponTargets,type WeaponId,type WeaponAttackId,type WeaponSpec} from './bridgebound-weapon-roster.ts';
 import {WEAPON_SKILL_TRIAL,WEAPON_BLEED,weaponSkillRules,type TrialWeaponId,type WeaponSkillId,type WeaponSkillRules,type WeaponOpeningProfile,WEAPON_SPECIALIZATIONS,type WeaponSpecialization,type WeaponSpecializationProfile,midgameSkillDescription} from './bridgebound-weapon-skills.ts';
+
+import {GRAND_CROSSING_BOUNDS,G16_COMBAT,G16_PROFILES,G16_BLESSINGS,BLESSING_OPTIONS,g16Reach,g16Mitigation,chooseBlessing,validPolicy,validBlessing,type G16Profile,type BlessingPolicy,type BlessingOffer,type BlessingBuff,type BlessingCommand,type BlessingId} from './bridgebound-g16.ts';
 
 // G15 is opt-in and does not construct or mutate a legacy run or profile.
 // All timings are integer simulation ticks; these are initial tuning hypotheses.
@@ -125,7 +127,7 @@ const opposite=(hand:Hand):Hand=>hand==='left'?'right':hand==='right'?'left':nul
 type Point = Readonly<Vec>;
 export type BridgeboundIngress = 'queued'|'climb'|'crest'|'land'|'retract'|'active';
 export type BridgeboundPhase = 'windup'|'contact'|'followThrough'|'recovery';
-type Attack = { weaponSkills?:WeaponSkillRules; guardianPattern?:BridgeboundGuardianPattern; weaponId?:Exclude<WeaponId,'warGauntlets'>; id:number; definitionId:WeaponAttackId|'crawlerBite'|'stonebackSlam'; targetId:number;
+type Attack = { g16Reach?:number; g16Fury?:true; g16Ordinary?:true; weaponSkills?:WeaponSkillRules; guardianPattern?:BridgeboundGuardianPattern; weaponId?:Exclude<WeaponId,'warGauntlets'>; id:number; definitionId:WeaponAttackId|'crawlerBite'|'stonebackSlam'; targetId:number;
   startTick:number; heading:Vec; hand:Hand; doubleStrike:boolean; element:BridgeboundElementId|null; resonant:boolean; counterOriginEventId:number|null; counterLeadTicks:number };
 type Actor = { bleed?:Burn; guardian?:true; id:number; species:BridgeboundSpecies; hp:number; position:Vec; state:BridgeboundIngress;
   stageTick:number; queuedTick:number; anchor:number|null; attempts:number; attack:Attack|null;
@@ -143,10 +145,12 @@ export type BridgeboundEvent = Readonly<{
   { kind:'attackStarted'; sourceId:number; attack:BridgeboundAttackView } |
   { kind:'contact'; attackId:number; windowId:0|1; hand:Hand; definitionId:Attack['definitionId'];
     sourceId:number; targetId:number; sourcePosition:Point; targetPosition:Point;
-    direction:Point; result:'miss'|'hit'|'fatal'; hpDamage:number; mitigatedDamage:number; guardMitigation:number; earthMitigation:number; recoveryBonus:number; counterBonus:number; counterOriginEventId:number|null; targetHp:number; element:BridgeboundElementId|null } |
+    direction:Point; result:'miss'|'hit'|'fatal'; hpDamage:number; mitigatedDamage:number; guardMitigation:number; earthMitigation:number; recoveryBonus:number; counterBonus:number; counterOriginEventId:number|null; targetHp:number; element:BridgeboundElementId|null; g16?:Readonly<{reach:number;blessingMitigation:number;graceMitigation:number;furyBonus:number}> } |
   { kind:'attackInterrupted'; actorId:number; attackId:number; causedByEventId:number; untilTick:number } |
   { kind:'counterPrimed'; originEventId:number; expiresTick:number; cooldownUntil:number } |
   { kind:'counterConsumed'; originEventId:number; contactEventId:number; attackId:number; hpDamage:number } |
+  { kind:'blessingOffered'; offer:BlessingOffer } |
+  { kind:'blessingChosen'; sequence:number; choice:BlessingId; source:'auto'|'manual'|'expiry'; hpBefore:number; hpAfter:number; requestedHeal:number; actualHeal:number; buff:BlessingBuff|null } |
   { kind:'weaponSpecialized'; weaponId:TrialWeaponId; specialization:WeaponSpecialization; cost:1; availableSkillPoints:number } |
   { kind:'weaponSkillPurchased'; weaponId:TrialWeaponId; skillId:WeaponSkillId; cost:1; availableSkillPoints:number } |
   { kind:'bleedApplied'; actorId:number; attackId:number; originEventId:number; nextTick:number; remaining:number } |
@@ -165,7 +169,7 @@ export type BridgeboundEvent = Readonly<{
 )>;
 type EventBody = BridgeboundEvent extends infer E ? E extends BridgeboundEvent ?
   Omit<E,'runId'|'eventId'|'tick'> : never : never;
-export type BridgeboundInput = Readonly<{ movement?:Point; autoEngage?:boolean; weaponPurchase?:Readonly<{runId:string;skillId:WeaponSkillId}>; specialize?:Readonly<{runId:string;specialization:WeaponSpecialization}>; purchase?:Readonly<{runId:string;skillId:BridgeboundSkillId}>; attune?:Readonly<{runId:string;element:BridgeboundElementId}> }>;
+export type BridgeboundInput = Readonly<{ movement?:Point; autoEngage?:boolean; blessing?:BlessingCommand; blessingPolicy?:Readonly<{runId:string;policy:BlessingPolicy}>; weaponPurchase?:Readonly<{runId:string;skillId:WeaponSkillId}>; specialize?:Readonly<{runId:string;specialization:WeaponSpecialization}>; purchase?:Readonly<{runId:string;skillId:BridgeboundSkillId}>; attune?:Readonly<{runId:string;element:BridgeboundElementId}> }>;
 const gap=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const heading=(a:Point,b:Point):Vec=>{const d=gap(a,b);return d>0?{x:(b.x-a.x)/d,y:(b.y-a.y)/d}:{x:1,y:0};};
 const copy=(p:Point):Vec=>({...p});
@@ -173,14 +177,14 @@ type Obstacle=Readonly<{position:Point;radius:number}>;
 const rotated=(h:Point,angle:number):Vec=>({x:h.x*Math.cos(angle)-h.y*Math.sin(angle),y:h.x*Math.sin(angle)+h.y*Math.cos(angle)});
 // Bounded, swept circle clearance. Never push a stationary actor, teleport,
 // move further into an existing overlap, or invent a collision hit receipt.
-export function bridgeboundCrowdStep(from:Point,h:Point,travel:number,radius:number,obstacles:readonly Obstacle[],side=1):Vec {
+export function bridgeboundCrowdStep(from:Point,h:Point,travel:number,radius:number,obstacles:readonly Obstacle[],side=1,bounds:BattlefieldBounds=R.bounds):Vec {
   if(!Number.isFinite(travel)||travel<=0||!Number.isFinite(h.x)||!Number.isFinite(h.y))return copy(from);
   const unit=normalize(h);
   if(!unit.x&&!unit.y)return copy(from);
   const sign=side<0?-1:1;
   for(const angle of [0,sign*Math.PI/4,-sign*Math.PI/4,sign*Math.PI/2,-sign*Math.PI/2]){
     const v=rotated(unit,angle);
-    const next=clampBattlefield({x:from.x+v.x*travel,y:from.y+v.y*travel},R.bounds,radius);
+    const next=clampBattlefield({x:from.x+v.x*travel,y:from.y+v.y*travel},bounds,radius);
     const dx=next.x-from.x,dy=next.y-from.y,len2=dx*dx+dy*dy;
     if(len2<=1e-12)continue;
     if(obstacles.every(o=>{
@@ -194,7 +198,8 @@ export function bridgeboundCrowdStep(from:Point,h:Point,travel:number,radius:num
   }
   return copy(from);
 }
-const rules=(a:Attack)=>a.weaponId?{...weaponSpec(a.weaponId),...a.weaponSkills}:a.guardianPattern?BRIDGEBOUND_GUARDIAN_PATTERNS[a.guardianPattern]:a.definitionId==='gauntletStraight'?R.weapon:a.definitionId==='stonebackSlam'?BRIDGEBOUND_ELITE:R.crawler;
+const G16_CRAWLER=Object.freeze({...R.crawler,windup:G16_COMBAT.ordinaryWindup,duration:G16_COMBAT.ordinaryDuration});
+const rules=(a:Attack)=>{const base=a.weaponId?{...weaponSpec(a.weaponId),...a.weaponSkills}:a.guardianPattern?BRIDGEBOUND_GUARDIAN_PATTERNS[a.guardianPattern]:a.definitionId==='gauntletStraight'?R.weapon:a.definitionId==='stonebackSlam'?BRIDGEBOUND_ELITE:a.g16Ordinary?G16_CRAWLER:R.crawler;return a.g16Reach===undefined?base:{...base,reach:a.g16Reach};};
 const creatureRules=(a:Actor)=>a.guardian?BRIDGEBOUND_GUARDIAN:a.species==='stoneback'?BRIDGEBOUND_ELITE:R.crawler;
 function windows(a:Attack,balance:BalanceRules):ContactWindow[] {
   const r=rules(a);
@@ -219,10 +224,9 @@ function attackView(a:Attack,tick:number,balance:BalanceRules):BridgeboundAttack
   return {...a,heading:copy(a.heading),hand:w.hand,phase,contactTick,endTick:attackEnd(a,balance),
     phaseStartTick,windowId:w.windowId,windows:all};
 }
-function anchorPoint(index:number):Vec {
-  const b=R.bounds;
+function anchorPoint(index:number,b:BattlefieldBounds=R.bounds,inset=R.crawler.radius+4):Vec {
   return {x:b.minX+(b.maxX-b.minX)*(1+(index%3))/4,
-    y:index<3?b.minZ+R.crawler.radius+4:b.maxZ-R.crawler.radius-4};
+    y:index<3?b.minZ+inset:b.maxZ-inset};
 }
 export const BRIDGEBOUND_ANCHORS=Object.freeze(Array.from({length:6},(_,index)=>Object.freeze({
   index, side:index<3?'north':'south', landing:Object.freeze(anchorPoint(index)),
@@ -234,6 +238,15 @@ function duration(state:BridgeboundIngress):number|null {
 }
 export class BridgeboundRun {
   readonly runId:string;
+  private readonly g16:G16Profile|null;
+  private readonly bounds:BattlefieldBounds;
+  private blessingPolicy:BlessingPolicy='balanced';
+  private blessingOffer:BlessingOffer|null=null;
+  private blessingBuff:BlessingBuff|null=null;
+  private blessingSequence=0;
+  private nextBlessingTick=G16_BLESSINGS.interval as number;
+  private lastIncomingTick:number|null=null;
+  private movementPrevious=new Map<number,Vec>();
   private readonly weapon:WeaponSpec;
   private readonly balanceProfile:BridgeboundBalanceProfile;
   private readonly balance:BalanceRules;
@@ -286,7 +299,11 @@ export class BridgeboundRun {
   private events:BridgeboundEvent[]=[];
   private engagement:{id:number;distance:number}|null=null;
   private nextHand:'left'|'right'='left';
-  constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady',counterStyle:BridgeboundCounterStyle='classic',balanceProfile:BridgeboundBalanceProfile='baseline',pacingProfile:BridgeboundPacingProfile='baseline',finaleProfile:BridgeboundFinaleProfile='none',weaponId:WeaponId='warGauntlets',weaponProgression:'none'|'skillTrial'='none',weaponOpening:WeaponOpeningProfile='baseline',specializationProfile:WeaponSpecializationProfile='none') {
+  constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady',counterStyle:BridgeboundCounterStyle='classic',balanceProfile:BridgeboundBalanceProfile='baseline',pacingProfile:BridgeboundPacingProfile='baseline',finaleProfile:BridgeboundFinaleProfile='none',weaponId:WeaponId='warGauntlets',weaponProgression:'none'|'skillTrial'='none',weaponOpening:WeaponOpeningProfile='baseline',specializationProfile:WeaponSpecializationProfile='none',g16:G16Profile|null=null,blessingPolicy:BlessingPolicy='balanced') {
+    if(g16!==null&&!Object.hasOwn(G16_PROFILES,g16))throw new RangeError('Invalid G16 profile');
+    if(!validPolicy(blessingPolicy))throw new RangeError('Invalid blessing policy');
+    if(g16!==null&&G16_PROFILES[g16].blessings&&practiceFinale(finaleProfile))throw new RangeError('Blessings unavailable in guardian practice');
+    this.g16=g16;this.bounds=g16!==null&&G16_PROFILES[g16].arena?GRAND_CROSSING_BOUNDS:R.bounds;this.blessingPolicy=blessingPolicy;
     this.weapon=weaponSpec(weaponId);
     if((weaponProgression!=='none'&&weaponProgression!=='skillTrial')||(weaponProgression==='skillTrial'&&weaponId==='warGauntlets'))throw new RangeError('Invalid weapon progression profile');
     this.weaponProgression=weaponProgression;
@@ -352,13 +369,42 @@ export class BridgeboundRun {
     if(!command||command.runId!==this.runId||!this.canAttune()||!Object.hasOwn(BRIDGEBOUND_ELEMENTS,command.element))return;
     this.element=command.element;this.emit({kind:'elementSelected',element:this.element});
   }
+  private enabled(key:'arena'|'spacing'|'pressure'|'blessings'):boolean {return this.g16!==null&&G16_PROFILES[this.g16][key];}
+  private playerReach():number {const reach=this.trialRules()?.reach??this.weapon.reach;return this.enabled('spacing')?g16Reach(this.weapon.id,reach):reach;}
+  private motion(id:number,p:Point){const prev=this.movementPrevious.get(id)??p;return {delta:{x:p.x-prev.x,y:p.y-prev.y},velocity:{x:(p.x-prev.x)/STEP,y:(p.y-prev.y)/STEP}};}
+  private clearBlessings():void {this.blessingOffer=null;this.blessingBuff=null;}
+  private blessingActive(id:'fury'|'fortitude'):boolean {return this.blessingBuff?.id===id&&this.tick<this.blessingBuff.endTick;}
+  private resolveBlessing(choice:BlessingId,source:'auto'|'manual'|'expiry'):void{
+    const offer=this.blessingOffer;if(!offer||this.terminal)return;
+    const hpBefore=this.hero.hp,requestedHeal=choice==='vitality'?G16_BLESSINGS.heal:0;
+    this.hero.hp=Math.min(R.player.hp,this.hero.hp+requestedHeal);
+    this.blessingBuff=choice==='vitality'?null:Object.freeze({id:choice,startTick:this.tick,endTick:this.tick+G16_BLESSINGS.buffTicks});
+    this.blessingOffer=null;
+    this.emit({kind:'blessingChosen',sequence:offer.sequence,choice,source,hpBefore,hpAfter:this.hero.hp,requestedHeal,actualHeal:this.hero.hp-hpBefore,buff:this.blessingBuff});
+  }
+  private advanceBlessings(input:BridgeboundInput):void{
+    if(!this.enabled('blessings')||this.terminal)return;
+    if(this.blessingBuff&&this.tick>=this.blessingBuff.endTick)this.blessingBuff=null;
+    if(input.blessingPolicy?.runId===this.runId&&validPolicy(input.blessingPolicy.policy))this.blessingPolicy=input.blessingPolicy.policy;
+    const underPressure=this.lastIncomingTick!==null&&this.tick-this.lastIncomingTick<=G16_COMBAT.pressureLookback;
+    if(this.blessingOffer&&this.tick>=this.blessingOffer.expiresTick)this.resolveBlessing(chooseBlessing('balanced',this.hero.hp,underPressure),'expiry');
+    if(this.tick===this.nextBlessingTick){
+      this.nextBlessingTick+=G16_BLESSINGS.interval;
+      this.blessingOffer=Object.freeze({sequence:++this.blessingSequence,offeredTick:this.tick,expiresTick:this.tick+G16_BLESSINGS.offerTicks,options:BLESSING_OPTIONS});
+      this.emit({kind:'blessingOffered',offer:this.blessingOffer});
+    }
+    if(!this.blessingOffer)return;
+    if(this.blessingPolicy!=='manual')this.resolveBlessing(chooseBlessing(this.blessingPolicy,this.hero.hp,underPressure),'auto');
+    else if(input.blessing?.runId===this.runId&&input.blessing.sequence===this.blessingOffer.sequence&&validBlessing(input.blessing.choice))this.resolveBlessing(input.blessing.choice,'manual');
+  }
   snapshot() {
     return { mode:R.mode, version:R.version, runId:this.runId, tick:this.tick,
       ...(this.balanceProfile==='baseline'?{}:{balanceProfile:this.balanceProfile}),
       ...(this.pacingProfile==='baseline'?{}:{pacingProfile:this.pacingProfile,pacing:{...this.pacing}}),
       paused:this.paused, status:this.defeated?'defeat' as const:this.victorious?'victory' as const:'running' as const,
       ...(this.finaleProfile==='none'?{}:{finale:{profile:this.finaleProfile,eligibleTick:practiceFinale(this.finaleProfile)?BRIDGEBOUND_GUARDIAN.practiceTick:BRIDGEBOUND_GUARDIAN.eligibleTick,actorId:this.guardianId,state:this.victorious?'cleared' as const:this.defeated?'failed' as const:this.guardianId!==null?'engaged' as const:'waiting' as const}}),
-      bounds:R.bounds, weaponId:this.weapon.id, encounterProfile:this.encounterProfile,
+      bounds:this.bounds, weaponId:this.weapon.id, encounterProfile:this.encounterProfile,
+      ...(this.g16===null?{}:{g16:{profile:this.g16,flags:G16_PROFILES[this.g16],reach:this.playerReach(),acquireRange:this.enabled('spacing')?G16_COMBAT.acquireRange:R.player.acquireRange,anchors:BRIDGEBOUND_ANCHORS.map(a=>({...a,landing:anchorPoint(a.index,this.bounds,this.enabled('arena')?G16_COMBAT.landingInset:R.crawler.radius+4),edgeZ:a.index<3?this.bounds.minZ:this.bounds.maxZ,normal:{x:0,y:a.index<3?1:-1},tangent:{x:1,y:0},floorY:0})),blessings:this.enabled('blessings')?{policy:this.blessingPolicy,nextTick:this.nextBlessingTick,offer:this.blessingOffer,buff:this.blessingBuff}:null}}),
       ...(this.weapon.id==='warGauntlets'?{}:{weaponTrial:{rank:1,attackId:this.weapon.attackId,maxTargets:this.weapon.maxTargets,progressionEnabled:this.weaponProgression==='skillTrial'}}),
       ...(this.weaponOpening==='baseline'?{}:{weaponOpening:this.weaponOpening}),
       ...(this.specializationProfile==='none'?{}:{weaponSpecialization:{profile:this.specializationProfile,selected:this.specialization,available:this.canSpecialize(),options:Object.values(WEAPON_SPECIALIZATIONS).map(x=>({...x,available:this.canSpecialize()}))}}),
@@ -379,10 +425,10 @@ export class BridgeboundRun {
         ...(e.id==='earth'&&(this.balanceProfile==='viabilityTrial'||this.balanceProfile==='riposteTrial')?{description:'Single punches retain normal recovery; Double Strike adds 11 ticks. Land a punch to ready a 4-second ward absorbing up to 4 damage from the next stationary hit.',singleExtraRecovery:0,wardMitigation:4}:e.id==='earth'&&this.balanceProfile!=='baseline'?{description:'Single punches keep their normal recovery. Double Strike adds 11 ticks. Land a punch to ready a stone ward for 4 seconds; absorbs up to 3 damage from the next stationary hit.',singleExtraRecovery:this.balance.earthSingleRecovery}:{}),selected:this.element===e.id,available:this.canAttune()})),
       skills:(this.weapon.id==='warGauntlets'?Object.values(BRIDGEBOUND_SKILLS):[]).map(skill=>({...skill,...(skill.id==='doubleStrike'&&(this.balanceProfile==='viabilityTrial'||this.balanceProfile==='riposteTrial')?{secondDamage:20,description:'Add an opposite-hand follow-up: 20 damage at tick 42; the complete combo lasts 84 ticks.'}:skill.id==='ironGuard'&&(this.balanceProfile==='viabilityTrial'||this.balanceProfile==='riposteTrial')?{mitigation:7,description:'Land a punch to ready a 4-second guard charge reducing the next stationary melee hit by up to 7 (at least one HP damage remains).'}:skill.id==='ironGuard'&&this.balanceProfile!=='baseline'?{mitigation:this.balance.guardMitigation,description:'Land a punch to ready one guard charge for 4 seconds. The next stationary melee hit consumes it and reduces damage by up to 6 (at least one HP damage remains).'}:{}),...(skill.id==='counterPunch'&&this.balanceProfile==='riposteTrial'?{bonusDamage:16,cooldownTicks:180,description:'After Iron Guard absorbs a real melee hit, prime your next newly committed punch for up to 16 extra damage. Four-second charge, three-second cooldown.'+(this.counterStyle==='riposte'?' The first new commitment per charge also starts 0.1 seconds faster.':'')}:skill.id==='counterPunch'&&this.counterStyle==='riposte'?{description:skill.description+' The first new commitment per charge also starts 0.1 seconds faster.'}:{}),owned:this.skills.has(skill.id),
         available:this.skillAvailable(skill.id)})),
-      player:{id:0,guarding:!this.paused&&!this.terminal&&this.guarding,guardUntil:this.guardUntil,wardUntil:this.wardUntil,
+      player:{id:0,...(this.g16===null?{}:{motion:this.motion(0,this.hero.position)}),guarding:!this.paused&&!this.terminal&&this.guarding,guardUntil:this.guardUntil,wardUntil:this.wardUntil,
         warding:!this.paused&&!this.terminal&&this.stationary&&this.tick<this.wardUntil,position:copy(this.hero.position),hp:this.hero.hp,maxHp:R.player.hp,
         attack:this.hero.attack?attackView(this.hero.attack,this.tick,this.balance):null},
-      creatures:this.actors.map((a):BridgeboundActorView=>({...a,maxHp:creatureRules(a).hp,radius:creatureRules(a).radius,position:copy(a.position),burn:a.burn?{...a.burn}:null,
+      creatures:this.actors.map((a):BridgeboundActorView=>({...a,...(this.g16===null?{}:{motion:this.motion(a.id,a.position)}),maxHp:creatureRules(a).hp,radius:creatureRules(a).radius,position:copy(a.position),burn:a.burn?{...a.burn}:null,
         ...(a.bleed?{bleed:{...a.bleed}}:{}),attack:a.attack?attackView(a.attack,this.tick,this.balance):null,targetable:a.state==='active',
         stageDuration:duration(a.state)})) };
   }
@@ -391,6 +437,7 @@ export class BridgeboundRun {
     this.events=[];
     if(this.paused||this.terminal)return [];
     this.tick++;
+    if(this.g16!==null)this.movementPrevious=new Map([[0,copy(this.hero.position)],...this.actors.filter(a=>a.state==='active').map(a=>[a.id,copy(a.position)] as [number,Vec])]);
     if(this.counterOriginEventId!==null&&this.tick>=this.counterUntil){this.counterOriginEventId=null;this.counterUntil=0;}
     this.purchase(input.purchase);
     this.purchaseTrial(input.weaponPurchase);
@@ -417,6 +464,7 @@ export class BridgeboundRun {
       if(a.state!=='active'||this.terminal)continue;
       this.advanceCrawler(a);
     }
+    this.advanceBlessings(input);
     return this.events.slice();
   }
   private advanceSpawn():void {
@@ -495,7 +543,7 @@ export class BridgeboundRun {
         if(this.tick-a.queuedTick>=R.ingress.queueTimeout||a.attempts>=R.ingress.maxAttempts){this.abort(a);continue;}
         if(this.actors.filter(b=>b.state!=='queued').length>=R.ingress.maxCommitted)continue;
         for(let i=0;i<6;i++){
-          const index=((a.preferredAnchor??this.anchorCursor)+i)%6,p=anchorPoint(index);
+          const index=((a.preferredAnchor??this.anchorCursor)+i)%6,p=anchorPoint(index,this.bounds,this.enabled('arena')?G16_COMBAT.landingInset:R.crawler.radius+4);
           if(this.actors.some(b=>b!==a&&b.state!=='active'&&b.anchor===index)||!this.clearLanding(p,a))continue;
           this.anchorCursor=(index+1)%6;a.anchor=index;a.position=p;a.attempts++;
           // Reservation is atomic with the climb transition; no combat actor yet.
@@ -524,6 +572,8 @@ export class BridgeboundRun {
       targetId,startTick:this.tick,heading:heading(from,to),hand,doubleStrike,element:sourceId===0?this.element:null,resonant:sourceId===0&&this.skills.has('resonantImpact'),
       counterOriginEventId:sourceId===0&&this.tick<this.counterUntil?this.counterOriginEventId:null,counterLeadTicks:0};
     if(sourceId===0&&this.weapon.id!=='warGauntlets'){a.weaponId=this.weapon.id;const spec=this.trialRules();if(spec)a.weaponSkills=spec;}
+    if(sourceId===0){if(this.enabled('spacing'))a.g16Reach=this.playerReach();if(this.blessingActive('fury'))a.g16Fury=true;}
+    else if(this.enabled('pressure')&&a.definitionId==='crawlerBite')a.g16Ordinary=true;
     // Lock the guardian pattern at commitment; crossing the HP threshold cannot retime an existing attack.
     const source=this.actors.find(b=>b.id===sourceId);
     if(source?.guardian&&patternFinale(this.finaleProfile))a.guardianPattern=source.hp*2>BRIDGEBOUND_GUARDIAN.hp?'heavy':'quick';
@@ -539,11 +589,11 @@ export class BridgeboundRun {
     return (this.encounterProfile==='formation'||this.encounterProfile==='coordinated'||this.encounterProfile==='breach')&&this.tick>=BRIDGEBOUND_SIEGE.startTick;
   }
   private moveActor(id:number,from:Point,h:Point,travel:number,radius:number,side=1):Vec {
-    if(!this.formationActive())return clampBattlefield({x:from.x+h.x*travel,y:from.y+h.y*travel},R.bounds,radius);
+    if(!this.formationActive()&&!this.enabled('spacing'))return clampBattlefield({x:from.x+h.x*travel,y:from.y+h.y*travel},this.bounds,radius);
     const obstacles:Obstacle[]=this.actors.filter(a=>a.state==='active'&&a.id!==id)
       .map(a=>({position:a.position,radius:creatureRules(a).radius}));
     if(id!==0)obstacles.push({position:this.hero.position,radius:R.player.radius});
-    return bridgeboundCrowdStep(from,h,travel,radius,obstacles,side);
+    return bridgeboundCrowdStep(from,h,travel,radius,obstacles,side,this.bounds);
   }
   private advanceHero(auto:boolean):void {
     const attack=this.hero.attack;
@@ -556,22 +606,22 @@ export class BridgeboundRun {
       this.hero.attack=null;
     }
     const p=this.hero.position;
-    const target=this.actors.filter(a=>a.state==='active'&&gap(p,a.position)<=R.player.acquireRange)
+    const target=this.actors.filter(a=>a.state==='active'&&gap(p,a.position)<=(this.enabled('spacing')?G16_COMBAT.acquireRange:R.player.acquireRange))
       .sort((a,b)=>gap(p,a.position)-gap(p,b.position)||a.id-b.id)[0];
     if(!target){this.engagement=null;return;}
     const d=gap(p,target.position);
-    const reach=this.trialRules()?.reach??this.weapon.reach;
+    const reach=this.playerReach();
     if(d<=reach){this.hero.attack=this.startAttack(0,target.id,p,target.position);return;}
     if(!auto)return;
     if(this.engagement?.id!==target.id)this.engagement={id:target.id,distance:0};
     const h=heading(p,target.position);
-    const travel=Math.max(0,Math.min(R.player.autoSpeed*STEP,d-reach+3,
-      R.player.approachBudget-this.engagement.distance));
+    const travel=Math.max(0,Math.min(R.player.autoSpeed*STEP,d-reach+(this.enabled('spacing')?G16_COMBAT.approachInset:3),
+      (this.enabled('spacing')?G16_COMBAT.approachBudget:R.player.approachBudget)-this.engagement.distance));
     const next=this.moveActor(0,p,h,travel,R.player.radius);
     this.engagement.distance+=gap(p,next);this.hero.position=next;
   }
   private coordinationActive():boolean {
-    return (this.encounterProfile==='coordinated'||this.encounterProfile==='breach')&&this.tick>=BRIDGEBOUND_SIEGE.startTick;
+    return this.enabled('pressure')||((this.encounterProfile==='coordinated'||this.encounterProfile==='breach')&&this.tick>=BRIDGEBOUND_SIEGE.startTick);
   }
   private scheduleAttackOpportunity():void {
     this.attackGrant=null;
@@ -587,7 +637,11 @@ export class BridgeboundRun {
     if(windups>=BRIDGEBOUND_ATTACK_PRESSURE.maxWindups)return;
     // Oldest continuously eligible creature wins; deterministic identity tie-break.
     candidates.sort((a,b)=>(a.readySince??this.tick)-(b.readySince??this.tick)||a.id-b.id);
-    this.attackGrant=candidates[0]?.id??null;
+    if(this.enabled('pressure')){
+      const committed=this.actors.filter(a=>a.state==='active'&&a.attack&&this.tick<attackEnd(a.attack,this.balance));
+      const cap=this.tick<=G16_COMBAT.earlyUntil?G16_COMBAT.earlyAttackers:G16_COMBAT.laterAttackers;
+      this.attackGrant=candidates.find(a=>a.species==='stoneback'?!committed.some(b=>b.species==='stoneback'):committed.filter(b=>b.species!=='stoneback').length<cap)?.id??null;
+    }else this.attackGrant=candidates[0]?.id??null;
   }
   private advanceCrawler(a:Actor):void {
     const r=creatureRules(a),attack=a.attack;
@@ -624,7 +678,7 @@ export class BridgeboundRun {
     this.emit({kind:'kill',actorId,attackId,xp,causeEventId});
     if(victim.guardian){
       this.victorious=true;this.guarding=false;this.guardUntil=0;this.wardUntil=0;this.signatureCharge=0;this.counterOriginEventId=null;this.counterUntil=0;this.counterCooldownUntil=0;this.counterTempoOrigin=null;this.hero.attack=null;this.engagement=null;
-      this.emit({kind:'victory',actorId,causeEventId});
+      this.clearBlessings();this.emit({kind:'victory',actorId,causeEventId});
     }
   }
   private advanceBleeds():void {
@@ -700,7 +754,7 @@ export class BridgeboundRun {
     const ids=previewWeaponTargets({weaponId:a.weaponId,attackId:a.definitionId,startTick:a.startTick,
       contactTick:w.tick,followThroughEnd:w.tick+spec.followThrough,endTick:attackEnd(a,this.balance),
       heading:a.heading,origin:this.hero.position},this.tick,this.hero.position,
-      this.actors.map(b=>({id:b.id,position:b.position,active:b.state==='active',hp:b.hp})),a.targetId,a.weaponSkills);
+      this.actors.map(b=>({id:b.id,position:b.position,active:b.state==='active',hp:b.hp})),a.targetId,a.g16Reach===undefined?a.weaponSkills:{reach:a.g16Reach,arcCos:a.weaponSkills?.arcCos??spec.arcCos,maxTargets:a.weaponSkills?.maxTargets??spec.maxTargets});
     // A complete whiff retains the original primary target for the diagnostic miss receipt.
     if(ids.length===0){this.resolve(0,a,w);return;}
     for(const targetId of ids){this.resolve(0,{...a,targetId},w);if(this.terminal)return;}
@@ -714,19 +768,22 @@ export class BridgeboundRun {
     const hit=!!target&&d<=r.reach&&(d===0||h.x*a.heading.x+h.y*a.heading.y>=(a.weaponSkills?.arcCos??(a.weaponId?weaponSpec(a.weaponId).arcCos:R.weapon.arcCos)));
     const guardMitigation=hit&&a.targetId===0&&this.guarding?Math.min(w.damage-1,this.weaponProgression==='skillTrial'?this.trialGuard:this.balance.guardMitigation):0;
     const earthMitigation=hit&&a.targetId===0&&this.stationary&&this.tick<this.wardUntil?Math.min(w.damage-guardMitigation-1,'wardMitigation' in this.balance?this.balance.wardMitigation:BRIDGEBOUND_ELEMENTS.earth.wardMitigation):0;
-    const mitigatedDamage=guardMitigation+earthMitigation;
+    const {blessingMitigation,graceMitigation}=g16Mitigation(w.damage,guardMitigation,earthMitigation,hit&&a.targetId===0&&this.blessingActive('fortitude'),hit&&a.targetId===0&&a.definitionId==='crawlerBite'&&this.enabled('pressure')&&this.lastIncomingTick!==null&&this.tick-this.lastIncomingTick<G16_COMBAT.graceTicks);
+    const mitigatedDamage=guardMitigation+earthMitigation+blessingMitigation+graceMitigation;
     if(guardMitigation){this.guardUntil=0;this.guarding=false;}
     if(earthMitigation)this.wardUntil=0;
     const recoveryBonus=hit&&sourceId===0&&this.actors.some(b=>b.id===a.targetId&&b.species==='stoneback'&&b.attack&&this.tick<attackEnd(b.attack,this.balance)&&attackView(b.attack,this.tick,this.balance).phase==='recovery')?BRIDGEBOUND_ELITE.recoveryBonus:0;
     const counterEligible=hit&&sourceId===0&&a.counterOriginEventId!==null&&a.counterOriginEventId===this.counterOriginEventId&&this.tick<this.counterUntil;
-    const baseDamage=hit&&target?Math.min(target.hp,w.damage-mitigatedDamage+recoveryBonus):0;
+    const furyBonus=hit&&sourceId===0&&a.g16Fury?Math.floor(w.damage*G16_BLESSINGS.furyPercent/100):0;
+    const baseDamage=hit&&target?Math.min(target.hp,w.damage-mitigatedDamage+recoveryBonus+furyBonus):0;
     const counterBonus=counterEligible&&target?Math.min(target.hp-baseDamage,'counterBonus' in this.balance?this.balance.counterBonus:BRIDGEBOUND_SKILLS.counterPunch.bonusDamage):0;
     const damage=baseDamage+counterBonus;
     if(target)target.hp-=damage;
+    if(a.targetId===0&&damage>0)this.lastIncomingTick=this.tick;
     const result=damage===0?'miss':target?.hp===0?'fatal':'hit';
     this.emit({kind:'contact',attackId:a.id,windowId:w.windowId,hand:w.hand,definitionId:a.definitionId,sourceId,
       targetId:a.targetId,sourcePosition:copy(p),targetPosition:copy(q),direction:h,
-      result,hpDamage:damage,mitigatedDamage,guardMitigation,earthMitigation,recoveryBonus,counterBonus,counterOriginEventId:counterEligible?a.counterOriginEventId:null,targetHp:target?.hp??0,element:a.element});
+      result,hpDamage:damage,mitigatedDamage,guardMitigation,earthMitigation,recoveryBonus,counterBonus,counterOriginEventId:counterEligible?a.counterOriginEventId:null,targetHp:target?.hp??0,element:a.element,...(this.g16===null?{}:{g16:{reach:r.reach,blessingMitigation,graceMitigation,furyBonus}})});
     const contactEventId=this.nextEvent-1;
     if(counterEligible&&counterBonus>0&&a.counterOriginEventId!==null){
       this.emit({kind:'counterConsumed',originEventId:a.counterOriginEventId,contactEventId,attackId:a.id,hpDamage:counterBonus});
@@ -772,7 +829,7 @@ export class BridgeboundRun {
     }
     if(a.targetId===0){
       this.defeated=true;this.guarding=false;this.guardUntil=0;this.wardUntil=0;this.signatureCharge=0;this.counterOriginEventId=null;this.counterUntil=0;this.counterCooldownUntil=0;this.counterTempoOrigin=null;this.hero.attack=null;for(const b of this.actors){b.attack=null;b.burn=null;delete b.bleed;b.readySince=null;}
-      this.emit({kind:'defeat'});return;
+      this.clearBlessings();this.emit({kind:'defeat'});return;
     }
     this.killCreature(a.targetId,a.id,contactEventId);
     if(sourceId===0&&!this.terminal)this.releaseSignature(a,contactEventId,q);
