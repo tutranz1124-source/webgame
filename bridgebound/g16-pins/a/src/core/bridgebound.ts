@@ -1,4 +1,5 @@
 import {G21Encounters,G21_ENCOUNTER_CONFIG,type G21Hazard,type G21HazardEvent} from './bridgebound-g21-encounters.ts';
+import type {G21Loadout} from './bridgebound-g21-meta.ts';
 import {G21Progression,g21VariantAt,type G21Attack,type G21Choice,type G21Ability,type G21Event,type G21Variant,type G21EvolutionId,type G21EvolutionChoice} from './bridgebound-g21.ts';
 import { battlefieldBounds, clampBattlefield, normalize, STEP, type Vec, type BattlefieldBounds } from './feasibility.ts';
 import {BRIDGEBOUND_GAUNTLET_STARTER,weaponSpec,previewWeaponTargets,type WeaponId,type WeaponAttackId,type WeaponSpec} from './bridgebound-weapon-roster.ts';
@@ -213,7 +214,7 @@ export type BridgeboundEvent = Readonly<{
   { kind:'attackStarted'; sourceId:number; attack:BridgeboundAttackView } |
   { kind:'contact'; attackId:number; windowId:0|1; hand:Hand; definitionId:Attack['definitionId'];
     sourceId:number; targetId:number; sourcePosition:Point; targetPosition:Point;
-    direction:Point; result:'miss'|'hit'|'fatal'; hpDamage:number; mitigatedDamage:number; guardMitigation:number; earthMitigation:number; recoveryBonus:number; counterBonus:number; counterOriginEventId:number|null; targetHp:number; element:BridgeboundElementId|null; g21DamageBonus?:number; g21BraceMitigation?:number; g21ArmorMitigation?:number; g21Art?:boolean; g21Evolution?:G21EvolutionId; g20Mastery?:G20MasteryCommitment; g20Curse?:G20CurseId; g20CurseDamageBonus?:number; g20Specialization?:WeaponSpecialization; g16?:Readonly<{reach:number;blessingMitigation:number;graceMitigation:number;furyBonus:number}> } |
+    direction:Point; result:'miss'|'hit'|'fatal'; hpDamage:number; mitigatedDamage:number; guardMitigation:number; earthMitigation:number; recoveryBonus:number; counterBonus:number; counterOriginEventId:number|null; targetHp:number; element:BridgeboundElementId|null; g21DamageBonus?:number; g21ContractBonus?:number; g21BraceMitigation?:number; g21ArmorMitigation?:number; g21Art?:boolean; g21Evolution?:G21EvolutionId; g20Mastery?:G20MasteryCommitment; g20Curse?:G20CurseId; g20CurseDamageBonus?:number; g20Specialization?:WeaponSpecialization; g16?:Readonly<{reach:number;blessingMitigation:number;graceMitigation:number;furyBonus:number}> } |
   { kind:'attackInterrupted'; actorId:number; attackId:number; causedByEventId:number; untilTick:number } |
   { kind:'counterPrimed'; originEventId:number; expiresTick:number; cooldownUntil:number } |
   { kind:'counterConsumed'; originEventId:number; contactEventId:number; attackId:number; hpDamage:number } |
@@ -387,14 +388,14 @@ export class BridgeboundRun {
   private ratingNextDecay=0;
   private guardianCommitments=0;
   private readonly playtestKnockbackTicks=new WeakMap<Actor,number>();
-  constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady',counterStyle:BridgeboundCounterStyle='classic',balanceProfile:BridgeboundBalanceProfile='baseline',pacingProfile:BridgeboundPacingProfile='baseline',finaleProfile:BridgeboundFinaleProfile='none',weaponId:WeaponId='warGauntlets',weaponProgression:'none'|'skillTrial'='none',weaponOpening:WeaponOpeningProfile='baseline',specializationProfile:WeaponSpecializationProfile='none',g16:G16Profile|null=null,blessingPolicy:BlessingPolicy='balanced',playtestFeel=false,combatEvolution=false,contentProgression=false) {
+  constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady',counterStyle:BridgeboundCounterStyle='classic',balanceProfile:BridgeboundBalanceProfile='baseline',pacingProfile:BridgeboundPacingProfile='baseline',finaleProfile:BridgeboundFinaleProfile='none',weaponId:WeaponId='warGauntlets',weaponProgression:'none'|'skillTrial'='none',weaponOpening:WeaponOpeningProfile='baseline',specializationProfile:WeaponSpecializationProfile='none',g16:G16Profile|null=null,blessingPolicy:BlessingPolicy='balanced',playtestFeel=false,combatEvolution=false,contentProgression=false,loadout?:G21Loadout) {
     if(g16!==null&&!Object.hasOwn(G16_PROFILES,g16))throw new RangeError('Invalid G16 profile');
     if(typeof playtestFeel!=='boolean'||playtestFeel&&(g16!=='g17OpenCrossing'||!Object.hasOwn(G18_PLAYTEST_FEEL.knockback,weaponId)))throw new RangeError('Playtest feel tuning requires an Open Crossing starter');
     this.playtestFeel=playtestFeel;
     if(typeof combatEvolution!=='boolean'||combatEvolution&&(!playtestFeel||(weaponId!=='warGauntlets'&&weaponProgression!=='skillTrial')))throw new RangeError('G20 requires the Open Crossing playtest starter with weapon progression');
     this.combatEvolution=combatEvolution;
     if(typeof contentProgression!=='boolean'||contentProgression&&!combatEvolution)throw new RangeError('G21 requires G20 Combat Evolution');
-    this.content=contentProgression?new G21Progression(seed,weaponId):null;
+    this.content=contentProgression?new G21Progression(seed,weaponId,loadout):null;
     this.encounters=contentProgression?new G21Encounters():null;
     if(!validPolicy(blessingPolicy))throw new RangeError('Invalid blessing policy');
     if(g16!==null&&G16_PROFILES[g16].blessings&&practiceFinale(finaleProfile))throw new RangeError('Blessings unavailable in guardian practice');
@@ -908,12 +909,12 @@ export class BridgeboundRun {
     if(this.encounters&&a.g21Variant==='hexcaster'){
       const c=G21_ENCOUNTER_CONFIG;
       if(d>=c.hexMinRange&&d<=c.hexRange){
-        this.encounters.cast(this.tick,a.id,'hexBolt',a.position,this.hero.position,this.bounds,this.activeCurse()==='glassPact'?25:0,e=>this.emit(e));return;
+        this.encounters.cast(this.tick,a.id,'hexBolt',a.position,this.hero.position,this.bounds,(this.activeCurse()==='glassPact'?25:0)+(this.content?.incomingPercent()??0),e=>this.emit(e));return;
       }
       const h=heading(a.position,this.hero.position),direction=d<c.hexMinRange?{x:-h.x,y:-h.y}:h;
       a.position=this.moveActor(a.id,a.position,direction,r.speed*STEP*.85,r.radius,a.flankSign);return;
     }
-    if(this.encounters&&a.guardian&&a.hp*2<=BRIDGEBOUND_GUARDIAN.hp&&d<=120&&this.encounters.cast(this.tick,a.id,'guardianPulse',a.position,this.hero.position,this.bounds,this.activeCurse()==='glassPact'?25:0,e=>this.emit(e)))return;
+    if(this.encounters&&a.guardian&&a.hp*2<=BRIDGEBOUND_GUARDIAN.hp&&d<=120&&this.encounters.cast(this.tick,a.id,'guardianPulse',a.position,this.hero.position,this.bounds,(this.activeCurse()==='glassPact'?25:0)+(this.content?.incomingPercent()??0),e=>this.emit(e)))return;
     if(d<=r.reach){
       if(this.coordinationActive()&&this.attackGrant!==a.id)return;
       const readySince=a.readySince??this.tick;
@@ -1052,7 +1053,8 @@ export class BridgeboundRun {
     const cursePercent=a.g20Curse?(sourceId===0?G20_CURSES[a.g20Curse].outgoingPercent:G20_CURSES[a.g20Curse].incomingPercent):0;
     const curseDamageBonus=hit?Math.floor(w.damage*cursePercent/100):0;
     const g21DamageBonus=hit&&sourceId===0&&a.g21&&target?(w.windowId===0?a.g21.edge+a.g21.firstBonus+('species' in target&&target.hp*2<=creatureRules(target).hp?a.g21.execute:0):a.g21.secondBonus):0;
-    const rawDamage=w.damage+curseDamageBonus+g21DamageBonus;
+    const g21ContractBonus=hit&&sourceId!==0?Math.floor(w.damage*(this.content?.incomingPercent()??0)/100):0;
+    const rawDamage=w.damage+curseDamageBonus+g21DamageBonus+g21ContractBonus;
     const legacyGuard=hit&&a.targetId===0&&this.guarding?Math.min(rawDamage-1,this.weaponProgression==='skillTrial'?this.trialGuard:this.balance.guardMitigation):0;
     const g21BraceMitigation=hit&&a.targetId===0?(this.content?.brace(this.tick,rawDamage-legacyGuard-1)??0):0;
     const guardMitigation=legacyGuard+g21BraceMitigation;
@@ -1073,7 +1075,7 @@ export class BridgeboundRun {
     const result=damage===0?'miss':target?.hp===0?'fatal':'hit';
     this.emit({kind:'contact',attackId:a.id,windowId:w.windowId,hand:w.hand,definitionId:a.definitionId,sourceId,
       targetId:a.targetId,sourcePosition:copy(p),targetPosition:copy(q),direction:h,
-      result,hpDamage:damage,mitigatedDamage,guardMitigation,earthMitigation,recoveryBonus,counterBonus,counterOriginEventId:counterEligible?a.counterOriginEventId:null,targetHp:target?.hp??0,element:a.element,...(this.content?{g21DamageBonus,g21BraceMitigation,g21ArmorMitigation,...(a.g21?.art?{g21Art:true}:{}),...(a.g21?.evolution?{g21Evolution:a.g21.evolution}:{})}:{}),...(a.g20Mastery?{g20Mastery:a.g20Mastery}:{}),...(a.g20Specialization?{g20Specialization:a.g20Specialization}:{}),...(a.g20Curse?{g20Curse:a.g20Curse,g20CurseDamageBonus:curseDamageBonus}:{}),...(this.g16===null?{}:{g16:{reach:r.reach,blessingMitigation,graceMitigation,furyBonus}})});
+      result,hpDamage:damage,mitigatedDamage,guardMitigation,earthMitigation,recoveryBonus,counterBonus,counterOriginEventId:counterEligible?a.counterOriginEventId:null,targetHp:target?.hp??0,element:a.element,...(this.content?{g21DamageBonus,g21ContractBonus,g21BraceMitigation,g21ArmorMitigation,...(a.g21?.art?{g21Art:true}:{}),...(a.g21?.evolution?{g21Evolution:a.g21.evolution}:{})}:{}),...(a.g20Mastery?{g20Mastery:a.g20Mastery}:{}),...(a.g20Specialization?{g20Specialization:a.g20Specialization}:{}),...(a.g20Curse?{g20Curse:a.g20Curse,g20CurseDamageBonus:curseDamageBonus}:{}),...(this.g16===null?{}:{g16:{reach:r.reach,blessingMitigation,graceMitigation,furyBonus}})});
     const contactEventId=this.nextEvent-1;
     if(this.combatEvolution){
       if(sourceId===0&&result!=='miss')this.chargeMastery(a,result);

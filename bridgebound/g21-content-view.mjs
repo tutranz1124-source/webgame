@@ -1,6 +1,6 @@
 // G21 presentation only: no damage, movement, XP or reward authority.
-const names={supply:'Supply Cache',rune:'Rune Circle',hunt:'Hunt'};
-const relicNames={supply:'Field Kit',rune:'Ward Rune',hunt:'Hunter Sigil'};
+const names={supply:'Supply Cache',rune:'Rune Circle',hunt:'Hunt',pilgrimage:'Pilgrimage',lastStand:'Last Stand'};
+const relicNames={supply:'Field Kit',rune:'Ward Rune',hunt:'Hunter Sigil',pilgrimage:'Traveler Rune',lastStand:'Bastion Rune'};
 const abilityHelp={dash:'Q · dash in last movement direction; no invulnerability',brace:'E · brief guard, absorbs one hit',weaponArt:'R · empower next committed attack'};
 const seconds=n=>Math.max(0,Math.ceil(n/60));
 const text=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
@@ -23,12 +23,12 @@ export function createG21ContentView({document,choose,ability,evolve}){
    const dir=distance<=o.radius?'inside':(Math.abs(dz)>8?(dz<0?'N':'S'):'')+(Math.abs(dx)>8?(dx<0?'W':'E'):'');
    const remaining=seconds(o.expiresTick-s.tick)+'s';
    objective=o.kind==='hunt'?names[o.kind]+' · '+o.progress+'/'+o.required+' kills · '+remaining:
-    names[o.kind]+' · '+(o.kind==='rune'?'Hold '+(o.progress/60).toFixed(1)+'/3s':'Reach the gold cache')+' · '+(distance<=o.radius?'inside':dir+' '+Math.round(distance)+'u')+' · '+remaining;
+    names[o.kind]+' · '+(o.kind==='rune'?'Hold '+(o.progress/60).toFixed(1)+'/3s':o.kind==='pilgrimage'?'Checkpoints '+o.progress+'/2':o.kind==='lastStand'?'Kills while inside '+o.progress+'/3':'Reach the gold cache')+' · '+(distance<=o.radius?'inside':dir+' '+Math.round(distance)+'u')+' · '+remaining;
   }else if(c.lastObjective)objective=names[c.lastObjective.kind]+(c.lastObjective.success?' complete · relic earned':' expired')+' · next event ahead';
   text(by('g21-objective'),objective);
   const relics=Object.entries(c.relics).filter(([,n])=>n>0).map(([id,n])=>relicNames[id]+' '+n);
   const talents=c.talents.map(t=>t.name+' '+t.rank);
-  text(by('g21-build'),[...(c.evolution?[c.evolution.name]:[]),...relics,...talents].join(' · ')||'No talents or relics yet');
+  text(by('g21-build'),[...(c.evolution?[c.evolution.name]:[]),...(c.loadout?.charm&&c.loadout.charm!=='none'?[c.loadout.charm+' Seal']:[]),...(c.loadout?.contract&&c.loadout.contract!=='standard'?[c.loadout.contract]:[]),...relics,...talents].join(' · ')||'No talents or relics yet');
   const active=s.creatures.filter(a=>a.state==='active');
   const types=['stalker','ironbound','hexcaster'].map(id=>[id,active.filter(a=>a.g21Variant===id).length]).filter(([,n])=>n);
   const boss=active.find(a=>a.guardian),hazards=c.hazards??[];
@@ -66,7 +66,7 @@ export function createG21Markers(T,scene){
  function update(s){
   const c=s?.contentProgression,active=!!c&&s.status==='running';group.visible=active;if(!active)return;
   const o=c.objective;objective.visible=!!o&&o.kind!=='hunt';cache.visible=!!o&&o.kind==='supply';
-  if(objective.visible){objective.position.set(o.position.x,.35,o.position.y);objective.scale.setScalar(o.radius);objective.material.color.setHex(o.kind==='rune'?0x9a8df0:0xe9c26b);}
+  if(objective.visible){objective.position.set(o.position.x,.35,o.position.y);objective.scale.setScalar(o.radius);objective.material.color.setHex(o.kind==='rune'?0x9a8df0:o.kind==='lastStand'?0xe38877:o.kind==='pilgrimage'?0x77dfcf:0xe9c26b);}
   if(cache.visible)cache.position.set(o.position.x,2.85,o.position.y);
   const ability=c.abilities.find(a=>a.id==='brace'&&a.activeUntil>s.tick)??c.abilities.find(a=>a.id==='weaponArt'&&a.activeUntil>s.tick)??c.abilities.find(a=>a.id==='dash'&&a.activeUntil>s.tick);
   hero.visible=!!ability;if(ability){hero.position.set(s.player.position.x,.4,s.player.position.y);hero.scale.setScalar(15);hero.material.color.setHex(ability.id==='brace'?0xf7d48c:ability.id==='weaponArt'?0xf28e5e:0x85dcff);}

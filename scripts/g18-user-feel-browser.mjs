@@ -14,7 +14,15 @@ try{
  for(const weapon of ['warGauntlets','dualBlades','claws']){
   const page=await browser.newPage({viewport:{width:1100,height:800}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
   try{
-   await page.goto(url);await page.bringToFront();assert(await page.locator(evolution?'#combat-evolution':'#playtest-feel').isChecked());
+   await page.goto(url);await page.bringToFront();
+   if(content&&process.argv.includes('--meta')&&weapon==='warGauntlets'){
+    await page.locator('#g21-profile-panel > summary').click();
+    assert.match(await page.locator('#g21-profile-summary').textContent(),/Soul Shards/);
+    await page.locator('#g21-contract').selectOption('peril');
+    await page.reload();await page.locator('#g21-profile-panel > summary').click();assert.equal(await page.locator('#g21-contract').inputValue(),'peril');
+    await page.locator('#g21-contract').selectOption('standard');
+    await page.locator('#g21-profile-panel > summary').click();
+   }assert(await page.locator(evolution?'#combat-evolution':'#playtest-feel').isChecked());
    await page.locator('#starter').selectOption(weapon);await page.locator('#start').click({timeout:30000});
    await page.waitForFunction(()=>{try{const s=JSON.parse(document.querySelector('#telemetry').textContent);return s.visual.warrior.skinned.active&&s.recentReceipts.some(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0);}catch{return false;}},{},{timeout:60000});
    const read=()=>page.evaluate(()=>JSON.parse(document.querySelector('#telemetry').textContent));
@@ -24,6 +32,7 @@ try{
    if(evolution)assert.match(await page.locator('#combat-pressure').textContent(),/^Opening(?:$| · )/);
    if(content){
     assert.equal(s.contentProgression?.profile,'g21');
+    if(process.argv.includes('--meta'))assert.deepEqual(s.contentProgression.loadout,{charm:'none',contract:'standard'});
     await page.waitForFunction(()=>{try{return JSON.parse(document.querySelector('#telemetry').textContent).contentProgression.offer!==null;}catch{return false;}},{},{timeout:90000});
     const offer=(await read()).contentProgression.offer;
     assert.equal(offer.options.length,3);await page.locator('#g21-choices button').first().click();
