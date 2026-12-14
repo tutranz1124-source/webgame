@@ -86,6 +86,14 @@ export const BRIDGEBOUND_BALANCE_PROFILES=Object.freeze({
 } as const);
 export type BridgeboundBalanceProfile=keyof typeof BRIDGEBOUND_BALANCE_PROFILES;
 type BalanceRules=typeof BRIDGEBOUND_BALANCE_PROFILES[BridgeboundBalanceProfile];
+// Pacing is independent from combat balance. No healing, bonus XP or time-based victory.
+export const BRIDGEBOUND_PACING_PROFILES=Object.freeze({
+  baseline:Object.freeze({pressureInterval:R.ingress.pressureInterval,eliteStartTick:BRIDGEBOUND_ELITE.startTick,
+    eliteInterval:BRIDGEBOUND_ELITE.interval,waveBreather:0}),
+  waveTrial:Object.freeze({pressureInterval:165,eliteStartTick:18001,eliteInterval:5400,waveBreather:720})
+} as const);
+export type BridgeboundPacingProfile=keyof typeof BRIDGEBOUND_PACING_PROFILES;
+type PacingRules=typeof BRIDGEBOUND_PACING_PROFILES[BridgeboundPacingProfile];
 type SignatureId=typeof BRIDGEBOUND_SIGNATURES[BridgeboundElementId]['id'];
 type Burn=Readonly<{originEventId:number;attackId:number;nextTick:number;remaining:number}>;
 type Hand='left'|'right'|null;
@@ -198,6 +206,8 @@ export class BridgeboundRun {
   readonly runId:string;
   private readonly balanceProfile:BridgeboundBalanceProfile;
   private readonly balance:BalanceRules;
+  private readonly pacingProfile:BridgeboundPacingProfile;
+  private readonly pacing:PacingRules;
   private tick=0;
   private paused=false;
   private defeated=false;
@@ -235,11 +245,13 @@ export class BridgeboundRun {
   private events:BridgeboundEvent[]=[];
   private engagement:{id:number;distance:number}|null=null;
   private nextHand:'left'|'right'='left';
-  constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady',counterStyle:BridgeboundCounterStyle='classic',balanceProfile:BridgeboundBalanceProfile='baseline') {
+  constructor(runId:string,seed=0,encounterProfile:BridgeboundEncounterProfile='steady',counterStyle:BridgeboundCounterStyle='classic',balanceProfile:BridgeboundBalanceProfile='baseline',pacingProfile:BridgeboundPacingProfile='baseline') {
     if(typeof runId!=='string'||!runId.trim()||!Number.isSafeInteger(seed))throw new RangeError('Invalid run identity or seed');
     if(encounterProfile!=='steady'&&encounterProfile!=='siege'&&encounterProfile!=='formation'&&encounterProfile!=='coordinated'&&encounterProfile!=='breach')throw new RangeError('Invalid encounter profile');
     if(counterStyle!=='classic'&&counterStyle!=='riposte')throw new RangeError('Invalid counter style');
     if(!Object.hasOwn(BRIDGEBOUND_BALANCE_PROFILES,balanceProfile))throw new RangeError('Invalid balance profile');
+    if(!Object.hasOwn(BRIDGEBOUND_PACING_PROFILES,pacingProfile)||(pacingProfile!=='baseline'&&encounterProfile!=='breach'))throw new RangeError('Invalid pacing profile for encounter');
+    this.pacingProfile=pacingProfile;this.pacing=BRIDGEBOUND_PACING_PROFILES[pacingProfile];this.nextEliteTick=this.pacing.eliteStartTick;
     this.balanceProfile=balanceProfile;this.balance=BRIDGEBOUND_BALANCE_PROFILES[balanceProfile];
     this.runId=runId;this.seed=seed;this.encounterProfile=encounterProfile;this.counterStyle=counterStyle;
     this.anchorCursor=((seed%6)+6)%6;
@@ -270,6 +282,7 @@ export class BridgeboundRun {
   snapshot() {
     return { mode:R.mode, version:R.version, runId:this.runId, tick:this.tick,
       ...(this.balanceProfile==='baseline'?{}:{balanceProfile:this.balanceProfile}),
+      ...(this.pacingProfile==='baseline'?{}:{pacingProfile:this.pacingProfile,pacing:{...this.pacing}}),
       paused:this.paused, status:this.defeated?'defeat' as const:'running' as const,
       bounds:R.bounds, weaponId:R.weapon.id, encounterProfile:this.encounterProfile,
       elite:{enabled:this.encounterProfile==='breach',nextEligibleTick:this.nextEliteTick,actorId:this.actors.find(a=>a.species==='stoneback')?.id??null},
@@ -331,7 +344,7 @@ export class BridgeboundRun {
         // Alternate the preferred center landing by issued elite, starting from seed parity.
         // Actual reservation still obeys clearance and may use a different legal anchor.
         const preferredAnchor=1+3*((((this.seed%2)+2)%2+this.eliteIssued++)%2);
-        this.nextEliteTick=this.tick+BRIDGEBOUND_ELITE.interval;
+        this.nextEliteTick=this.tick+this.pacing.eliteInterval;
         this.nextSpawnTick=this.tick+BRIDGEBOUND_ELITE.breatherTicks;
         const a:Actor={id:actorId,species:'stoneback',hp:BRIDGEBOUND_ELITE.hp,position:{x:600,y:600},
           state:'queued',stageTick:this.tick,queuedTick:this.tick,anchor:null,attempts:0,attack:null,
@@ -343,11 +356,11 @@ export class BridgeboundRun {
       this.nextSpawnTick=this.tick+1;return;
     }
     if(this.encounterProfile==='breach'&&this.actors.some(a=>a.species==='stoneback')&&this.actors.length>=2){
-      this.nextSpawnTick=this.tick+R.ingress.pressureInterval;return;
+      this.nextSpawnTick=this.tick+this.pacing.pressureInterval;return;
     }
     const order=this.encounterProfile!=='steady'&&this.tick>=BRIDGEBOUND_SIEGE.startTick?
       bridgeboundSiegeOrder(this.seed,this.siegeIssued++):null;
-    this.nextSpawnTick=this.tick+(order?.interval??(this.tick>=R.ingress.pressureStart?R.ingress.pressureInterval:R.ingress.spawnInterval));
+    this.nextSpawnTick=this.tick+(order?(order.interval+(order.slot===3?this.pacing.waveBreather:0)):(this.tick>=R.ingress.pressureStart?this.pacing.pressureInterval:R.ingress.spawnInterval));
     const actorId=this.actors.length<R.ingress.maxActors?this.nextActor++:null;
     if(order){
       if(actorId===null)this.siegeDropped++;
