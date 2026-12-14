@@ -4,6 +4,8 @@ import {weaponSkillRules,type TrialWeaponId,type WeaponSkillId,type WeaponOpenin
 export const GRAND_CROSSING_BOUNDS:BattlefieldBounds=Object.freeze({minX:360,maxX:840,minZ:500,maxZ:700});
 export const OPEN_CROSSING_BOUNDS:BattlefieldBounds=Object.freeze({minX:330,maxX:870,minZ:460,maxZ:740});
 export const G16_COMBAT=Object.freeze({acquireRange:224,approachBudget:160,approachInset:1,landingInset:18,earlyUntil:3600,earlyAttackers:1,laterAttackers:2,ordinaryWindup:36,ordinaryDuration:96,graceTicks:18,graceReduction:0.5,pressureLookback:300});
+// G17 candidate: opening starts are spaced by 2s, preserving every committed attack window.
+export const G17_OPENING_PACING=Object.freeze({minEnemyStartGap:120});
 export const G16_REACH_SCALE=Object.freeze({warGauntlets:1.35,dualBlades:1.3,claws:1.35,warhammer:1.25,chainWhip:1.15,spear:1.2} satisfies Record<WeaponId,number>);
 export function g16Reach(id:WeaponId,reach:number){return Math.round(reach*G16_REACH_SCALE[id]);}
 export const G16_PROFILES=Object.freeze({
