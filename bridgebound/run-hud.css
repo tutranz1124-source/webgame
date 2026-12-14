@@ -102,3 +102,5 @@
 
 .render-controls{font-size:.78rem;color:#c9c4bb;border:1px solid #49474c;border-radius:6px;padding:6px 8px;margin:6px 0;background:#1b1e25}
 .render-controls summary{cursor:pointer;min-height:28px}.render-controls select{max-width:100%;min-height:44px;background:#24262b;color:#eee1cb;border:1px solid #625b4f;border-radius:5px;font:inherit}.render-controls p{margin:4px 0}
+
+.investment-controls{border:1px solid #55504a;border-radius:6px;padding:8px 10px;margin:0 0 8px;background:#1d2025;font-size:.8rem;display:grid;gap:5px;color:#d3cab9}.investment-controls h2{margin:0;font-size:1rem}.investment-controls select,.investment-controls button{min-height:44px;max-width:100%;background:#24262b;color:#eee1cb;border:1px solid #625b4f;border-radius:5px;font:inherit;padding:5px}.investment-controls p{margin:2px 0;line-height:1.4}.investment-controls [hidden]{display:none}

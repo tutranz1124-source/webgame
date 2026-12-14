@@ -1,11 +1,13 @@
 // D-owned fixed-step presentation host. All gameplay and rewards remain in A.
 import {BridgeboundRun,BRIDGEBOUND_V1,BRIDGEBOUND_ELEMENTS} from '../src/core/bridgebound.ts';
+import {planBridgeboundInvestment} from '../src/core/bridgebound-investment.ts';
 const STEP=BRIDGEBOUND_V1.tickSeconds;
 const MAX_FRAME=.1,MAX_STEPS=6;
 let sequence=0;
 export function createRunHost({onStep=()=>{},onState=()=>{},onError=()=>{}}={}){
   let useFrames=false,run=null,remainder=0,previousTime=null,frame=null,cursor=0,disposed=false,faulted=false;
   let movement={x:0,y:0},autoEngage=true,droppedSeconds=0,purchase=null,attune=null;
+  let policy=null;
   const pauses=new Set();
   const snapshot=()=>run?.snapshot()??null;
   function cancel(){
@@ -40,7 +42,9 @@ export function createRunHost({onStep=()=>{},onState=()=>{},onError=()=>{}}={}){
       while(remainder+1e-9>=STEP&&count<MAX_STEPS&&running()){
         remainder=Math.max(0,remainder-STEP);
         const command=purchase,elementCommand=attune;purchase=null;attune=null;
-        const events=run.step({movement:{...movement},autoEngage,...(command?{purchase:command}:{}),...(elementCommand?{attune:elementCommand}:{})});
+        const manual={movement:{...movement},autoEngage,...(command?{purchase:command}:{}),...(elementCommand?{attune:elementCommand}:{})};
+        const events=run.step(policy?planBridgeboundInvestment(snapshot(),policy,manual):manual);
+        if(policy&&events.some(e=>e.kind==='elementSelected'&&policy.element!==null&&e.element!==policy.element))policy=null;
         const state=snapshot();
         // A returns a complete ordered batch per tick. Reject gaps instead
         // of fabricating a receipt or replaying partial presentation history.
@@ -59,18 +63,21 @@ export function createRunHost({onStep=()=>{},onState=()=>{},onError=()=>{}}={}){
       return count;
     }catch(error){fail(error);return count;}
   }
-  function start(seed=0,{scheduleFrames=true}={}){
+  function start(seed=0,{scheduleFrames=true,balanceProfile='baseline',investment=null}={}){
     if(disposed)throw Error('Run host disposed');
     if(run)throw Error('End the existing run before starting another');
     if(!Number.isSafeInteger(seed))throw RangeError('Invalid seed');
-    useFrames=scheduleFrames;run=new BridgeboundRun('g15-host-'+(++sequence),seed);
+    if(!['baseline','masteryTrial'].includes(balanceProfile))throw RangeError('Invalid balance profile');
+    if(investment!==null&&(!['technique','mastery'].includes(investment?.plan)||![null,'fire','earth'].includes(investment?.element)||investment.plan==='mastery'&&balanceProfile!=='masteryTrial'))throw RangeError('Invalid investment policy');
+    useFrames=scheduleFrames;run=new BridgeboundRun('g15-host-'+(++sequence),seed,balanceProfile);
+    policy=investment===null?null:Object.freeze({runId:run.runId,plan:investment.plan,element:investment.element});
     cursor=0;faulted=false;droppedSeconds=0;purchase=null;attune=null;movement={x:0,y:0};autoEngage=true;
     run.setPaused(pauses.size>0);publish();
     if(scheduleFrames)schedule();
     return snapshot();
   }
   function end(){
-    cancel();purchase=null;attune=null;useFrames=false;run=null;cursor=0;faulted=false;droppedSeconds=0;
+    cancel();purchase=null;attune=null;policy=null;useFrames=false;run=null;cursor=0;faulted=false;droppedSeconds=0;
     movement={x:0,y:0};autoEngage=true;pauses.delete('manual');publish();
   }
   function setPause(reason,active){
@@ -99,9 +106,13 @@ export function createRunHost({onStep=()=>{},onState=()=>{},onError=()=>{}}={}){
     const s=snapshot();if(s.runId!==runId||!s.attunementAvailable)return false;
     attune={runId,element};publish();return true;
   }
-  function dispose(){
-    if(disposed)return;disposed=true;cancel();purchase=null;attune=null;run=null;pauses.clear();
+  function stopInvestment(runId){
+    if(disposed||!run||run.runId!==runId||!policy)return false;
+    policy=null;publish();return true;
   }
-  return Object.freeze({start,end,advance,setPause,setMovement,setAutoEngage,requestPurchase,requestAttunement,dispose,snapshot,
-    diagnostics:()=>({cursor,droppedSeconds,pausedReasons:[...pauses],faulted,pendingSkill:purchase?.skillId??null,pendingElement:attune?.element??null})});
+  function dispose(){
+    if(disposed)return;disposed=true;cancel();purchase=null;attune=null;policy=null;run=null;pauses.clear();
+  }
+  return Object.freeze({start,end,advance,setPause,setMovement,setAutoEngage,requestPurchase,requestAttunement,stopInvestment,dispose,snapshot,
+    diagnostics:()=>({cursor,droppedSeconds,pausedReasons:[...pauses],faulted,pendingSkill:purchase?.skillId??null,pendingElement:attune?.element??null,investment:policy?{...policy}:null})});
 }
