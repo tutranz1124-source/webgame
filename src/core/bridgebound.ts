@@ -21,7 +21,7 @@ export const BRIDGEBOUND_V1 = Object.freeze({
 } as const);
 const R = BRIDGEBOUND_V1;
 // Opt-in personal playtest tuning; the frozen G17/G18 control remains the default.
-export const G18_PLAYTEST_FEEL=Object.freeze({firstPointXp:110,openingInterruptUntil:1800,openingReadyUntil:900,openingReadyDelay:18,knockbackCooldown:60,knockback:Object.freeze({warGauntlets:4,dualBlades:3,claws:2.5})} as const);
+export const G18_PLAYTEST_FEEL=Object.freeze({firstPointXp:110,openingInterruptUntil:1800,openingReadyUntil:900,openingReadyDelay:6,knockbackCooldown:60,knockback:Object.freeze({warGauntlets:4,dualBlades:1.5,claws:2.5})} as const);
 // Opt-in encounter profile: preserve the verified steady opening as a control.
 // Each 540-tick cycle issues four orders, equal to steady late-game demand.
 export const BRIDGEBOUND_SIEGE=Object.freeze({

@@ -122,6 +122,10 @@ test('paired deterministic opening and survival matrix',()=>{
     rows.push(row);
   }
   console.log('G18_A_FEEL_MATRIX '+JSON.stringify(rows));
+  for(const row of rows.filter(r=>r.tuned&&!r.manual)){
+    assert(row.firstDamage!==null,JSON.stringify(row)+'; auto trace must retain earned threat');
+    assert(row.firstPoint!==null,JSON.stringify(row)+'; first earned point missing');
+  }
 });
 
 // Successor adds a per-actor cooldown and caps displacement inside a pending bite.
