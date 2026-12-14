@@ -1,0 +1,7 @@
+# G16 C named upper-body and strike-surface evidence
+
+Prior exact C review 7edb425b, run 49205930404, completed SUCCESS. Hammer baseline/refined strict torso crossing frames 0/135; spear 258/258. Refined hammer actual strike-head misses 135/141, despite all-mesh misses 6/141. Spear all-mesh zero misses is not tip-only evidence. Do not adopt experimental contact pose c26a75e.
+
+Lane B offline fixed-key search run 49207165541 completed SUCCESS. Hammer zero torso crossing keys improve aggregate strike distance but retain up to 63.85 worst strike gap and grip correction tradeoffs. Spear zero torso crossing keys do not reduce all-mesh miss count. Neither is continuous pose acceptance. C does not implement B keys or tune gameplay.
+
+This fixture replays calibrated A163529d, actual earned 300s seed0, baseline vs B c26a75e. Separate strict surface regions: torso, arm (upper/forearm/vambrace/elbow/pauldron), grip (glove contact may be intentional), neck. Traversal ordinal identifies otherwise identical mesh names, not anatomical side; topology-dependent pair counts are not depth or swept volume. Spear strike-only projection includes both extruded blade surfaces, not shaft/wrap/collar. Preserve the earlier torso API and assert exact earlier torso counts. C mesh positions, dimensions, sockets, default art and gameplay unchanged. Native evidence is required before any claim about named arm results.
