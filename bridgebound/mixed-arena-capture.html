@@ -1,6 +1,7 @@
 <!doctype html><html><head><meta charset="utf-8"><title>A19 mixed capture</title><style>body{margin:0}canvas{display:block}</style></head><body><script type="module">
 import * as THREE from 'three';
 import {BridgeboundRun} from '../src/core/bridgebound.ts';
+import {renderPixelRatio} from './render-quality.mjs';
 import {createMixedArena,mixedCameraFrame} from './mixed-arena.mjs';
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x12151b);
 const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);document.body.append(renderer.domElement);
@@ -20,6 +21,21 @@ window.captureMixed=kind=>{
   const f=mixedCameraFrame(s,camera.aspect);camera.position.set(...f.position);camera.lookAt(...f.target);renderer.render(scene,camera);
   return {kind,tick:s.tick,visual:d,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
  }throw Error('Missing actual mixed stage '+kind);
+};
+// Fixed-stage A/B diagnostic: no simulation calls, same scene and camera.
+window.measureMixed=async(quality)=>{
+ if(!arena)throw Error('Capture stage first');
+ const before=run.snapshot(),visual=arena.diagnostics(),ratio=renderPixelRatio(quality,devicePixelRatio);
+ renderer.setPixelRatio(ratio);renderer.setSize(980,700);
+ const intervals=[],cpu=[];let last=null;
+ for(let i=0;i<36;i++){
+  const now=await new Promise(requestAnimationFrame),t=performance.now();
+  renderer.render(scene,camera);const elapsed=performance.now()-t;
+  if(i>=6){intervals.push(now-last);cpu.push(elapsed);}last=now;
+ }
+ const quantile=(a,p)=>[...a].sort((x,y)=>x-y)[Math.ceil(p*a.length)-1];
+ if(JSON.stringify(before)!==JSON.stringify(run.snapshot())||JSON.stringify(visual)!==JSON.stringify(arena.diagnostics()))throw Error('Render probe changed simulation or effect state');
+ return {quality,tick:before.tick,cursor:visual.cursor,hp:before.player.hp,xp:before.xp,width:renderer.domElement.width,height:renderer.domElement.height,ratio,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,samples:intervals.length,rafP50:quantile(intervals,.5),rafP95:quantile(intervals,.95),submissionP50:quantile(cpu,.5),submissionP95:quantile(cpu,.95)};
 };
 window.finish=()=>{arena?.dispose();renderer.dispose();return !scene.getObjectByName('bridgebound-stone-bridge')&&!scene.getObjectByName('d-stoneback-actors')&&!scene.getObjectByName('bridgebound-warrior');};document.body.dataset.ready='true';window.addEventListener('pagehide',()=>window.finish(),{once:true});
 </script></body></html>
