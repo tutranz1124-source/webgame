@@ -3,6 +3,12 @@ on:
   push:
     branches: [codex/g20-runtime]
   workflow_dispatch:
+    inputs:
+      active_seconds:
+        description: Active seconds per browser scenario
+        type: choice
+        options: ['60', '120', '300']
+        default: '60'
 permissions:
   contents: read
   actions: read
@@ -40,7 +46,8 @@ jobs:
       - run: npm run typecheck
       - run: node --experimental-strip-types --test bridgebound/g18-impact-vfx.test.mjs bridgebound/g18-render-scale.test.mjs bridgebound/combat-audio.test.mjs bridgebound/g18-local-impact-bank.test.mjs bridgebound/g19-damage-readout.test.mjs bridgebound/g20-knight-runtime.test.mjs bridgebound/g20-combat-runtime.test.mjs
       - run: node --experimental-strip-types scripts/g18-user-feel-core.mjs
-      - run: npx vite build --config vite.g18.config.mjs
+      - id: candidate_build
+        run: npx vite build --config vite.g18.config.mjs
       - run: node scripts/g18-d-build-check.mjs
       - id: browser_setup
         run: npx playwright install --with-deps chromium
@@ -49,6 +56,7 @@ jobs:
         if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
         run: node scripts/g18-user-feel-browser.mjs --g20
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.candidate_build.outcome == 'success' }}
         with:
           name: g20-runtime-build
           path: dist-g18/
@@ -107,5 +115,54 @@ jobs:
         with:
           name: g20-runtime-contact-evidence
           path: g18-c-hero-scale-review/
+          if-no-files-found: warn
+          retention-days: 7
+  benchmark:
+    needs: validate
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        weapon: [warGauntlets, dualBlades, claws]
+        viewport: [desktop, portrait]
+    steps:
+      - name: Exact benchmark harness checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: g20-runtime-build
+          path: bench/g20
+      - name: Download exact published G19 build
+        uses: actions/download-artifact@v4
+        with:
+          name: g19-game-feel-build
+          run-id: '49260611753'
+          github-token: ${{ github.token }}
+          path: bench/g19
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/g20-browser-benchmark.mjs
+        env:
+          G20_SECONDS: ${{ inputs.active_seconds || '60' }}
+          G20_REPETITIONS: '3'
+          G20_WEAPON: ${{ matrix.weapon }}
+          G20_VIEWPORT: ${{ matrix.viewport }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g20-runtime-perf-${{ matrix.weapon }}-${{ matrix.viewport }}
+          path: g20-benchmark/
           if-no-files-found: warn
           retention-days: 7

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {BridgeboundRun,g20PressureAt} from './g16-pins/a/src/core/bridgebound.ts';
 import {createG16Run} from './g16-diagnostic.mjs';
-import {earnedStarterIntent} from './g16-three-starter.mjs';
+import {createThreeStarterReview,earnedStarterIntent} from './g16-three-starter.mjs';
 import {createReforgedImpacts} from './g18-impact-vfx.mjs';
 import {evolvedContactVariant} from './g20-combat-cues.mjs';
 
@@ -166,5 +166,23 @@ test('derived G20 cue replaces the base contact and duplicate delivery cannot re
   assert.throws(()=>fx.update(snap,[{...contact,eventId:2}]),/replay gap/);
   fx.setQuality('light');fx.flush();assert.equal(fx.diagnostics().particles,0);
  }finally{fx.dispose();}
+ assert.equal(scene.children.length,0);
+});
+
+test('the actual host and procedural fallback accept the earned Dual echo and release their scene',()=>{
+ const scene=new THREE.Scene();
+ const host=createThreeStarterReview(THREE,scene,{...options,weaponId:'dualBlades',combatEvolution:true});
+ let echo=null;
+ try{
+  for(let i=0;i<3600;i++){
+   const s=host.snapshot();
+   const events=host.step({autoEngage:true,...earnedStarterIntent(s)});
+   echo=events.find(e=>e.kind==='contact'&&e.definitionId==='bladeCrossCut'&&e.windowId===1);
+   if(echo)break;
+  }
+  assert.ok(echo);
+  assert.equal(host.diagnostics().visual.warrior.windowId,1);
+  assert.ok(host.diagnostics().visual.warrior.secondWindows>0);
+ }finally{host.dispose();}
  assert.equal(scene.children.length,0);
 });

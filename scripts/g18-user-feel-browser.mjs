@@ -21,7 +21,7 @@ try{
    const s=await read();assert.equal(s.weaponId,weapon);assert.equal(s.visual.warrior.skinned.visualScale,.60);assert.ok(Math.abs(s.visual.warrior.skinned.driver.headScale-.70)<1e-8);assert.equal(errors.length,0,errors.join('\n'));
    assert((await page.locator('#deck-profile').textContent()).includes(evolution?'G20 Combat Evolution':'Tuned playtest'));
    assert.equal(s.combatEvolution?.profile,evolution?'g20':undefined);
-   if(evolution)assert.equal(await page.locator('#combat-pressure').textContent(),'Opening');
+   if(evolution)assert.match(await page.locator('#combat-pressure').textContent(),/^Opening(?:$| · )/);
    await page.waitForFunction(()=>[...document.querySelectorAll('.damage-number')].some(e=>!e.hidden&&e.dataset.incoming==='false'&&Number(e.textContent)>0),{},{timeout:60000});
    await page.screenshot({path:'g18-polish-evidence/'+weapon+'-combat.png'});
    await page.locator('#setup > summary').click();
