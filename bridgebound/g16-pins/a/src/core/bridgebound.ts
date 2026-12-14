@@ -588,14 +588,14 @@ export class BridgeboundRun {
     if(this.blessingBuff&&this.tick>=this.blessingBuff.endTick)this.blessingBuff=null;
     if(input.blessingPolicy?.runId===this.runId&&validPolicy(input.blessingPolicy.policy))this.blessingPolicy=input.blessingPolicy.policy;
     const underPressure=this.lastIncomingTick!==null&&this.tick-this.lastIncomingTick<=G16_COMBAT.pressureLookback;
-    if(this.blessingOffer&&this.tick>=this.blessingOffer.expiresTick)this.resolveBlessing(chooseBlessing('balanced',this.hero.hp,underPressure),'expiry');
+    if(this.blessingOffer&&this.tick>=this.blessingOffer.expiresTick)this.resolveBlessing(chooseBlessing('balanced',this.idle?100*this.hero.hp/this.maxHeroHp():this.hero.hp,underPressure),'expiry');
     if(this.tick===this.nextBlessingTick){
       this.nextBlessingTick+=G16_BLESSINGS.interval;
       this.blessingOffer=Object.freeze({sequence:++this.blessingSequence,offeredTick:this.tick,expiresTick:this.tick+G16_BLESSINGS.offerTicks,options:BLESSING_OPTIONS});
       this.emit({kind:'blessingOffered',offer:this.blessingOffer});
     }
     if(!this.blessingOffer)return;
-    if(this.blessingPolicy!=='manual')this.resolveBlessing(chooseBlessing(this.blessingPolicy,this.hero.hp,underPressure),'auto');
+    if(this.blessingPolicy!=='manual')this.resolveBlessing(chooseBlessing(this.blessingPolicy,this.idle?100*this.hero.hp/this.maxHeroHp():this.hero.hp,underPressure),'auto');
     else if(input.blessing?.runId===this.runId&&input.blessing.sequence===this.blessingOffer.sequence&&this.blessingOffer.offeredTick<this.tick&&validBlessing(input.blessing.choice))this.resolveBlessing(input.blessing.choice,'manual');
   }
   private contentHeal(amount:number,source:'talent'|'supply'|'hunt'|'art'|'merchant'):void{
@@ -705,7 +705,7 @@ export class BridgeboundRun {
     if(this.terminal)return this.events.slice();
     this.advanceBlessings(input);
     if(this.content&&!this.terminal)this.content.advance(this.tick,this.xp,this.kills,this.hero.position,this.bounds,e=>this.emit(e),n=>this.contentHeal(n,'supply'),this.idle?4:1);
-    if(this.expedition&&!this.terminal)this.expedition.advance(this.tick,this.hero.position,this.bounds,R.player.radius,e=>this.emit(e),v=>this.resolveHazard({id:-v.id,sourceId:-1,kind:'forgeVent',damage:10+Math.floor(10*((this.content?.incomingPercent()??0)+(this.activeCurse()==='glassPact'?25:0))/100)}));
+    if(this.expedition&&!this.terminal)this.expedition.advance(this.tick,this.hero.position,this.bounds,R.player.radius,e=>this.emit(e),v=>this.resolveHazard({id:-v.id,sourceId:-1,kind:'forgeVent',damage:10+Math.floor(10*((this.content?.incomingPercent()??0)+(this.activeCurse()==='glassPact'?25:0))/100)}),this.idle?(this.idle.currentStage()===50?32401:this.idle.contentTick()):this.tick);
     if(this.idleRetreatPending){this.idleRetreatPending=false;for(const a of [...this.actors])if(a.idleBoss){this.encounters?.removeSource(a.id,e=>this.emit(e));this.abort(a);}}
     if(this.idle&&!this.terminal)this.idle.advance(this.tick,n=>this.idleHeal(n),e=>this.emit(e));
     return this.events.slice();
@@ -897,7 +897,7 @@ export class BridgeboundRun {
       this.hero.attack=null;
     }
     const p=this.hero.position;
-    const target=this.actors.filter(a=>a.state==='active'&&gap(p,a.position)<=(this.enabled('spacing')?G16_COMBAT.acquireRange:R.player.acquireRange))
+    const target=this.actors.filter(a=>a.state==='active'&&(this.idle&&auto||gap(p,a.position)<=(this.enabled('spacing')?G16_COMBAT.acquireRange:R.player.acquireRange)))
       .sort((a,b)=>gap(p,a.position)-gap(p,b.position)||a.id-b.id)[0];
     if(!target){this.engagement=null;return;}
     const d=gap(p,target.position);
@@ -907,7 +907,7 @@ export class BridgeboundRun {
     if(this.engagement?.id!==target.id)this.engagement={id:target.id,distance:0};
     const h=heading(p,target.position);
     const travel=Math.max(0,Math.min(R.player.autoSpeed*STEP*(this.content?.speed()??1),d-reach+(this.enabled('spacing')?G16_COMBAT.approachInset:3),
-      (this.enabled('spacing')?G16_COMBAT.approachBudget:R.player.approachBudget)-this.engagement.distance));
+      this.idle?Infinity:(this.enabled('spacing')?G16_COMBAT.approachBudget:R.player.approachBudget)-this.engagement.distance));
     const next=this.moveActor(0,p,h,travel,R.player.radius);
     this.engagement.distance+=gap(p,next);this.hero.position=next;
   }
