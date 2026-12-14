@@ -1,0 +1,5 @@
+# G15A28 — isolated weapon foundation
+
+Six roster entries, rank-one melee commitment previews and per-weapon skill dependency graphs. Gauntlets mirror the existing V1 core. All other weapons and skills are draft proposals, not selectable in BridgeboundRun. No HP, XP, actor mutation, receipt emission, renderer activation, persistence or production change. Contact previews are pure bounded geometric candidates; the actual core still owns hit resolution and targetability. Timing uses integer 60 Hz ticks. No pulling, multi-hit recursion, bleed, additional signatures or capstones implemented by this module. Draft values are provisional and require natural simulation and human playtest. Lane B needs distinct attack/hand/pose contracts; Lane C needs meshes and grip; Lane D needs selection and runtime integration. Do not transfer drafts as approved gameplay.
+
+Validation: exact gauntlet fields, stable IDs, finite timing, range/cone, deterministic target ordering/cap, invalid identities, DAG validation, prerequisites, level/element gates and explicit draft status. Existing full gameplay/3D gates retained in review. No default runtime changes.
