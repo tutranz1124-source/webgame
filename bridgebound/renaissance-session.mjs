@@ -23,8 +23,8 @@ export function createGrandCrossingSession(THREE,scene,{createRun,rules,warriorS
  function requestPolicy(id){const s=activeSnapshot();if(!s||policyChange)return false;policyChange=policyIntent(blessingView(s.g16.blessings,s.tick,true),s.runId,id,true);return !!policyChange;}
  function step(input={}){const s=activeSnapshot();if(!s)return [];const offer=s.g16.blessings.offer,pending=choice&&offer?.sequence===choice.sequence&&s.tick<offer.expiresTick?choice:null,policy=policyChange;clear();
   // Reconstruct allowed host commands explicitly. A still validates all gameplay intent.
-  const {movement,autoEngage,purchase,attune,weaponPurchase,specialize,curse,talent,ability,evolve}=input;
-  try{const events=run.step({movement,autoEngage,purchase,attune,...(s.combatEvolution&&curse?{curse}:{}),...(s.contentProgression?{talent,ability,evolve}:{}),...(expectedWeapon!=='warGauntlets'?{weaponPurchase,specialize}:{}),...(pending?{blessing:pending}:{}),...(policy?{blessingPolicy:policy}:{})}),next=snapshot();if(next.tick!==s.tick+1)throw Error('Unexpected core step');arena.step(next,events);report.consume(next,events);return events;}catch(e){faulted=true;clear();run.setPaused(true);throw e;}
+  const {movement,autoEngage,purchase,attune,weaponPurchase,specialize,curse,talent,ability,evolve,merchant}=input;
+  try{const events=run.step({movement,autoEngage,purchase,attune,...(s.combatEvolution&&curse?{curse}:{}),...(s.contentProgression?{talent,ability,evolve,merchant}:{}),...(expectedWeapon!=='warGauntlets'?{weaponPurchase,specialize}:{}),...(pending?{blessing:pending}:{}),...(policy?{blessingPolicy:policy}:{})}),next=snapshot();if(next.tick!==s.tick+1)throw Error('Unexpected core step');arena.step(next,events);report.consume(next,events);return events;}catch(e){faulted=true;clear();run.setPaused(true);throw e;}
  }
  function dispose(){if(disposed)return;disposed=true;clear();arena.dispose();}
  try{report.reset(initial);arena.step(initial,[]);}catch(e){dispose();throw e;}

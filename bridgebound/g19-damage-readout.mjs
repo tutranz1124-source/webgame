@@ -15,7 +15,7 @@ export function createDamageReadout(){
   if(s.status!=='running'){rows.length=0;lastIncoming=-Infinity;return;}
   for(const e of events){
    if(!['contact','g21HazardDamage'].includes(e.kind)||!['hit','fatal'].includes(e.result)||!Number.isFinite(e.hpDamage)||e.hpDamage<=0)continue;
-   const incoming=e.targetId===0&&Number.isSafeInteger(e.sourceId)&&e.sourceId>0;
+   const incoming=e.targetId===0&&Number.isSafeInteger(e.sourceId)&&(e.sourceId>0||e.kind==='g21HazardDamage'&&e.hazardKind==='forgeVent'&&e.sourceId===-1);
    const outgoing=e.sourceId===0&&Number.isSafeInteger(e.targetId)&&e.targetId>0;
    if(!incoming&&!outgoing)continue;
    if(incoming)lastIncoming=tick;

@@ -6,7 +6,7 @@ export type G21Hazard=Readonly<{id:number;sourceId:number;kind:G21HazardKind;ori
 export type G21HazardEvent=
  | {kind:'g21HazardStarted'|'g21HazardReleased';hazard:G21Hazard}
  | {kind:'g21HazardEnded';hazardId:number;sourceId:number;hazardKind:G21HazardKind;reason:'hit'|'miss'|'cancelled'}
- | {kind:'g21HazardDamage';hazardId:number;sourceId:number;targetId:0;hazardKind:G21HazardKind;targetPosition:Point;hpDamage:number;mitigatedDamage:number;g21BraceMitigation:number;targetHp:number;result:'hit'|'fatal'};
+ | {kind:'g21HazardDamage';hazardId:number;sourceId:number;targetId:0;hazardKind:G21HazardKind|'forgeVent';targetPosition:Point;hpDamage:number;mitigatedDamage:number;g21BraceMitigation:number;targetHp:number;result:'hit'|'fatal'};
 export const G21_ENCOUNTER_CONFIG=Object.freeze({hexRange:104,hexMinRange:55,hexWindup:42,hexFlight:32,hexRadius:5,hexDamage:9,hexCooldown:240,pulseWindup:66,pulseRadius:35,pulseDamage:16,pulseCooldown:420,maxHazards:2} as const);
 const point=(p:Point):Point=>({x:p.x,y:p.y});
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
