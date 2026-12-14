@@ -23,7 +23,7 @@ const profile='grandCrossingHammerTrial',anchors=bridgeboundWarriorAnchors();
 const factory=(id,owned,opening,choice)=>g16WeaponSkillRules(id,owned,opening,choice,profile);
 const axis=(yaw,elevation)=>[Math.sin(yaw)*Math.cos(elevation),Math.sin(elevation),Math.cos(yaw)*Math.cos(elevation)];
 const quaternion=d=>{const q=[d[2],0,-d[0],1+d[1]],n=Math.hypot(...q);return q.map(x=>x/n);};
-const strike=(id,m)=>m.geometry.type==='TorusGeometry'||m.geometry.type==='ConeGeometry';
+const strike=(id,m)=>m.geometry.type==='TorusGeometry'||m.geometry.type==='ExtrudeGeometry';
 function candidate(id,frame,key){
  if(!key)return frame;
  const [yaw,elevation,bend]=key,q=quaternion(axis(yaw,elevation));
@@ -97,7 +97,7 @@ test('G16 chain whip fixed contact key training and untouched held-out trajector
   assert.ok(heldout.length>200);
   const baseline=evaluate(id,rig,train,null),holdBaseline=evaluate(id,rig,heldout,null);
   const heldoutResults=finalists.slice(0,3).map(v=>({key:v.key,training:v.metrics,heldout:evaluate(id,rig,heldout,v.key)}));
-  const report={id,training:train.length,heldout:heldout.length,sample:sample.length,grid:grid.length,baselineSample,baseline,holdBaseline,heldoutResults,scope:'fixed key contact frames only; no target-specific steering, no full-swing or visual GO; torus/cone strike subset'};
+  const report={id,training:train.length,heldout:heldout.length,sample:sample.length,grid:grid.length,baselineSample,baseline,holdBaseline,heldoutResults,scope:'fixed key contact frames only; no target-specific steering, no full-swing or visual GO; torus links/extruded tip strike subset'};
   fs.mkdirSync('preview',{recursive:true});fs.writeFileSync('preview/g16-b-whip-fixed-search.json',JSON.stringify(report));
   console.log('G16_B_WHIP_FIXED '+JSON.stringify(report));
  }finally{rig.dispose();bank.dispose();}
