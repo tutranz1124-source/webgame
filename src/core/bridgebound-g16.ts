@@ -9,9 +9,12 @@ export const G16_PROFILES=Object.freeze({
  spacingOnly:Object.freeze({arena:false,spacing:true,pressure:false,blessings:false}),
  pressureOnly:Object.freeze({arena:false,spacing:false,pressure:true,blessings:false}),
  blessingOnly:Object.freeze({arena:false,spacing:false,pressure:false,blessings:true}),
- grandCrossing:Object.freeze({arena:true,spacing:true,pressure:true,blessings:true})
+ grandCrossing:Object.freeze({arena:true,spacing:true,pressure:true,blessings:true}),
+ grandCrossingHammerTrial:Object.freeze({arena:true,spacing:true,pressure:true,blessings:true})
 } as const);
 export type G16Profile=keyof typeof G16_PROFILES;
+// Separate calibration candidate: only opted-in starter/midgame hammer builds.
+export const G16_HAMMER_TRIAL=Object.freeze({starterDamageReduction:4});
 export type BlessingPolicy='balanced'|'survival'|'aggressive'|'manual';
 export type BlessingId='vitality'|'fury'|'fortitude';
 export const G16_BLESSINGS=Object.freeze({interval:1500,offerTicks:240,buffTicks:720,heal:25,furyPercent:25,fortitudePercent:30,mitigationCapPercent:60,balancedHealHp:65,criticalHp:25});
