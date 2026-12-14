@@ -142,7 +142,7 @@ jobs:
           test "$(git rev-parse e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff:experiments/three-lab/creature/animation/weapon-choreography.mjs)" = "d8e341109c01dab9ecc18bd99cb0007a3e582d92ddae3152f6cbafba2807c082"
           git show e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff:experiments/three-lab/creature/animation/weapon-choreography.mjs > bridgebound/owner-pins/three-lab/creature/animation/weapon-choreography.mjs
           git show e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff:experiments/three-lab/creature/animation/weapon-choreography.mjs | cmp - bridgebound/owner-pins/three-lab/creature/animation/weapon-choreography.mjs
-          test "$(git rev-parse e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff:experiments/three-lab/ik.mjs)" = "0f9834050ee3ffe350f605e46dab2552df27436c3865ce18c6fb386b070c2"
+          test "$(git rev-parse e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff:experiments/three-lab/ik.mjs)" = "0f9834050ee3ffe350f605e46dab2552df27436c3865ce18c15c6fb386b070c2"
           git show e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff:experiments/three-lab/ik.mjs | cmp - bridgebound/owner-pins/three-lab/ik.mjs
       - uses: actions/setup-node@v4
         with:
