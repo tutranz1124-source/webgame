@@ -75,21 +75,22 @@ function chain(key){
  }
  return pts;
 }
-export function sampleArsenalGripIntent(snapshot,roster,{idleHeading=0,reduced=false,skillChoreography=false}={}){
+export function sampleArsenalGripIntent(snapshot,roster,{idleHeading=0,reduced=false,skillChoreography=false,gripRefinement=false}={}){
  if(snapshot?.mode!=='bridgebound'||snapshot.version!==1||snapshot.status!=='running'||typeof snapshot.runId!=='string'||
- !Number.isSafeInteger(snapshot.tick)||snapshot.tick<0||!finitePoint(snapshot.player?.position)||!Number.isFinite(idleHeading)||typeof reduced!=='boolean'||typeof skillChoreography!=='boolean'||
+ !Number.isSafeInteger(snapshot.tick)||snapshot.tick<0||!finitePoint(snapshot.player?.position)||!Number.isFinite(idleHeading)||typeof reduced!=='boolean'||typeof skillChoreography!=='boolean'||typeof gripRefinement!=='boolean'||
  !Object.hasOwn(profiles,snapshot.weaponId)||!roster||!Object.hasOwn(roster,snapshot.weaponId))return null;
  const p=profiles[snapshot.weaponId],w=roster[snapshot.weaponId];
  if(w.id!==snapshot.weaponId||w.attackId!==p.id||![w.windup,w.followThrough,w.duration].every(Number.isSafeInteger)||w.windup<2||w.followThrough<1||w.duration<=w.windup+w.followThrough+1)return null;
  const q=sampleWindow(snapshot,w,skillChoreography);if(!q)return null;
  // Second claw rake mirrors the active-side bias; second spear thrust uses a
  // tighter retraction and a slightly longer extension, same rigid axis.
- const keys=q.windowId===1?p.keys.map((v,i)=>{
+ const authored=gripRefinement&&snapshot.weaponId==='warhammer'?[[0,37,11,-1.2,.5],[0,47,3,-1.3,1.1],[0,34,18,-1.4,-.35],[0,32,13,-1.6,-.55]]:p.keys;
+ const keys=q.windowId===1?authored.map((v,i)=>{
   if(i===0)return v;
   if(snapshot.weaponId==='claws')return [-v[5],v[6],v[7],-v[8],v[9],-v[0],v[1],v[2],-v[3],v[4]];
   if(snapshot.weaponId==='spear')return [v[0],v[1],v[2]+(i===1?-1:i===2?2:0),v[3],v[4]];
   return v;
- }):p.keys;
+ }):authored;
  // Canonical combo endpoints: guard/contact keys are identical across windows.
  const u=smooth(q.u),k=q.combo&&u===1?keys[q.to]:q.combo&&u===0?keys[q.from]:mix(keys[q.from],keys[q.to],u);
  let sockets;
