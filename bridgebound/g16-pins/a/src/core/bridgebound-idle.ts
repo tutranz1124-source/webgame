@@ -166,8 +166,8 @@ export class IdleProgression{
   this.progress=saveInt(s.progress,0,this.quota());this.retryTick=saveInt(s.retryTick,0,tick+IDLE_CONFIG.retreatTicks);this.retreats=saveInt(s.retreats,0,100000000);
   this.push=saveBool(s.push);this.autoCast=saveBool(s.autoCast);this.autoDraft=saveBool(s.autoDraft);this.preset=saveEnum(s.preset,['manual','balanced','attack','survival'] as const);
   this.workshop=saveRanks(s.workshop,workshopIds,IDLE_CONFIG.workshopCap);this.skills=saveRanks(s.skills,skillIds,IDLE_CONFIG.skillCap);
-  this.spent=0;for(const id of skillIds){const rank=this.skillRank(id),d:Node=IDLE_SKILLS[id];if(rank&&(this.level<d.level||d.requires&&!this.skillRank(d.requires as IdleSkillId)))throw new RangeError('Invalid skill prerequisite');this.spent+=rank*d.cost+rank*(rank-1)/2;}
-  if(this.spent>this.earnedPoints())throw new RangeError('Invalid spent skill points');
+  this.spent=0;for(const id of skillIds){const rank=this.skillRank(id),d:Node=IDLE_SKILLS[id];if(rank&&(this.level<d.level||d.requires&&!this.skillRank(d.requires as IdleSkillId)))throw new RangeError('Invalid checkpoint skill prerequisite');this.spent+=rank*d.cost+rank*(rank-1)/2;}
+  if(this.spent>this.earnedPoints())throw new RangeError('Invalid checkpoint spent skill points');
   this.regenCarry=saveInt(s.regenCarry,0,299);this.loot.restore(s.loot,this.stage);
  }
  snapshot(tick:number,points:number){
