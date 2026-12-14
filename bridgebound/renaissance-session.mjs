@@ -3,10 +3,11 @@
 import {grandCrossingSnapshotInput} from './world-pins/bridgebound-grand-crossing-snapshot.mjs';
 import {createRenaissanceArena} from './renaissance-arena.mjs';
 import {blessingView,blessingIntent,policyIntent,createRenaissanceReport} from './renaissance-model.mjs';
-export function createGrandCrossingSession(THREE,scene,{createRun,rules,warriorSampler,crawlerSampler,reduced=false,seed=0,policy='balanced',runId}={}){
+export function createGrandCrossingSession(THREE,scene,{createRun,rules,warriorSampler,crawlerSampler,reduced=false,seed=0,policy='balanced',runId,expectedProfile='grandCrossing'}={}){
+ if(!['grandCrossing','grandCrossingHammerTrial'].includes(expectedProfile))throw RangeError('Unsupported G16 host profile');
  if(typeof createRun!=='function'||typeof warriorSampler!=='function'||typeof crawlerSampler!=='function'||!rules||typeof runId!=='string'||!runId)throw TypeError('Missing exact owner adapters');
  const run=createRun({runId,seed,policy}),initial=run.snapshot(),g=initial.g16;
- if(initial.runId!==runId||initial.tick!==0||initial.status!=='running'||initial.weaponId!=='warGauntlets'||g?.profile!=='grandCrossing'||g?.contractVersion!==1||!['arena','spacing','pressure','blessings'].every(k=>g.flags?.[k]===true)||!g.blessings||g.blessings.policy!==policy)throw Error('Expected actual G16 Grand Crossing gauntlet run');
+ if(initial.runId!==runId||initial.tick!==0||initial.status!=='running'||initial.weaponId!=='warGauntlets'||g?.profile!==expectedProfile||g?.contractVersion!==1||!['arena','spacing','pressure','blessings'].every(k=>g.flags?.[k]===true)||!g.blessings||g.blessings.policy!==policy)throw Error('Expected actual G16 Grand Crossing gauntlet run');
  const input=grandCrossingSnapshotInput(initial),arena=createRenaissanceArena(THREE,scene,{reduced,rules:{...rules,bounds:input.bounds},layoutAnchors:input.anchors,worldProfile:'crossing',warriorSampler,warriorSamplerOptions:{weightedChoreography:true,observedLocomotion:true,boundedFootwork:true,smoothAttackTurn:true,renaissanceMotion:true},crawlerSampler:(previous,args)=>crawlerSampler(previous,{...args,renaissanceMotion:true})});
  const report=createRenaissanceReport(),pauseReasons=new Set();let disposed=false,faulted=false,choice=null,policyChange=null;
  function snapshot(){return run.snapshot();}
