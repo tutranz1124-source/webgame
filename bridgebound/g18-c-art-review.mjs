@@ -25,7 +25,7 @@ window.g18CReview=async()=>{
   const s=scene(),world=createReforgedCrossing(s,snap.bounds,snap.g16.anchors),root=clone(gltf.scene),art=decorateReforgedKnight(root,fallback,weaponId),holder=new THREE.Group();
   holder.position.copy(fallback.position);holder.quaternion.copy(fallback.quaternion);holder.add(root);s.add(holder);
   const mixer=new THREE.AnimationMixer(root),clip=gltf.animations.find(c=>c.name===clipName);assert(clip,'missing '+clipName);
-  const bone=root.getObjectByName('upperarm.r');assert(bone,'missing animated arm');mixer.clipAction(clip).play();
+  const bone=root.getObjectByName(THREE.PropertyBinding.sanitizeNodeName('upperarm.r'));assert(bone,'missing animated arm');mixer.clipAction(clip).play();
   let motion=0,frames=0,prior=null,first=null;
   for(let i=0;i<60;i++){mixer.setTime(clip.duration*i/60);root.updateWorldMatrix(true,true);if(prior)motion+=bone.quaternion.angleTo(prior);prior=bone.quaternion.clone();
    if(i%3===0){const img=draw(s);if(i===0)first=img;if(i===30)images[weaponId+'-g18-mid']=img;frames++;await new Promise(requestAnimationFrame);}}

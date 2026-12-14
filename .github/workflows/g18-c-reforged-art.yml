@@ -7,22 +7,24 @@ permissions:
   actions: read
 jobs:
   art:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: a884ad899792fd9c1e44e54bcfcc50544c35cecd069bfb10ae8eb2685c62c933
-          fetch-depth: 0
+      - name: Exact SHA256 checkout
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin bbd9bcdc5d27de0d95a635b800b9abee76279ffa66db815fd847f8aa18b72c01 d13861cb4a086dc9ffb941af3231f7d82ba44aba859f1107134abec9cce4b8c8
+          git checkout --detach bbd9bcdc5d27de0d95a635b800b9abee76279ffa66db815fd847f8aa18b72c01
+          test "$(git rev-parse HEAD)" = "bbd9bcdc5d27de0d95a635b800b9abee76279ffa66db815fd847f8aa18b72c01"
       - name: Exact C source and no gameplay edits
         run: |
-          test "$(git rev-parse HEAD)" = "a884ad899792fd9c1e44e54bcfcc50544c35cecd069bfb10ae8eb2685c62c933"
+          test "$(git rev-parse HEAD)" = "bbd9bcdc5d27de0d95a635b800b9abee76279ffa66db815fd847f8aa18b72c01"
           git diff --name-only d13861cb4a086dc9ffb941af3231f7d82ba44aba859f1107134abec9cce4b8c8 HEAD
           git diff --exit-code d13861cb4a086dc9ffb941af3231f7d82ba44aba859f1107134abec9cce4b8c8 HEAD -- src bridgebound/g16-pins bridgebound/g16-diagnostic.mjs bridgebound/g16-three-starter.mjs package.json package-lock.json
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: npm
+          node-version: '22.16.0'
       - uses: actions/download-artifact@v4
         with:
           name: g18-kaykit-knight-pinned-source
@@ -52,7 +54,7 @@ jobs:
           path: bridgebound/g18-local-assets/
           if-no-files-found: error
           retention-days: 14
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npx playwright install --with-deps chromium
       - run: node scripts/g18-c-art-review.mjs
