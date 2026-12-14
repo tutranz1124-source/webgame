@@ -12,7 +12,7 @@ import {advanceBridgeboundReactions as reactions} from './animation/bridgebound-
 import {bridgeboundWarriorAnchors,BRIDGEBOUND_WARRIOR_JOINTS as joints} from './bridgebound-warrior-model.mjs';
 import {grandCrossingSnapshotInput} from '../world/bridgebound-grand-crossing-snapshot.mjs';
 import {grandCrossingLayout} from '../world/bridgebound-grand-crossing.mjs';
-export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,earned=false,compareCrawlerCompact=false,profile='grandCrossing'},visit){
+export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,earned=false,compareCrawlerCompact=false,profile='grandCrossing',compareContactAlignment=false},visit){
  // Rank-one art diagnostic: no purchases, forced HP/XP or guardian.
  if(!['grandCrossing','grandCrossingHammerTrial'].includes(profile)||profile==='grandCrossingHammerTrial'&&typeof g16Rules.g16WeaponSkillRules!=='function')throw RangeError('Unsupported exact G16 profile');
  const ruleFactory=profile==='grandCrossingHammerTrial'?(id,owned,opening,choice)=>g16Rules.g16WeaponSkillRules(id,owned,opening,choice,profile):weaponSkillRules;
@@ -22,7 +22,7 @@ export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,ea
  if(earned&&!g&&!variants?.length)throw Error('Missing historical legal variants');
  const start=run.snapshot(),world=grandCrossingSnapshotInput(start),layout=grandCrossingLayout(world.bounds,world.anchors),anchors=bridgeboundWarriorAnchors();
  if(layout.area!==96000)throw Error('Actual G16 arena required');
- let previous=null,rx=null,enemies=new Map(),compactEnemies=new Map(),prior=start;
+ let previous=null,alignedPrevious=null,rx=null,enemies=new Map(),compactEnemies=new Map(),prior=start;
  for(let i=0;i<horizon;i++){
   let input=i<240?{autoEngage:false,movement:{x:Math.cos(Math.floor(i/60)*Math.PI/2),y:Math.sin(Math.floor(i/60)*Math.PI/2)}}:{autoEngage:true};
   if(earned){const skill=g?['doubleStrike','ironGuard','resonantImpact','counterPunch'].find(k=>prior.skills.some(s=>s.id===k&&s.available)):prior.weaponSkills?.find(s=>s.available)?.id;
@@ -34,6 +34,8 @@ export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,ea
   const q=id==='warGauntlets'?gauntlet(previous,{...args,weightedChoreography:true,observedLocomotion:true,boundedFootwork:true,smoothAttackTurn:true,guardedGait:true}):arsenal(previous,earned?{...args,skillChoreography:true,g16SkillVariants:variants}:args);
   if(!q)throw Error('Rejected hero pose '+id+' '+snapshot.tick);previous=q.state;
   const frame=id==='warGauntlets'?{...q.frame,weaponId:id,root:[snapshot.player.position.x,0,snapshot.player.position.y]}:q.frame;
+  let aligned=null;
+  if(compareContactAlignment){if(!['warhammer','spear'].includes(id))throw RangeError('Unsupported paired contact weapon');const alt=arsenal(alignedPrevious,{...args,...(earned?{skillChoreography:true,g16SkillVariants:variants}:{}),renaissanceContactAlignment:true});if(!alt||alt.state.renaissanceContactAlignment!==true)throw Error('Rejected exact alignment candidate');alignedPrevious=alt.state;aligned=alt.frame;}
   const actors=[],next=new Map(),compactNext=new Map();
   for(const a of snapshot.creatures.filter(a=>a.species==='abyssCrawler')){
    if(a.state==='queued')continue;
@@ -48,7 +50,7 @@ export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,ea
    }
   }
   enemies=next;compactEnemies=compactNext;
-  if(visit({snapshot,events,frame,actors,layout,prior})===false)return {snapshot,events};
+  if(visit({snapshot,events,frame,aligned,actors,layout,prior})===false)return {snapshot,events};
   prior=snapshot;
  }
  return {snapshot:run.snapshot(),events:[]};
