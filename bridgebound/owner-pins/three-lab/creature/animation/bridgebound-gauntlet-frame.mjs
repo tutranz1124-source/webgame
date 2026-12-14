@@ -1,15 +1,16 @@
 // G15B02: candidate V1 adapter; renderer-only, no events, damage, time integration or root movement.
+import {sampleWeightedGauntletPose} from './bridgebound-gauntlet-weighted.mjs';
 import {sampleGauntletPose} from './bridgebound-gauntlet-pose.mjs';
 import {sampleHumanoidPosture,humanoidBodyVector} from './humanoid-posture.mjs';
 import {sampleHumanoidKinematics} from './humanoid-kinematics.mjs';
 import {sampleBridgeboundReaction} from './bridgebound-reactions.mjs';
-export function sampleGauntletWindow(a,tick,w,earthExtra=0){
+export function sampleGauntletWindow(a,tick,w,earthExtra=0,{allowZeroEarth=false,comboDuration=null,comboSecondContact=null}={}){
  if(!a||a.definitionId!==w.attackId||!['right','left'].includes(a.hand)||
  ![w.windup,w.followThrough,w.duration,a.startTick,a.contactTick,a.endTick,a.id,tick].every(Number.isSafeInteger)||
  w.windup<2||w.followThrough<2||w.duration<=w.windup+w.followThrough||a.id<=0||a.startTick<0||tick<a.startTick||tick>=a.endTick||
  ![a.heading?.x,a.heading?.y].every(Number.isFinite)||Math.abs(Math.hypot(a.heading.x,a.heading.y)-1)>1e-5)return null;
  const element=a.element??null;
- if(![null,'fire','earth'].includes(element)||element==='earth'&&(!Number.isSafeInteger(earthExtra)||earthExtra<=0))return null;
+ if(![null,'fire','earth'].includes(element)||element==='earth'&&(!Number.isSafeInteger(earthExtra)||earthExtra<0||earthExtra===0&&!allowZeroEarth))return null;
  const extra=element==='earth'?earthExtra:0;
  const legacy=a.windows===undefined;
  const first=a.startTick+w.windup;
@@ -21,6 +22,8 @@ export function sampleGauntletWindow(a,tick,w,earthExtra=0){
   if(!Array.isArray(all)||typeof a.doubleStrike!=='boolean'||all.length!==(a.doubleStrike?2:1)||
     all[0]?.windowId!==0||all[0].tick!==first||!['left','right'].includes(all[0].hand))return null;
   if(a.doubleStrike){
+   if(comboDuration!==null&&(!Number.isSafeInteger(comboDuration)||a.endTick!==a.startTick+comboDuration+extra))return null;
+   if(comboSecondContact!==null&&(!Number.isSafeInteger(comboSecondContact)||all[1]?.tick!==a.startTick+comboSecondContact))return null;
    const second=all[1],nextStart=first+w.followThrough+1;
    if(second?.windowId!==1||second.hand===all[0].hand||!['left','right'].includes(second.hand)||
      !Number.isSafeInteger(second.tick)||second.tick-nextStart<2||a.endTick<=second.tick+w.followThrough+1)return null;
@@ -48,6 +51,20 @@ export function sampleGauntletWindow(a,tick,w,earthExtra=0){
  }
  return {phase,progress,hand:a.hand,windowId,heading:Math.atan2(a.heading.x,a.heading.y)};
 }
+// A20 declares a separate single Earth recovery field in the selected run profile.
+// Never infer a different duration from a short/invalid attack snapshot.
+export function sampleGauntletWindowForSnapshot(snapshot,w){
+ const a=snapshot?.player?.attack;if(!a)return null;
+ const profile=snapshot.balanceProfile??'baseline';
+ if(!['baseline','masteryTrial'].includes(profile))return null;
+ const earth=snapshot.elements?.find(e=>e.id==='earth');
+ const combo=snapshot.skills?.find(s=>s.id==='doubleStrike');
+ const explicitSingle=profile==='masteryTrial'&&a.element==='earth'&&a.doubleStrike===false;
+ if(explicitSingle&&(!Number.isSafeInteger(earth?.singleExtraRecovery)||earth.singleExtraRecovery<0))return null;
+ const extra=explicitSingle?earth.singleExtraRecovery:earth?.extraRecovery??0;
+ return sampleGauntletWindow(a,snapshot.tick,w,extra,{allowZeroEarth:explicitSingle,
+  comboDuration:combo?.duration??null,comboSecondContact:combo?.secondContact??null});
+}
 export function sampleBridgeboundDefense(previous,{player,tick,phase,reduced=false}){
  // Readiness is charge expiry, not a claim that the next hit was blocked.
  const guardReady=Number.isSafeInteger(player.guardUntil)&&player.guardUntil>tick;
@@ -63,7 +80,7 @@ export function sampleBridgeboundDefense(previous,{player,tick,phase,reduced=fal
  const k=effective*(reduced?.35:1);
  return {state:{tick,target,weight},guardReady,wardReady,weight:effective,bodyY:-.4*k,pitch:-.035*k,wristOffsets:[[ -.035*k,.055*k,.025*k],[.035*k,.055*k,.025*k]]};
 }
-export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,anchors,reactionState=null,idleHeading=0,scale=1,reduced=false,speed=0,world=Infinity}={}){
+export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,anchors,reactionState=null,idleHeading=0,scale=1,reduced=false,speed=0,world=Infinity,weightedChoreography=false}={}){
   // Approved A01/A02 V1 read-only adapter. Unknown version/technique is unsupported.
   if(snapshot?.mode!=='bridgebound'||snapshot.version!==1||snapshot.weaponId!=='warGauntlets'||rules?.mode!=='bridgebound'||rules.version!==1||rules.weapon?.attackId!=='gauntletStraight')return null;
   if(snapshot.status!=='running')return null;
@@ -73,16 +90,18 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
   const a=player.attack;
   let phase='guard',progress=0,hand='right',heading=idleHeading,windowId=null;
   if(a){
-    const window=sampleGauntletWindow(a,tick,w,snapshot.elements?.find(e=>e.id==='earth')?.extraRecovery??0);
+    const window=sampleGauntletWindowForSnapshot(snapshot,w);
     if(!window)return null;
     ({phase,progress,hand,heading,windowId}=window);
   }
   const element=a?(a.element??null):(snapshot.element??null);
   if(![null,'fire','earth'].includes(element))return null;
   const reset=previous?.runId!==runId||tick<(previous?.tick??0);
+  if(typeof weightedChoreography!=='boolean'||!reset&&Boolean(previous?.weightedChoreography)!==weightedChoreography)return null;
   const defense=sampleBridgeboundDefense(reset?null:previous?.defense,{player,tick,phase:a?.phase??null,reduced});
   const poseVariant=a?.doubleStrike===true&&windowId===1?'followup':'standard';
-  const cue=sampleGauntletPose({phase,progress,hand,reduced,variant:poseVariant});
+  const poseInput={phase,progress,hand,reduced,variant:poseVariant};
+  const cue=weightedChoreography?sampleWeightedGauntletPose({...poseInput,element}):sampleGauntletPose(poseInput);
   // Attack-locked element and a restrained defense overlay; neither changes
   // the striking wrist at contact nor implies that mitigation was consumed.
   const accent=phase==='windup'?Math.sin(Math.PI*progress):phase==='follow-through'?Math.sin(Math.PI*progress):0;
@@ -103,7 +122,7 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
     ...posture,x:player.position.x,z:player.position.y,heading,scale,time:tick*rules.tickSeconds,
     world,speed,reduced,paused:snapshot.paused===true,handTargets
   });
-  return {state:{runId,tick,kinematics:solved.state,defense: defense.state},frame:{
+  return {state:{runId,tick,kinematics:solved.state,defense: defense.state,...(weightedChoreography?{weightedChoreography:true}:{})},frame:{
     body:posture.body,heading,arms:solved.pose.arms,legs:solved.pose.legs,unreachable:solved.pose.unreachable,
     element,guardReady:defense.guardReady,wardReady:defense.wardReady,defenseWeight:defense.weight,reactionEventId:reaction?.eventId??null,attackId:a?.id??null,windowId,hand:a?.hand??null,phase:a?.phase??null,posePhase:phase,poseProgress:progress,poseVariant
   }};
