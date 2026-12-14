@@ -60,9 +60,10 @@ const armBody={
 };
 export function feelFirstArsenalBody(id,q,reduced=false){
  const keys=armBody[id];if(!keys)return null;
- const v=mix(keys[q.from],keys[q.to],smooth(q.u)),gain=reduced?.35:1;
+ const key=i=>keys[i].map((n,k)=>k===2&&q.windowId===1&&i!==0?-n:n);
+ const v=mix(key(q.from),key(q.to),smooth(q.u)),gain=reduced?.35:1;
  // Mirror the earned second rake; neutral guard remains invariant.
- return {bodyY:v[0]*gain,pitch:v[1]*gain,roll:v[2]*(q.windowId===1&&q.from!==0&&q.to!==0?-1:1)*gain,free: q.phase==='guard'?1:q.to===2?1-smooth(q.u):q.from===2?smooth(q.u):1};
+ return {bodyY:v[0]*gain,pitch:v[1]*gain,roll:v[2]*gain,free: q.phase==='guard'?1:q.to===2?1-smooth(q.u):q.from===2?smooth(q.u):1};
 }
 export function feelFirstReaction(hit,{actorId,heading,reduced,committed,age,weaponId}){
  const duration=18,u=clamp(age/duration,0,1);
