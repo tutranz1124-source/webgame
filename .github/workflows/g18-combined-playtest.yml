@@ -1,7 +1,7 @@
-name: G18 presentation polish validation (no deployment)
+name: G19 game feel validation (no deployment)
 on:
   push:
-    branches: [dev/g18-presentation-polish]
+    branches: [dev/g19-game-feel]
     paths: ['.github/workflows/g18-combined-playtest.yml']
 permissions:
   contents: read
@@ -39,7 +39,7 @@ jobs:
           echo 'ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629  LICENSE.txt' | sha256sum -c -
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
-      - run: node --experimental-strip-types --test bridgebound/g18-impact-vfx.test.mjs bridgebound/g18-render-scale.test.mjs bridgebound/combat-audio.test.mjs bridgebound/g18-local-impact-bank.test.mjs
+      - run: node --experimental-strip-types --test bridgebound/g18-impact-vfx.test.mjs bridgebound/g18-render-scale.test.mjs bridgebound/combat-audio.test.mjs bridgebound/g18-local-impact-bank.test.mjs bridgebound/g19-damage-readout.test.mjs
       - run: node --experimental-strip-types scripts/g18-user-feel-core.mjs
       - run: npx vite build --config vite.g18.config.mjs
       - run: node scripts/g18-d-build-check.mjs
@@ -47,7 +47,7 @@ jobs:
       - run: node scripts/g18-user-feel-browser.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: g18-presentation-polish-build
+          name: g19-game-feel-build
           path: dist-g18/
           if-no-files-found: error
           retention-days: 7
@@ -55,11 +55,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: g18-polish-browser-evidence
+          name: g19-game-feel-browser-evidence
           path: g18-polish-evidence/
           if-no-files-found: warn
           retention-days: 7
-      - name: Reuse exact C contact projection probe (95% control vs 93% polish)
+      - name: Reuse exact C contact projection probe (matched 95% classic vs polished)
         shell: bash
         run: |
           set -euo pipefail
@@ -76,17 +76,19 @@ jobs:
               return s.replace(a,b)
           p=Path('bridgebound/g18-c-hero-scale-review.mjs')
           s=p.read_text()
-          s=rep(s,'[1,.9].includes(bodyScale)','[.95,.93].includes(bodyScale)')
+          s=rep(s,'async(bodyScale=1)=>','async(bodyScale=.95,polish=false)=>')
+          s=rep(s,'[1,.9].includes(bodyScale)','bodyScale===.95')
           s=rep(s,'seed:0};','seed:0,playtestFeel:true};')
-          s=rep(s,'{heroScale:bodyScale}','{heroScale:bodyScale,polish:bodyScale===.93}')
+          s=rep(s,'{heroScale:bodyScale}','{heroScale:bodyScale,polish}')
           s=rep(s,'contacts.length===94','contacts.length>=70')
-          s=rep(s,'const positive=events.filter','assert(Math.abs(d.driver.headScale-(bodyScale===.93?.82:1))<1e-8,"head scale drift");\n     const positive=events.filter')
+          s=rep(s,'const positive=events.filter','assert(Math.abs(d.driver.headScale-(polish?.82:1))<1e-8,"head scale drift");\n     const positive=events.filter')
           p.write_text(s)
           p=Path('scripts/g18-c-hero-scale-review.mjs')
           s=p.read_text()
-          s=rep(s,'[1,.9]','[.95,.93]')
-          s=rep(s,"scale===1?'control':'smaller'","scale===.95?'control':'smaller'")
-          s=rep(s,'b.bodyHeight/a.bodyHeight-.9','b.bodyHeight/a.bodyHeight-.93/.95')
+          s=rep(s,'for(const scale of [1,.9])','for(const polish of [false,true])')
+          s=rep(s,'page.evaluate(s=>window.g18CContact(s),scale)','page.evaluate(p=>window.g18CContact(.95,p),polish)')
+          s=rep(s,"scale===1?'control':'smaller'","polish?'polished':'control'")
+          s=rep(s,'b.bodyHeight/a.bodyHeight-.9','b.bodyHeight/a.bodyHeight-1')
           p.write_text(s)
           PY
           node --check bridgebound/g18-c-hero-scale-review.mjs
@@ -95,7 +97,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: g18-polish-contact-evidence
+          name: g19-game-feel-contact-evidence
           path: g18-c-hero-scale-review/
           if-no-files-found: warn
           retention-days: 7
