@@ -1,0 +1,98 @@
+name: G17 D integrated feedback polish review
+on:
+  push:
+    branches: [dev/g17-d-feedback-polish-review]
+permissions:
+  contents: read
+jobs:
+  integrated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Exact checkout and review-only difference
+        shell: bash
+        run: |
+          case "${#GITHUB_SHA}" in 40) format=sha1;; 64) format=sha256;; *) exit 1;; esac
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" || git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_REF"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin c34ed36fe8c3f58aed0bf2b31489bf7aedeef262e9985ad6dfc1e431c3eb6e27
+          test "$(git rev-parse FETCH_HEAD)" = "c34ed36fe8c3f58aed0bf2b31489bf7aedeef262e9985ad6dfc1e431c3eb6e27"
+          git diff --exit-code c34ed36fe8c3f58aed0bf2b31489bf7aedeef262e9985ad6dfc1e431c3eb6e27 HEAD -- . ':(exclude).github/workflows/g17-d-integrated-feel.yml'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Independently verify all relocated owner blobs
+        shell: bash
+        run: |
+          node --input-type=module <<'EOF'
+          import {execFileSync} from 'node:child_process';
+          import {readFileSync} from 'node:fs';
+          import assert from 'node:assert/strict';
+          const m=JSON.parse(readFileSync('bridgebound/g17-integrated-pins.json','utf8'));
+          const git=(...a)=>execFileSync('git',a,{encoding:'utf8'}).trim();
+          for(const ref of new Set(m.files.map(p=>p.ref))){
+            let ok=false;
+            for(let i=0;i<3&&!ok;i++){try{git('-c','protocol.version=2','fetch','--no-tags','--depth=1','origin',ref);ok=git('rev-parse','FETCH_HEAD')===ref;}catch{}}
+            assert.ok(ok,'owner fetch '+ref);
+          }
+          for(const p of m.files){
+            assert.equal(git('rev-parse',p.ref+':'+p.path),p.sha,p.path);
+            assert.equal(git('rev-parse','HEAD:'+p.dest),p.sha,p.dest);
+          }
+          console.log('Verified '+m.files.length+' exact owner blobs');
+          EOF
+      - name: Locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Actual tip trails, defense receipt and boxer death regression
+        run: node --experimental-strip-types --test bridgebound/g17-feedback-polish.fixture.mjs
+      - name: Integrated actual three starter 300 second core parity
+        run: node --experimental-strip-types --test bridgebound/g17-integrated-host.fixture.mjs
+      - name: Inherited G16 control and camera/feedback regression
+        run: node --experimental-strip-types --test bridgebound/g16-diagnostic.fixture.mjs bridgebound/renaissance-session.fixture.mjs bridgebound/g16-three-starter.fixture.mjs bridgebound/g16-continuous-host.fixture.mjs bridgebound/g17-feel-first.fixture.mjs
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Production exclusion
+        run: |
+          test ! -e dist/bridgebound/g16-diagnostic-review.html
+          test ! -e dist/bridgebound/renaissance-review.html
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install ffmpeg
+      - name: Isolated candidate build
+        shell: bash
+        run: |
+          cat > vite.g17-integrated.config.mjs <<'EOF'
+          import {defineConfig} from 'vite';
+          export default defineConfig({base:'./',build:{outDir:'dist-g16-actual',emptyOutDir:true,rollupOptions:{input:{review:'bridgebound/g16-diagnostic-review.html'}}}});
+          EOF
+          npx vite build --config vite.g17-integrated.config.mjs
+          test -f dist-g16-actual/bridgebound/g16-diagnostic-review.html
+          test ! -e dist-g16-actual/index.html
+      - name: Actual WebGL G16 lifecycle and integrated G17 real time comparisons
+        shell: bash
+        run: |
+          python3 -m http.server 4174 --bind 127.0.0.1 --directory dist-g16-actual > /tmp/g17-integrated.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:4174/bridgebound/g16-diagnostic-review.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4174/bridgebound/g16-diagnostic-review.html >/dev/null
+          node scripts/g16-d-actual-browser.mjs
+          node scripts/g17-d-feel-browser.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bridgebound-g17-integrated-candidate
+          path: dist-g16-actual/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g17-integrated-real-time-evidence
+          path: |
+            artifacts/g16-d-actual/
+            artifacts/g17-d-feel/
+          if-no-files-found: warn
