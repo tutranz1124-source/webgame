@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Stoneback host live review</title><style>body{margin:0;background:#141a25;color:#fff;font:14px system-ui}canvas{display:block}#label{position:absolute;top:12px;left:16px}</style></head><body><div id="label"></div><script type="module">
+import * as THREE from 'three';
+import {BridgeboundRun} from '../src/core/bridgebound.ts';
+import {createStonebackRigHost} from './stoneback-rig-host.mjs';
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x141a25);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(39,980/700,1,1800);
+scene.add(new THREE.HemisphereLight(0xd2ddeb,0x807770,2));
+const key=new THREE.DirectionalLight(0xffe0b5,2.5);key.position.set(500,150,650);scene.add(key);
+const host=createStonebackRigHost(THREE,scene,{holdProfile:'stonebackSplit',turnSmoothing:true});
+const run=new BridgeboundRun('d-webgl-stoneback',0,'breach');host.step(run.snapshot(),[]);
+window.nextStage=kind=>{
+ for(let i=0;i<24000;i++){
+  const before=run.snapshot(),skill=before.skills.find(x=>x.available),events=run.step({purchase:skill?{runId:before.runId,skillId:skill.id}:undefined,attune:before.attunementAvailable?{runId:before.runId,element:'earth'}:undefined});
+  const s=run.snapshot(),out=host.step(s,events);
+  const row=kind==='ingress'?out.ingress.find(r=>r.visualStage==='climb'):kind==='active'?out.active[0]:kind==='reaction'?out.active.find(r=>r.reaction):out.deaths.find(r=>r.visible&&r.deathFade>0);
+  if(row){const root=scene.getObjectByName('d-stoneback-'+row.actorId),[x,y,z]=root.position.toArray();camera.position.set(x+95,y+85,z+(z<600?-120:120));camera.lookAt(x,y+14,z);renderer.render(scene,camera);
+   document.querySelector('#label').textContent=kind+' · tick '+s.tick;
+   return {kind,tick:s.tick,actorId:row.actorId,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,diagnostics:host.diagnostics()};}
+  if(s.status==='defeat')break;
+ }throw Error('Natural stage not found: '+kind);
+};
+window.finishReview=()=>{host.dispose();renderer.dispose();return {actors:scene.getObjectByName('d-stoneback-actors')??null,bridge:scene.getObjectByName('bridgebound-stone-bridge')??null,counts:host.diagnostics().counts};};
+document.body.dataset.ready='true';
+window.addEventListener('pagehide',()=>{host.dispose();renderer.dispose();},{once:true});
+</script></body></html>
