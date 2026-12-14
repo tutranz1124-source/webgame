@@ -379,6 +379,7 @@ export class BridgeboundRun {
   private readonly content:G21Progression|null;
   private readonly expedition:G22Expedition|null;
   private readonly idle:IdleProgression|null;
+  private idleRetreatPending=false;
   private readonly encounters:G21Encounters|null;
   private masteryCharge=0;
   private masteryUntil=0;
@@ -666,6 +667,11 @@ export class BridgeboundRun {
       if(input.talent?.runId===this.runId)this.content.choose(input.talent,e=>this.emit(e),n=>this.contentHeal(n,'talent'));
       if(input.ability?.runId===this.runId)this.content.use(this.tick,input.ability.id,e=>this.emit(e),30*(this.expedition?.rank('haste')??0)+(this.idle?.dashReduction()??0));
     }
+    if(this.idle&&this.content&&this.idle.autoDrafts()&&this.tick%60===0){
+      const draft=this.content.snapshot(this.tick,true,4);
+      if(!input.talent&&draft.offer){const opt=draft.offer.options.find(o=>o.id==='keenEdge')??draft.offer.options[0];if(opt)this.content.choose({runId:this.runId,sequence:draft.offer.sequence,id:opt.id},e=>this.emit(e),n=>this.contentHeal(n,'talent'));}
+      if(!input.evolve&&draft.evolutionOffer){const opt=draft.evolutionOffer.options[0];if(opt)this.content.chooseEvolution({runId:this.runId,id:opt.id},e=>this.emit(e));}
+    }
     if(this.idle&&this.content&&this.idle.autoAbilities()&&!input.ability&&this.tick%30===0){
       const nearby=this.actors.some(a=>a.state==='active'&&gap(a.position,this.hero.position)<=this.playerReach()+18);
       if(nearby){const abilities=this.content.snapshot(this.tick,true,4).abilities;
@@ -699,6 +705,7 @@ export class BridgeboundRun {
     this.advanceBlessings(input);
     if(this.content&&!this.terminal)this.content.advance(this.tick,this.xp,this.kills,this.hero.position,this.bounds,e=>this.emit(e),n=>this.contentHeal(n,'supply'),this.idle?4:1);
     if(this.expedition&&!this.terminal)this.expedition.advance(this.tick,this.hero.position,this.bounds,R.player.radius,e=>this.emit(e),v=>this.resolveHazard({id:-v.id,sourceId:-1,kind:'forgeVent',damage:10+Math.floor(10*((this.content?.incomingPercent()??0)+(this.activeCurse()==='glassPact'?25:0))/100)}));
+    if(this.idleRetreatPending){this.idleRetreatPending=false;for(const a of [...this.actors])if(a.idleBoss){this.encounters?.removeSource(a.id,e=>this.emit(e));this.abort(a);}}
     if(this.idle&&!this.terminal)this.idle.advance(this.tick,n=>this.idleHeal(n),e=>this.emit(e));
     return this.events.slice();
   }
@@ -1077,7 +1084,7 @@ export class BridgeboundRun {
     this.emit({kind:'g21HazardDamage',hazardId:h.id,sourceId:h.sourceId,targetId:0,hazardKind:h.kind,targetPosition:copy(this.hero.position),hpDamage:damage,mitigatedDamage:mitigation,g21BraceMitigation:brace,targetHp:this.hero.hp,result:this.hero.hp===0?'fatal':'hit'});
     this.ratingChain=0;this.adjustRating(-G20_RATING.incomingPenalty);
     if(this.masteryId()==='bladeDance')this.clearMastery();
-    if(this.idle&&this.hero.hp<=1){this.idle.retreat(this.tick,n=>this.idleHeal(n),e=>this.emit(e));return false;}
+    if(this.idle&&this.hero.hp<=1){this.idle.retreat(this.tick,n=>this.idleHeal(n),e=>this.emit(e));this.idleRetreatPending=true;return false;}
     if(this.hero.hp===0){this.defeatHero();return true;}return false;
   }
   private resolve(sourceId:number,a:Attack,w:ContactWindow):void {
@@ -1163,7 +1170,7 @@ export class BridgeboundRun {
         this.emit({kind:'burnApplied',actorId:victim.id,...victim.burn});
       }
     }
-    if(this.idle&&a.targetId===0&&this.hero.hp<=1)this.idle.retreat(this.tick,n=>this.idleHeal(n),e=>this.emit(e));
+    if(this.idle&&a.targetId===0&&this.hero.hp<=1){this.idle.retreat(this.tick,n=>this.idleHeal(n),e=>this.emit(e));this.idleRetreatPending=true;}
     if(result!=='fatal'){
       if(sourceId===0&&damage>0)this.releaseSignature(a,contactEventId,q);
       return;
