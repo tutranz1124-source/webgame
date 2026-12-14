@@ -1,0 +1,107 @@
+name: G17 user-authorized verified playtest staging
+on:
+  push:
+    branches: [release/g17-user-playtest-source]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OLD_PAGES: '4bbf4db9b8cf5736879874d9d337a5a2f11af596f0159658ba191389d908dd74'
+      EXACT_SOURCE: '06ff2d3774e13cd2d2bf0af206358574d8339df28794dd8558a0126168077d1f'
+      IMPLEMENTATION: 'd13861cb4a086dc9ffb941af3231f7d82ba44aba859f1107134abec9cce4b8c8'
+      PACKAGE_SHA: '02e90d9d2478526f421111ed8b521c0187f8418f73daa64ecfbf48238262d092'
+    steps:
+      - name: Verify exact successful integrated G17 run and package
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,subprocess,os
+          repo=os.environ['GITHUB_REPOSITORY']
+          def api(path): return json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/{path}']))
+          run=49229972701
+          sha=os.environ['EXACT_SOURCE']
+          r=api(f'actions/runs/{run}')
+          assert r['head_sha']==sha and r['status']=='completed' and r['conclusion']=='success',r
+          req={'Exact checkout and review-only difference','Independently verify all relocated owner blobs','Locked dependencies','Actual armor material, owner pose and fatal palette parity','Actual tip trails, defense receipt and boxer death regression','Integrated actual three starter 300 second core parity','Inherited G16 control and camera/feedback regression','Run npm run typecheck','Run npm run build','Production exclusion','Isolated candidate build','Embed local playtest provenance and instructions','Actual WebGL G16 lifecycle and integrated G17 real time comparisons'}
+          assert any(j['conclusion']=='success' and req<=set(s['name'] for s in j['steps'] if s['conclusion']=='success') for j in api(f'actions/runs/{run}/jobs')['jobs'])
+          a=api('actions/artifacts/16724294159')
+          assert a['name']=='bridgebound-g17-integrated-candidate' and not a['expired'] and a['digest']=='sha256:'+os.environ['PACKAGE_SHA'] and a['workflow_run']['id']==run and a['workflow_run']['head_sha']==sha,a
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16724294159/zip" > "$RUNNER_TEMP/g17.zip"
+          printf '%s  %s\n' "$PACKAGE_SHA" "$RUNNER_TEMP/g17.zip" | sha256sum -c -
+      - name: Assemble G17 beside immutable G16 and G15 previews
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin refs/heads/gh-pages
+          test "$(git rev-parse FETCH_HEAD)" = "$OLD_PAGES"
+          git checkout --detach FETCH_HEAD
+          test -f legacy.html
+          test -f playtest/p2/bridgebound/simulation-review.html
+          test -f playtest/mixed/bridgebound/mixed-arena-review.html
+          test -f playtest/g16/bridgebound/g16-diagnostic-review.html
+          test ! -e playtest/g17
+          python3 - <<'PY'
+          import zipfile,pathlib,os,stat,json
+          dest=pathlib.Path('playtest/g17')
+          with zipfile.ZipFile(pathlib.Path(os.environ['RUNNER_TEMP'])/'g17.zip') as z:
+              assert z.testzip() is None
+              seen=set()
+              for i in z.infolist():
+                  p=pathlib.PurePosixPath(i.filename)
+                  assert not p.is_absolute() and '..' not in p.parts and not stat.S_ISLNK(i.external_attr>>16)
+                  assert str(p) not in seen
+                  seen.add(str(p))
+              z.extractall(dest)
+          entry=dest/'bridgebound/g16-diagnostic-review.html'
+          assert entry.is_file() and list((dest/'assets').glob('*.js'))
+          assert not (dest/'index.html').exists()
+          m=json.loads((dest/'CANDIDATE.json').read_text())
+          assert m['review']==os.environ['EXACT_SOURCE'] and m['implementation']==os.environ['IMPLEMENTATION'] and str(m['workflowRun'])=='49229972701'
+          assert len(m['pins']['files'])==25
+          assert (dest/'README.md').is_file()
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p=Path('index.html')
+          old=p.read_text()
+          assert '</header>' in old and 'G16 / COMBAT RENAISSANCE PLAYTEST' in old
+          old=old.replace('G16 / COMBAT RENAISSANCE PLAYTEST','G17 / FEEL FIRST PLAYTEST',1)
+          old=old.replace('Grand Crossing is open: wider arena, improved melee spacing, periodic blessings and three playable starters.','Open Crossing: more room to circle, a slightly wider camera and distinct authored combat motion for three starters.',1)
+          card='<section><h2>G17 — Open Crossing</h2><p>Latest verified integrated personal playtest: 540 × 280 arena, wider camera, authored Gauntlets / Dual Blades / Claws movement and attacks, crawler gait, readable armor and combat feedback. G17 selected by default; G16 control available.</p><a href="./playtest/g17/bridgebound/g16-diagnostic-review.html">Play G17 — Feel First</a></section>'
+          old=old.replace('</header>','</header>'+card,1).replace('G16 — Grand Crossing</h2>','G16 — Previous Grand Crossing</h2>',1)
+          p.write_text(old)
+          v=Path('VERSION.txt')
+          prior=v.read_text()
+          v.write_text('G17 BRIDGEBOUND integrated personal playtest\nImplementation: '+os.environ['IMPLEMENTATION']+'\nReview: '+os.environ['EXACT_SOURCE']+'\nCI: 49229972701\nArtifact: 16724294159\nSHA256: '+os.environ['PACKAGE_SHA']+'\nParent Pages: '+os.environ['OLD_PAGES']+'\nStaging CI: '+os.environ['GITHUB_RUN_ID']+'\n\n'+prior)
+          PY
+          git add -A
+          git diff --cached --check -- index.html VERSION.txt
+          python3 - <<'PY'
+          import subprocess
+          paths=subprocess.check_output(['git','diff','--cached','--name-only'],text=True).splitlines()
+          assert all(p in ('index.html','VERSION.txt') or p.startswith('playtest/g17/') for p in paths),paths
+          assert 'index.html' in paths and 'VERSION.txt' in paths
+          PY
+          test -f .nojekyll
+      - name: Stage verified Pages tree without promotion
+        shell: bash
+        run: |
+          set -euo pipefail
+          tree=$(git write-tree)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          commit=$(printf 'deploy: stage G17 integrated Feel First playtest\n' | git commit-tree "$tree" -p "$OLD_PAGES")
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" push origin "$commit:refs/heads/release/g17-user-pages-preview"
+          echo "Staged $commit"
