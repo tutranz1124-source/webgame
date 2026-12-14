@@ -1,7 +1,7 @@
-name: G18 C hero body scale matched review
+name: G18 C D-parent scale matched review
 on:
   push:
-    branches: [dev/g18-c-hero-scale-candidate]
+    branches: [dev/g18-c-parent-scale-review]
     paths: ['.github/workflows/g18-c-hero-scale-review.yml']
 permissions:
   contents: read
@@ -11,11 +11,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - name: Exact adopted host and C scale candidate
+      - name: Frozen host with exact D group scale and verified B driver
         run: |
           git init --object-format=sha256 .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin 940503e5fa43c800c56f1b57eb7cfe4ab7b369d70d6d5860c537b7633942e6c8 384aa8ce9a5457045a2dd6a4a24aef366037c664d846255d554cc384b5c695e6
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 940503e5fa43c800c56f1b57eb7cfe4ab7b369d70d6d5860c537b7633942e6c8 bff22fe9b2e091ab2c3a5cf156483086ed82cdac0297f4af171ae87569450b9e 906a8647ced211677c6fc5d91ab8db2a7488a24c5a7d5016fd5eaeb552504b2e 6600dfbacbc8f516d11f07a2af0c11552ba401dbe3c59a156e6a7009335b423c
           git checkout --detach 940503e5fa43c800c56f1b57eb7cfe4ab7b369d70d6d5860c537b7633942e6c8
           test "$(git rev-parse HEAD)" = "940503e5fa43c800c56f1b57eb7cfe4ab7b369d70d6d5860c537b7633942e6c8"
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g18-reforged-knight-art.mjs)" = e01441faa0d0903610de578a40cf71402f1cb67f62b7593b3ad42fe7a46c4615
@@ -23,18 +23,27 @@ jobs:
           test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = 5fb2c280ff7e2cc64367f4d58a019dcbb3525234fa3c12c470e3405d4bde3488
           test "$(git rev-parse HEAD:src/core/g18-presentation-contract.mjs)" = edabac978bdc7e6aa5a4299a912da117a7c9964812e754554d9cf3a7e3bddbef
           git diff --exit-code
-          test "$(git rev-parse 384aa8ce9a5457045a2dd6a4a24aef366037c664d846255d554cc384b5c695e6:experiments/three-lab/creature/g18-reforged-knight-art.mjs)" = 3a11feb63d937b0bdf7f99aee9fedf8740cd7475256f2e47e6c341fdba51f073
-          git show "384aa8ce9a5457045a2dd6a4a24aef366037c664d846255d554cc384b5c695e6:experiments/three-lab/creature/g18-reforged-knight-art.mjs" > "experiments/three-lab/creature/g18-reforged-knight-art.mjs"
-          test "$(git hash-object "experiments/three-lab/creature/g18-reforged-knight-art.mjs")" = 3a11feb63d937b0bdf7f99aee9fedf8740cd7475256f2e47e6c341fdba51f073
-          node --check "experiments/three-lab/creature/g18-reforged-knight-art.mjs"
-          test "$(git rev-parse 384aa8ce9a5457045a2dd6a4a24aef366037c664d846255d554cc384b5c695e6:bridgebound/g18-c-hero-scale-review.mjs)" = c6998edd62b507d5aa21a5d35cd8ced7c695d1dec88d2331bb0e76929ff3e130
-          git show "384aa8ce9a5457045a2dd6a4a24aef366037c664d846255d554cc384b5c695e6:bridgebound/g18-c-hero-scale-review.mjs" > "bridgebound/g18-c-hero-scale-review.mjs"
-          test "$(git hash-object "bridgebound/g18-c-hero-scale-review.mjs")" = c6998edd62b507d5aa21a5d35cd8ced7c695d1dec88d2331bb0e76929ff3e130
+          test "$(git rev-parse 906a8647ced211677c6fc5d91ab8db2a7488a24c5a7d5016fd5eaeb552504b2e:bridgebound/g18-reforged-host.mjs)" = da5830e094719a75690776c8026397173ae5774c12a27735040097e4b06b9245
+          git show "906a8647ced211677c6fc5d91ab8db2a7488a24c5a7d5016fd5eaeb552504b2e:bridgebound/g18-reforged-host.mjs" > "bridgebound/g18-reforged-host.mjs"
+          test "$(git hash-object "bridgebound/g18-reforged-host.mjs")" = da5830e094719a75690776c8026397173ae5774c12a27735040097e4b06b9245
+          node --check "bridgebound/g18-reforged-host.mjs"
+          test "$(git rev-parse 906a8647ced211677c6fc5d91ab8db2a7488a24c5a7d5016fd5eaeb552504b2e:bridgebound/g18-skinned-hero.mjs)" = eb559f6820c47ced504e7fadfa404ab18ffada1385d38ab8b3ce01741c6c94f2
+          git show "906a8647ced211677c6fc5d91ab8db2a7488a24c5a7d5016fd5eaeb552504b2e:bridgebound/g18-skinned-hero.mjs" > "bridgebound/g18-skinned-hero.mjs"
+          test "$(git hash-object "bridgebound/g18-skinned-hero.mjs")" = eb559f6820c47ced504e7fadfa404ab18ffada1385d38ab8b3ce01741c6c94f2
+          node --check "bridgebound/g18-skinned-hero.mjs"
+          test "$(git rev-parse 6600dfbacbc8f516d11f07a2af0c11552ba401dbe3c59a156e6a7009335b423c:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = 6dad8008c636d2991268874830ec8d5ca915f279a7219e08e51ca811649c74e8
+          git show "6600dfbacbc8f516d11f07a2af0c11552ba401dbe3c59a156e6a7009335b423c:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs" > "experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs"
+          test "$(git hash-object "experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs")" = 6dad8008c636d2991268874830ec8d5ca915f279a7219e08e51ca811649c74e8
+          node --check "experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs"
+          test "$(git rev-parse bff22fe9b2e091ab2c3a5cf156483086ed82cdac0297f4af171ae87569450b9e:bridgebound/g18-c-hero-scale-review.mjs)" = ecb77392839ab668d31850ad2bea8d2204c536e64cd707713e50d9b99c3c9840
+          git show "bff22fe9b2e091ab2c3a5cf156483086ed82cdac0297f4af171ae87569450b9e:bridgebound/g18-c-hero-scale-review.mjs" > "bridgebound/g18-c-hero-scale-review.mjs"
+          test "$(git hash-object "bridgebound/g18-c-hero-scale-review.mjs")" = ecb77392839ab668d31850ad2bea8d2204c536e64cd707713e50d9b99c3c9840
           node --check "bridgebound/g18-c-hero-scale-review.mjs"
-          test "$(git rev-parse 384aa8ce9a5457045a2dd6a4a24aef366037c664d846255d554cc384b5c695e6:scripts/g18-c-hero-scale-review.mjs)" = 8ccf5ce9021eb6567a223a98416ed26789fe1d4d4960a2a761d96f8adf7a3fe4
-          git show "384aa8ce9a5457045a2dd6a4a24aef366037c664d846255d554cc384b5c695e6:scripts/g18-c-hero-scale-review.mjs" > "scripts/g18-c-hero-scale-review.mjs"
+          test "$(git rev-parse bff22fe9b2e091ab2c3a5cf156483086ed82cdac0297f4af171ae87569450b9e:scripts/g18-c-hero-scale-review.mjs)" = 8ccf5ce9021eb6567a223a98416ed26789fe1d4d4960a2a761d96f8adf7a3fe4
+          git show "bff22fe9b2e091ab2c3a5cf156483086ed82cdac0297f4af171ae87569450b9e:scripts/g18-c-hero-scale-review.mjs" > "scripts/g18-c-hero-scale-review.mjs"
           test "$(git hash-object "scripts/g18-c-hero-scale-review.mjs")" = 8ccf5ce9021eb6567a223a98416ed26789fe1d4d4960a2a761d96f8adf7a3fe4
           node --check "scripts/g18-c-hero-scale-review.mjs"
+          test "$(git hash-object experiments/three-lab/creature/g18-reforged-knight-art.mjs)" = e01441faa0d0903610de578a40cf71402f1cb67f62b7593b3ad42fe7a46c4615
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
@@ -56,7 +65,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: g18-c-hero-scale-review
+          name: g18-c-parent-scale-review
           path: g18-c-hero-scale-review/
           if-no-files-found: warn
           retention-days: 7
