@@ -1,20 +1,23 @@
-// D-owned read models only. Blessing port is intentionally NOT an A wire schema.
-const POLICIES=['balanced','survival','aggressive','manual'];
+// G16 D read adapter against the published A candidate v1 contract. No core authority.
+const POLICIES=['balanced','survival','aggressive','manual'],OPTIONS={vitality:'Vitality · heal',fury:'Fury · melee damage',fortitude:'Fortitude · mitigation'};
 export function blessingView(view,tick,running){
  if(view==null)return {available:false,label:'Not enabled in this G15 control',choices:[],canChoose:false};
- if(!Number.isSafeInteger(tick)||!Number.isSafeInteger(view.nextTick)||view.nextTick<0||!POLICIES.includes(view.policy))throw RangeError('Invalid normalized blessing view');
- const offer=view.offer??null;
- if(offer&&(!Number.isSafeInteger(offer.expiryTick)||typeof offer.token!=='string'||!offer.token||!Array.isArray(offer.choices)||new Set(offer.choices.map(c=>c.id)).size!==offer.choices.length||offer.choices.some(c=>typeof c.id!=='string'||typeof c.label!=='string')))throw RangeError('Invalid normalized offer');
- const canChoose=!!(running&&view.policy==='manual'&&offer&&tick<offer.expiryTick);
- return {available:true,policy:view.policy,nextTicks:Math.max(0,view.nextTick-tick),active:view.active??null,lastReceipt:view.lastReceipt??null,token:canChoose?offer.token:null,canChoose,choices:canChoose?offer.choices.map(c=>({id:c.id,label:c.label})):[]};
+ if(!Number.isSafeInteger(tick)||!Number.isSafeInteger(view.nextTick)||view.nextTick<0||!POLICIES.includes(view.policy))throw RangeError('Invalid blessing snapshot');
+ const offer=view.offer??null,buff=view.buff??null;
+ if(offer&&(!Number.isSafeInteger(offer.sequence)||offer.sequence<1||!Number.isSafeInteger(offer.expiresTick)||!Number.isSafeInteger(offer.offeredTick)||offer.expiresTick<=offer.offeredTick||!Array.isArray(offer.options)||new Set(offer.options).size!==offer.options.length||offer.options.some(c=>!Object.hasOwn(OPTIONS,c))))throw RangeError('Invalid blessing offer');
+ if(buff&&(!['fury','fortitude'].includes(buff.id)||!Number.isSafeInteger(buff.startTick)||!Number.isSafeInteger(buff.endTick)||buff.endTick<=buff.startTick))throw RangeError('Invalid blessing buff');
+ const canChoose=!!(running&&view.policy==='manual'&&offer&&tick>=offer.offeredTick&&tick<offer.expiresTick);
+ return {available:true,policy:view.policy,nextTicks:Math.max(0,view.nextTick-tick),active:buff&&tick<buff.endTick?{id:buff.id,remainingTicks:buff.endTick-tick}:null,sequence:canChoose?offer.sequence:null,offerTicks:canChoose?offer.expiresTick-tick:0,canChoose,choices:canChoose?offer.options.map(id=>({id,label:OPTIONS[id]})):[]};
 }
-// Use only authoritative eligibility and explicit current run token. No grants or local countdown.
 export function blessingIntent(view,runId,choice){
- return view?.canChoose&&typeof runId==='string'&&runId&&view.choices.some(c=>c.id===choice)?{runId,token:view.token,choice}:null;
+ return view?.canChoose&&typeof runId==='string'&&runId&&view.choices.some(c=>c.id===choice)?{runId,sequence:view.sequence,choice}:null;
+}
+export function policyIntent(view,runId,policy,running){
+ return view?.available&&running&&typeof runId==='string'&&runId&&POLICIES.includes(policy)?{runId,policy}:null;
 }
 export function createRenaissanceReport(){
  let data=null;
- function reset(s){data={runId:s.runId,tick:s.tick,cursor:0,firstPointTick:null,contactsOut:0,contactsIn:0,damageOut:0,damageIn:0,mitigated:0,purchases:0,firstAttunementTick:null,checkpoints:[],lastHit:null,hp:s.player.hp,xp:s.xp,status:s.status,kills:s.kills};}
+ function reset(s){data={runId:s.runId,tick:s.tick,cursor:0,firstPointTick:null,contactsOut:0,contactsIn:0,damageOut:0,damageIn:0,mitigated:0,purchases:0,blessings:{offered:0,chosen:0,healed:0,requested:0,fortitude:0,grace:0,choices:{vitality:0,fury:0,fortitude:0},last:null},firstAttunementTick:null,checkpoints:[],lastHit:null,hp:s.player.hp,xp:s.xp,status:s.status,kills:s.kills};}
  function consume(s,events){
   if(!data||s.runId!==data.runId)throw Error('Report run mismatch');
   if(s.tick===data.tick){if(events.some(e=>e.runId!==s.runId||e.eventId>data.cursor))throw Error('Report replay mismatch');return;}
@@ -23,7 +26,10 @@ export function createRenaissanceReport(){
   for(const e of events){
    if(e.kind==='contact'&&e.hpDamage>0){if(e.sourceId===0){data.contactsOut++;data.damageOut+=e.hpDamage;}if(e.targetId===0){data.contactsIn++;data.damageIn+=e.hpDamage;data.lastHit={tick:s.tick,amount:e.hpDamage,eventId:e.eventId};}}
    if(e.kind==='contact'&&e.targetId===0)data.mitigated+=(e.guardMitigation??0)+(e.earthMitigation??0);
-   if(e.kind==='skillPurchased')data.purchases++;
+   if(e.kind==='skillPurchased'||e.kind==='weaponSkillPurchased')data.purchases++;
+   if(e.kind==='contact'&&e.targetId===0){data.blessings.fortitude+=e.g16?.blessingMitigation??0;data.blessings.grace+=e.g16?.graceMitigation??0;}
+   if(e.kind==='blessingOffered')data.blessings.offered++;
+   if(e.kind==='blessingChosen'&&Object.hasOwn(data.blessings.choices,e.choice)){const b=data.blessings;b.chosen++;b.choices[e.choice]++;b.healed+=e.actualHeal;b.requested+=e.requestedHeal;b.last={tick:s.tick,eventId:e.eventId,choice:e.choice,actualHeal:e.actualHeal,source:e.source};}
   }
   if(data.firstPointTick===null&&s.earnedSkillPoints>0)data.firstPointTick=s.tick;
   if(data.firstAttunementTick===null&&s.element)data.firstAttunementTick=s.tick;

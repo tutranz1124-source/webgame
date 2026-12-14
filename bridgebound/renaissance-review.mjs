@@ -3,7 +3,7 @@ import {BridgeboundRun,BRIDGEBOUND_V1 as R} from '../src/core/bridgebound.ts';
 import {renderPixelRatio,setText} from './render-quality.mjs';
 import {createRenaissanceArena} from './renaissance-arena.mjs';
 import {renaissanceCamera,tacticalMarkers} from './renaissance-camera.mjs';
-import {blessingView,createRenaissanceReport} from './renaissance-model.mjs';
+import {blessingView,blessingIntent,policyIntent,createRenaissanceReport} from './renaissance-model.mjs';
 import {createCombatAudio} from './combat-audio.mjs';
 import {progressionGuidance} from './progression-guidance.mjs';
 const $=id=>document.getElementById(id),scene=new THREE.Scene();scene.background=new THREE.Color(0x12151b);
@@ -11,7 +11,7 @@ const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(
 const camera=new THREE.PerspectiveCamera(40,1,1,3000),key=new THREE.DirectionalLight(0xffe0b5,2.6);key.position.set(500,180,700);scene.add(key,new THREE.HemisphereLight(0xdce5ff,0x514236,2.1));
 const arena=createRenaissanceArena(THREE,scene,{reduced:matchMedia('(prefers-reduced-motion: reduce)').matches});
 let run=null,sequence=0,selected='fire',last=null,remainder=0,raf=null,manual=false,focused=document.hasFocus(),disposed=false,faulted=false,quality='standard',dropped=0,renders=0,lastReport=null,bufferW=0,bufferH=0,bufferDpr=0;
-const reportModel=createRenaissanceReport(),sound=createCombatAudio();let cameraState=null,pendingSkill=null;const skillButtons=new Map();
+const reportModel=createRenaissanceReport(),sound=createCombatAudio();let cameraState=null,pendingSkill=null,pendingBlessing=null,pendingPolicy=null;const skillButtons=new Map(),mapNodes=new Map(),blessingButtons=new Map();
 const keys=new Set(),pointers=new Map(),vectors={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],a:[-1,0],d:[1,0],w:[0,-1],s:[0,1]};
 function clearInput(){
  keys.clear();for(const [id,button] of pointers){if(button.hasPointerCapture(id))button.releasePointerCapture(id);}pointers.clear();
@@ -34,12 +34,19 @@ function draw(){const s=run?.snapshot()??null,f=renaissanceCamera(cameraState,s,
  $('hp-meter').max=s.player.maxHp;$('hp-meter').value=Math.max(0,s.player.hp);
  setText($('hp-label'),s.player.hp+' / '+s.player.maxHp);setText($('xp-label'),s.xp);
  setText($('run-state'),s.status==='running'?(manual?'Paused':focused&&!document.hidden?'Defending':'Focus paused'):s.status);
- const reportData=reportModel.read(),view=blessingView(null,s.tick,s.status==='running'&&!manual);
- setText($('blessing-status'),view.label);setText($('level'),s.level);setText($('points'),s.availableSkillPoints);setText($('elapsed'),Math.floor(s.tick*R.tickSeconds)+' s');setText($('element-current'),s.element??'Unattuned');
+ const reportData=reportModel.read(),view=blessingView(s.g16?.blessings,s.tick,canMove());
+ const seconds=t=>Math.ceil(t*R.tickSeconds);
+ setText($('blessing-status'),view.available?'Next blessing in '+seconds(view.nextTicks)+' s'+(view.active?' · '+view.active.id+' '+seconds(view.active.remainingTicks)+' s':''):view.label);
+ $('blessing-policy').disabled=!view.available||!canMove()||!!pendingPolicy;
+ if(view.available&&$('blessing-policy').value!==view.policy)$('blessing-policy').value=view.policy;
+ setText($('blessing-offer'),view.canChoose?'Choose within '+seconds(view.offerTicks)+' s':'');
+ const lastBlessing=reportData.blessings.last;setText($('blessing-receipt'),lastBlessing?(lastBlessing.choice==='vitality'?'Vitality: +'+lastBlessing.actualHeal+' HP':lastBlessing.choice+' activated'):'');
+ for(const [id,button] of blessingButtons){const choice=view.choices.find(c=>c.id===id);button.hidden=!choice;button.disabled=!choice||!!pendingBlessing; if(choice)setText(button,choice.label);}
+setText($('level'),s.level);setText($('points'),s.availableSkillPoints);setText($('elapsed'),Math.floor(s.tick*R.tickSeconds)+' s');setText($('element-current'),s.element??'Unattuned');
  setText($('hint'),progressionGuidance({...s,paused:manual||!focused||document.hidden},{pendingSkill}).title);
  const hit=reportData.lastHit;setText($('damage-feedback'),hit&&s.tick-hit.tick<=45?'Incoming −'+hit.amount+' HP':'');
  const m=tacticalMarkers(s),map=$('tactical'),ns='http://www.w3.org/2000/svg';
- map.replaceChildren();for(const a of [{...m.hero,hero:true},...m.actors]){const c=document.createElementNS(ns,'circle');c.setAttribute('cx',String(4+a.x*152));c.setAttribute('cy',String(4+a.y*52));c.setAttribute('r',a.hero?'3.5':'2.5');c.setAttribute('fill',a.hero?'#cfe9ff':a.active?'#f19a82':'#e4c37c');map.append(c);}
+ const visible=new Set();for(const a of [{...m.hero,hero:true},...m.actors]){const key=a.hero?'hero':String(a.id);visible.add(key);let c=mapNodes.get(key);if(!c){c=document.createElementNS(ns,'circle');mapNodes.set(key,c);map.append(c);}c.setAttribute('cx',String(4+a.x*152));c.setAttribute('cy',String(4+a.y*52));c.setAttribute('r',a.hero?'3.5':'2.5');c.setAttribute('fill',a.hero?'#cfe9ff':a.active?'#f19a82':'#e4c37c');}for(const [id,c] of mapNodes)if(!visible.has(id)){c.remove();mapNodes.delete(id);}
  for(const skill of s.skills){let button=skillButtons.get(skill.id);if(!button){button=document.createElement('button');button.type='button';button.onclick=()=>{const q=run?.snapshot();if(canMove()&&!$('auto-skills').checked&&!pendingSkill&&q.skills.some(n=>n.id===skill.id&&n.available)){pendingSkill=skill.id;draw();}};$('skills').append(button);skillButtons.set(skill.id,button);}
  setText(button,skill.name+' · '+(skill.owned?'Learned':skill.cost+' pts'));button.title=skill.description??'';button.disabled=!canMove()||$('auto-skills').checked||!!pendingSkill||!skill.available;}
  const d=arena.diagnostics();setText($('stats'),'Tick '+s.tick+' · HP '+s.player.hp+' · XP '+s.xp+' · '+s.status+' · Crawlers '+d.crawlers.visible+' · Stoneback '+d.elite.live);
@@ -56,7 +63,8 @@ function resize(){
 $('quality').onchange=()=>{if(disposed||faulted)return;quality=$('quality').value;resize();};
 const observer=new ResizeObserver(resize);observer.observe($('arena'));
 function advance(){const b=run.snapshot(),skill=$('auto-skills').checked?b.skills.find(x=>x.available):b.skills.find(x=>x.id===pendingSkill&&x.available);pendingSkill=null;let x=0,y=0;for(const k of new Set([...keys,...[...pointers.values()].map(b=>b.dataset.move)])){x+=vectors[k][0];y+=vectors[k][1];}
- const events=run.step({movement:{x,y},autoEngage:$('auto').checked,purchase:skill?{runId:b.runId,skillId:skill.id}:undefined,attune:b.attunementAvailable?{runId:b.runId,element:selected}:undefined});const s=run.snapshot();arena.step(s,events);reportModel.consume(s,events);sound.consume(s,events);}
+ const blessing=pendingBlessing,blessingPolicy=pendingPolicy;pendingBlessing=pendingPolicy=null;
+ const events=run.step({movement:{x,y},...(blessing?{blessing}:{}),...(blessingPolicy?{blessingPolicy}:{}),autoEngage:$('auto').checked,purchase:skill?{runId:b.runId,skillId:skill.id}:undefined,attune:b.attunementAvailable?{runId:b.runId,element:selected}:undefined});const s=run.snapshot();arena.step(s,events);reportModel.consume(s,events);sound.consume(s,events);}
 function loop(now){raf=null;if(disposed||faulted)return;try{
  let dirty=false;
  if(run&&!manual&&focused&&!document.hidden){
@@ -68,13 +76,15 @@ function loop(now){raf=null;if(disposed||faulted)return;try{
  }else{last=null;remainder=0;}
  if(dirty)draw();
  raf=requestAnimationFrame(loop);
- }catch(e){faulted=true;pendingSkill=null;sound.setRun(null);clearInput();$('start').disabled=$('pause').disabled=$('retry').disabled=true;$('stats').textContent='Review stopped: '+e.message;console.error(e);}
+ }catch(e){faulted=true;pendingSkill=null;pendingBlessing=pendingPolicy=null;sound.setRun(null);clearInput();$('start').disabled=$('pause').disabled=$('retry').disabled=true;$('stats').textContent='Review stopped: '+e.message;console.error(e);}
 }
-function start(){if(disposed||faulted)return;arena.reset();cameraState=null;pendingSkill=null;for(const button of skillButtons.values())button.remove();skillButtons.clear();dropped=0;run=new BridgeboundRun('renaissance-control-'+(++sequence),0,'breach');selected=$('element').value;reportModel.reset(run.snapshot());sound.setRun(run.snapshot());arena.step(run.snapshot(),[]);manual=false;last=null;remainder=0;clearInput();$('start').disabled=true;$('pause').disabled=false;$('pause').textContent='Pause';$('retry').disabled=false;$('element').disabled=true;draw();}
-$('start').onclick=start;$('retry').onclick=start;$('pause').onclick=()=>{manual=!manual;pendingSkill=null;sound.setRun({...run.snapshot(),paused:manual});clearInput();last=null;remainder=0;$('pause').textContent=manual?'Resume':'Pause';draw();};
+function start(){if(disposed||faulted)return;arena.reset();cameraState=null;pendingSkill=null;pendingBlessing=pendingPolicy=null;for(const button of skillButtons.values())button.remove();skillButtons.clear();dropped=0;run=new BridgeboundRun('renaissance-control-'+(++sequence),0,'breach');selected=$('element').value;reportModel.reset(run.snapshot());sound.setRun(run.snapshot());arena.step(run.snapshot(),[]);manual=false;last=null;remainder=0;clearInput();$('start').disabled=true;$('pause').disabled=false;$('pause').textContent='Pause';$('retry').disabled=false;$('element').disabled=true;draw();}
+$('start').onclick=start;$('retry').onclick=start;$('pause').onclick=()=>{manual=!manual;pendingSkill=null;pendingBlessing=pendingPolicy=null;sound.setRun({...run.snapshot(),paused:manual});clearInput();last=null;remainder=0;$('pause').textContent=manual?'Resume':'Pause';draw();};
 window.addEventListener('keydown',e=>{if(canMove()&&Object.hasOwn(vectors,e.key)&&!['INPUT','SELECT','BUTTON'].includes(e.target?.tagName)){e.preventDefault();keys.add(e.key);}});
-window.addEventListener('keyup',e=>keys.delete(e.key));window.addEventListener('resize',resize);window.addEventListener('blur',()=>{focused=false;pendingSkill=null;if(run)sound.setRun({...run.snapshot(),paused:true});clearInput();last=null;remainder=0;if(run&&!disposed&&!faulted)draw();});window.addEventListener('focus',()=>{focused=true;if(run)sound.setRun({...run.snapshot(),paused:manual||document.hidden});last=null;if(run&&!disposed&&!faulted)draw();});document.addEventListener('visibilitychange',()=>{pendingSkill=null;if(run)sound.setRun({...run.snapshot(),paused:manual||!focused||document.hidden});clearInput();last=null;remainder=0;if(run&&!disposed&&!faulted&&!document.hidden)draw();});
-window.addEventListener('pagehide',e=>{clearInput();last=null;remainder=0;if(!e.persisted){disposed=true;cancelAnimationFrame(raf);observer.disconnect();window.removeEventListener('resize',resize);sound.dispose();arena.dispose();renderer.dispose();}});$('auto-skills').onchange=()=>{pendingSkill=null;draw();};
+window.addEventListener('keyup',e=>keys.delete(e.key));window.addEventListener('resize',resize);window.addEventListener('blur',()=>{focused=false;pendingSkill=null;pendingBlessing=pendingPolicy=null;if(run)sound.setRun({...run.snapshot(),paused:true});clearInput();last=null;remainder=0;if(run&&!disposed&&!faulted)draw();});window.addEventListener('focus',()=>{focused=true;if(run)sound.setRun({...run.snapshot(),paused:manual||document.hidden});last=null;if(run&&!disposed&&!faulted)draw();});document.addEventListener('visibilitychange',()=>{pendingSkill=null;pendingBlessing=pendingPolicy=null;if(run)sound.setRun({...run.snapshot(),paused:manual||!focused||document.hidden});clearInput();last=null;remainder=0;if(run&&!disposed&&!faulted&&!document.hidden)draw();});
+window.addEventListener('pagehide',e=>{clearInput();last=null;remainder=0;if(!e.persisted){disposed=true;cancelAnimationFrame(raf);observer.disconnect();window.removeEventListener('resize',resize);sound.dispose();arena.dispose();renderer.dispose();}});$('auto-skills').onchange=()=>{pendingSkill=null;pendingBlessing=pendingPolicy=null;draw();};
+for(const id of ['vitality','fury','fortitude']){const button=document.createElement('button');button.type='button';button.hidden=true;button.onclick=()=>{if(!run||pendingBlessing)return;const s=run.snapshot();pendingBlessing=blessingIntent(blessingView(s.g16?.blessings,s.tick,canMove()),s.runId,id);draw();};$('blessing-choices').append(button);blessingButtons.set(id,button);}
+$('blessing-policy').onchange=()=>{if(!run||pendingPolicy)return;const s=run.snapshot();pendingPolicy=policyIntent(blessingView(s.g16?.blessings,s.tick,canMove()),s.runId,$('blessing-policy').value,canMove());draw();};
 $('sound').onclick=async()=>{await sound.setEnabled(!sound.diagnostics().enabled);setText($('sound'),sound.diagnostics().enabled?'Mute sound':'Enable sound');};
 $('export').onclick=()=>{const data=reportModel.read();if(!data)return;const url=URL.createObjectURL(new Blob([JSON.stringify({...data,bounds:run.snapshot().bounds,quality,renderedFrames:renders,droppedSeconds:dropped},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='renaissance-control-'+data.tick+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 resize();raf=requestAnimationFrame(loop);
