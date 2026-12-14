@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>G16 actual candidate rig diagnostic</title><style>body{margin:0;background:#18212b}canvas{display:block}</style></head><body><script type="module">
+import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {createBridgeboundEquipmentBank} from './bridgebound-equipment-bank.mjs';
+import {createArsenalCombatRig} from './bridgebound-arsenal-combat-rig.mjs';
+import {replayGrandCrossingRig} from './bridgebound-g16-rig-replay.mjs';
+import {renderedWeaponProjection} from './bridgebound-contact-geometry.mjs';
+import {createGrandCrossingFromSnapshot} from '../world/bridgebound-grand-crossing-snapshot.mjs';
+import {ARSENAL_ART_IDS} from './bridgebound-arsenal-art.mjs';
+const id=new URLSearchParams(location.search).get('weapon')??'warGauntlets';if(!ARSENAL_ART_IDS.includes(id))throw Error('Unknown weapon');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x18212b);
+const bank=createBridgeboundEquipmentBank(THREE,mergeGeometries,{profile:'abyssForged'}),rig=createArsenalCombatRig(THREE,mergeGeometries,{id,equipmentBank:bank});scene.add(rig.root);
+let sample=null,world=null;
+replayGrandCrossingRig({id,horizon:3600},({snapshot:s,events,frame:f,prior})=>{
+ world??=createGrandCrossingFromSnapshot(THREE,scene,s);
+ const contacts=events.filter(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0);if(!contacts.length)return;
+ if(!rig.update(f).ok)throw Error('Invalid actual pose');
+ for(const e of contacts){const actor=s.creatures.find(a=>a.id===e.targetId)??prior.creatures.find(a=>a.id===e.targetId);if(!actor)throw Error('Missing target');
+ const p=renderedWeaponProjection(THREE,rig,{source:e.sourcePosition,target:e.targetPosition,heading:f.heading,targetRadius:actor.radius,hand:e.hand});
+ if(!sample||p.diskGap>sample.p.diskGap)sample={frame:f,tick:s.tick,e,radius:actor.radius,p,bounds:s.bounds};}
+});
+if(!sample||!rig.update(sample.frame).ok)throw Error('Missing G16 contact');
+const {e,radius,p}=sample;
+const ringGeo=new THREE.RingGeometry(radius-.65,radius,48),ringMat=new THREE.MeshBasicMaterial({color:0xf7c674,side:THREE.DoubleSide}),ring=new THREE.Mesh(ringGeo,ringMat);ring.rotation.x=-Math.PI/2;ring.position.set(e.targetPosition.x,.05,e.targetPosition.y);scene.add(ring);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(40,980/700,1,1200),key=new THREE.DirectionalLight(0xffe0b5,2.5);scene.add(new THREE.HemisphereLight(0xc5d6ed,0x51453b,2.2),key);key.position.set(e.sourcePosition.x+80,130,e.sourcePosition.y+80);
+window.drawG16Contact=view=>{const x=(e.sourcePosition.x+e.targetPosition.x)/2,z=(e.sourcePosition.y+e.targetPosition.y)/2;
+ if(view==='top'){camera.position.set(x,220,z+.01);camera.lookAt(x,0,z);}else if(view==='side'){camera.position.set(x+150,100,z+120);camera.lookAt(x,20,z);}else throw Error('Invalid view');
+ renderer.render(scene,camera);return {id,view,tick:sample.tick,eventId:e.eventId,attackId:e.attackId,targetId:e.targetId,reach:e.g16.reach,area:world.layout.area,projection:p,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,canvas:renderer.domElement.toDataURL('image/png')};};
+window.drawG16Contact('top');document.body.dataset.ready='true';
+window.addEventListener('pagehide',()=>{rig.dispose();bank.dispose();world.dispose();ringGeo.dispose();ringMat.dispose();renderer.dispose();},{once:true});
+</script></body></html>
