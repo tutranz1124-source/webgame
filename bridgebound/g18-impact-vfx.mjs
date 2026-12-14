@@ -26,6 +26,7 @@ export function createReforgedImpacts(T,scene,{reduced=false,deferDraw=false}={}
   clawInterrupt:{color:0xffe5bd,spread:1.5,extent:1.15},clawBleed:{color:0xe25470,spread:.65,extent:1.1},
   momentum:{color:0xffb544,spread:1.9,extent:1.6},bladeDance:{color:0x74e8ff,spread:1.8,extent:1.45},
   predatorFrenzy:{color:0xff526b,spread:1.1,extent:1.45},emberFusion:{color:0xff783c,spread:1.2,extent:1.2},
+  titanStrike:{color:0xffd56c,spread:2,extent:1.85},crosswind:{color:0xa4f5ff,spread:1.8,extent:1.6,reverse:true},bloodHunt:{color:0xc653e6,spread:1.2,extent:1.6},
  };
  // Materialize the latest fully processed tick before the host submits its frame.
  function flush(){
