@@ -97,3 +97,41 @@ test('G16 calibrated: six real 300-second earned-progression trajectories with p
   assert.equal(row.compactClamps,0,JSON.stringify(row));assert.ok(row.compactMaxFootDelta<=row.baselineMaxFootDelta+1e-8,JSON.stringify(row));
  }
 });
+
+test('calibrated actual manual blessing choice, expiry and defended receipt join',()=>{
+ const rows=[];
+ for(const policy of ['manual','survival','aggressive']){
+  const runId='g16-b-policy-'+policy,run=new BridgeboundRun(runId,0,'breach','riposte','viabilityTrial','momentumTrial','none','warGauntlets','none','baseline','none',profile,policy);
+  let state=null,reactionState=null,prev=run.snapshot(),pose=null;
+  const row={policy,tick:0,hp:100,choices:0,manual:0,expiry:0,auto:0,fortitude:0,fury:0,vitality:0,mitigation:0,grace:0,incoming:0,paired:0,heal:0,damage:0,reducedFrames:0};
+  for(let i=0;i<18000;i++){
+   const offer=prev.g16.blessings.offer;
+   const skill=['doubleStrike','ironGuard','resonantImpact','counterPunch'].find(k=>prev.skills.some(s=>s.id===k&&s.available));
+   const input={autoEngage:true,...(skill?{purchase:{runId,skillId:skill}}:{}),...(prev.attunementAvailable?{attune:{runId,element:'earth'}}:{})};
+   // Alternate actual non-expired manual choices with natural expiry.
+   if(policy==='manual'&&offer&&offer.sequence%2===1)input.blessing={runId,sequence:offer.sequence,choice:'fortitude'};
+   const events=run.step(input),s=run.snapshot(),p=impacts(state,s,events),r=reactions(reactionState,s,events);
+   assert.ok(p&&r&&!p.gap&&!r.gap);state=p.state;reactionState=r.state;
+   const hits=events.filter(e=>e.kind==='contact'&&e.hpDamage>0),choices=events.filter(e=>e.kind==='blessingChosen');
+   assert.deepEqual(p.accepted.map(e=>e.eventId),hits.map(e=>e.eventId));
+   assert.deepEqual(p.blessings.map(e=>e.eventId),choices.map(e=>e.eventId));
+   for(const e of hits){if(e.targetId===0){row.incoming++;row.damage+=e.hpDamage;row.mitigation+=e.g16.blessingMitigation;row.grace+=e.g16.graceMitigation;}}
+   for(const e of choices){row.choices++;row[e.source]++;row[e.choice]++;row.heal+=e.actualHeal;}
+   row.paired+=p.accepted.length;
+   // Duplicate consumption must not emit a second visual receipt.
+   const duplicate=impacts(state,s,events);assert.ok(duplicate&&!duplicate.gap);
+   assert.deepEqual(duplicate.accepted,[]);assert.deepEqual(duplicate.blessings,[]);
+   assert.equal(s.player.hp,100-row.damage+row.heal);
+   row.tick=s.tick;row.hp=s.player.hp;
+   if(s.status!=='running')break;
+   const q=gauntlet(pose,{snapshot:s,roster,rules,joints,anchors,reactionState,renaissanceMotion:true,weightedChoreography:true,observedLocomotion:true,boundedFootwork:true,smoothAttackTurn:true,guardedGait:true,reduced:true});
+   assert.ok(q&&finiteFrame(q.frame));pose=q.state;row.reducedFrames++;prev=s;
+  }
+  assert.ok(row.choices>0&&row.paired>0);
+  if(policy==='manual'){assert.ok(row.manual>0&&row.expiry>0&&row.fortitude>0);}
+  else assert.equal(row.choices,row.auto);
+  rows.push(row);
+ }
+ console.log('G16_B_CALIBRATED_POLICIES '+JSON.stringify(rows));
+ mkdirSync('preview',{recursive:true});writeFileSync('preview/g16-b-calibrated-policies.json',JSON.stringify(rows));
+});
