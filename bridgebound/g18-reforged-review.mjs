@@ -14,10 +14,13 @@ import {createFeelImpactAccents} from './g17-feel-impacts.mjs';
 import {blessingView,createRenaissanceReport} from './renaissance-model.mjs';
 import {createCombatAudio} from './combat-audio.mjs';
 import {progressionGuidance} from './progression-guidance.mjs';
+import {createDamageReadout,createDamageOverlay} from './g19-damage-readout.mjs';
 const $=id=>document.getElementById(id),scene=new THREE.Scene();scene.background=new THREE.Color(0x12151b);
 const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(renderPixelRatio('standard',devicePixelRatio));$('arena').append(renderer.domElement);
 const camera=new THREE.PerspectiveCamera(40,1,1,3000),key=new THREE.DirectionalLight(0xffe0b5,2.6);key.position.set(500,180,700);scene.add(key,new THREE.HemisphereLight(0xdce5ff,0x514236,2.1));
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;let arena=null;
+const damageReadout=createDamageReadout(),damageOverlay=createDamageOverlay(THREE,$('damage-layer'),$('damage-vignette'),{reduced});
+const shell=document.querySelector('main');let menuOwnsPause=false;
 setText($('deck-profile'),'Next run: G17 Open Crossing · 540 × 280');
 $('arena-profile').onchange=()=>{if(!run)setText($('deck-profile'),$('arena-profile').value==='g17OpenCrossing'?'Next run: G17 Open Crossing · 540 × 280':'Next run: G16 Grand Crossing · 480 × 200');};
 const samples=createFrameSamples(),adaptive=createAdaptiveRenderScale();
@@ -36,22 +39,22 @@ function clearInput(){
 function endPointer(id){const button=pointers.get(id);if(!button)return;pointers.delete(id);
  button.setAttribute('aria-pressed',String([...pointers.values()].includes(button)));
 }
-function canMove(s){return !!run&&!manual&&focused&&!document.hidden&&!pageSuspended&&!disposed&&!faulted&&(s??run.snapshot()).status==='running';}
+function canMove(s){return !!run&&!manual&&!$('setup').open&&focused&&!document.hidden&&!pageSuspended&&!disposed&&!faulted&&(s??run.snapshot()).status==='running';}
 for(const button of document.querySelectorAll('[data-move]')){
  button.addEventListener('pointerdown',e=>{if(e.button!==0||!canMove())return;e.preventDefault();
   try{button.setPointerCapture(e.pointerId);}catch{return;}pointers.set(e.pointerId,button);button.setAttribute('aria-pressed','true');});
  for(const type of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(type,e=>endPointer(e.pointerId));
 }
-function draw(forceHud=true,s=run?.snapshot()??null){const f=feelFirstCamera(cameraState,s,camera.aspect,R.bounds,$('camera-mode').value);cameraState=f;camera.position.set(...f.position);camera.lookAt(...f.target);feedback.flush?.();const submitStart=performance.now();renderer.render(scene,camera);if(s?.status==='running'&&!manual&&focused&&!document.hidden)samples.submit(performance.now()-submitStart);renders++;
+function draw(forceHud=true,s=run?.snapshot()??null){const f=feelFirstCamera(cameraState,s,camera.aspect,R.bounds,$('camera-mode').value);cameraState=f;camera.position.set(...f.position);camera.lookAt(...f.target);feedback.flush?.();const submitStart=performance.now();renderer.render(scene,camera);damageOverlay.draw(damageReadout,camera,!!s&&polish&&$('feel-feedback').checked);if(s?.status==='running'&&!manual&&focused&&!document.hidden)samples.submit(performance.now()-submitStart);renders++;
  // Render at the normal cadence, but cap expensive DOM/telemetry serialization at 10 Hz.
  const hudNow=performance.now();if(!forceHud&&s?.status==='running'&&hudNow-lastHud<100)return;lastHud=hudNow;
  setText($('buffer'),renderer.domElement.width+' × '+renderer.domElement.height+' · '+renderer.getPixelRatio()+'×');
  setText($('render-count'),renders);setText($('dropped'),dropped.toFixed(3)+' s');
  if(!s)return;
  if(s.status!=='running'){clearInput();pendingSkill=null;blessingQueue.clear();}
- const terminal=s.status!=='running';document.querySelector('main').dataset.terminal=String(terminal);$('end-card').hidden=!terminal;setText($('end-title'),s.status==='defeat'?'Run ended — defeat':s.status==='victory'?'Bridge defended':'Run ended');setText($('end-summary'),s.weaponId+' · '+Math.floor(s.tick*R.tickSeconds)+' active seconds · '+s.kills+' defeated · '+s.xp+' XP');$('end-retry').disabled=!terminal||faulted;
+ const terminal=s.status!=='running';shell.dataset.terminal=String(terminal);$('pause').disabled=terminal||faulted;$('end-card').hidden=!terminal;setText($('end-title'),s.status==='defeat'?'Run ended — defeat':s.status==='victory'?'Bridge defended':'Run ended');setText($('end-summary'),s.weaponId+' · '+Math.floor(s.tick*R.tickSeconds)+' active seconds · '+s.kills+' defeated · '+s.xp+' XP');$('end-retry').disabled=!terminal||faulted;
  $('hp-meter').max=s.player.maxHp;$('hp-meter').value=Math.max(0,s.player.hp);
- setText($('hp-label'),s.player.hp+' / '+s.player.maxHp);setText($('xp-label'),s.xp);
+ setText($('hp-label'),s.player.hp+' / '+s.player.maxHp);setText($('xp-label'),s.xp);setText($('kills-label'),s.kills);
  setText($('run-state'),s.status==='running'?(manual?'Paused':focused&&!document.hidden&&!pageSuspended?'Defending':'Focus paused'):s.status);
  const movable=canMove(s),reportData=reportModel.read(),view=blessingView(s.g16?.blessings,s.tick,movable);
  const seconds=t=>Math.ceil(t*R.tickSeconds);
@@ -103,10 +106,10 @@ const observer=new ResizeObserver(resize);observer.observe($('arena'));
 function advance(b){const g=b.weaponId==='warGauntlets',skill=$('auto-skills').checked?null:(g?b.skills:b.weaponSkills??[]).find(x=>x.id===pendingSkill&&x.available),spec=!g&&!$('auto-skills').checked?b.weaponSpecialization?.options?.find(x=>x.id===pendingSkill&&x.available):null;const commands=$('auto-skills').checked?earnedStarterIntent(b):{...(skill?(g?{purchase:{runId:b.runId,skillId:skill.id}}:{weaponPurchase:{runId:b.runId,skillId:skill.id}}):{}),...(spec?{specialize:{runId:b.runId,specialization:spec.id}}:{})};if(g){delete commands.attune;if(b.attunementAvailable)commands.attune={runId:b.runId,element:selected};}pendingSkill=null;const {x,y}=movementVector(keys,[...pointers.values()].map(b=>b.dataset.move),vectors);
  const blessingCommands=blessingQueue.take(b,canMove(b));
  if(blessingCommands.blessing)arena.requestBlessing(blessingCommands.blessing.choice);if(blessingCommands.blessingPolicy)arena.requestPolicy(blessingCommands.blessingPolicy.policy);
- const events=arena.step({movement:{x,y},autoEngage:$('auto').checked,...commands});const s=run.snapshot();reportModel.consume(s,events);for(const e of events)if(['attackStarted','contact','attackInterrupted','ingress','weaponSkillPurchased','skillPurchased'].includes(e.kind)){recentReceipts.push({eventId:e.eventId,tick:e.tick,kind:e.kind,attackId:e.attackId??e.attack?.id??null,windowId:e.windowId??null,sourceId:e.sourceId??null,targetId:e.targetId??e.actorId??null,result:e.result??null,hpDamage:e.hpDamage??null,mitigatedDamage:e.mitigatedDamage??null,fortitude:e.g16?.blessingMitigation??null,grace:e.g16?.graceMitigation??null,definitionId:e.definitionId??e.attack?.definitionId??null});if(recentReceipts.length>64)recentReceipts.shift();}feedback.update(s,events);sound.consume(s,events);return s;}
+ const events=arena.step({movement:{x,y},autoEngage:$('auto').checked,...commands});const s=run.snapshot();reportModel.consume(s,events);damageReadout.consume(s,events);for(const e of events)if(['attackStarted','contact','attackInterrupted','ingress','weaponSkillPurchased','skillPurchased'].includes(e.kind)){recentReceipts.push({eventId:e.eventId,tick:e.tick,kind:e.kind,attackId:e.attackId??e.attack?.id??null,windowId:e.windowId??null,sourceId:e.sourceId??null,targetId:e.targetId??e.actorId??null,result:e.result??null,hpDamage:e.hpDamage??null,mitigatedDamage:e.mitigatedDamage??null,fortitude:e.g16?.blessingMitigation??null,grace:e.g16?.graceMitigation??null,definitionId:e.definitionId??e.attack?.definitionId??null});if(recentReceipts.length>64)recentReceipts.shift();}feedback.update(s,events);sound.consume(s,events);return s;}
 function loop(now){raf=null;if(disposed||faulted)return;try{
  let dirty=false,s;
- if(run&&!manual&&focused&&!document.hidden&&!pageSuspended){
+ if(run&&!manual&&!$('setup').open&&focused&&!document.hidden&&!pageSuspended){
   s=run.snapshot();
   const raw=last===null?0:Math.max(0,(now-last)/1000),dt=Math.min(.1,raw);if(last!==null&&s.status==='running'){samples.frame(raw*1000);if(quality==='adaptive'&&adaptive.sample(raw*1000)){resize(false);dirty=true;}}last=now;
   if(s.status==='running'){
@@ -118,16 +121,45 @@ function loop(now){raf=null;if(disposed||faulted)return;try{
  raf=requestAnimationFrame(loop);
  }catch(e){faulted=true;pendingSkill=null;blessingQueue.clear();sound.setRun(null);clearInput();$('start').disabled=$('pause').disabled=$('retry').disabled=true;$('stats').textContent='Review stopped: '+e.message;console.error(e);}
 }
-function start(){if(disposed||faulted)return;try{arena?.dispose();feedback.dispose();const playtestFeel=$('playtest-feel').checked&&$('arena-profile').value==='g17OpenCrossing';const useReforged=assetReady&&$('reforged').checked&&$('arena-profile').value==='g17OpenCrossing';feedback=useReforged?createReforgedImpacts(THREE,scene,{reduced,deferDraw:true}):createFeelImpactAccents(THREE,scene,{reduced});feedback.setQuality?.(quality==='light'?'light':'standard');adaptive.reset();recentReceipts=[];feedback.setEnabled($('feel-feedback').checked);samples.reset();lastHud=-Infinity;cameraState=null;pendingSkill=null;blessingQueue.clear();for(const button of skillButtons.values())button.remove();skillButtons.clear();dropped=0;arena=createThreeStarterReview(THREE,scene,{weaponId:$('starter').value,profile:$('arena-profile').value,continuousCrawler:$('continuous-gait').checked,runId:'g16-diagnostic-'+(++sequence),seed:0,policy:$('initial-policy').value,reduced,playtestFeel,...(useReforged?reforgedHostOptions(cache,{quality,reduced,heroScale:polish?.93:playtestFeel?.95:1,polish}):{})});run=arena;document.querySelector('main').dataset.running='true';$('setup').open=false;$('arena').focus({preventScroll:true});resize(false);const b=run.snapshot().bounds;setText($('deck-profile'),(playtestFeel?'Tuned playtest · ':'')+(useReforged?'Reforged · ': 'Control · ')+(run.snapshot().g16.profile==='g17OpenCrossing'?'Open Crossing':'Grand Crossing')+' · '+(b.maxX-b.minX)+' × '+(b.maxZ-b.minZ));feedback.update(run.snapshot(),[]);selected=$('element').value;reportModel.reset(run.snapshot());sound.setRun(run.snapshot());manual=false;arena.pause('blur',!focused);arena.pause('hidden',document.hidden||pageSuspended);last=null;remainder=0;clearInput();$('start').disabled=true;$('pause').disabled=false;$('pause').textContent='Pause';$('retry').disabled=false;$('export').disabled=false;draw();}catch(e){faulted=true;clearInput();sound.setRun(null);arena?.dispose();$('start').disabled=$('pause').disabled=$('retry').disabled=true;setText($('stats'),'Diagnostic stopped: '+e.message);console.error(e);}}
-$('start').onclick=start;$('retry').onclick=start;$('end-retry').onclick=start;$('pause').onclick=()=>{manual=!manual;arena.pause('manual',manual);pendingSkill=null;blessingQueue.clear();sound.setRun({...run.snapshot(),paused:manual});clearInput();last=null;remainder=0;$('pause').textContent=manual?'Resume':'Pause';if(!manual)$('arena').focus({preventScroll:true});draw();};
+function start(){if(disposed||faulted)return;try{arena?.dispose();feedback.dispose();const playtestFeel=$('playtest-feel').checked&&$('arena-profile').value==='g17OpenCrossing';const useReforged=assetReady&&$('reforged').checked&&$('arena-profile').value==='g17OpenCrossing';feedback=useReforged?createReforgedImpacts(THREE,scene,{reduced,deferDraw:true}):createFeelImpactAccents(THREE,scene,{reduced});feedback.setQuality?.(quality==='light'?'light':'standard');adaptive.reset();recentReceipts=[];feedback.setEnabled($('feel-feedback').checked);samples.reset();lastHud=-Infinity;cameraState=null;pendingSkill=null;blessingQueue.clear();for(const button of skillButtons.values())button.remove();skillButtons.clear();dropped=0;arena=createThreeStarterReview(THREE,scene,{weaponId:$('starter').value,profile:$('arena-profile').value,continuousCrawler:$('continuous-gait').checked,runId:'g16-diagnostic-'+(++sequence),seed:0,policy:$('initial-policy').value,reduced,playtestFeel,...(useReforged?reforgedHostOptions(cache,{quality,reduced,heroScale:polish?.93:playtestFeel?.95:1,polish}):{})});run=arena;menuOwnsPause=false;shell.dataset.running='true';shell.dataset.menu='false';$('resume-menu').hidden=false;$('setup').open=false;$('arena').focus({preventScroll:true});resize(false);const b=run.snapshot().bounds;setText($('deck-profile'),(playtestFeel?'Tuned playtest · ':'')+(useReforged?'Reforged · ': 'Control · ')+(run.snapshot().g16.profile==='g17OpenCrossing'?'Open Crossing':'Grand Crossing')+' · '+(b.maxX-b.minX)+' × '+(b.maxZ-b.minZ));feedback.update(run.snapshot(),[]);selected=$('element').value;reportModel.reset(run.snapshot());damageReadout.reset(run.snapshot());damageOverlay.clear();sound.setRun(run.snapshot());manual=false;arena.pause('blur',!focused);arena.pause('hidden',document.hidden||pageSuspended);last=null;remainder=0;clearInput();$('start').disabled=true;$('pause').disabled=false;$('pause').textContent='Pause';$('retry').disabled=false;$('export').disabled=false;draw();}catch(e){faulted=true;clearInput();sound.setRun(null);arena?.dispose();$('start').disabled=$('pause').disabled=$('retry').disabled=true;setText($('stats'),'Diagnostic stopped: '+e.message);console.error(e);}}
+function setManualPause(next){
+ if(!run||disposed||faulted||run.snapshot().status!=='running')return;
+ manual=!!next;arena.pause('manual',manual);pendingSkill=null;blessingQueue.clear();
+ sound.setRun({...run.snapshot(),paused:manual||!focused||document.hidden||pageSuspended});
+ clearInput();last=null;remainder=0;setText($('pause'),manual?'Resume':'Pause');
+ if(!manual)$('arena').focus({preventScroll:true});draw();
+}
+$('start').onclick=start;$('retry').onclick=start;$('end-retry').onclick=start;
+$('pause').onclick=()=>{
+ if($('setup').open){menuOwnsPause=false;$('setup').open=false;setManualPause(false);return;}
+ setManualPause(!manual);
+};
+$('resume-menu').onclick=()=>{$('setup').open=false;};
+window.addEventListener('keydown',e=>{
+ if(e.key!=='Escape'||e.repeat||disposed||faulted)return;
+ e.preventDefault();
+ if(!run){$('setup').open=true;return;}
+ $('setup').open=!$('setup').open;
+});
 window.addEventListener('keydown',e=>{if(canMove()&&Object.hasOwn(vectors,e.key)&&!['INPUT','SELECT','BUTTON'].includes(e.target?.tagName)){e.preventDefault();keys.add(e.key);}});
 window.addEventListener('keyup',e=>keys.delete(e.key));window.addEventListener('resize',resize);window.addEventListener('blur',()=>{focused=false;arena?.pause('blur',true);pendingSkill=null;blessingQueue.clear();if(run)sound.setRun({...run.snapshot(),paused:true});clearInput();last=null;remainder=0;if(run&&!disposed&&!faulted)draw();});window.addEventListener('focus',()=>{focused=true;arena?.pause('blur',false);if(run)sound.setRun({...run.snapshot(),paused:manual||document.hidden||pageSuspended});last=null;if(run&&!disposed&&!faulted)draw();});document.addEventListener('visibilitychange',()=>{arena?.pause('hidden',document.hidden||pageSuspended);pendingSkill=null;blessingQueue.clear();if(run)sound.setRun({...run.snapshot(),paused:manual||!focused||document.hidden});clearInput();last=null;remainder=0;if(run&&!disposed&&!faulted&&!document.hidden)draw();});
 renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();faulted=true;arena?.pause('context',true);clearInput();pendingSkill=blessingQueue.clear();cancelAnimationFrame(raf);sound.setRun(null);$('start').disabled=$('pause').disabled=$('retry').disabled=true;setText($('stats'),'WebGL context lost — reload the review.');});
-window.addEventListener('pagehide',e=>{pageSuspended=true;clearInput();pendingSkill=null;blessingQueue.clear();last=null;remainder=0;arena?.pause('hidden',true);if(run)sound.setRun({...run.snapshot(),paused:true});if(!e.persisted){disposed=true;cancelAnimationFrame(raf);observer.disconnect();window.removeEventListener('resize',resize);sound.dispose();feedback.dispose();arena?.dispose();cache.dispose();renderer.dispose();}});
+window.addEventListener('pagehide',e=>{pageSuspended=true;clearInput();pendingSkill=null;blessingQueue.clear();last=null;remainder=0;arena?.pause('hidden',true);if(run)sound.setRun({...run.snapshot(),paused:true});if(!e.persisted){disposed=true;cancelAnimationFrame(raf);observer.disconnect();window.removeEventListener('resize',resize);sound.dispose();feedback.dispose();damageOverlay.dispose();arena?.dispose();cache.dispose();renderer.dispose();}});
 window.addEventListener('pageshow',e=>{if(!e.persisted||disposed||faulted)return;pageSuspended=false;focused=document.hasFocus();arena?.pause('blur',!focused);arena?.pause('hidden',document.hidden);last=null;remainder=0;if(run){sound.setRun({...run.snapshot(),paused:manual||!focused||document.hidden});draw();}});$('auto-skills').onchange=()=>{pendingSkill=null;blessingQueue.clear();draw();};
 for(const id of ['vitality','fury','fortitude']){const button=document.createElement('button');button.type='button';button.hidden=true;button.onclick=()=>{if(!run)return;if(blessingQueue.choose(run.snapshot(),id,canMove()))draw();};$('blessing-choices').append(button);blessingButtons.set(id,button);}
 $('blessing-policy').onchange=()=>{if(!run)return;if(blessingQueue.change(run.snapshot(),$('blessing-policy').value,canMove()))draw();};
 $('sound').onclick=async()=>{await sound.setEnabled(!sound.diagnostics().enabled);setText($('sound'),sound.diagnostics().enabled?'Mute sound':'Enable sound');};
 $('export').onclick=()=>{const data=reportModel.read();if(!data)return;const url=URL.createObjectURL(new Blob([JSON.stringify({...data,bounds:run.snapshot().bounds,quality,worldProfile:run.snapshot().g16.profile,cameraMode:$('camera-mode').value,feedback:feedback.diagnostics(),profile:run.snapshot().g16.profile,weaponId:run.snapshot().weaponId,weaponSkills:run.snapshot().weaponSkills??[],weaponSpecialization:run.snapshot().weaponSpecialization??null,selectedElement:run.snapshot().weaponId==='warGauntlets'?selected:null,terminal:arena.diagnostics().visual.fatal,crawlerGait:arena.diagnostics().visual.crawlerGait,performance:samples.read(),graphics:{preset:quality,adaptive:adaptive.diagnostics(),pixelRatio:renderer.getPixelRatio(),width:renderer.domElement.width,height:renderer.domElement.height},renderedFrames:renders,droppedSeconds:dropped,visual:arena.diagnostics().visual},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=(run.snapshot().g16.profile==='g17OpenCrossing'?'g17':'g16')+'-'+run.snapshot().weaponId+'-'+data.tick+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-$('setup').addEventListener('toggle',()=>{if(run&&!$('setup').open&&!manual)$('arena').focus({preventScroll:true});});
+$('setup').addEventListener('toggle',()=>{
+ const open=$('setup').open;shell.dataset.menu=String(!!run&&open);
+ if(!run||disposed||faulted)return;
+ if(open){
+  if(run.snapshot().status==='running'&&!manual){menuOwnsPause=true;setManualPause(true);}
+  else menuOwnsPause=false;
+ }else{
+  const resume=menuOwnsPause;menuOwnsPause=false;
+  if(resume)setManualPause(false);
+  else if(!manual)$('arena').focus({preventScroll:true});
+ }
+});
 resize();raf=requestAnimationFrame(loop);
