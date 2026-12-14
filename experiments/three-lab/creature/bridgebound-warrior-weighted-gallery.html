@@ -5,7 +5,7 @@ import {createBridgeboundEquipmentBank} from './bridgebound-equipment-bank.mjs';
 import {createBridgeboundWarrior} from './bridgebound-warrior-model.mjs';
 import {createBridgeboundGauntletAttunement} from './bridgebound-gauntlet-attunement.mjs';
 import {replayWeightedArt} from './bridgebound-warrior-weighted-replay.mjs';
-const q=new URLSearchParams(location.search),element=q.get('element')??'fire',rows=new Map();
+const q=new URLSearchParams(location.search),element=q.get('element')??'fire',attunement=q.get('attunement')??'classic',rows=new Map();
 if(!['fire','earth'].includes(element))throw Error('Bad element');
 replayWeightedArt({element,profile:'masteryTrial',policy:'technique'},x=>{
  const f=x.weighted;if(f.element!==element)return;
@@ -15,7 +15,7 @@ replayWeightedArt({element,profile:'masteryTrial',policy:'technique'},x=>{
 });
 if(rows.size!==5)throw Error('Missing actual weighted phases '+[...rows.keys()]);
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x171d25);
-const bank=createBridgeboundEquipmentBank(THREE,mergeGeometries,{profile:'abyssForged'}),model=createBridgeboundWarrior(THREE,mergeGeometries,{equipmentBank:bank}),fx=createBridgeboundGauntletAttunement(THREE,mergeGeometries,model.root);scene.add(model.root);
+const bank=createBridgeboundEquipmentBank(THREE,mergeGeometries,{profile:'abyssForged'}),model=createBridgeboundWarrior(THREE,mergeGeometries,{equipmentBank:bank}),fx=createBridgeboundGauntletAttunement(THREE,mergeGeometries,model.root,{profile:attunement});scene.add(model.root);
 const floorGeo=new THREE.PlaneGeometry(200,200),floorMat=new THREE.MeshStandardMaterial({color:0x777e87,roughness:.94}),floor=new THREE.Mesh(floorGeo,floorMat);floor.rotation.x=-Math.PI/2;scene.add(floor);
 const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(980,700);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;document.body.append(renderer.domElement);
 const camera=new THREE.PerspectiveCamera(37,980/700,1,1000),key=new THREE.DirectionalLight(0xffe0b5,2.8),fill=new THREE.DirectionalLight(0x94baff,1.6);scene.add(new THREE.HemisphereLight(0xdce5ff,0x514236,2.1),key,fill);
@@ -24,7 +24,8 @@ window.drawWeighted=(name,variant)=>{
  model.root.position.set(...x.root);model.root.rotation.y=f.heading;if(!model.update(f))throw Error('Pose rejected');fx.setElement(f.element);
  const [px,,pz]=x.root,yaw=f.heading+.55;floor.position.set(px,0,pz);camera.position.set(px+Math.sin(yaw)*120,72,pz+Math.cos(yaw)*120);camera.lookAt(px,21,pz);key.position.set(px+60,100,pz+80);fill.position.set(px-80,50,pz-60);
  scene.updateMatrixWorld(true);renderer.render(scene,camera);document.querySelector('#label').textContent=element+' · '+variant+' · '+name+' · tick '+x.snapshot.tick;
- return {name,variant,element,tick:x.snapshot.tick,root:x.root,yaw:f.heading,attackId:f.attackId,windowId:f.windowId,phase:f.phase,progress:f.poseProgress,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+ const transforms=[];model.root.traverse(o=>{if(o.isMesh)transforms.push([o.name,o.matrixWorld.toArray(),o.visible]);});
+ return {name,variant,element,attunement,transforms,canvas:renderer.domElement.toDataURL('image/png'),tick:x.snapshot.tick,root:x.root,yaw:f.heading,attackId:f.attackId,windowId:f.windowId,phase:f.phase,progress:f.poseProgress,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
 };
 window.drawWeighted('receipt','weighted');document.body.dataset.ready='true';
 window.addEventListener('pagehide',()=>{fx.dispose();model.dispose();bank.dispose();floorGeo.dispose();floorMat.dispose();renderer.dispose();},{once:true});
