@@ -1,4 +1,4 @@
-name: G18 B asymmetric Claws contact candidate
+name: G18 B Claws contact calibration
 on:
   push:
     branches: [dev/g18-b-claws-contact-candidate]
@@ -57,6 +57,19 @@ jobs:
           retention-days: 7
 
   matched-host-contact:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: low-weight
+            weight: '.12'
+            fraction: '.20'
+          - variant: low-weight-later
+            weight: '.12'
+            fraction: '.34'
+          - variant: original-weight-later
+            weight: '.38'
+            fraction: '.34'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -104,6 +117,20 @@ jobs:
           mv g18-c-contact-evidence g18-b-contact-baseline
           git show "$GITHUB_SHA:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs" > "experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs"
           test "$(git hash-object "experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs")" = "$(git rev-parse "$GITHUB_SHA:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs")"
+          # Review-only parameter variants, never written to an owner source branch.
+          CLAW_WEIGHT='${{ matrix.weight }}' CLAW_FRACTION='${{ matrix.fraction }}' node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const path='experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs';
+          const weight=process.env.CLAW_WEIGHT,fraction=process.env.CLAW_FRACTION;
+          if(!['.12','.38'].includes(weight)||!['.20','.34'].includes(fraction))throw Error('Unexpected calibration variant');
+          let source=readFileSync(path,'utf8');
+          for(const [from,to] of [['[clips.punchL]:.12,[clips.punchR]:.38','[clips.punchL]:'+weight+',[clips.punchR]:.38'],['const CLAW_LEFT_CONTACT_AT=.20;','const CLAW_LEFT_CONTACT_AT='+fraction+';']]){
+            if(source.split(from).length!==2)throw Error('Calibration anchor mismatch');
+            source=source.replace(from,to);
+          }
+          writeFileSync(path,source);
+          NODE
+          echo "G18_B_VARIANT ${{ matrix.variant }} driver=$(git hash-object experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)"
           node --check "experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs"
           npm run typecheck
           node scripts/g18-c-contact-evidence.mjs
@@ -112,7 +139,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: g18-b-matched-claw-contact
+          name: g18-b-matched-claw-contact-${{ matrix.variant }}
           path: |
             g18-b-contact-baseline/
             g18-b-contact-candidate/

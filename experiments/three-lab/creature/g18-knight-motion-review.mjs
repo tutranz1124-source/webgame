@@ -291,7 +291,7 @@ window.g18BReview=async weapon=>{
   if(frame.hero.attack&&frame.tick===frame.hero.attack.contactTick){
    assert(state.contact&&state.attackId===frame.hero.attack.id&&state.windowId===frame.hero.attack.windowId,'contact clock mismatch');
    contacts++;windows.add(state.windowId);contactClips.add(state.clip);
-   if(weapon==='claws'){assert(state.overlay&&Math.abs(state.weights[state.overlay.clip]-(state.overlay.clip===KNIGHT_CLIPS.punchL?.82:.38))<1e-6,'claw contact blend');assert(state.overlayMask==='upper-body','Claws mask missing');if(!clawOverlays.has(state.overlay.clip))clawMasks.push(compareClawContact(a,state));clawOverlays.add(state.overlay.clip);}
+   if(weapon==='claws'){assert(state.overlay&&Math.abs(state.weights[state.overlay.clip]-(state.overlay.clip===KNIGHT_CLIPS.punchL?.12:.38))<1e-6,'claw contact blend');assert(state.overlayMask==='upper-body','Claws mask missing');if(!clawOverlays.has(state.overlay.clip))clawMasks.push(compareClawContact(a,state));clawOverlays.add(state.overlay.clip);}
    if(!images[state.clip]){renderer.render(scene,camera);images[state.clip]=capture();}
   }
   const positives=frame.receipts.filter(e=>e.sourceId===0&&e.positiveImpact);
