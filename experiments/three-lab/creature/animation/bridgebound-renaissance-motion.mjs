@@ -49,10 +49,15 @@ export function stepRenaissanceFeet(previous,input,bounds,{committed=false,maxTr
  const key=JSON.stringify([count,biped??null,scale,bounds.minX,bounds.maxX,bounds.minZ,bounds.maxZ,feelFootprint??null]),c=Math.cos(heading),s=Math.sin(heading);
  const groupFor=i=>(i%2+Math.floor(i/2))%2;
  const brace=clamp(stance?.brace??0,0,1),weight=clamp(stance?.weightShift??0,-.65,.65);
+ // Classic C boot local envelope: half-width 3.354, front <=7.6 from
+ // solved foot including +1.4 boot-center offset. Nine units conservatively
+ // covers any yaw (including pivots while planted); never drag planted feet.
+ const margin=count===2&&feelFootprint?9*scale:0;
+ if(bounds.maxX-bounds.minX<2*margin||bounds.maxZ-bounds.minZ<2*margin)throw RangeError('Deck too small for authored boot envelope');
  const desired=(i,leadX=0,leadZ=0)=>{
   const side=i%2?-1:1,authored=count===2?feelFootprint:null,localX=count===2?side*((authored?.width??biped.halfWidth)+speed*.25+brace*1.2)+weight:side*(16+speed*.55+brace);
   const localZ=count===2?authored?authored.forward+side*authored.lead*authored.stagger*(1-.35*clamp(speed/5,0,1)):biped.forward:5-Math.floor(i/2)*8;
-  return {x:clamp(x+leadX+scale*(c*localX+s*localZ),bounds.minX,bounds.maxX),z:clamp(z+leadZ+scale*(-s*localX+c*localZ),bounds.minZ,bounds.maxZ)};
+  return {x:clamp(x+leadX+scale*(c*localX+s*localZ),bounds.minX+margin,bounds.maxX-margin),z:clamp(z+leadZ+scale*(-s*localX+c*localZ),bounds.minZ+margin,bounds.maxZ-margin)};
  };
  const rest=reason=>({t,x,z,heading,scale,group:null,feet:Array.from({length:count},(_,i)=>({...desired(i),y:0,step:null})),reduced,renaissance:true,key,resetReason:reason});
  if(!previous?.renaissance||previous.key!==key||previous.reduced!==reduced)return rest('initial');
