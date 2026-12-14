@@ -1,7 +1,7 @@
-name: G15 A19 mixed performance review
+name: G15 A19 mixed mobile review
 on:
   push:
-    branches: [dev/g15-d-mixed-performance-review]
+    branches: [dev/g15-d-mixed-mobile-review]
 permissions:
   contents: read
 jobs:
@@ -46,7 +46,12 @@ jobs:
           git diff --exit-code "40f8f238409ed926c0b7907cb9ec750542547acafbb9df4503f9085f833f051c" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml' ':(exclude)bridgebound/MIXED_ARENA_REVIEW.md' ':(exclude)bridgebound/mixed-arena-capture.html' ':(exclude)bridgebound/mixed-arena-review.html' ':(exclude)bridgebound/mixed-arena-review.mjs' ':(exclude)scripts/g15-d-mixed-arena-browser.mjs'
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "be963c9f24391db6a41b8082ef9b1995313ff982b091902a4ac817b889559b1f"
           test "$(git rev-parse FETCH_HEAD)" = "be963c9f24391db6a41b8082ef9b1995313ff982b091902a4ac817b889559b1f"
-          git diff --exit-code "be963c9f24391db6a41b8082ef9b1995313ff982b091902a4ac817b889559b1f" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml'
+          git diff --exit-code "be963c9f24391db6a41b8082ef9b1995313ff982b091902a4ac817b889559b1f" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml' ':(exclude)bridgebound/MIXED_ARENA_REVIEW.md' ':(exclude)bridgebound/mixed-arena-review.html' ':(exclude)bridgebound/mixed-arena-review.mjs' ':(exclude)scripts/g15-d-mixed-arena-browser.mjs'
+      - name: Verify exact mixed mobile source
+        run: |
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "291906b4a100e991e43c98605fb9ff30ecb682d1a2838eab1ba5a44a7c8c6d78"
+          test "$(git rev-parse FETCH_HEAD)" = "291906b4a100e991e43c98605fb9ff30ecb682d1a2838eab1ba5a44a7c8c6d78"
+          git diff --exit-code "291906b4a100e991e43c98605fb9ff30ecb682d1a2838eab1ba5a44a7c8c6d78" HEAD -- . ':(exclude).github/workflows/g15-p2-performance-review.yml'
       - name: Verify approved C18 warrior art
         run: test "$(git rev-parse HEAD:experiments/three-lab/creature/bridgebound-warrior-art.mjs)" = "18ffefa9e9091aa346e43f454514167b8fb54b94fcfbe9ac5aea22e3fccae9fe"
       - name: Verify exact approved A19 source and geometry
