@@ -1,4 +1,5 @@
 // Fixed-length grip solve for A29 intent; no gameplay or art authority.
+import {feelFirstLocomotion,feelFirstFootprint} from './bridgebound-feel-first.mjs';
 import {sampleRenaissanceMotion,renaissanceFocus,renaissanceFootSolver,validRenaissanceBounds,sampleRenaissanceChain} from './bridgebound-renaissance-motion.mjs';
 import {solveTwoLink} from '../../ik.mjs';
 import {sampleArsenalGripIntent} from './bridgebound-arsenal-pose.mjs';
@@ -58,13 +59,13 @@ export function solveArsenalGrips(intent,posture,{offset=[0,0,0]}={}){
 // Exact rank-one intent -> observed movement -> posed shoulders -> coupled
 // fixed-length arms and existing bounded feet. C still owns wrist roll,
 // geometry and actual clearance; orientation is the requested art basis.
-export function sampleArsenalKinematics(previous,{snapshot,roster,rules,joints,anchors,idleHeading=0,reduced=false,reactionState=null,scale=1,world=Infinity,skillChoreography=false,renaissanceMotion=false,g16SkillVariants=null}={}){
- const intent=sampleArsenalGripIntent(snapshot,roster,{idleHeading,reduced,skillChoreography,gripRefinement:renaissanceMotion,g16SkillVariants});
+export function sampleArsenalKinematics(previous,{snapshot,roster,rules,joints,anchors,idleHeading=0,reduced=false,reactionState=null,scale=1,world=Infinity,skillChoreography=false,renaissanceMotion=false,g16SkillVariants=null,feelFirst=false}={}){
+ const intent=sampleArsenalGripIntent(snapshot,roster,{idleHeading,reduced,skillChoreography,gripRefinement:renaissanceMotion,g16SkillVariants,feelFirst});
  if(typeof renaissanceMotion!=='boolean'||renaissanceMotion&&!validRenaissanceBounds(snapshot?.bounds)||!intent||rules?.mode!=='bridgebound'||rules.version!==1||!Number.isFinite(rules.tickSeconds)||rules.tickSeconds<=0||!Number.isFinite(scale)||scale<=0)return null;
  const {runId,tick,weaponId}=intent,{x,y:z}=snapshot.player.position;
  const old=previous?.runId===runId&&previous.weaponId===weaponId&&tick>=previous.tick&&tick-previous.tick<=1?previous:null;
- if(old&&Boolean(old.renaissanceMotion)!==renaissanceMotion)return null;
- const key=JSON.stringify([intent,reduced,scale,world,joints,anchors,reactionState,renaissanceMotion]);
+ if(old&&(Boolean(old.renaissanceMotion)!==renaissanceMotion||Boolean(old.feelFirst)!==feelFirst))return null;
+ const key=JSON.stringify([intent,reduced,scale,world,joints,anchors,reactionState,renaissanceMotion,feelFirst]);
  if(old?.tick===tick)return old.key===key?{state:old,frame:old.frame}:null;
  const motionArgs={runId,tick,x,z,heading:intent.heading,attack:snapshot.player.attack,reduced};
  const focus=renaissanceMotion&&!snapshot.player.attack?renaissanceFocus(snapshot,old?.motion?.frame?.focusId):null;
@@ -72,17 +73,18 @@ export function sampleArsenalKinematics(previous,{snapshot,roster,rules,joints,a
  if(!motion)return null;
  const m=motion.frame,guard=intent.phase==='guard',gain=reduced?0:1;
  const stride=guard?Math.min(1,m.motionWeight)*gain:0;
+ const authored=feelFirst?feelFirstLocomotion(weaponId,m,{free:intent.feelBody.free,reduced,feet:old?.kinematics?.feet}):null;
  const offset=[0,-.3*stride,.55*stride];
- const reaction=sampleBridgeboundReaction(reactionState,{runId,tick,actorId:0,heading:m.heading,reduced,committed:!guard&&intent.phase!=='recovery'});
+ const reaction=sampleBridgeboundReaction(reactionState,{runId,tick,actorId:0,heading:m.heading,reduced,committed:!guard&&intent.phase!=='recovery',feelFirst,weaponId});
  // Protect all committed contact frames from new reaction/stride offsets.
  const react=intent.contact?null:reaction;
- const posture=sampleHumanoidPosture({joints,anchors,body:{y:m.bodyY+(react?.bodyY??0),pitch:intent.bodyPitch+m.pitch+(react?.pitch??0),roll:m.roll+(react?.roll??0),scale:[1,1,1]}});
+ const posture=sampleHumanoidPosture({joints,anchors,...(authored?{shoulderDeltas:authored.shoulderDeltas}:{}),body:{y:m.bodyY+(react?.bodyY??0)+(authored?.bodyY??0)+(intent.feelBody?.bodyY??0),pitch:intent.bodyPitch+m.pitch+(react?.pitch??0)+(authored?.pitch??0)+(intent.feelBody?.pitch??0),roll:m.roll+(react?.roll??0)+(authored?.roll??0)+(intent.feelBody?.roll??0),scale:[1,1,1]}});
  const grip=solveArsenalGrips(intent,posture,{offset});if(!grip)return null;
- const solved=sampleHumanoidKinematics(old?.kinematics,{...posture,x,z,heading:m.heading,scale,time:tick*rules.tickSeconds,world,speed:m.speed,stance:m.stance,reduced,paused:snapshot.paused===true,handTargets:grip.arms.map(a=>a.end),footSolver:renaissanceMotion?renaissanceFootSolver(snapshot.bounds,{committed:!guard}):stepWarriorFeet});
+ const solved=sampleHumanoidKinematics(old?.kinematics,{...posture,x,z,heading:m.heading,scale,time:tick*rules.tickSeconds,world,speed:m.speed,stance:m.stance,reduced,paused:snapshot.paused===true,handTargets:grip.arms.map(a=>a.end),footSolver:renaissanceMotion?renaissanceFootSolver(snapshot.bounds,{committed:!guard,feelFootprint:feelFirst?feelFirstFootprint(weaponId):null}):stepWarriorFeet});
  const chain=renaissanceMotion&&weaponId==='chainWhip'?sampleRenaissanceChain(old?.chain,intent.chainPoints,{motion:m,attack:snapshot.player.attack,tick,reduced}):null;
  if(renaissanceMotion&&weaponId==='chainWhip'&&!chain)return null;
  const frame={...intent,...(chain?{chainPoints:chain.points}:{}),heading:m.heading,body:posture.body,arms:grip.arms,legs:solved.pose.legs,sockets:grip.sockets,gripCorrection:grip.correction,rigidGap:grip.rigidGap,
-  locomotion:m,reactionEventId:react?.eventId??null,unreachable:solved.pose.legs.filter(a=>a.clamped).length};
- const state={runId,tick,weaponId,key,motion:motion.state,kinematics:solved.state,frame,...(renaissanceMotion?{renaissanceMotion:true}:{}),...(chain?{chain:chain.state}:{})};
+  locomotion:m,...(authored?{feelFirst:authored}:{}),reactionEventId:react?.eventId??null,unreachable:solved.pose.legs.filter(a=>a.clamped).length};
+ const state={runId,tick,weaponId,key,motion:motion.state,kinematics:solved.state,frame,...(renaissanceMotion?{renaissanceMotion:true}:{}),...(feelFirst?{feelFirst:true}:{}),...(chain?{chain:chain.state}:{})};
  return {state,frame};
 }
