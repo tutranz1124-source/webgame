@@ -1,33 +1,27 @@
-name: G18 A independent frozen runtime pin acceptance
+name: G18 A scoped playtest feel acceptance
 on:
   push:
     branches: [dev/g18-a-host-pin-review]
 permissions:
   contents: read
 jobs:
-  pinned-runtime:
+  feel:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - name: Exact A source and staged playtest host checkout
+      - name: Exact A playtest owner checkout
         shell: bash
         run: |
           git init --object-format=sha256 .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin 2d2cc7146f2a9c15f97dfb01f4bb7fcd176b6106c5b0242bcd40c76785afd25d
-          test "$(git rev-parse FETCH_HEAD)" = "2d2cc7146f2a9c15f97dfb01f4bb7fcd176b6106c5b0242bcd40c76785afd25d"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 465fab681d2de9ff70ac63848d434a2bc4bc4cf00e223d7fda5099a0df0e1430
+          test "$(git rev-parse FETCH_HEAD)" = "465fab681d2de9ff70ac63848d434a2bc4bc4cf00e223d7fda5099a0df0e1430"
           git checkout --detach FETCH_HEAD
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin f984571a327ac5fb03f40dcbe4d66b53a8f7cdbdb701878f85eccd4436ba109e
-          test "$(git rev-parse FETCH_HEAD)" = "f984571a327ac5fb03f40dcbe4d66b53a8f7cdbdb701878f85eccd4436ba109e"
-          git worktree add --detach "$RUNNER_TEMP/g18-host" FETCH_HEAD
-          test "$(git -C "$RUNNER_TEMP/g18-host" rev-parse HEAD)" = "f984571a327ac5fb03f40dcbe4d66b53a8f7cdbdb701878f85eccd4436ba109e"
+          test "$(git hash-object src/core/bridgebound.ts)" = "974a659e2c19b0e0c97a1e1c5677f39075647115fbd05578df07c97c38929b8c"
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
-      - name: Locked host dependencies
-        run: npm ci --no-audit --no-fund --prefix "$RUNNER_TEMP/g18-host"
-      - name: Native frozen source and actual host identity gate
-        shell: bash
-        run: |
-          export G18_HOST_ROOT="$RUNNER_TEMP/g18-host"
-          node --experimental-strip-types --test tests/g18-a-frozen-host-pins.test.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - name: Native opening and progression matrix
+        run: node --experimental-strip-types --test tests/g18-a-playtest-feel.test.mjs
