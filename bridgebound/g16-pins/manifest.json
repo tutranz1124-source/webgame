@@ -1,5 +1,5 @@
 {
-  "scope": "Exact approved A163529d calibrated core delta with unchanged A4a25cc2 dependencies, B7c2914a compact closure; isolated diagnostic only; continuous8f0597f candidate opt-in, compact remains default",
+  "scope": "Exact approved A163529d calibrated core delta with unchanged A4a25cc2 dependencies, B7c2914a compact closure; isolated diagnostic only; continuous8f0597f candidate opt-in, compact remains default; G17 camera/feedback baseline with exact B continuous V2 opt-in",
   "pins": [
     {
       "owner": "163529dc17b8025255d27ca811a13b0d87beabf3e25cc8fee5e7ff527738db9e",
@@ -38,10 +38,10 @@
       "blob": "de30aa051a2841ef93e557e620973f25f3dbf26b58d142284020e3fc24fa3d97"
     },
     {
-      "owner": "8f0597f229498325b6011ce7093f4870edb6c7ebb39a0a92ef565fbfd5421213",
+      "owner": "36bfea3fe308d825fa0f7b872be615eadee12e1f5b5855f000ddd0d5625e4d1f",
       "source": "experiments/three-lab/creature/animation/bridgebound-crawler-frame.mjs",
       "target": "bridgebound/g16-pins/b/experiments/three-lab/creature/animation/bridgebound-crawler-frame.mjs",
-      "blob": "fba0c8c832f6dae05f211f1227636cbde76dabdf8ce017e14cc52af677a3ab39"
+      "blob": "1aa554c41488c2ff124540ae667450602903a188b25641f5bd94c09e385ac342"
     },
     {
       "owner": "e14f52f6e9774578d19b61de1943a7d1f525a7f8ee7c06332a27c93d85f818ff",
