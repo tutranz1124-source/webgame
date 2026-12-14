@@ -26,7 +26,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD:src/core/g18-presentation-contract.mjs)" = 'edabac978bdc7e6aa5a4299a912da117a7c9964812e754554d9cf3a7e3bddbef'
           test "$(git rev-parse HEAD:src/core/g18-presentation-host.mjs)" = '6cdac5ea0a5cac66e9abf1ff6fcbf1142c8310b507d86e7695702197725eda5b'
-          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = '5fb2c280ff7e2cc64367f4d58a019dcbb3525234fa3c12c470e3405d4bde3488'
+          test "$(git rev-parse HEAD:experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs)" = '6dad8008c636d2991268874830ec8d5ca915f279a7219e08e51ca811649c74e8'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g18-reforged-knight-art.mjs)" = 'e01441faa0d0903610de578a40cf71402f1cb67f62b7593b3ad42fe7a46c4615'
           test "$(git rev-parse HEAD:bridgebound/world-pins/g18-reforged-crossing.mjs)" = '06111594d633c645098b4650f8946b5217d5bd62cc166988d016cd6b630c19d3'
       - uses: actions/setup-node@v4

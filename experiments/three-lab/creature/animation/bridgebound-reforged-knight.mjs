@@ -21,6 +21,10 @@ const wrap=(x)=>((x%1)+1)%1;
 const dot=(a,b)=>a.x*b.x+a.y*b.y;
 const heading=(p)=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.hypot(p.x,p.y)>1e-8
  ? {x:p.x/Math.hypot(p.x,p.y),y:p.y/Math.hypot(p.x,p.y)}:null;
+// Isolated contact candidate: native projected contact worsened at .82.
+// Reduce left punch influence only; preserve the right strike and all gameplay clocks.
+export const CLAW_OVERLAY_WEIGHTS=Object.freeze({[clips.punchL]:.38,[clips.punchR]:.38});
+const CLAW_LEFT_CONTACT_AT=.34;
 const contactAt=Object.freeze({[clips.punchR]:.34,[clips.punchL]:.20,[clips.cross]:.57,[clips.chop]:.36,[clips.rake]:.33});
 
 // Fractions are starting calibration from decoded source hand/socket motion, not hit geometry.
@@ -39,14 +43,14 @@ export function sampleAttack(frame){
  if(!clip)throw Error('Unsupported starter');
  // The window and contact tick are authoritative; the provisional recovery segment never emits a hit.
  const t=frame.tick;
- const sample=(name)=>t<=w.tick?mix(0,contactAt[name],(t-start)/Math.max(1,w.tick-start))
- :mix(contactAt[name],1,(t-w.tick)/Math.max(1,end-w.tick));
+ const sample=(name,fraction=contactAt[name])=>t<=w.tick?mix(0,fraction,(t-start)/Math.max(1,w.tick-start))
+ :mix(fraction,1,(t-w.tick)/Math.max(1,end-w.tick));
  // Claws use the same skeleton's diagonal sweep plus an alternating unarmed
  // strike layer. Both clips meet their own calibrated contact fraction on
  // the same authoritative tick. This is a pose blend, never a second hit.
  const clawHand=w.hand??((a.id+index)%2===0?'right':'left');
  const overlay=frame.weaponId==='claws'?(clawHand==='left'?clips.punchL:clips.punchR):null;
- return {clip,u:sample(clip),overlay:overlay?{clip:overlay,u:sample(overlay),weight:.38}:null,
+ return {clip,u:sample(clip),overlay:overlay?{clip:overlay,u:sample(overlay,overlay===clips.punchL?CLAW_LEFT_CONTACT_AT:contactAt[overlay]),weight:CLAW_OVERLAY_WEIGHTS[overlay]}:null,
   mode:'attack',key:a.id+':'+w.windowId,contact:t===w.tick,windowId:w.windowId};
 }
 function locomotion(frame,facing){
@@ -139,7 +143,7 @@ export function createReforgedKnightDriver(lease,{grounding=true}={}){
  }
  // These actions are private per mixer, never mutate source or shared assets.
  // An upper-only punch plus a complementary lower-only rake makes the
- // logical .62/.38 blend sum to one separately on upper and lower tracks.
+ // logical complementary blend sum to one separately on upper and lower tracks.
  const createLayer=(name,sourceName,predicate)=>{
   const clip=owned.get(sourceName).clone();clip.name=name;
   clip.tracks=clip.tracks.filter(predicate);
