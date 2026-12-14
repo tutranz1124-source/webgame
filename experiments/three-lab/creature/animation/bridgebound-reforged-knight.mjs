@@ -183,7 +183,7 @@ function createScaleContactAssist(root){
  }
  // The sword spans a long segment, not just its sampled vertices.
  // Include a projected segment proxy, preserving exact independent triangle review.
- const lineA=new Vector3(),lineB=new Vector3(),mid=new Vector3();
+ const lineA=new Vector3(),lineB=new Vector3(),mid=new Vector3(),bestArticulation=new Quaternion();
  function projectedError(a,rotation,target){
   let e=Infinity;for(const point of a.world){v.copy(point).applyQuaternion(rotation);e=Math.min(e,(v.x-target.x)**2+(v.z-target.z)**2);}
   if(a.bladeLine){
@@ -206,6 +206,7 @@ function createScaleContactAssist(root){
   if(!p||![p.x,p.y].every(Number.isFinite))return null;
   const hand=receipt?.hand??window.hand??null,pulse=smooth(1-Math.abs(offset)/6),limit=.18*pulse;
   parent.updateWorldMatrix(true,false);root.updateMatrixWorld(true);
+  let needsUpdate=false;
   const selected=[],eligible=arms.filter(a=>(hand!=='left'&&hand!=='right')||a.side===hand);
   // Lean forward through the upper torso rather than extending a weapon or
   // translating an actor. Gauntlets already passed the previous arm-only
@@ -231,11 +232,13 @@ function createScaleContactAssist(root){
    const distance=target.length();if(distance<1e-6)return;
    for(let i=0;i<a.points.length;i++)a.world[i].copy(a.points[i]).applyMatrix4(a.weapon.matrixWorld).sub(pivot);
    const error=rotation=>projectedError(a,rotation,target);
-   const baseline=error(identity);let bestError=baseline,bestAngle=0;const bestQ=new Quaternion();
+   const baseline=error(identity);let bestError=baseline,bestAngle=0;const bestQ=bestArticulation;
    // Derive candidate rotations from real attached vertices toward the
    // authoritative primary target; choose only a better bounded projection.
-   const candidates=a.bladeLine?[...a.world,mid.copy(a.world[2]).lerp(a.world[3],.5)]:a.world;
-   for(const point of candidates){
+   if(a.bladeLine)mid.copy(a.world[2]).lerp(a.world[3],.5);
+   const candidateCount=a.world.length+(a.bladeLine?1:0);
+   for(let i=0;i<candidateCount;i++){
+    const point=i<a.world.length?a.world[i]:mid;
     const length=point.length();if(length<1e-6)continue;
     const horizontal=Math.min(distance,length);
     from.copy(point).divideScalar(length);to.copy(target).multiplyScalar(horizontal/distance);
@@ -249,13 +252,15 @@ function createScaleContactAssist(root){
    // bone length, elbow/wrist local transforms and socket attachment.
    rotateWorld(joint,bestQ);
    selected.push({side,angle:bestAngle,before:Math.sqrt(baseline),after:Math.sqrt(bestError)});
-   if(a.bladeLine)root.updateMatrixWorld(true);
+   // The wrist solve must see the arm rotation. After a blade joint flush,
+   // do not traverse the same skeleton again unless a later joint changes.
+   if(a.bladeLine){root.updateMatrixWorld(true);needsUpdate=false;}else needsUpdate=true;
   }
   for(const a of eligible){
    articulate(a,a,a.side);
    if(a.bladeLine&&a.wrist)articulate(a,a.wrist,a.side+'-wrist');
   }
-  if(selected.length)root.updateMatrixWorld(true);
+  if(needsUpdate)root.updateMatrixWorld(true);
   return selected.length?Object.freeze(selected.map(Object.freeze)):null;
  }
  return {apply,restore,clear};
