@@ -12,26 +12,28 @@ import {advanceBridgeboundReactions as reactions} from './animation/bridgebound-
 import {bridgeboundWarriorAnchors,BRIDGEBOUND_WARRIOR_JOINTS as joints} from './bridgebound-warrior-model.mjs';
 import {grandCrossingSnapshotInput} from '../world/bridgebound-grand-crossing-snapshot.mjs';
 import {grandCrossingLayout} from '../world/bridgebound-grand-crossing.mjs';
-export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,earned=false,compareCrawlerCompact=false,profile='grandCrossing',compareContactAlignment=false,compareHammerSideCarry=false,heldoutManual=false,heldoutSurvival=false,compareCrawlerContinuous=false},visit){
+export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,earned=false,compareCrawlerCompact=false,profile='grandCrossing',compareContactAlignment=false,compareHammerSideCarry=false,heldoutManual=false,heldoutSurvival=false,compareCrawlerContinuous=false,feelFirstPreview=false},visit){
  if(compareHammerSideCarry&&(id!=='warhammer'||compareContactAlignment))throw RangeError('Side carry is an exclusive hammer comparison');
  if(heldoutManual&&(!earned||profile!=='grandCrossingHammerTrial'||seed!==1))throw RangeError('Exact held-out seed1 earned manual profile required');
  if(heldoutSurvival&&(!earned||profile!=='grandCrossingHammerTrial'||seed!==7||heldoutManual))throw RangeError('Exact held-out seed7 earned survival profile required');
  if(compareCrawlerContinuous&&(!compareCrawlerCompact||!heldoutManual&&!heldoutSurvival))throw RangeError('Continuous comparison requires paired held-out gait replay');
+ if(feelFirstPreview&&(!earned||!['grandCrossingHammerTrial','g17OpenCrossing'].includes(profile)||heldoutManual||heldoutSurvival))throw RangeError('Invalid Feel First preview');
  // Rank-one art diagnostic: no purchases, forced HP/XP or guardian.
- if(!['grandCrossing','grandCrossingHammerTrial'].includes(profile)||profile==='grandCrossingHammerTrial'&&typeof g16Rules.g16WeaponSkillRules!=='function')throw RangeError('Unsupported exact G16 profile');
- const ruleFactory=profile==='grandCrossingHammerTrial'?(id,owned,opening,choice)=>g16Rules.g16WeaponSkillRules(id,owned,opening,choice,profile):weaponSkillRules;
+ if(!['grandCrossing','grandCrossingHammerTrial','g17OpenCrossing'].includes(profile)||profile!=='grandCrossing'&&typeof g16Rules.g16WeaponSkillRules!=='function')throw RangeError('Unsupported exact G16 profile');
+ const ruleFactory=profile!=='grandCrossing'?(id,owned,opening,choice)=>g16Rules.g16WeaponSkillRules(id,owned,opening,choice,profile):weaponSkillRules;
  const g=id==='warGauntlets',runId='c-g16-'+id+'-'+seed+(earned?'-earned':'');
  const run=earned?new BridgeboundRun(runId,seed,'breach','riposte','viabilityTrial','momentumTrial','none',id,g?'none':'skillTrial',g?'baseline':'midgameTrial',g?'none':'specializationTrial',profile,heldoutManual?'manual':heldoutSurvival?'survival':'balanced'):new BridgeboundRun(runId,seed,'steady','classic','baseline','baseline','none',id,'none','baseline','none',profile,'balanced');
  const variants=earned&&!g?buildRenaissanceSkillVariants({weaponId:id,catalog:WEAPON_SKILL_TRIAL,ruleFactory,opening:'midgameTrial',specializationProfile:'specializationTrial'}):null;
  if(earned&&!g&&!variants?.length)throw Error('Missing historical legal variants');
- const start=run.snapshot(),world=grandCrossingSnapshotInput(start),layout=grandCrossingLayout(world.bounds,world.anchors),anchors=bridgeboundWarriorAnchors();
- if(layout.area!==96000)throw Error('Actual G16 arena required');
+ const start=run.snapshot(),world=grandCrossingSnapshotInput(start),layout=grandCrossingLayout(world.bounds,world.anchors,{style:world.style??'grandCrossing'}),anchors=bridgeboundWarriorAnchors();
+ if(layout.area!==(profile==='g17OpenCrossing'?151200:96000))throw Error('Actual G16 arena required');
  let previous=null,alignedPrevious=null,rx=null,enemies=new Map(),compactEnemies=new Map(),prior=start;
  for(let i=0;i<horizon;i++){
   let input=i<240?{autoEngage:false,movement:{x:Math.cos(Math.floor(i/60)*Math.PI/2),y:Math.sin(Math.floor(i/60)*Math.PI/2)}}:{autoEngage:true};
   if(earned){const skill=g?['doubleStrike','ironGuard','resonantImpact','counterPunch'].find(k=>prior.skills.some(s=>s.id===k&&s.available)):prior.weaponSkills?.find(s=>s.available)?.id;
    input={autoEngage:true,...(skill?(g?{purchase:{runId,skillId:skill}}:{weaponPurchase:{runId,skillId:skill}}):{}),...(g&&prior.attunementAvailable?{attune:{runId,element:'fire'}}:{}),...(prior.weaponSpecialization?.available?{specialize:{runId,specialization:'resolve'}}:{})};}
   if(heldoutManual||heldoutSurvival){const moving=i%600<120,angle=(Math.floor(i/600)%4)*Math.PI/2;input.autoEngage=!moving;if(moving)input.movement={x:Math.cos(angle),y:Math.sin(angle)};const offer=prior.g16.blessings.offer;if(heldoutManual&&offer&&offer.sequence%2===1)input.blessing={runId,sequence:offer.sequence,choice:prior.player.hp<=65?'vitality':'fortitude'};}
+  if(feelFirstPreview&&i<240){const angle=[0,Math.PI/2,Math.PI,Math.PI*1.5][Math.floor(i/60)];input.autoEngage=false;input.movement={x:Math.cos(angle),y:Math.sin(angle)};}
   const events=run.step(input),snapshot=run.snapshot(),r=reactions(rx,snapshot,events);
   if(!r||r.gap)throw Error('Incomplete actual receipts');rx=r.state;
   if(snapshot.status!=='running')return {snapshot,events};
