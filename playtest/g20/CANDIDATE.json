@@ -1,0 +1,13 @@
+{
+  "source": "a202509d4fdd547f49ec7f69a4d6f2d168924b99af15cba540da9afa315e2c74",
+  "workflowRun": 49272101365,
+  "artifactId": 16743397235,
+  "status": "experimental G20.7 personal playtest; 33 tests and 18 paired software-rendered benchmarks pass; real GPU and human acceptance remain open; Guardian finale not enabled by default",
+  "files": {
+    "bridgebound/g18-reforged-review.html": "253225a0b75cf9362624e632c0ec6cb5450752d107e56cd6651dffa48f7a78a7",
+    "licenses/LICENSE.txt": "ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629",
+    "licenses/curated-manifest.json": "fb403200e9ad39cd8bbd47f8b2fe36775666be27c155adaeec92dee09a8deffb",
+    "assets/reforged-CbdgPnvv.js": "f780176f1c7cfe810f1397f331ab664c6d0acbd913cad817936d2d2a131b9fbe",
+    "assets/Knight-CPV_ZDt6.glb": "e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a"
+  }
+}

@@ -1,3 +1,8 @@
+G20 verified personal playtest
+Source: a202509d4fdd547f49ec7f69a4d6f2d168924b99af15cba540da9afa315e2c74
+CI: 49272101365
+Parent Pages: 82dcd0c792c418a766ca5a9488f95ddf28a61c797f234cf158bd499d6be628f7
+
 G19 verified personal playtest
 Source: 1f4e39a10a19a2748beb608f054249d8e266ed64c5f3393bfb4da7ba8e851ae7
 CI: 49260611753
