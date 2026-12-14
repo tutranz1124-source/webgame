@@ -5,6 +5,7 @@ import {createRenaissanceCues} from './renaissance-cues.mjs';
 import {bridgeboundStoneLayout} from '../experiments/three-lab/world/bridgebound-stone-bridge.mjs';
 import {advanceBridgeboundReactions} from '../experiments/three-lab/creature/animation/bridgebound-reactions.mjs';
 import {sampleBridgeboundIngress} from './owner-pins/three-lab/creature/animation/bridgebound-ingress.mjs';
+import {sampleBridgeboundGauntletFrame} from './owner-pins/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs';
 import {sampleBridgeboundCrawler} from './owner-pins/three-lab/creature/animation/bridgebound-crawler-frame.mjs';
 import {createWarriorPresentation} from './warrior-presentation.mjs';
 import {createCrawlerIngressPresentation} from './crawler-ingress-presentation.mjs';
@@ -25,7 +26,7 @@ export function mixedCameraFrame(s,aspect){
  const u=Math.max(0,Math.min(1,(90-a.d)/30)),k=.32*u,target=[p.x+(a.c.position.x-p.x)*k,19+3*u,p.y+(a.c.position.y-p.y)*k],distance=f.distance*(1+.18*u);
  return {target,position:[target[0],target[1]+.6*distance,target[2]+.8*distance],distance};
 }
-export function createRenaissanceArena(THREE,scene,{reduced=false,rules=R,layoutAnchors=anchors,worldProfile='classic'}={}){
+export function createRenaissanceArena(THREE,scene,{reduced=false,rules=R,layoutAnchors=anchors,worldProfile='classic',warriorSampler=sampleBridgeboundGauntletFrame,warriorSamplerOptions={},crawlerSampler=sampleBridgeboundCrawler}={}){
  if(!['classic','crossing'].includes(worldProfile))throw RangeError('Invalid world profile');
  const owned=[];let disposed=false,previous=null,reaction=null,visible=new Set(),faulted=false;
  const own=x=>(owned.push(x),x);let hero,crawlers,fatal,elite,warning,paired,signature,elemental,heavy,cues,layout;
@@ -35,8 +36,8 @@ export function createRenaissanceArena(THREE,scene,{reduced=false,rules=R,layout
   layout=(crossing?grandCrossingLayout:bridgeboundStoneLayout)(rules.bounds,layoutAnchors,{holdProfile:'classic',quality:'high'});
   elite=own(createStonebackRigHost(THREE,scene,{holdProfile:'classic',turnSmoothing:true,reduced,bounds:rules.bounds,anchors:layoutAnchors,...(crossing?{bridgeFactory:createGrandCrossing}:{})}));
   cues=own(createRenaissanceCues(THREE,scene,{reduced}));
-  hero=own(createWarriorPresentation(THREE,scene,rules,{reduced}));
-  crawlers=own(createCrawlerIngressPresentation(THREE,scene,layout,sampleBridgeboundIngress,{rules,reduced,activeSampler:sampleBridgeboundCrawler}));
+  hero=own(createWarriorPresentation(THREE,scene,rules,{reduced,sampler:warriorSampler,samplerOptions:warriorSamplerOptions}));
+  crawlers=own(createCrawlerIngressPresentation(THREE,scene,layout,sampleBridgeboundIngress,{rules,reduced,activeSampler:crawlerSampler}));
   fatal=own(createFatalPresentation(THREE,scene,{reduced}));
   warning=own(createStonebackTelegraph(THREE,scene,{reduced}));
   paired=own(createPairedImpactPresentation(THREE,scene,{reduced}));
@@ -52,7 +53,7 @@ export function createRenaissanceArena(THREE,scene,{reduced=false,rules=R,layout
    if(previous?.tick===s.tick){if(events.some(e=>e.runId!==s.runId||e.eventId>reaction.cursor))throw Error('New receipt on replay');return;}
    if(s.tick!==(previous?previous.tick+1:0))throw Error('Mixed arena tick discontinuity');
    if(!s.bounds||['minX','maxX','minZ','maxZ'].some(k=>s.bounds[k]!==rules.bounds[k]))throw Error('Snapshot/world bounds mismatch');
-   if(s.g16?.anchors&&s.g16.anchors.some((a,i)=>{const b=layoutAnchors[i];return !b||a.index!==b.index||a.side!==b.side||a.edgeZ!==b.edgeZ||a.landing.x!==b.landing.x||a.landing.y!==b.landing.y;}))throw Error('Snapshot/world anchor mismatch');
+   if(s.g16?.anchors&&(s.g16.anchors.length!==layoutAnchors.length||s.g16.anchors.some(a=>{const b=layoutAnchors.find(x=>x.index===a.index);return !b||a.side!==b.side||a.edgeZ!==b.edgeZ||a.landing.x!==b.landing.x||a.landing.y!==b.landing.y;})))throw Error('Snapshot/world anchor mismatch');
    if(s.creatures.some(a=>!['abyssCrawler','stoneback'].includes(a.species)))throw Error('Unsupported species');
    let cursor=reaction?.cursor??0;
    for(const e of events)if(e.runId!==s.runId||e.tick!==s.tick||e.eventId!==++cursor)throw Error('Mixed receipt discontinuity');

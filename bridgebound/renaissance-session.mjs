@@ -1,0 +1,26 @@
+// D integration boundary. A owns run construction semantics; B owns samplers; C owns layout.
+// No G16 candidate runtime imported here. Caller must provide exact accepted owner pins.
+import {grandCrossingSnapshotInput} from './world-pins/bridgebound-grand-crossing-snapshot.mjs';
+import {createRenaissanceArena} from './renaissance-arena.mjs';
+import {blessingView,blessingIntent,policyIntent,createRenaissanceReport} from './renaissance-model.mjs';
+export function createGrandCrossingSession(THREE,scene,{createRun,rules,warriorSampler,crawlerSampler,reduced=false,seed=0,policy='balanced',runId}={}){
+ if(typeof createRun!=='function'||typeof warriorSampler!=='function'||typeof crawlerSampler!=='function'||!rules||typeof runId!=='string'||!runId)throw TypeError('Missing exact owner adapters');
+ const run=createRun({runId,seed,policy}),initial=run.snapshot(),g=initial.g16;
+ if(initial.runId!==runId||initial.tick!==0||initial.status!=='running'||initial.weaponId!=='warGauntlets'||g?.profile!=='grandCrossing'||g?.contractVersion!==1||!['arena','spacing','pressure','blessings'].every(k=>g.flags?.[k]===true)||!g.blessings||g.blessings.policy!==policy)throw Error('Expected actual G16 Grand Crossing gauntlet run');
+ const input=grandCrossingSnapshotInput(initial),arena=createRenaissanceArena(THREE,scene,{reduced,rules:{...rules,bounds:input.bounds},layoutAnchors:input.anchors,worldProfile:'crossing',warriorSampler,warriorSamplerOptions:{weightedChoreography:true,observedLocomotion:true,boundedFootwork:true,smoothAttackTurn:true,renaissanceMotion:true},crawlerSampler:(previous,args)=>crawlerSampler(previous,{...args,renaissanceMotion:true})});
+ const report=createRenaissanceReport(),pauseReasons=new Set();let disposed=false,faulted=false,choice=null,policyChange=null;
+ function snapshot(){return run.snapshot();}
+ function clear(){choice=policyChange=null;}
+ function running(){return !disposed&&!faulted&&pauseReasons.size===0&&snapshot().status==='running';}
+ function pause(reason,on){if(disposed)return;if(!['manual','blur','hidden','context'].includes(reason))throw RangeError('Unknown pause reason');if(on)pauseReasons.add(reason);else pauseReasons.delete(reason);clear();run.setPaused(pauseReasons.size>0||faulted);}
+ function requestBlessing(id){if(!running()||choice)return false;const s=snapshot();choice=blessingIntent(blessingView(s.g16.blessings,s.tick,true),s.runId,id);return !!choice;}
+ function requestPolicy(id){if(!running()||policyChange)return false;const s=snapshot();policyChange=policyIntent(blessingView(s.g16.blessings,s.tick,true),s.runId,id,true);return !!policyChange;}
+ function step(input={}){if(!running())return [];const s=snapshot(),offer=s.g16.blessings.offer,pending=choice&&offer?.sequence===choice.sequence&&s.tick<offer.expiresTick?choice:null,policy=policyChange;clear();
+  // Reconstruct allowed host commands explicitly. A still validates all gameplay intent.
+  const {movement,autoEngage,purchase,attune}=input;
+  try{const events=run.step({movement,autoEngage,purchase,attune,...(pending?{blessing:pending}:{}),...(policy?{blessingPolicy:policy}:{})}),next=snapshot();if(next.tick!==s.tick+1)throw Error('Unexpected core step');arena.step(next,events);report.consume(next,events);return events;}catch(e){faulted=true;clear();run.setPaused(true);throw e;}
+ }
+ function dispose(){if(disposed)return;disposed=true;clear();arena.dispose();}
+ try{report.reset(initial);arena.step(initial,[]);}catch(e){dispose();throw e;}
+ return {snapshot,step,pause,requestBlessing,requestPolicy,dispose,advanceTerminal:seconds=>!disposed&&!faulted&&pauseReasons.size===0&&arena.advanceTerminal(seconds),diagnostics:()=>({faulted,pauseReasons:[...pauseReasons],pendingBlessing:choice?.choice??null,pendingPolicy:policyChange?.policy??null,visual:arena.diagnostics(),report:report.read()})};
+}

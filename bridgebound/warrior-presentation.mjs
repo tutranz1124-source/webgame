@@ -3,7 +3,8 @@ import {createBridgeboundGauntletAttunement} from '../experiments/three-lab/crea
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createBridgeboundWarrior,BRIDGEBOUND_WARRIOR_JOINTS,bridgeboundWarriorAnchors} from '../experiments/three-lab/creature/bridgebound-warrior-model.mjs';
 import {sampleBridgeboundGauntletFrame} from './owner-pins/three-lab/creature/animation/bridgebound-gauntlet-frame.mjs';
-export function createWarriorPresentation(THREE,scene,rules,{reduced=false}={}){
+export function createWarriorPresentation(THREE,scene,rules,{reduced=false,sampler=sampleBridgeboundGauntletFrame,samplerOptions={}}={}){
+  if(typeof sampler!=='function')throw TypeError('Invalid warrior sampler');
   const model=createBridgeboundWarrior(THREE,mergeGeometries),root=model.root;
   const attunement=createBridgeboundGauntletAttunement(THREE,mergeGeometries,root);
   const anchors=bridgeboundWarriorAnchors(),joints=BRIDGEBOUND_WARRIOR_JOINTS;
@@ -21,7 +22,7 @@ export function createWarriorPresentation(THREE,scene,rules,{reduced=false}={}){
     const p=snapshot.player.position;
     const dx=prior?p.x-prior.x:0,dz=prior?p.y-prior.y:0,speed=Math.min(5,Math.hypot(dx,dz));
     const idleHeading=speed>.001?Math.atan2(dx,dz):pose?.frame.heading??0;
-    const next=sampleBridgeboundGauntletFrame(pose?.state,{snapshot,rules,joints,anchors,reactionState,scale:1,speed,idleHeading,reduced});
+    const next=sampler(pose?.state,{...samplerOptions,snapshot,rules,joints,anchors,reactionState,scale:1,speed,idleHeading,reduced});
     root.position.set(p.x,0,p.y);prior={...p};
     if(!next){
       if(snapshot.status==='running')throw Error('Unsupported warrior frame');
