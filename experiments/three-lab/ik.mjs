@@ -11,7 +11,7 @@ export function footLocal(foot,x,z,heading,scale){
 }
 // A diagonal pair/tripod steps together; the other group remains planted.
 // State is advanced by simulation time, never wall-clock time.
-export function stepFeet(previous,{x,z,heading,scale,t,count,speed=0,reduced=false,world=Infinity,stance=null,biped=null,quadrupedCompact=false}){
+export function stepFeet(previous,{x,z,heading,scale,t,count,speed=0,reduced=false,world=Infinity,stance=null,biped=null,quadrupedCompact=false,quadrupedContinuous=false}){
  // Optional authored combat stance. Only future foot placements change;
  // a planted contact is never dragged to the new ideal position.
  const brace=clamp(Number.isFinite(stance?.brace)?stance.brace:0,0,1);
@@ -19,19 +19,20 @@ export function stepFeet(previous,{x,z,heading,scale,t,count,speed=0,reduced=fal
  // G14 explicit two-leg footprint; preserve quadruped/tripod defaults.
  if(biped!==null&&(count!==2||!Number.isFinite(biped.halfWidth)||biped.halfWidth<4||biped.halfWidth>12||!Number.isFinite(biped.forward)||Math.abs(biped.forward)>4))throw new RangeError('Invalid biped footprint');
  if(typeof quadrupedCompact!=='boolean'||quadrupedCompact&&(count!==4||biped!==null))throw new RangeError('Invalid compact quadruped footprint');
+ if(typeof quadrupedContinuous!=='boolean'||quadrupedContinuous&&!quadrupedCompact)throw new RangeError('Continuous gait requires compact quadruped');
  const bipedKey=biped?`${biped.halfWidth}:${biped.forward}`:undefined;
- const localX=side=>biped?side*(biped.halfWidth+speed*.35+1.5*brace)+weight:side*((quadrupedCompact?14:16)+speed*(quadrupedCompact?.7:1.5)+2*brace)+2*weight;
+ const localX=side=>biped?side*(biped.halfWidth+speed*.35+1.5*brace)+weight:side*((quadrupedContinuous?12:quadrupedCompact?14:16)+speed*(quadrupedContinuous?.45:quadrupedCompact?.7:1.5)+2*brace)+2*weight;
  const localZ=row=>biped?biped.forward:5-row*8;
  const desired=Array.from({length:count},(_,i)=>{
   const side=i%2?-1:1,row=Math.floor(i/2);
   return footWorld(x,z,heading,scale,localX(side),localZ(row),world);
  });
- const rest=()=>({t,x,z,heading,scale,group:null,feet:desired.map(p=>({...p,y:0,step:null})),reduced,...(biped?{bipedKey}:{}),...(quadrupedCompact?{quadrupedCompact:true}:{})});
- if(reduced||!previous||previous.feet.length!==count||previous.bipedKey!==bipedKey||Boolean(previous.quadrupedCompact)!==quadrupedCompact||t<previous.t||previous.reduced)return rest();
+ const rest=()=>({t,x,z,heading,scale,group:null,feet:desired.map(p=>({...p,y:0,step:null})),reduced,...(biped?{bipedKey}:{}),...(quadrupedCompact?{quadrupedCompact:true}:{}) ,...(quadrupedContinuous?{quadrupedContinuous:true}:{})});
+ if(reduced||!previous||previous.feet.length!==count||previous.bipedKey!==bipedKey||Boolean(previous.quadrupedCompact)!==quadrupedCompact||Boolean(previous.quadrupedContinuous)!==quadrupedContinuous||t<previous.t||previous.reduced)return rest();
  const feet=previous.feet.map(f=>({...f,step:f.step?{...f.step}:null}));
  const error=(f,p)=>Math.hypot(f.x-p.x,f.z-p.z);
  // Explicitly replant on a teleport or unreasonably large pose discontinuity.
- if(feet.some((f,i)=>error(f,desired[i])>scale*(biped?18:28)))return rest();
+ if(quadrupedContinuous?Math.hypot(x-previous.x,z-previous.z)>scale*28:feet.some((f,i)=>error(f,desired[i])>scale*(biped?18:28)))return rest();
  let group=previous.group;
  for(const f of feet)if(f.step){
   const s=f.step,u=clamp((t-s.t)/s.duration,0,1),v=u*u*(3-2*u);
@@ -43,14 +44,14 @@ export function stepFeet(previous,{x,z,heading,scale,t,count,speed=0,reduced=fal
   const scores=[0,0];
   for(let i=0;i<count;i++){const g=(i%2+Math.floor(i/2))%2;scores[g]=Math.max(scores[g],error(feet[i],desired[i]));}
   const next=scores[1]>scores[0]?1:0;
-  if(scores[next]>scale*(biped?3.5+speed*.3-.75*brace:(quadrupedCompact?3.6:5.5)+speed*(quadrupedCompact?.35:.6)-1.25*brace)){
+  if(scores[next]>scale*(biped?3.5+speed*.3-.75*brace:(quadrupedContinuous?2.4:quadrupedCompact?3.6:5.5)+speed*(quadrupedContinuous?.2:quadrupedCompact?.35:.6)-1.25*brace)){
    group=next;
    const dt=t-previous.t,velocityX=(x-previous.x)/dt,velocityZ=(z-previous.z)/dt,velocity=Math.hypot(velocityX,velocityZ);
    const turn=Math.atan2(Math.sin(heading-previous.heading),Math.cos(heading-previous.heading))/dt;
    const anchorSpeed=velocity+Math.abs(turn)*scale*(biped?biped.halfWidth+4+speed*.35+1.5*brace:(quadrupedCompact?18:20)+speed*(quadrupedCompact?.7:1.5)+2*brace);
-   const duration=clamp(scale*10/Math.max(1,anchorSpeed),.045,Math.max(quadrupedCompact?.07:.09,(quadrupedCompact?.12:.16)-speed*.015));
+   const duration=clamp(scale*10/Math.max(1,anchorSpeed),.045,Math.max(quadrupedCompact?.07:.09,(quadrupedContinuous?.085:quadrupedCompact?.12:.16)-speed*.015));
    // Lead the landing by at most eight local units; stance feet do not move.
-   const leadTime=Math.min(duration*.65,scale*(biped?4:quadrupedCompact?4:8)/Math.max(1,velocity));
+   const leadTime=Math.min(duration*(quadrupedContinuous?.45:.65),scale*(biped?4:quadrupedCompact?4:8)/Math.max(1,velocity));
    for(let i=0;i<count;i++)if((i%2+Math.floor(i/2))%2===group){
     const f=feet[i],side=i%2?-1:1,row=Math.floor(i/2);
     const p=footWorld(x+velocityX*leadTime,z+velocityZ*leadTime,heading+clamp(turn*leadTime,-.25,.25),scale,localX(side),localZ(row),world);
@@ -59,7 +60,7 @@ export function stepFeet(previous,{x,z,heading,scale,t,count,speed=0,reduced=fal
    }
   }
  }
- return {t,x,z,heading,scale,group,feet,reduced:false,...(biped?{bipedKey}:{}),...(quadrupedCompact?{quadrupedCompact:true}:{})};
+ return {t,x,z,heading,scale,group,feet,reduced:false,...(biped?{bipedKey}:{}),...(quadrupedCompact?{quadrupedCompact:true}:{}) ,...(quadrupedContinuous?{quadrupedContinuous:true}:{})};
 }
 // Analytic IK with an outward pole. Preserve exact reachable foot targets;
 // limited elastic extension is cosmetic, then clamp unreachable targets.
