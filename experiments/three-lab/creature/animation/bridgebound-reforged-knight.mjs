@@ -1,5 +1,5 @@
 // Lane B: simulation-tick sampled skeletal pose driver. No gameplay writes or mixer events.
-import {LoopOnce, LoopRepeat} from 'three';
+import {LoopOnce, LoopRepeat, PropertyBinding} from 'three';
 
 const clips = Object.freeze({
  idle:'Idle', guard:'Unarmed_Idle', block:'Blocking', walk:'Walking_A', run:'Running_A',
@@ -10,6 +10,10 @@ const clips = Object.freeze({
 });
 export const KNIGHT_CLIPS=clips;
 const gait=new Set([clips.walk,clips.run,clips.back,clips.left,clips.right]);
+// Exact source rig names; GLTFLoader sanitizes dots before generating tracks.
+// Keep pelvis, leg and foot controls out of the alternate punch layer.
+const upperBones=new Set(['chest','spine','head',...['elbowIK','hand','handIK','handslot','lowerarm','upperarm','wrist'].flatMap(n=>[n+'.l',n+'.r'])].map(n=>PropertyBinding.sanitizeNodeName(n)));
+const upperTrack=t=>upperBones.has(PropertyBinding.parseTrackName(t.name).nodeName);
 const clamp=(x)=>Math.max(0,Math.min(1,x));
 const mix=(a,b,t)=>a+(b-a)*clamp(t);
 const smooth=(t)=>{const u=clamp(t);return u*u*(3-2*u);};
@@ -74,10 +78,24 @@ export function createReforgedKnightDriver(lease){
   action.play();action.paused=true;action.enabled=true;action.setEffectiveWeight(0);
   actions.set(name,action);owned.set(name,clip);
  }
+ // These actions are private per mixer, never mutate source or shared assets.
+ // An upper-only punch plus a complementary lower-only rake makes the
+ // logical .62/.38 blend sum to one separately on upper and lower tracks.
+ const createLayer=(name,sourceName,predicate)=>{
+  const clip=owned.get(sourceName).clone();clip.name=name;
+  clip.tracks=clip.tracks.filter(predicate);
+  if(!clip.tracks.length)throw Error('Empty Knight mask '+name);
+  const action=mixer.clipAction(clip);action.setLoop(LoopOnce,1);
+  action.play();action.paused=true;action.enabled=true;action.clampWhenFinished=true;action.setEffectiveWeight(0);
+  return {clip,action};
+ };
+ const maskedPunches=new Map([clips.punchR,clips.punchL].map(name=>[name,createLayer(name+'__claw_upper',name,upperTrack)]));
+ const rakeLower=createLayer(clips.rake+'__claw_lower',clips.rake,t=>!upperTrack(t));
+ const layers=[...maskedPunches.values(),rakeLower];
  let last=null,transition=null,current=null,loopTime=0,hurt=null,deathTick=null,disposed=false,weights=new Map(),diag=null,previousPlan=null,stridePhase=0;
  function reset(){
   last=null;transition=null;current=null;loopTime=0;hurt=null;deathTick=null;weights=new Map();diag=null;previousPlan=null;stridePhase=0;
-  for(const a of actions.values()){a.time=0;a.setEffectiveWeight(0);}
+  for(const a of [...actions.values(),...layers.map(l=>l.action)]){a.time=0;a.setEffectiveWeight(0);}
  }
  function step({frame,facing}){
   if(disposed)throw Error('Driver disposed');
@@ -121,7 +139,11 @@ export function createReforgedKnightDriver(lease){
   previousPlan=plan;
   const fade=plan.contact||!transition.from.size||plan.mode==='death'?1:smooth((frame.tick-transition.start+1)/(plan.mode==='attack'?4:7));
   weights=new Map();
-  for(const [name,a] of actions){
+  const useMask=frame.weaponId==='claws';
+  for(const [name,full] of actions){
+   const masked=maskedPunches.get(name)?.action;
+   const a=useMask&&masked?masked:full;
+   if(masked)(a===full?masked:full).setEffectiveWeight(0);
    const target=name===plan.clip?1-(plan.overlay?.weight??0):name===plan.overlay?.clip?plan.overlay.weight:0;
    const weight=mix(transition.from.get(name)??0,target,fade);
    a.setEffectiveWeight(weight);
@@ -136,13 +158,18 @@ export function createReforgedKnightDriver(lease){
     a.time=plan.mode==='loop'?loopTime%dur:Math.min(dur-1e-6,clamp(name===plan.clip?plan.u:plan.overlay.u)*dur);
    }
   }
+  // On lower-body tracks restore the overlay's share using the base rake,
+  // rather than blending unrelated punch footwork or bind-pose weight.
+  const lowerWeight=useMask?(weights.get(clips.punchL)??0)+(weights.get(clips.punchR)??0):0;
+  rakeLower.action.setEffectiveWeight(lowerWeight);
+  rakeLower.action.time=actions.get(clips.rake).time;
   // Paused actions sample explicit local times; zero delta never advances gameplay.
   mixer.update(0);root.updateMatrixWorld(true);
   diag=Object.freeze({tick:frame.tick,clip:plan.clip,mode:plan.mode,normalizedTime:plan.mode==='loop'?actions.get(plan.clip).time/owned.get(plan.clip).duration:plan.u,
    stridePhase:moving?stridePhase:null,gaitSamples:Object.freeze(Object.fromEntries([...weights].filter(([name])=>gait.has(name)).map(([name])=>[name,actions.get(name).time/owned.get(name).duration]))),
-   overlay:plan.overlay?Object.freeze({...plan.overlay}):null,weights:Object.freeze(Object.fromEntries(weights)),attackId:frame.hero.attack?.id??null,windowId:plan.windowId??null,contact:!!plan.contact});
+   overlay:plan.overlay?Object.freeze({...plan.overlay}):null,overlayMask:plan.overlay?'upper-body':null,weights:Object.freeze(Object.fromEntries(weights)),attackId:frame.hero.attack?.id??null,windowId:plan.windowId??null,contact:!!plan.contact});
   return diag;
  }
- function dispose(){if(disposed)return;disposed=true;for(const [name,a] of actions){a.stop();mixer.uncacheClip(owned.get(name));}actions.clear();owned.clear();}
+ function dispose(){if(disposed)return;disposed=true;for(const [name,a] of actions){a.stop();mixer.uncacheClip(owned.get(name));}for(const l of layers){l.action.stop();mixer.uncacheClip(l.clip);}maskedPunches.clear();actions.clear();owned.clear();}
  return {step,reset,dispose,diagnostics:()=>diag};
 }
