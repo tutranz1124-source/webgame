@@ -1,4 +1,5 @@
 // G15B02: candidate V1 adapter; renderer-only, no events, damage, time integration or root movement.
+import {renaissanceContract} from './bridgebound-renaissance-contract.mjs';
 import {sampleRenaissanceMotion,renaissanceFocus,renaissanceFootSolver,validRenaissanceBounds} from './bridgebound-renaissance-motion.mjs';
 import {sampleWarriorGait} from './bridgebound-warrior-gait.mjs';
 import {stepWarriorFeet} from './bridgebound-warrior-footwork.mjs';
@@ -59,14 +60,15 @@ export function sampleGauntletWindow(a,tick,w,earthExtra=0,{allowZeroEarth=false
 }
 // A20 declares a separate single Earth recovery field in the selected run profile.
 // Never infer a different duration from a short/invalid attack snapshot.
-export function sampleGauntletWindowForSnapshot(snapshot,w){
+export function sampleGauntletWindowForSnapshot(snapshot,w,{renaissanceMotion=false}={}){
  const a=snapshot?.player?.attack;if(!a)return null;
  if((a.counterLeadTicks??0)>0&&snapshot.counter?.style!=='riposte')return null;
  const profile=snapshot.balanceProfile??'baseline';
- if(!['baseline','masteryTrial'].includes(profile))return null;
+ const compatible=renaissanceMotion&&renaissanceContract(snapshot);
+ if(!['baseline','masteryTrial',...(compatible?['viabilityTrial','riposteTrial']:[])].includes(profile))return null;
  const earth=snapshot.elements?.find(e=>e.id==='earth');
  const combo=snapshot.skills?.find(s=>s.id==='doubleStrike');
- const explicitSingle=profile==='masteryTrial'&&a.element==='earth'&&a.doubleStrike===false;
+ const explicitSingle=profile!=='baseline'&&a.element==='earth'&&a.doubleStrike===false;
  if(explicitSingle&&(!Number.isSafeInteger(earth?.singleExtraRecovery)||earth.singleExtraRecovery<0))return null;
  const extra=explicitSingle?earth.singleExtraRecovery:earth?.extraRecovery??0;
  return sampleGauntletWindow(a,snapshot.tick,w,extra,{allowZeroEarth:explicitSingle,
@@ -97,7 +99,7 @@ export function sampleBridgeboundGauntletFrame(previous,{snapshot,rules,joints,a
   const a=player.attack;
   let phase='guard',progress=0,hand='right',heading=idleHeading,windowId=null;
   if(a){
-    const window=sampleGauntletWindowForSnapshot(snapshot,w);
+    const window=sampleGauntletWindowForSnapshot(snapshot,w,{renaissanceMotion});
     if(!window)return null;
     ({phase,progress,hand,heading,windowId}=window);
   }

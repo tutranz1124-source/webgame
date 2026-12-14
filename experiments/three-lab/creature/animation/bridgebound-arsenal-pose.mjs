@@ -1,5 +1,6 @@
 // A29 rank-one choreography candidate. Target sockets are NOT solved wrists.
 // Root-local +X right, +Y up, +Z forward; art-local +Y weapon axis.
+import {renaissanceContract,matchesCommittedSkillRules} from './bridgebound-renaissance-contract.mjs';
 import {sampleBridgeboundGauntletFrame} from './bridgebound-gauntlet-frame.mjs';
 const smooth=x=>{const t=Math.max(0,Math.min(1,x));return t*t*(3-2*t);};
 const mix=(a,b,u)=>a.map((x,i)=>x+(b[i]-x)*u);
@@ -18,12 +19,13 @@ const profiles={
 };
 const finitePoint=p=>[p?.x,p?.y].every(Number.isFinite);
 // Validate only locked A30 rules, never current owned nodes or mutable catalog state.
-function committedRules(a,w,enabled){
+function committedRules(a,w,enabled,variants=null){
  if(a.weaponSkills===undefined)return enabled?null:{...w,secondDamage:0,secondContact:0};
  if(!enabled)return null;
  const r=a.weaponSkills,id=w.id;
  if(!['damage','reach','maxTargets','duration','secondDamage','secondContact','guard'].every(k=>Number.isSafeInteger(r[k])&&r[k]>=0)||
  !Number.isFinite(r.arcCos)||typeof r.bleed!=='boolean'||typeof r.interrupt!=='boolean')return null;
+ if(variants!==null)return matchesCommittedSkillRules(r,variants)?{...w,...r}:null;
  // Exact A30 domains: future starter/specialization balance must be separately reviewed.
  const allowed={
  dualBlades:{damage:[w.damage],reach:[w.reach],arc:[w.arcCos],cap:[2,3],duration:[w.duration,w.duration-6,w.duration-12],second:[0],guard:[0]},
@@ -39,10 +41,10 @@ function committedRules(a,w,enabled){
  (r.bleed&&(id!=='claws'||r.reach!==w.reach+4))||(r.interrupt&&(id!=='chainWhip'||r.reach!==w.reach+8))||(id==='spear'&&r.guard>0&&r.reach!==w.reach+6))return null;
  return {...w,...r};
 }
-function sampleWindow(s,w,skillChoreography=false){
+function sampleWindow(s,w,skillChoreography=false,variants=null){
  const a=s.player.attack,t=s.tick,enabled=skillChoreography&&s.weaponTrial?.progressionEnabled===true;
  if(!a)return {phase:'guard',from:0,to:0,u:0,attackId:null,windowId:null,heading:null,combo:false};
- const r=committedRules(a,w,enabled);if(!r)return null;
+ const r=committedRules(a,w,enabled,variants);if(!r)return null;
  if(a.weaponId!==s.weaponId||a.definitionId!==w.attackId||a.hand!==null||a.doubleStrike!==false||a.element!==null||a.counterLeadTicks!==0||
  ![a.id,a.startTick,a.contactTick,a.endTick].every(Number.isSafeInteger)||a.id<=0||a.startTick<0||
  a.endTick!==a.startTick+r.duration||t<a.startTick||t>=a.endTick||
@@ -75,13 +77,14 @@ function chain(key){
  }
  return pts;
 }
-export function sampleArsenalGripIntent(snapshot,roster,{idleHeading=0,reduced=false,skillChoreography=false,gripRefinement=false}={}){
+export function sampleArsenalGripIntent(snapshot,roster,{idleHeading=0,reduced=false,skillChoreography=false,gripRefinement=false,g16SkillVariants=null}={}){
  if(snapshot?.mode!=='bridgebound'||snapshot.version!==1||snapshot.status!=='running'||typeof snapshot.runId!=='string'||
  !Number.isSafeInteger(snapshot.tick)||snapshot.tick<0||!finitePoint(snapshot.player?.position)||!Number.isFinite(idleHeading)||typeof reduced!=='boolean'||typeof skillChoreography!=='boolean'||typeof gripRefinement!=='boolean'||
  !Object.hasOwn(profiles,snapshot.weaponId)||!roster||!Object.hasOwn(roster,snapshot.weaponId))return null;
  const p=profiles[snapshot.weaponId],w=roster[snapshot.weaponId];
  if(w.id!==snapshot.weaponId||w.attackId!==p.id||![w.windup,w.followThrough,w.duration].every(Number.isSafeInteger)||w.windup<2||w.followThrough<1||w.duration<=w.windup+w.followThrough+1)return null;
- const q=sampleWindow(snapshot,w,skillChoreography);if(!q)return null;
+ if(g16SkillVariants!==null&&(!renaissanceContract(snapshot)||!skillChoreography||!Array.isArray(g16SkillVariants)))return null;
+ const q=sampleWindow(snapshot,w,skillChoreography,g16SkillVariants);if(!q)return null;
  // Second claw rake mirrors the active-side bias; second spear thrust uses a
  // tighter retraction and a slightly longer extension, same rigid axis.
  const authored=gripRefinement&&snapshot.weaponId==='warhammer'?[[0,37,11,-1.2,.5],[0,47,3,-1.3,1.1],[0,34,18,-1.4,-.35],[0,32,13,-1.6,-.55]]:p.keys;
