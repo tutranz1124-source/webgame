@@ -3,7 +3,7 @@ name: 3D regression gate
 on:
   push:
     branches:
-      - dev/g15-b-guardian-finale-full-review
+      - dev/g15-b-guardian-pattern-full-review
   workflow_dispatch:
 
 permissions:
@@ -62,15 +62,15 @@ jobs:
           echo "Expected checkout: $GITHUB_SHA; actual: $actual"
           test "$actual" = "$GITHUB_SHA"
       - name: Verify pinned owner candidate source parity
-        if: github.ref == 'refs/heads/dev/g15-b-guardian-finale-full-review'
+        if: github.ref == 'refs/heads/dev/g15-b-guardian-pattern-full-review'
         shell: bash
         env:
-          B_SOURCE: 'd63e36abc1eed1eadca624c5be5888f47940eb6de31974a8ad53316e328df081'
+          B_SOURCE: '8953905be25eac087d6577d185ddb4868624aa5c9e6f93535a397342a7555c94'
         run: |
           git -c protocol.version=2 fetch --no-tags --depth=1 origin "$B_SOURCE"
           test "$(git rev-parse FETCH_HEAD)" = "$B_SOURCE"
           git diff --exit-code "$B_SOURCE" HEAD -- . ':(exclude).github/workflows/3d-regression.yml' ':(exclude)src/core/bridgebound.ts'
-          test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = '72d5f22f4dc121be5fab8d103d3c3a370e0707bbebc06c0dc422b2a2e5d64c8a'
+          test "$(git rev-parse HEAD:src/core/bridgebound.ts)" = '4b8fc1261714d3b3b22381d9d75632adc6842e5e2930923cfec10a41563888ca'
           test "$(git rev-parse HEAD:src/core/feasibility.ts)" = '58ee8337eb5111cdf44ee5681270c3365c54466cd316e49447bf3799c40acb4a'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-stoneback-advanced.fixture.mjs)" = '7de08096bd8a566a0a4f19e430ea21ec54e27486b72afd62a5b8ce0e5f51e365'
           test "$(git rev-parse HEAD:experiments/three-lab/creature/g15-bridgebound-stoneback-complete.fixture.mjs)" = '9949dfc79d37022636f2dc31e68ead1796eeeed6a6876328d235bf6fcaeb12a8'
@@ -105,8 +105,8 @@ jobs:
       - name: TypeScript
         run: npm run typecheck
       - name: G15 actual A19 complete Stoneback lifecycle and inherited combat presentation
-        if: github.ref == 'refs/heads/dev/g15-b-guardian-finale-full-review'
-        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-elemental-frame.fixture.mjs experiments/three-lab/creature/g15-bridgebound-natural-ingress.fixture.mjs experiments/three-lab/creature/g15-bridgebound-crawler-combat.fixture.mjs experiments/three-lab/creature/g15-bridgebound-death.fixture.mjs experiments/three-lab/creature/g15-bridgebound-signatures.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-ingress.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-ingress.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-gait.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-gait.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-stance.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-stance.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-complete.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-complete.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-advanced.fixture.mjs experiments/three-lab/creature/g15-bridgebound-guardian-victory.test.mjs experiments/three-lab/creature/g15-bridgebound-guardian-finale.fixture.mjs
+        if: github.ref == 'refs/heads/dev/g15-b-guardian-pattern-full-review'
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g15-bridgebound-elemental-frame.fixture.mjs experiments/three-lab/creature/g15-bridgebound-natural-ingress.fixture.mjs experiments/three-lab/creature/g15-bridgebound-crawler-combat.fixture.mjs experiments/three-lab/creature/g15-bridgebound-death.fixture.mjs experiments/three-lab/creature/g15-bridgebound-signatures.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-ingress.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-ingress.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-gait.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-gait.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-stance.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-stance.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-complete.fixture.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-complete.test.mjs experiments/three-lab/creature/g15-bridgebound-stoneback-advanced.fixture.mjs experiments/three-lab/creature/g15-bridgebound-guardian-victory.test.mjs experiments/three-lab/creature/g15-bridgebound-guardian-finale.fixture.mjs experiments/three-lab/creature/g15-bridgebound-guardian-pattern.test.mjs experiments/three-lab/creature/g15-bridgebound-guardian-pattern.fixture.mjs
       - name: Native gameplay regression
         run: npm test
       - name: Native 3D and engine regression
