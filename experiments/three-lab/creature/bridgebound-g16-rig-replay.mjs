@@ -16,7 +16,7 @@ export function replayGrandCrossingRig({id,seed=0,reduced=false,horizon=18000,ea
  if(compareHammerSideCarry&&(id!=='warhammer'||compareContactAlignment))throw RangeError('Side carry is an exclusive hammer comparison');
  if(heldoutManual&&(!earned||profile!=='grandCrossingHammerTrial'||seed!==1))throw RangeError('Exact held-out seed1 earned manual profile required');
  if(heldoutSurvival&&(!earned||profile!=='grandCrossingHammerTrial'||seed!==7||heldoutManual))throw RangeError('Exact held-out seed7 earned survival profile required');
- if(compareCrawlerContinuous&&(!compareCrawlerCompact||!heldoutManual&&!heldoutSurvival))throw RangeError('Continuous comparison requires paired held-out gait replay');
+ if(compareCrawlerContinuous&&(!compareCrawlerCompact||!heldoutManual&&!heldoutSurvival&&!feelFirstPreview))throw RangeError('Continuous comparison requires paired held-out gait replay');
  if(feelFirstPreview&&(!earned||!['grandCrossingHammerTrial','g17OpenCrossing'].includes(profile)||heldoutManual||heldoutSurvival))throw RangeError('Invalid Feel First preview');
  // Rank-one art diagnostic: no purchases, forced HP/XP or guardian.
  if(!['grandCrossing','grandCrossingHammerTrial','g17OpenCrossing'].includes(profile)||profile!=='grandCrossing'&&typeof g16Rules.g16WeaponSkillRules!=='function')throw RangeError('Unsupported exact G16 profile');
