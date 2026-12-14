@@ -14,7 +14,7 @@ test('actual A29 five non-gauntlet weapons fixed-length arm solve and movement c
   for(let i=0;i<12000;i++){
    const input=i<36?{autoEngage:false,movement:{x:1,y:0}}:i<72?{autoEngage:false,movement:{x:-1,y:0}}:{autoEngage:true};
    const events=run.step(input),s=run.snapshot();assert.deepEqual(events,control.step(input));assert.deepEqual(s,control.snapshot());
-   reactions=advanceBridgeboundReactions(reactions,s,events);
+   const reactionStep=advanceBridgeboundReactions(reactions,s,events);assert.ok(reactionStep);assert.equal(reactionStep.gap,false);reactions=reactionStep.state;
    if(s.status!=='running'){assert.equal(sample(prev,{snapshot:s,roster,rules,joints,anchors}),null);break;}
    const args={snapshot:s,roster,rules,joints,anchors,reactionState:reactions};
    const n=sample(prev,args),r=sample(muted,{...args,reduced:true});assert.ok(n&&r,JSON.stringify({id,tick:s.tick,attack:s.player.attack}));stats.frames++;
@@ -34,7 +34,7 @@ test('actual A29 five non-gauntlet weapons fixed-length arm solve and movement c
    if(i===40){run.setPaused(true);control.setPaused(true);assert.deepEqual(run.step(),[]);assert.deepEqual(sample(n.state,{...args,snapshot:run.snapshot()}).frame,n.frame);run.setPaused(false);control.setPaused(false);stats.pauses++;}
    prev=n.state;muted=r.state;
   }
-  assert.ok(stats.frames>0&&stats.moving>0&&stats.contacts>0&&stats.pauses===1,JSON.stringify(stats));rows.push(stats);
+  assert.ok(stats.frames>0&&stats.moving>0&&stats.contacts>0&&stats.reactions>0&&stats.pauses===1,JSON.stringify(stats));rows.push(stats);
  }
  console.log('G15_B_ARSENAL_KINEMATICS '+JSON.stringify(rows));
 });
