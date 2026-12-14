@@ -36,7 +36,7 @@ jobs:
           echo '60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168  Knight.glb' | sha256sum -c -
           echo 'ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629  LICENSE.txt' | sha256sum -c -
       - run: npm ci --no-audit --no-fund
-      - run: node --experimental-strip-types --test bridgebound/g18-impact-vfx.test.mjs
+      - run: node --experimental-strip-types --test bridgebound/g18-impact-vfx.test.mjs bridgebound/g18-render-scale.test.mjs
       - run: npm run typecheck
       - run: node --experimental-strip-types --test bridgebound/g17-integrated-host.fixture.mjs
       - run: npx playwright install --with-deps chromium
@@ -48,6 +48,7 @@ jobs:
       - run: npx playwright install ffmpeg
       - run: node scripts/g18-d-playable-comparison.mjs
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: g18-d-knight-host-smoke
           path: g18-d-evidence/

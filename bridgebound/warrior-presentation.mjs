@@ -14,7 +14,7 @@ export function createWarriorPresentation(THREE,scene,rules,{reduced=false,sampl
     pose=null;prior=null;runId=null;tick=-1;frames=contactFrames=reactionFrames=secondWindows=0;
     attunement.setElement(null);model.update(null);
   }
-  function step(snapshot,reactionState){
+  function step(snapshot,reactionState,_events=[],{renderPose=true}={}){
     if(disposed)return;
     if(snapshot.runId!==runId||snapshot.tick<tick){reset();runId=snapshot.runId;}
     if(snapshot.tick===tick)return;
@@ -29,11 +29,12 @@ export function createWarriorPresentation(THREE,scene,rules,{reduced=false,sampl
       pose=null;attunement.setElement(null);model.update(null);return;
     }
     root.rotation.y=next.frame.heading;
-    if(!model.update(next.frame))throw Error('Invalid warrior art frame');
-    attunement.setElement(next.frame.element??null);pose=next;frames++;
+    if(renderPose){if(!model.update(next.frame))throw Error('Invalid warrior art frame');attunement.setElement(next.frame.element??null);}else root.visible=true;
+    pose=next;frames++;
     if(next.frame.phase==='contact'){contactFrames++;if(next.frame.windowId===1)secondWindows++;}
     if(next.frame.reactionEventId!==null)reactionFrames++;
   }
+  function restoreVisualPose(){if(!pose||!root.visible)return;if(!model.update(pose.frame))throw Error('Invalid restored warrior art frame');attunement.setElement(pose.frame.element??null);}
   function dispose(){if(disposed)return;disposed=true;attunement.dispose();model.dispose();}
-  return {root,step,reset,dispose,poseRows:()=>pose?[{actorId:0,frame:pose.frame}]:[],diagnostics:()=>({palette:model.palette??'classic',frames,contactFrames,reactionFrames,secondWindows,element:attunement.element,guardReady:pose?.frame.guardReady??false,wardReady:pose?.frame.wardReady??false,defenseWeight:pose?.frame.defenseWeight??0,windowId:pose?.frame.windowId??null,visible:root.visible,tick,phase:pose?.frame.phase??null,attackId:pose?.frame.attackId??null,reactionEventId:pose?.frame.reactionEventId??null})};
+  return {root,step,reset,dispose,restoreVisualPose,poseRows:()=>pose?[{actorId:0,frame:pose.frame}]:[],diagnostics:()=>({palette:model.palette??'classic',frames,contactFrames,reactionFrames,secondWindows,element:attunement.element,guardReady:pose?.frame.guardReady??false,wardReady:pose?.frame.wardReady??false,defenseWeight:pose?.frame.defenseWeight??0,windowId:pose?.frame.windowId??null,visible:root.visible,tick,phase:pose?.frame.phase??null,attackId:pose?.frame.attackId??null,reactionEventId:pose?.frame.reactionEventId??null})};
 }

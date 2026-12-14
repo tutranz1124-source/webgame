@@ -11,8 +11,10 @@ export function createSkinnedHeroDecorator({cache,createDriver,normalize,createF
   catch(e){drop(e);}
   function step(s,reaction,events=[]){
    if(disposed)return;
-   if(active)fallback.root.visible=true;
-   fallback.step(s,reaction,events);
+   const wasActive=active,skipMesh=wasActive&&typeof fallback.restoreVisualPose==='function';
+   if(wasActive)fallback.root.visible=true;
+   // Keep the procedural solver/fatal pose state current, but avoid redundant invisible mesh transforms.
+   fallback.step(s,reaction,events,{renderPose:!skipMesh});
    const visible=fallback.root.visible;
    if(!lease){group.visible=false;active=false;return;}
    try{
@@ -23,8 +25,8 @@ export function createSkinnedHeroDecorator({cache,createDriver,normalize,createF
     if(!driver){group.visible=false;active=false;return;}
     group.position.copy(fallback.root.position);group.quaternion.copy(fallback.root.quaternion);
     driver.step({snapshot:s,pose:fallback.poseRows()[0]?.frame??null,reaction,frame,facing:{x:Math.sin(fallback.root.rotation.y),y:Math.cos(fallback.root.rotation.y)}});
-    group.visible=show;active=show;if(show){fallback.root.visible=false;fallback.clearVisualTrails?.();}
-   }catch(e){drop(e);fallback.root.visible=visible;}
+    group.visible=show;active=show;if(show){fallback.root.visible=false;if(!wasActive)fallback.clearVisualTrails?.();}else if(skipMesh&&visible)fallback.restoreVisualPose();
+   }catch(e){drop(e);fallback.root.visible=visible;if(skipMesh&&visible)fallback.restoreVisualPose();}
   }
   return {...fallback,get root(){return active?group:fallback.root;},step,reset(){frame=null;fallback.reset();group.visible=false;active=false;try{driver?.reset?.();}catch(e){drop(e);}},dispose(){if(disposed)return;disposed=true;drop('disposed');group.removeFromParent();fallback.dispose();},diagnostics:()=>({...fallback.diagnostics(),skinned:{active,failed,frameTick:frame?.tick??null,frameCursor:frame?.cursor??null,art:art?.diagnostics?.()??null,driver:driver?.diagnostics?.()??null}})};
  };

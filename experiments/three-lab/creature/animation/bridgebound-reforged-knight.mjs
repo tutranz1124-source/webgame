@@ -12,6 +12,8 @@ export const KNIGHT_CLIPS=clips;
 const gait=new Set([clips.walk,clips.run,clips.back,clips.left,clips.right]);
 const clamp=(x)=>Math.max(0,Math.min(1,x));
 const mix=(a,b,t)=>a+(b-a)*clamp(t);
+const smooth=(t)=>{const u=clamp(t);return u*u*(3-2*u);};
+const wrap=(x)=>((x%1)+1)%1;
 const dot=(a,b)=>a.x*b.x+a.y*b.y;
 const heading=(p)=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.hypot(p.x,p.y)>1e-8
  ? {x:p.x/Math.hypot(p.x,p.y),y:p.y/Math.hypot(p.x,p.y)}:null;
@@ -47,7 +49,9 @@ function locomotion(frame,facing){
  const h=frame.hero,speed=h.speed;
  if(h.guarding||h.warding)return {clip:clips.block,rate:1,mode:'loop'};
  if(speed<1)return {clip:frame.weaponId==='warGauntlets'?clips.guard:clips.idle,rate:1,mode:'loop'};
- const direction=heading(h.velocity),f=heading(facing)??heading(h.facing)??direction;
+ const direction=heading(h.velocity);
+ if(!direction)return {clip:frame.weaponId==='warGauntlets'?clips.guard:clips.idle,rate:1,mode:'loop'};
+ const f=heading(facing)??heading(h.facing)??direction;
  const longitudinal=dot(direction,f),lateral=f.x*direction.y-f.y*direction.x;
  const clip=longitudinal<-.45?clips.back:Math.abs(lateral)>.65?(lateral>0?clips.left:clips.right):speed<32?clips.walk:clips.run;
  return {clip,rate:Math.max(.55,Math.min(1.65,speed/(clip===clips.walk?25:48))),mode:'loop'};
@@ -70,9 +74,9 @@ export function createReforgedKnightDriver(lease){
   action.play();action.paused=true;action.enabled=true;action.setEffectiveWeight(0);
   actions.set(name,action);owned.set(name,clip);
  }
- let last=null,transition=null,current=null,loopTime=0,hurt=null,deathTick=null,disposed=false,weights=new Map(),diag=null,previousPlan=null;
+ let last=null,transition=null,current=null,loopTime=0,hurt=null,deathTick=null,disposed=false,weights=new Map(),diag=null,previousPlan=null,stridePhase=0;
  function reset(){
-  last=null;transition=null;current=null;loopTime=0;hurt=null;deathTick=null;weights=new Map();diag=null;previousPlan=null;
+  last=null;transition=null;current=null;loopTime=0;hurt=null;deathTick=null;weights=new Map();diag=null;previousPlan=null;stridePhase=0;
   for(const a of actions.values()){a.time=0;a.setEffectiveWeight(0);}
  }
  function step({frame,facing}){
@@ -95,23 +99,37 @@ export function createReforgedKnightDriver(lease){
   else if(hurt&&frame.tick-hurt.tick<16)plan={clip:hurt.clip,u:clamp((frame.tick-hurt.tick)/15),mode:'hurt'};
   else plan=locomotion(frame,facing);
   const key=plan.mode+':'+plan.clip+':'+(plan.key??'');
+  const moving=plan.mode==='loop'&&gait.has(plan.clip);
+  const wasMoving=previousPlan?.mode==='loop'&&gait.has(previousPlan.clip);
+  // One normalized stride clock drives every weighted locomotion clip.
+  // During a direction change the outgoing gait keeps moving instead of
+  // freezing on a planted-looking pose while the incoming gait advances.
+  if(moving&&wasMoving){
+   const previousHz=previousPlan.rate/owned.get(previousPlan.clip).duration;
+   const nextHz=plan.rate/owned.get(plan.clip).duration;
+   stridePhase=wrap(stridePhase+dt/60*(previousHz+nextHz)/2);
+  }else if(moving)stridePhase=0;
   if(key!==current){
    transition={start:frame.tick,from:new Map(weights)};
-   // Preserve normalized stride phase across directional gait changes;
-   // entering from attack/idle still starts a new stride.
-   const preserve=previousPlan?.mode==='loop'&&plan.mode==='loop'&&gait.has(previousPlan.clip)&&gait.has(plan.clip);
-   const phase=preserve?actions.get(previousPlan.clip).time/owned.get(previousPlan.clip).duration:0;
-   current=key;loopTime=phase*owned.get(plan.clip).duration;
-  }else if(plan.mode==='loop')loopTime+=dt/60*plan.rate;
+   current=key;loopTime=0;
+  }else if(plan.mode==='loop'&&!moving)loopTime+=dt/60*plan.rate;
+  if(!moving&&wasMoving){
+   // Continue the outgoing stride clock through the locomotion-to-idle fade.
+   transition.exitHz=previousPlan.rate/owned.get(previousPlan.clip).duration;
+  }
+  if(!moving&&transition.exitHz)stridePhase=wrap(stridePhase+dt/60*transition.exitHz);
   previousPlan=plan;
-  const fade=plan.contact||!transition.from.size||plan.mode==='death'?1:clamp((frame.tick-transition.start+1)/(plan.mode==='attack'?4:7));
+  const fade=plan.contact||!transition.from.size||plan.mode==='death'?1:smooth((frame.tick-transition.start+1)/(plan.mode==='attack'?4:7));
   weights=new Map();
   for(const [name,a] of actions){
    const target=name===plan.clip?1-(plan.overlay?.weight??0):name===plan.overlay?.clip?plan.overlay.weight:0;
    const weight=mix(transition.from.get(name)??0,target,fade);
    a.setEffectiveWeight(weight);
    if(weight>0)weights.set(name,weight);
-   if(name===plan.clip||name===plan.overlay?.clip){
+   if(weight>0&&gait.has(name)&&(moving||transition.exitHz)){
+    a.setLoop(LoopRepeat,Infinity);
+    a.time=stridePhase*owned.get(name).duration;
+   }else if(name===plan.clip||name===plan.overlay?.clip){
     const dur=owned.get(name).duration;
     a.setLoop(plan.mode==='loop'?LoopRepeat:LoopOnce,plan.mode==='loop'?Infinity:1);
     a.clampWhenFinished=true;
@@ -121,6 +139,7 @@ export function createReforgedKnightDriver(lease){
   // Paused actions sample explicit local times; zero delta never advances gameplay.
   mixer.update(0);root.updateMatrixWorld(true);
   diag=Object.freeze({tick:frame.tick,clip:plan.clip,mode:plan.mode,normalizedTime:plan.mode==='loop'?actions.get(plan.clip).time/owned.get(plan.clip).duration:plan.u,
+   stridePhase:moving?stridePhase:null,gaitSamples:Object.freeze(Object.fromEntries([...weights].filter(([name])=>gait.has(name)).map(([name])=>[name,actions.get(name).time/owned.get(name).duration]))),
    overlay:plan.overlay?Object.freeze({...plan.overlay}):null,weights:Object.freeze(Object.fromEntries(weights)),attackId:frame.hero.attack?.id??null,windowId:plan.windowId??null,contact:!!plan.contact});
   return diag;
  }

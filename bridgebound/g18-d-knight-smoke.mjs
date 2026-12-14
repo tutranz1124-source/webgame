@@ -4,6 +4,9 @@ import {createPinnedKnightCache} from './g18-knight-cache.mjs';
 import {createSkinnedHeroDecorator} from './g18-skinned-hero.mjs';
 import {createThreeStarterReview,earnedStarterIntent} from './g16-three-starter.mjs';
 import {createG16Run} from './g16-diagnostic.mjs';
+import {buildReforgedHostFrame} from '../src/core/g18-presentation-host.mjs';
+import {createReforgedKnightDriver} from '../experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs';
+import {decorateReforgedKnight} from '../experiments/three-lab/creature/g18-reforged-knight-art.mjs';
 import {reforgedHostOptions} from './g18-reforged-host.mjs';
 import {createReforgedImpacts} from './g18-impact-vfx.mjs';
 import {feelFirstCamera} from './g17-feel-camera.mjs';
@@ -47,6 +50,28 @@ window.g18Smoke=async({ticks=600}={})=>{
  const gated=createSkinnedHeroDecorator({cache,normalize:()=>null,createFrame:(p,s,e)=>{assert(!p||s.tick===p.tick+1,'frame gap');frameTicks.push(s.tick);return {tick:s.tick,cursor:e.length};},createDriver:()=>({step({frame}){driverTicks.push(frame.tick);},dispose(){}})})(f,hiddenScene);
  for(let i=0;i<7;i++)gated.step({tick:i,visible:i===2||i===6,status:'running',weaponId:'warGauntlets'},null,[]);
  same(frameTicks,[0,1,2,3,4,5,6],'hidden authoritative frames dropped');same(driverTicks,[2,3,4,5,6],'loaded driver skipped hidden ticks');assert(gated.diagnostics().skinned.active,'failed resume');gated.dispose();assert(cache.diagnostics().active===0,'gated lease leak');
+ const fallbackResults=[];
+ // Actual G17 rig restored after a mid-run B failure, after many suppressed mesh updates.
+ for(const id of ['warGauntlets','dualBlades','claws']){
+  const opts={weaponId:id,profile:'g17OpenCrossing',runId:'g18-fallback-'+id,seed:0},scene=sceneFor(),referenceScene=sceneFor();
+  const failAt=180;
+  const fail=createSkinnedHeroDecorator({cache,normalize:decorateReforgedKnight,createFrame:buildReforgedHostFrame,createDriver(lease){const d=createReforgedKnightDriver(lease);return {...d,step(args){if(args.frame.tick===failAt)throw Error('Injected driver failure');return d.step(args);}};}});
+  const h=createThreeStarterReview(THREE,scene,{...opts,heroDecorator:fail}),r=createThreeStarterReview(THREE,referenceScene,opts);
+  try{
+   for(let i=0;i<240;i++){
+    const input={autoEngage:i>=120,...(i<120?{movement:{x:i<60?1:-1,y:0}}:{}),...earnedStarterIntent(h.snapshot())};
+    same(h.step(input),r.step(input),'restoration event parity');same(h.snapshot(),r.snapshot(),'restoration snapshot parity');
+    if(i+1<failAt)assert(h.diagnostics().visual.warrior.skinned.active,'premature fallback');
+    if(i+1===failAt){const d=h.diagnostics().visual.warrior.skinned;assert(!d.active&&d.failed==='Injected driver failure','fallback not restored');
+     const x=scene.getObjectByName('bridgebound-warrior'),y=referenceScene.getObjectByName('bridgebound-warrior');assert(x?.visible&&y?.visible,'fallback root not visible');
+     x.updateMatrixWorld(true);y.updateMatrixWorld(true);
+     const a=new THREE.Box3().setFromObject(x),b=new THREE.Box3().setFromObject(y);
+     assert(a.min.distanceTo(b.min)<1e-5&&a.max.distanceTo(b.max)<1e-5,'restored mesh envelope differs '+id);fallbackResults.push({weaponId:id,tick:failAt,restored:true});
+    }
+   }
+  }finally{h.dispose();r.dispose();}
+  assert(cache.diagnostics().active===0,'fallback restore lease leak');
+ }
  const results=[];
  for(const id of ['warGauntlets','dualBlades','claws']){
   const {scene,host,control}=run(id,candidate);activeHost=host;activeScene=scene;
@@ -78,5 +103,5 @@ window.g18Smoke=async({ticks=600}={})=>{
  const {host,scene}=run('warGauntlets',{heroDecorator:createSkinnedHeroDecorator({cache:broken,createDriver:makeDriver,normalize})});
  assert(!host.diagnostics().visual.warrior.skinned.active,'fallback not selected');host.step({autoEngage:true});draw(host,scene);host.dispose();broken.dispose();
  const lease=cache.acquire();cache.dispose();assert(cache.diagnostics().active===1,'active lease lost during close');lease.release();assert(cache.diagnostics().active===0,'deferred disposal leak');
- renderer.dispose();return {results,webgl2:renderer.capabilities.isWebGL2,scope:'integrated exact A/B/C candidate; technical smoke, not final artistic acceptance'};
+ renderer.dispose();return {results,fallbackResults,webgl2:renderer.capabilities.isWebGL2,scope:'integrated exact A/B/C candidate; technical smoke, not final artistic acceptance'};
 };
