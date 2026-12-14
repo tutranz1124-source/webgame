@@ -17,7 +17,7 @@ jobs:
           set -euo pipefail
           git init --object-format=sha256 .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" 49be462cd916466e10dd3b55741bf0b40b448f5401eb938c1a253a66cea661cc 906a8647ced211677c6fc5d91ab8db2a7488a24c5a7d5016fd5eaeb552504b2e 77a88d1292bbc6dcaa5944b8b7c258bc4a381b0b3bc098f664d8393103430326 3ad4ed072282bb8bb418659884c4fc6bcbdc824b669a830cb91d42a7f9064d65
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA" 49be462cd916466e10dd3b55741bf0b40b448f5401eb938c1a253a66cea661cc 906a8647ced211677c6fc5d91ab8db2a7488a24c5a7d5016fd5eaeb552504b2e 77a88d1292bbc6dcaa5944b8b7c258bc4a381b0b3bc098f664d8393103430326 7d48a49f5a49f727b3315234bca2c54378ae9c9643b7b3944b167f5d6f513665
           git checkout --detach 49be462cd916466e10dd3b55741bf0b40b448f5401eb938c1a253a66cea661cc
           test "$(git rev-parse HEAD)" = 49be462cd916466e10dd3b55741bf0b40b448f5401eb938c1a253a66cea661cc
           p=experiments/three-lab/creature/animation/bridgebound-reforged-knight.mjs
@@ -32,8 +32,8 @@ jobs:
             test "$(git hash-object "$path")" = "$sha"
             node --check "$path"
           }
-          pin 3ad4ed072282bb8bb418659884c4fc6bcbdc824b669a830cb91d42a7f9064d65 "$p" 9b91454319c97f93ddc560e02aa012571bc43592daa2ab0702a0915c4eff3336
-          test "$(git rev-parse "$GITHUB_SHA:$p")" = 9b91454319c97f93ddc560e02aa012571bc43592daa2ab0702a0915c4eff3336
+          pin 7d48a49f5a49f727b3315234bca2c54378ae9c9643b7b3944b167f5d6f513665 "$p" b0ce29f939f9d692daf613906407a580f6c5442d40bde77a3a284127f23e94bd
+          test "$(git rev-parse "$GITHUB_SHA:$p")" = b0ce29f939f9d692daf613906407a580f6c5442d40bde77a3a284127f23e94bd
           pin 906a8647ced211677c6fc5d91ab8db2a7488a24c5a7d5016fd5eaeb552504b2e bridgebound/g18-reforged-host.mjs da5830e094719a75690776c8026397173ae5774c12a27735040097e4b06b9245
           pin 906a8647ced211677c6fc5d91ab8db2a7488a24c5a7d5016fd5eaeb552504b2e bridgebound/g18-skinned-hero.mjs eb559f6820c47ced504e7fadfa404ab18ffada1385d38ab8b3ce01741c6c94f2
           pin 77a88d1292bbc6dcaa5944b8b7c258bc4a381b0b3bc098f664d8393103430326 bridgebound/g18-c-hero-scale-review.mjs ecb77392839ab668d31850ad2bea8d2204c536e64cd707713e50d9b99c3c9840
@@ -47,25 +47,25 @@ jobs:
               assert s.count(a)==1, a
               return s.replace(a,b)
           s=replace(s,'[1,.9].includes(bodyScale)','[1,.95].includes(bodyScale)')
-          s=replace(s,'let samples=0;','let samples=0,assistSamples=0,assistContacts=0,maxAssistAngle=0,torsoSamples=0;')
+          s=replace(s,'let samples=0;','let samples=0,assistSamples=0,assistContacts=0,maxAssistAngle=0,torsoSamples=0,wristSamples=0;')
           s=replace(s,'if(i%6!==0&&!positive.length)continue;',"""if(d.driver.scaleContact){
                assert(bodyScale===.95,'full-scale correction leaked');
                assistSamples++;
                if(positive.length)assistContacts++;
                for(const q of d.driver.scaleContact){
                 assert(q.angle>0&&q.angle<=.18+1e-8&&q.after<q.before,'invalid bounded pose compensation');
-                maxAssistAngle=Math.max(maxAssistAngle,q.angle);if(q.side==='torso')torsoSamples++;
+                maxAssistAngle=Math.max(maxAssistAngle,q.angle);if(q.side==='torso')torsoSamples++;if(q.side.endsWith('-wrist'))wristSamples++;
                }
               }
               if(i%6!==0&&!positive.length)continue;""")
-          s=replace(s,'reports.push({weaponId:id,ticks:7200,samples,','reports.push({weaponId:id,ticks:7200,samples,assistSamples,assistContacts,maxAssistAngle,torsoSamples,')
+          s=replace(s,'reports.push({weaponId:id,ticks:7200,samples,','reports.push({weaponId:id,ticks:7200,samples,assistSamples,assistContacts,maxAssistAngle,torsoSamples,wristSamples,')
           p.write_text(s)
           p=Path('scripts/g18-c-hero-scale-review.mjs')
           s=p.read_text()
           s=replace(s,'[1,.9]','[1,.95]')
           s=replace(s,'b.bodyHeight/a.bodyHeight-.9','b.bodyHeight/a.bodyHeight-.95')
-          s=replace(s,'const before=contactStats(a),after=contactStats(b),','assert(a.assistSamples===0&&b.assistContacts>0&&(a.weaponId==="warGauntlets"||b.torsoSamples>0),"missing contact assist coverage "+a.weaponId);\n  const before=contactStats(a),after=contactStats(b),')
-          s=replace(s,'checks.push({weapon:a.weaponId,before,after,','checks.push({weapon:a.weaponId,assistSamples:b.assistSamples,assistContacts:b.assistContacts,maxAssistAngle:b.maxAssistAngle,torsoSamples:b.torsoSamples,before,after,')
+          s=replace(s,'const before=contactStats(a),after=contactStats(b),','assert(a.assistSamples===0&&b.assistContacts>0&&(a.weaponId==="warGauntlets"||b.torsoSamples>0)&&(a.weaponId!=="dualBlades"||b.wristSamples>0),"missing contact assist coverage "+a.weaponId);\n  const before=contactStats(a),after=contactStats(b),')
+          s=replace(s,'checks.push({weapon:a.weaponId,before,after,','checks.push({weapon:a.weaponId,assistSamples:b.assistSamples,assistContacts:b.assistContacts,maxAssistAngle:b.maxAssistAngle,torsoSamples:b.torsoSamples,wristSamples:b.wristSamples,before,after,')
           p.write_text(s)
           PY
           node --check bridgebound/g18-c-hero-scale-review.mjs
