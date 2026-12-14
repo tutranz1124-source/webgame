@@ -1,5 +1,5 @@
 // Lane B: simulation-tick sampled skeletal pose driver. No gameplay writes or mixer events.
-import {Box3, Matrix4, Vector3, LoopOnce, LoopRepeat, PropertyBinding} from 'three';
+import {Box3, Matrix4, Vector3, Quaternion, LoopOnce, LoopRepeat, PropertyBinding} from 'three';
 
 const clips = Object.freeze({
  idle:'Idle', guard:'Unarmed_Idle', block:'Blocking', walk:'Walking_A', run:'Running_A',
@@ -123,10 +123,91 @@ function createSoleSupport(root){
  return {sample,clear:()=>set(0),terminal:(start,fade)=>set(start*(1-fade)),get lift(){return lift;}};
 }
 
+// Issue #6: experimental 95% visual-scale pose compensation. Only actual
+// socket descendants are rotated, never translated or scaled. A bounded
+// authored-arm rotation can recover projection lost to smaller proportions.
+// The coarse extremal-point proxy is not a collision or damage calculation.
+function createScaleContactAssist(root){
+ const parent=root.parent;
+ if(parent?.name!=='g18-skinned-hero'||!parent.scale.toArray().every(x=>Math.abs(x-.95)<1e-6))return null;
+ const clean=n=>n.toLowerCase().replace(/[^a-z0-9]/g,'');
+ const arms=[],v=new Vector3(),m=new Matrix4(),inv=new Matrix4(),pivot=new Vector3(),target=new Vector3(),from=new Vector3(),to=new Vector3(),q=new Quaternion(),parentQ=new Quaternion(),localQ=new Quaternion(),identity=new Quaternion();
+ const directions=[new Vector3(1,0,0),new Vector3(-1,0,0),new Vector3(0,1,0),new Vector3(0,-1,0),new Vector3(0,0,1),new Vector3(0,0,-1)];
+ for(const [x,y,z] of [[1,1,1],[1,1,-1],[1,-1,1],[1,-1,-1],[-1,1,1],[-1,1,-1],[-1,-1,1],[-1,-1,-1]])directions.push(new Vector3(x,y,z));
+ parent.updateWorldMatrix(true,false);root.updateMatrixWorld(true);
+ for(const side of ['left','right']){
+  let weapon=null;root.traverse(o=>{if(o.name.startsWith('reforged-')&&o.name.endsWith('-'+side)&&o.isGroup)weapon=o;});
+  if(!weapon||!weapon.parent?.isBone)continue;
+  let bone=weapon.parent;while(bone&&clean(bone.name)!=='upperarm'+side[0])bone=bone.parent;
+  if(!bone?.isBone||!bone.parent)continue;
+  // Keep a small set of actual mesh vertices in socket-art local space.
+  // No per-tick vertex scan, no geometry or skeleton ownership changes.
+  inv.copy(weapon.matrixWorld).invert();
+  const best=directions.map(()=>({score:-Infinity,p:new Vector3()}));
+  weapon.traverse(o=>{
+   if(!o.isMesh)return;const p=o.geometry.getAttribute('position');if(!p)return;
+   m.multiplyMatrices(inv,o.matrixWorld);
+   for(let i=0;i<p.count;i++){
+    v.fromBufferAttribute(p,i).applyMatrix4(m);
+    for(let j=0;j<directions.length;j++){const score=v.dot(directions[j]);if(score>best[j].score){best[j].score=score;best[j].p.copy(v);}}
+   }
+  });
+  const points=best.filter(b=>Number.isFinite(b.score)).map(b=>b.p);
+  if(points.length)arms.push({side,bone,weapon,points,world:points.map(()=>new Vector3()),original:new Quaternion(),changed:false});
+ }
+ if(!arms.length)return null;
+ let anchor=null;
+ function restore(){for(const a of arms)if(a.changed){a.bone.quaternion.copy(a.original);a.changed=false;}}
+ function clear(){restore();anchor=null;}
+ function apply(frame,plan){
+  const attack=frame.hero.attack;if(!attack||plan.mode!=='attack'){anchor=null;return null;}
+  const window=attack.windows.find(w=>w.windowId===plan.windowId),offset=window?frame.tick-window.tick:Infinity;
+  if(!window||Math.abs(offset)>=6)return null;
+  const key=attack.id+':'+window.windowId;
+  const receipt=frame.receipts.find(r=>r.sourceId===frame.hero.id&&r.targetId===attack.targetId&&r.attackId===attack.id&&r.windowId===window.windowId&&r.positiveImpact);
+  if(receipt)anchor={key,position:receipt.targetPosition};
+  const p=anchor?.key===key&&offset>=0?anchor.position:frame.actors.find(a=>a.id===attack.targetId&&a.state==='active')?.position;
+  if(!p||![p.x,p.y].every(Number.isFinite))return null;
+  const hand=receipt?.hand??window.hand??null,limit=.18*smooth(1-Math.abs(offset)/6);
+  parent.updateWorldMatrix(true,false);root.updateMatrixWorld(true);
+  const selected=[];
+  for(const a of arms){
+   if((hand==='left'||hand==='right')&&a.side!==hand)continue;
+   a.bone.getWorldPosition(pivot);target.set(p.x-pivot.x,0,p.y-pivot.z);
+   const distance=target.length();if(distance<1e-6)continue;
+   for(let i=0;i<a.points.length;i++)a.world[i].copy(a.points[i]).applyMatrix4(a.weapon.matrixWorld).sub(pivot);
+   const error=rotation=>{let e=Infinity;for(const point of a.world){v.copy(point).applyQuaternion(rotation);e=Math.min(e,(v.x-target.x)**2+(v.z-target.z)**2);}return e;};
+   const baseline=error(identity);let bestError=baseline,bestAngle=0;const bestQ=new Quaternion();
+   // Derive candidate rotations from real attached vertices toward the
+   // authoritative primary target; choose only a better bounded projection.
+   for(const point of a.world){
+    const length=point.length();if(length<1e-6)continue;
+    const horizontal=Math.min(distance,length);
+    from.copy(point).divideScalar(length);to.copy(target).multiplyScalar(horizontal/distance);
+    to.y=(point.y<0?-1:1)*Math.sqrt(Math.max(0,length*length-horizontal*horizontal));to.divideScalar(length);
+    q.setFromUnitVectors(from,to);const angle=identity.angleTo(q);if(angle<1e-7)continue;
+    q.slerp(identity,1-Math.min(1,limit/angle));
+    const e=error(q);if(e<bestError-1e-6){bestError=e;bestQ.copy(q);bestAngle=Math.min(angle,limit);}
+   }
+   if(bestAngle===0)continue;
+   // Convert world rotation to parent-local delta, preserving the authored
+   // bone length, elbow/wrist local transforms and socket attachment.
+   a.bone.parent.getWorldQuaternion(parentQ);
+   localQ.copy(parentQ).invert().multiply(bestQ).multiply(parentQ);
+   a.original.copy(a.bone.quaternion);a.bone.quaternion.premultiply(localQ);a.changed=true;
+   selected.push({side:a.side,angle:bestAngle,before:Math.sqrt(baseline),after:Math.sqrt(bestError)});
+  }
+  if(selected.length)root.updateMatrixWorld(true);
+  return selected.length?Object.freeze(selected.map(Object.freeze)):null;
+ }
+ return {apply,restore,clear};
+}
+
 export function createReforgedKnightDriver(lease,{grounding=true}={}){
  const {root,mixer,clips:source}=lease;
  if(!root||!mixer||!(source instanceof Map))throw TypeError('Knight clone lease required');
  const support=grounding?createSoleSupport(root):null;
+ const contactAssist=createScaleContactAssist(root);
  const actions=new Map(),owned=new Map();
  for(const name of new Set(Object.values(clips))){
   const original=source.get(name);
@@ -158,7 +239,7 @@ export function createReforgedKnightDriver(lease,{grounding=true}={}){
  const allActions=[...actions.values(),...layers.map(l=>l.action)];
  let last=null,transition=null,current=null,loopTime=0,hurt=null,deathTick=null,disposed=false,weights=new Map(),diag=null,previousPlan=null,stridePhase=0,terminal=null;
  function reset(){
-  support?.clear();
+  contactAssist?.clear();support?.clear();
   last=null;transition=null;current=null;loopTime=0;hurt=null;deathTick=null;weights=new Map();diag=null;previousPlan=null;stridePhase=0;terminal=null;
   for(const a of allActions){a.time=0;a.setEffectiveWeight(0);}
  }
@@ -200,6 +281,7 @@ export function createReforgedKnightDriver(lease,{grounding=true}={}){
   else if(frame.tick===last.tick)return diag;
   const dt=last?frame.tick-last.tick:0;last={runId:frame.runId,tick:frame.tick};
   if(frame.paused)return diag;
+  contactAssist?.restore();
   if(animateTerminal&&frame.status==='defeat'&&frame.hero.hp<=0)return beginTerminal(frame);
   const positive=frame.receipts.filter(r=>r.positiveImpact&&r.targetId===frame.hero.id);
   if(positive.length){
@@ -263,11 +345,12 @@ export function createReforgedKnightDriver(lease,{grounding=true}={}){
   mixer.update(0);root.updateMatrixWorld(true);
   if(plan.mode==='death')support?.clear();
   const groundingState=plan.mode==='death'?null:support?.sample()??null;
+  const scaleContact=contactAssist?.apply(frame,plan)??null;
   diag=Object.freeze({tick:frame.tick,clip:plan.clip,mode:plan.mode,normalizedTime:plan.mode==='loop'?actions.get(plan.clip).time/owned.get(plan.clip).duration:plan.u,
-   grounding:groundingState,stridePhase:moving?stridePhase:null,gaitSamples:Object.freeze(Object.fromEntries([...weights].filter(([name])=>gait.has(name)).map(([name])=>[name,actions.get(name).time/owned.get(name).duration]))),
+   grounding:groundingState,...(scaleContact?{scaleContact}:{}),stridePhase:moving?stridePhase:null,gaitSamples:Object.freeze(Object.fromEntries([...weights].filter(([name])=>gait.has(name)).map(([name])=>[name,actions.get(name).time/owned.get(name).duration]))),
    overlay:plan.overlay?Object.freeze({...plan.overlay}):null,overlayMask:plan.overlay?'upper-body':null,weights:Object.freeze(Object.fromEntries(weights)),attackId:frame.hero.attack?.id??null,windowId:plan.windowId??null,contact:!!plan.contact});
   return diag;
  }
- function dispose(){if(disposed)return;support?.clear();disposed=true;terminal=null;for(const [name,a] of actions){a.stop();mixer.uncacheClip(owned.get(name));}for(const l of layers){l.action.stop();mixer.uncacheClip(l.clip);}maskedPunches.clear();actions.clear();owned.clear();}
+ function dispose(){if(disposed)return;contactAssist?.clear();support?.clear();disposed=true;terminal=null;for(const [name,a] of actions){a.stop();mixer.uncacheClip(owned.get(name));}for(const l of layers){l.action.stop();mixer.uncacheClip(l.clip);}maskedPunches.clear();actions.clear();owned.clear();}
  return {step,sampleTerminal,reset,dispose,diagnostics:()=>diag};
 }
