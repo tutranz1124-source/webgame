@@ -88,3 +88,17 @@ test('real Guardian at stage 50 advances to 51 instead of terminal, and at 200 t
   if(stage===200)assert.equal(run.checkpoint(),null);else assert.equal(resume(clone(run.checkpoint())).snapshot().idle.stage,51);
  }
 });
+
+test('all three actual presentation hosts resume at nonzero tick with fresh receipt stream',async()=>{
+ const THREE=await import('three'),{createThreeStarterReview}=await import('./g16-three-starter.mjs');
+ for(const weaponId of ['warGauntlets','dualBlades','claws']){
+  const core=createG16Run({...opts,weaponId});
+  for(let i=0;i<900;i++)core.step({autoEngage:true});
+  const cp=clone(core.checkpoint()),scene=new THREE.Scene(),host=createThreeStarterReview(THREE,scene,{...opts,weaponId,policy:cp.policy,loadout:cp.loadout,checkpoint:cp});
+  try{
+   assert.equal(host.snapshot().tick,cp.tick);assert.equal(host.snapshot().checkpointRestored,true);
+   let cursor=0;for(let i=0;i<600;i++)for(const e of host.step({autoEngage:true}))assert.equal(e.eventId,++cursor);
+   assert.ok(cursor>0);assert.equal(host.diagnostics().faulted,false);assert.equal(host.snapshot().tick,cp.tick+600);
+  }finally{host.dispose();}
+ }
+});
