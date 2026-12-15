@@ -42,6 +42,15 @@ try{
  catch(e){console.error('G30_RESUME_FAILURE',await page.evaluate(()=>({status:document.querySelector('#checkpoint-status')?.textContent,stats:document.querySelector('#stats')?.textContent,telemetry:document.querySelector('#telemetry')?.textContent?.slice(0,1000)})));await page.screenshot({path:'g18-polish-evidence/endless-resume-failure.png'});throw e;}
  const n=await read();assert.equal(n.runId,saved.runId);assert.ok(n.xp>=saved.xp);assert.equal(n.idle.maxStage,200);assert.equal(n.idle.skillPolicy,'survival');assert.equal(n.idle.adaptiveFarm,true);assert.equal(n.idle.bounties.active,'hunt');assert.equal(n.idle.loot.gearPolicy,'assault');assert.ok(n.idle.loot.items.some(i=>i.locked));assert.ok(n.idle.loot.items.some(i=>i.slot==='weapon'));assert.ok(n.tick>=saved.tick);
  await wait(t=>JSON.parse(document.querySelector('#telemetry').textContent).tick>t+120,n.tick);
- assert.ok(await page.locator('#ultimate-panel').isVisible());await page.screenshot({path:'g18-polish-evidence/endless-resume.png'});
+ assert.ok(await page.locator('#ultimate-panel').isVisible());assert.ok(await page.locator('#expedition-quick').isVisible());assert.ok(await page.locator('#progression-details').isHidden());await page.locator('#progression-toggle').click();assert.ok(await page.locator('#progression-details').isVisible());await page.locator('#progression-toggle').click();assert.ok(await page.locator('#progression-details').isHidden());await page.screenshot({path:'g18-polish-evidence/endless-resume.png'});
+ // Fixture derived from the saved expedition: start a real Stage 5 gate, without faking boss actors or damage.
+ await page.locator('#pause').click();const fresh=await page.evaluate(()=>JSON.parse(localStorage.getItem('bridgebound.endless.checkpoint.v1')));
+ const bossPage=await browser.newPage({viewport:{width:1200,height:820}});bossPage.on('pageerror',e=>errors.push(String(e)));
+ fresh.idle.stage=5;fresh.idle.cleared=4;fresh.idle.progress=5;fresh.idle.farmStage=null;fresh.idle.push=true;fresh.idle.retryTick=0;fresh.idle.adaptiveUntil=0;fresh.idle.preset='manual';fresh.idle.workshop={...fresh.idle.workshop,vitality:20,defense:20,regen:20};
+ await bossPage.addInitScript(cp=>localStorage.setItem('bridgebound.endless.checkpoint.v1',JSON.stringify(cp)),fresh);
+ await bossPage.goto(url);await bossPage.bringToFront();await bossPage.locator('#checkpoint-resume').click({timeout:30000});
+ await bossPage.locator('#boss-hud').waitFor({state:'visible',timeout:120000});assert.match(await bossPage.locator('#boss-name').textContent(),/Iron Bulwark/);assert.ok(await bossPage.locator('#boss-hp').isVisible());assert.equal(await bossPage.locator('#boss-poise').getAttribute('max'),'4');
+ await bossPage.screenshot({path:'g18-polish-evidence/g37-boss-hud.png'});
+ await bossPage.setViewportSize({width:390,height:844});await bossPage.screenshot({path:'g18-polish-evidence/g37-boss-portrait.png'});await bossPage.close();
  assert.deepEqual(errors,[]);console.log('G30_RESUME_BROWSER '+JSON.stringify({tick:saved.tick,xp:saved.xp,stage:saved.idle.stage,resumedTick:(await read()).tick}));await page.close();
 }finally{await browser?.close();server.kill();}
