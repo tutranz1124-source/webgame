@@ -11,13 +11,22 @@ export const LOOT_AFFIXES={fierce:{name:'Fierce',stat:'attack',value:8},stout:{n
 export type LootAffix=keyof typeof LOOT_AFFIXES;
 const affixIds=Object.keys(LOOT_AFFIXES) as LootAffix[];
 export type LootItem=Readonly<{id:number;slot:LootSlot;rarity:number;stage:number;rank:number;affix?:LootAffix}>;
-export type LootCommand=Readonly<{equip?:number;salvage?:number;upgrade?:number;craft?:LootSlot;autoEquip?:boolean;autoSalvage?:boolean}>;
+export type GearPolicy='balanced'|'assault'|'bulwark'|'fortune';
+const gearPolicies=['balanced','assault','bulwark','fortune'] as const;
+export const LOOT_SETS={assault:{name:'Warborn',affixes:['fierce','arcane'],stat:'attack',value:12},bulwark:{name:'Iron Sentinel',affixes:['stout','resolute','restoring'],stat:'armor',value:5},fortune:{name:'Golden Covenant',affixes:['prosperous'],stat:'gold',value:20}} as const;
+const setIds=Object.keys(LOOT_SETS) as (keyof typeof LOOT_SETS)[];
+export const REFORGE_COST=35;
+export type LootCommand=Readonly<{lock?:number;gearPolicy?:GearPolicy;reforge?:Readonly<{id:number;affix:LootAffix}>;equip?:number;salvage?:number;upgrade?:number;craft?:LootSlot;autoEquip?:boolean;autoSalvage?:boolean}>;
 export type LootEvent=
  | {kind:'lootDropped';item:LootItem}
  | {kind:'lootEquipped';itemId:number;slot:LootSlot}
  | {kind:'lootSalvaged';itemId:number;materials:number}
  | {kind:'lootUpgraded';itemId:number;rank:number;cost:number}
- | {kind:'lootCrafted';item:LootItem;cost:number};
+ | {kind:'lootCrafted';item:LootItem;cost:number}
+ | {kind:'lootLocked';itemId:number;locked:boolean}
+ | {kind:'lootReforged';itemId:number;affix:LootAffix;cost:number}
+ | {kind:'lootPolicy';policy:GearPolicy}
+ | {kind:'lootInventoryFull';actorId:number};
 export const LOOT_CONFIG=Object.freeze({inventoryCap:48,rankCap:5,materialCap:100000,craftCost:20});
 function mix(n:number){n=Math.imul(n^(n>>>16),0x45d9f3b);n=Math.imul(n^(n>>>16),0x45d9f3b);return (n^(n>>>16))>>>0;}
 export function lootPower(i:LootItem){return 1+i.rarity+Math.floor((i.stage-1)/8)+i.rank;}
@@ -36,24 +45,35 @@ export class IdleLoot{
  private nextId=1;private materials=0;private items:LootItem[]=[];
  private equipped:Partial<Record<LootSlot,number>>={};
  private autoEquip=true;private autoSalvage=true;private drops=0;
+ private locked=new Set<number>();private gearPolicy:GearPolicy='balanced';
  private readonly expanded:boolean;
  constructor(seed:number,startingMaterials=0,expanded=false){this.expanded=expanded;this.seed=seed;this.materials=Math.min(LOOT_CONFIG.materialCap,Math.max(0,Math.floor(Number.isFinite(startingMaterials)?startingMaterials:0)));}
  grantMaterials(n:number){this.materials=Math.min(LOOT_CONFIG.materialCap,this.materials+Math.max(0,Math.floor(n)));}
  private equippedItem(slot:LootSlot){return this.items.find(i=>i.id===this.equipped[slot]);}
- stat(stat:LootStat){return LOOT_SLOTS.reduce((sum,slot)=>{const i=this.equippedItem(slot);return sum+(i&&stats[slot]===stat?lootValue(i):0)+(i?.affix&&LOOT_AFFIXES[i.affix].stat===stat?LOOT_AFFIXES[i.affix].value:0);},0);}
- private score(i:LootItem){return lootPower(i)+(i.affix?2:0);}
+ private setStatus(){
+  const equipped=LOOT_SLOTS.map(slot=>this.equippedItem(slot));
+  return setIds.map(id=>{const def=LOOT_SETS[id],pieces=equipped.filter(i=>i?.affix&&(def.affixes as readonly LootAffix[]).includes(i.affix)).length;return {id,name:def.name,pieces,required:3,active:pieces>=3,stat:def.stat,value:def.value};});
+ }
+ stat(stat:LootStat){return LOOT_SLOTS.reduce((sum,slot)=>{const i=this.equippedItem(slot);return sum+(i&&stats[slot]===stat?lootValue(i):0)+(i?.affix&&LOOT_AFFIXES[i.affix].stat===stat?LOOT_AFFIXES[i.affix].value:0);},0)+(this.expanded?this.setStatus().reduce((sum,s)=>sum+(s.active&&s.stat===stat?s.value:0),0):0);}
+ private score(i:LootItem){
+  const favored=this.gearPolicy!=='balanced'&&i.affix&&(LOOT_SETS[this.gearPolicy].affixes as readonly LootAffix[]).includes(i.affix);
+  return lootPower(i)+(i.affix?2:0)+(favored?4:0);
+ }
+ private chooseBest(emit:(e:LootEvent)=>void){
+  for(const slot of LOOT_SLOTS){const best=this.items.filter(i=>i.slot===slot).sort((a,b)=>this.score(b)-this.score(a)||a.id-b.id)[0];if(best)this.equip(best.id,emit);}
+ }
  private equip(id:number,emit:(e:LootEvent)=>void){
   const i=this.items.find(x=>x.id===id);if(!i||this.equipped[i.slot]===id)return false;
   this.equipped[i.slot]=id;emit({kind:'lootEquipped',itemId:id,slot:i.slot});return true;
  }
  private salvage(id:number,emit:(e:LootEvent)=>void){
-  const i=this.items.find(x=>x.id===id);if(!i||this.equipped[i.slot]===id)return false;
+  const i=this.items.find(x=>x.id===id);if(!i||this.equipped[i.slot]===id||this.locked.has(id))return false;
   this.items=this.items.filter(x=>x.id!==id);const amount=lootSalvageValue(i);
   this.materials=Math.min(LOOT_CONFIG.materialCap,this.materials+amount);emit({kind:'lootSalvaged',itemId:id,materials:amount});return true;
  }
  private makeRoom(emit:(e:LootEvent)=>void){
   if(this.items.length<LOOT_CONFIG.inventoryCap)return true;
-  const worst=this.items.filter(i=>this.equipped[i.slot]!==i.id).sort((a,b)=>this.score(a)-this.score(b)||a.id-b.id)[0];
+  const worst=this.items.filter(i=>this.equipped[i.slot]!==i.id&&!this.locked.has(i.id)).sort((a,b)=>this.score(a)-this.score(b)||a.id-b.id)[0];
   return !!worst&&this.salvage(worst.id,emit);
  }
  private insert(item:LootItem,emit:(e:LootEvent)=>void){
@@ -64,16 +84,26 @@ export class IdleLoot{
   }else if(this.autoSalvage&&old&&this.score(item)<=this.score(old))this.salvage(item.id,emit);
  }
  onKill(actorId:number,stage:number,boss:boolean,emit:(e:LootEvent)=>void){
-  const roll=lootRoll(this.seed,actorId,stage,boss);if(!roll||!this.makeRoom(emit))return;
+  const roll=lootRoll(this.seed,actorId,stage,boss);if(!roll)return;if(!this.makeRoom(emit)){if(this.expanded)emit({kind:'lootInventoryFull',actorId});return;}
   const item=Object.freeze({...roll,id:this.nextId++,rank:0,...(this.expanded&&roll.rarity>=4?{affix:affixIds[mix(this.seed^actorId)%affixIds.length]!}:{})});this.drops++;
   emit({kind:'lootDropped',item});this.insert(item,emit);
  }
  command(c:LootCommand,stage:number,emit:(e:LootEvent)=>void){
   if(typeof c.autoEquip==='boolean'){
    this.autoEquip=c.autoEquip;
-   if(c.autoEquip)for(const slot of LOOT_SLOTS){const best=this.items.filter(i=>i.slot===slot).sort((a,b)=>this.score(b)-this.score(a)||a.id-b.id)[0];if(best)this.equip(best.id,emit);}
+   if(c.autoEquip)this.chooseBest(emit);
   }
   if(typeof c.autoSalvage==='boolean')this.autoSalvage=c.autoSalvage;
+  if(this.expanded&&c.gearPolicy&&gearPolicies.includes(c.gearPolicy)&&c.gearPolicy!==this.gearPolicy){this.gearPolicy=c.gearPolicy;emit({kind:'lootPolicy',policy:this.gearPolicy});if(this.autoEquip)this.chooseBest(emit);}
+  if(this.expanded&&c.lock!==undefined){
+   if(this.items.some(i=>i.id===c.lock)){const id=c.lock,locked=!this.locked.has(id);if(locked)this.locked.add(id);else this.locked.delete(id);emit({kind:'lootLocked',itemId:id,locked});}return;
+  }
+  if(this.expanded&&c.reforge){
+   const {id,affix}=c.reforge,i=this.items.find(x=>x.id===id);
+   if(!i||i.rarity<4||!Object.hasOwn(LOOT_AFFIXES,affix)||i.affix===affix||this.materials<REFORGE_COST)return;
+   this.materials-=REFORGE_COST;this.items=this.items.map(x=>x.id===id?Object.freeze({...x,affix}):x);
+   emit({kind:'lootReforged',itemId:id,affix,cost:REFORGE_COST});if(this.autoEquip)this.chooseBest(emit);return;
+  }
   if(c.equip!==undefined)this.equip(c.equip,emit);
   else if(c.salvage!==undefined)this.salvage(c.salvage,emit);
   else if(c.upgrade!==undefined){
@@ -86,7 +116,7 @@ export class IdleLoot{
    emit({kind:'lootCrafted',item,cost:LOOT_CONFIG.craftCost});this.insert(item,emit);
   }
  }
- checkpoint(){return {nextId:this.nextId,materials:this.materials,items:this.items.map(i=>({...i})),equipped:{...this.equipped},autoEquip:this.autoEquip,autoSalvage:this.autoSalvage,drops:this.drops};}
+ checkpoint(){return {locked:[...this.locked],gearPolicy:this.gearPolicy,nextId:this.nextId,materials:this.materials,items:this.items.map(i=>({...i})),equipped:{...this.equipped},autoEquip:this.autoEquip,autoSalvage:this.autoSalvage,drops:this.drops};}
  restore(value:unknown,maxStage:number){
   if(!this.expanded)throw new RangeError('Checkpoint requires expanded loot');
   const s=saveRecord(value,'loot');if(!Array.isArray(s.items)||s.items.length>LOOT_CONFIG.inventoryCap)throw new RangeError('Invalid checkpoint inventory');
@@ -97,11 +127,13 @@ export class IdleLoot{
   const nextId=saveInt(s.nextId,Math.max(0,...items.map(i=>i.id))+1,100000001);
   const equipped:Partial<Record<LootSlot,number>>={};
   for(const [key,value] of Object.entries(saveRecord(s.equipped))){const slot=saveEnum(key,LOOT_SLOTS),id=saveInt(value,1,nextId-1);if(!items.some(i=>i.id===id&&i.slot===slot))throw new RangeError('Invalid equipped item');equipped[slot]=id;}
+  const locks=s.locked===undefined?[]:s.locked;if(!Array.isArray(locks)||locks.length>LOOT_CONFIG.inventoryCap||new Set(locks).size!==locks.length||locks.some(id=>!items.some(i=>i.id===id)))throw new RangeError('Invalid checkpoint locked item');
+  this.locked=new Set(locks as number[]);this.gearPolicy=s.gearPolicy===undefined?'balanced':saveEnum(s.gearPolicy,gearPolicies);
   this.nextId=nextId;this.items=items;this.equipped=equipped;this.materials=saveInt(s.materials,0,LOOT_CONFIG.materialCap);this.autoEquip=saveBool(s.autoEquip);this.autoSalvage=saveBool(s.autoSalvage);this.drops=saveInt(s.drops,0,nextId-1);
  }
  snapshot(){
-  return {materials:this.materials,autoEquip:this.autoEquip,autoSalvage:this.autoSalvage,drops:this.drops,capacity:LOOT_CONFIG.inventoryCap,craftCost:LOOT_CONFIG.craftCost,
+  return {...(this.expanded?{gearPolicy:this.gearPolicy,sets:this.setStatus(),reforgeCost:REFORGE_COST,affixes:affixIds.map(id=>({id,...LOOT_AFFIXES[id]}))}:{}),materials:this.materials,autoEquip:this.autoEquip,autoSalvage:this.autoSalvage,drops:this.drops,capacity:LOOT_CONFIG.inventoryCap,craftCost:LOOT_CONFIG.craftCost,
    slots:LOOT_SLOTS.map(slot=>({slot,id:this.equipped[slot]??null})),
-   items:this.items.map(i=>({...i,name:LOOT_RARITIES[i.rarity]+' '+names[i.slot],rarityName:LOOT_RARITIES[i.rarity],...(i.affix?{affixInfo:{...LOOT_AFFIXES[i.affix]}}:{}),stat:stats[i.slot],value:lootValue(i),equipped:this.equipped[i.slot]===i.id,upgradeCost:lootUpgradeCost(i),canUpgrade:i.rank<LOOT_CONFIG.rankCap&&this.materials>=lootUpgradeCost(i),salvageValue:lootSalvageValue(i)}))};
+   items:this.items.map(i=>({...i,name:LOOT_RARITIES[i.rarity]+' '+names[i.slot],rarityName:LOOT_RARITIES[i.rarity],...(i.affix?{affixInfo:{...LOOT_AFFIXES[i.affix]}}:{}),stat:stats[i.slot],value:lootValue(i),equipped:this.equipped[i.slot]===i.id,...(this.expanded?{locked:this.locked.has(i.id),canReforge:i.rarity>=4&&this.materials>=REFORGE_COST}:{}),upgradeCost:lootUpgradeCost(i),canUpgrade:i.rank<LOOT_CONFIG.rankCap&&this.materials>=lootUpgradeCost(i),salvageValue:lootSalvageValue(i)}))};
  }
 }
