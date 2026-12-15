@@ -1,0 +1,54 @@
+// Bounded presentation only. Snapshot coordinates and warning receipts remain authoritative.
+const palette={bulwark:0xd6b475,ravager:0xf07949,hexlord:0xc59aff,guardian:0xf2db91,stalker:0x6ddbe8,ironbound:0xd4ae66,hexcaster:0xbd86ff};
+const text=(n,v)=>{if(n.textContent!==v)n.textContent=v;};
+export function bossPresentation(s){
+ const boss=s?.bossMechanics?.find(b=>s.creatures.some(a=>a.id===b.actorId&&a.state==='active'));
+ if(!boss||s.status!=='running')return null;
+ const a=s.creatures.find(a=>a.id===boss.actorId),warning=s.contentProgression?.hazards?.find(h=>h.sourceId===a.id&&h.phase==='warning');
+ const instruction=warning?.kind==='guardianRing'?'RING — move into the center or outside the ring':warning?.kind==='guardianPulse'?'PULSE — leave the marked circle':boss.exposed?'EXPOSED — attack now':boss.pending?'Break ready · waiting for commitment to end':boss.enraged?'ENRAGED — stronger attacks':boss.description;
+ return {...boss,hp:a.hp,maxHp:a.maxHp,instruction,warning:warning?.kind??null};
+}
+export function createCombatIdentityHud(document){
+ const by=id=>document.getElementById(id),root=by('boss-hud'),summary=by('expedition-quick'),detail=by('progression-details'),toggle=by('progression-toggle'),shell=document.querySelector('main');
+ let expanded=false;
+ function setExpanded(value){expanded=value;shell.dataset.progressionExpanded=String(value);toggle.setAttribute('aria-expanded',String(value));text(toggle,value?'Hide details':'Run details');}
+ toggle.onclick=()=>setExpanded(!expanded);
+ function update(s){
+  const enabled=!!s?.idle?.endless&&s.status==='running';shell.dataset.identity=String(enabled);summary.hidden=!enabled;toggle.hidden=!enabled;
+  if(!enabled){detail.hidden=false;root.hidden=true;return;}
+  detail.hidden=!expanded;
+  const x=s.idle;
+  text(by('quick-stage'),'Stage '+(x.farmStage??x.stage)+(x.farmStage?' / '+x.stage:' / '+x.maxStage));
+  text(by('quick-gold'),x.gold.toLocaleString()+' G');text(by('quick-sp'),x.availablePoints+' SP');
+  text(by('quick-mode'),x.adaptiveUntil?'Recovering':x.push?'Auto-push':'Farming');
+  const b=bossPresentation(s);root.hidden=!b;if(!b)return;
+  root.dataset.style=b.style;root.dataset.exposed=String(b.exposed);
+  text(by('boss-name'),b.name+' · Phase '+b.phase+'/3');text(by('boss-hp-label'),b.hp+' / '+b.maxHp);
+  const hp=by('boss-hp'),poise=by('boss-poise');hp.max=b.maxHp;hp.value=b.hp;poise.max=b.threshold;poise.value=b.poise;
+  text(by('boss-poise-label'),b.exposed?'EXPOSED':b.pending?'BREAK READY':b.poise+'/'+b.threshold);
+  text(by('boss-instruction'),b.instruction);
+ }
+ return {update,reset(){setExpanded(false);root.hidden=summary.hidden=true;detail.hidden=false;}};
+}
+export function createCombatIdentityMarkers(T,scene){
+ const group=new T.Group();group.name='G37 pooled identity badges';scene.add(group);
+ const cone=new T.ConeGeometry(1,1,4),box=new T.BoxGeometry(1,1,1),orb=new T.OctahedronGeometry(1),ring=new T.TorusGeometry(1,.12,6,24);
+ const slots=Array.from({length:8},()=>{
+  const node=new T.Group(),mat=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,depthWrite:false});
+  const shapes=[cone,box,orb,ring].map(g=>{const m=new T.Mesh(g,mat);m.visible=false;node.add(m);return m;});
+  group.add(node);node.visible=false;return {node,mat,shapes};
+ });
+ function update(s){
+  group.visible=!!s?.idle?.endless&&s.status==='running';if(!group.visible)return;
+  const actors=s.creatures.filter(a=>a.state==='active'&&(a.g21Variant||s.bossMechanics?.some(b=>b.actorId===a.id)));
+  slots.forEach(({node,mat,shapes},i)=>{
+   const a=actors[i];node.visible=!!a;if(!a)return;
+   const b=s.bossMechanics?.find(b=>b.actorId===a.id),kind=b?.style??a.g21Variant;
+   const index=b?3:kind==='stalker'?0:kind==='ironbound'?1:2;
+   shapes.forEach((m,j)=>m.visible=j===index);const m=shapes[index],size=b?5:2.8;
+   node.position.set(a.position.x,b?32:18,a.position.y);m.scale.setScalar(size);m.rotation.set(index===3?Math.PI/2:0,index===1?Math.PI/4:0,0);
+   mat.color.setHex(b?.exposed?0x9af1cc:palette[kind]??0xffffff);
+  });
+ }
+ return {update,dispose(){scene.remove(group);for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring])g.dispose();}};
+}
