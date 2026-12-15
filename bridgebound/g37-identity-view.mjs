@@ -75,14 +75,16 @@ export function createIdentityMarkers(T,scene,{reduced=false}={}){
  return {update,diagnostics:()=>({counts:Object.fromEntries(Object.entries(batches).map(([id,b])=>[id,b.count])),capacity:Object.fromEntries(Object.entries(batches).map(([id,b])=>[id,b.cap])),visible:group.visible}),dispose(){if(disposed)return;disposed=true;scene.remove(group);for(const b of Object.values(batches)){b.geometry.dispose();b.mat.dispose();b.mesh.dispose();}group.clear();}};
 }
 export function createIdentityHud(document){
- const by=id=>document.getElementById(id),root=by('identity-hud'),bar=by('identity-boss-hp'),boss=by('identity-boss');
+ const by=id=>document.getElementById(id),root=by('identity-hud'),bar=by('identity-boss-hp'),boss=by('identity-boss'),shell=root.closest('main'),hud=root.closest('.combat-hud'),controls=shell.querySelector('.controls');
+ const layout=()=>{if(shell.dataset.identity!=='true')return;const bottom=hud.offsetTop+hud.offsetHeight+6;const controlsBottom=bottom+controls.offsetHeight+6;const a=bottom+'px',b=controlsBottom+'px';if(shell.style.getPropertyValue('--identity-controls-top')!==a)shell.style.setProperty('--identity-controls-top',a);if(shell.style.getPropertyValue('--identity-panel-top')!==b)shell.style.setProperty('--identity-panel-top',b);};
+ const observer=new ResizeObserver(layout);observer.observe(hud);observer.observe(controls);
  const set=(e,v)=>{if(e.textContent!==v)e.textContent=v;};
- return {update(s,enabled){
+ return {dispose(){observer.disconnect();},update(s,enabled){
   root.hidden=!enabled||!s?.idle?.endless||s.status!=='running';if(root.hidden)return;
   const i=s.idle,actual=i.farmStage??i.stage;
-  set(by('identity-stage'),(i.farmStage?'FARM ':'STAGE ')+actual+' / '+i.maxStage);
+  set(by('identity-stage'),i.farmStage?'FARM '+actual+' · FRONTIER '+i.stage:'STAGE '+actual+' / '+i.maxStage);
   set(by('identity-resource'),'Lv '+i.level+' · '+i.gold.toLocaleString()+' G · '+i.availablePoints+' SP');
-  const prog=by('identity-progress');prog.max=i.quota;prog.value=i.progress;
+  const prog=by('identity-progress');prog.hidden=i.farmStage!==null&&i.farmStage!==undefined;prog.max=i.quota;prog.value=i.progress;
   set(by('identity-build'),s.contentProgression?.evolution?.name??({warGauntlets:'War Gauntlets',dualBlades:'Dual Blades',claws:'Claws'}[s.weaponId]??s.weaponId));
   set(by('identity-mode'),i.adaptiveUntil?'RECOVERING':i.push?'AUTO PUSH':'FARMING');
   const a=s.creatures.find(x=>x.state==='active'&&x.idleBoss);
