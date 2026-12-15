@@ -690,7 +690,11 @@ export class BridgeboundRun {
     if(this.combatEvolution&&this.masteryCharge>0&&this.tick>=this.masteryUntil)this.clearMastery();
     if(this.g16!==null)this.movementPrevious=new Map([[0,copy(this.hero.position)],...this.actors.filter(a=>a.state==='active').map(a=>[a.id,copy(a.position)] as [number,Vec])]);
     if(this.counterOriginEventId!==null&&this.tick>=this.counterUntil){this.counterOriginEventId=null;this.counterUntil=0;}
-    if(this.idle&&input.idle?.runId===this.runId){this.idle.command(input.idle,this.availablePoints(),e=>this.emit(e));this.hero.hp=Math.min(this.hero.hp,this.maxHeroHp());}
+    if(this.idle&&input.idle?.runId===this.runId){
+      const previousStage=this.idle.currentStage();this.idle.command(input.idle,this.availablePoints(),e=>this.emit(e));this.hero.hp=Math.min(this.hero.hp,this.maxHeroHp());
+      // A voluntary farm-stage transition abandons existing boss encounters without kill rewards.
+      if(previousStage!==this.idle.currentStage())for(const actor of [...this.actors])if(actor.idleBoss){this.encounters?.removeSource(actor.id,e=>this.emit(e));this.abort(actor);}
+    }
     this.purchase(input.purchase);
     this.purchaseTrial(input.weaponPurchase);
     this.purchaseSpecialization(input.specialize);
@@ -745,7 +749,7 @@ export class BridgeboundRun {
     if(this.content&&!this.terminal)this.content.advance(this.tick,this.xp,this.kills,this.hero.position,this.bounds,e=>this.emit(e),n=>this.contentHeal(n,'supply'),this.idle?4:1);
     if(this.expedition&&!this.terminal)this.expedition.advance(this.tick,this.hero.position,this.bounds,R.player.radius,e=>this.emit(e),v=>this.resolveHazard({id:-v.id,sourceId:-1,kind:'forgeVent',damage:10+Math.floor(10*((this.content?.incomingPercent()??0)+(this.activeCurse()==='glassPact'?25:0))/100)}),this.idle?(this.idle.guardianGate()?32401:Math.min(32400,this.idle.contentTick())):this.tick);
     if(this.idleRetreatPending){this.idleRetreatPending=false;for(const a of [...this.actors])if(a.idleBoss){this.encounters?.removeSource(a.id,e=>this.emit(e));this.abort(a);}}
-    if(this.idle&&!this.terminal)this.idle.advance(this.tick,n=>this.idleHeal(n),e=>this.emit(e));
+    if(this.idle&&!this.terminal){if(!input.idle?.skill)this.idle.autoLearn(this.tick,this.availablePoints(),e=>this.emit(e));this.idle.advance(this.tick,n=>this.idleHeal(n),e=>this.emit(e));}
     if(this.ultimate&&!this.terminal)this.ultimate.advance(this.xp,e=>this.emit(e));
     return this.events.slice();
   }
