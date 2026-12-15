@@ -1,4 +1,5 @@
 // G21 presentation only: no damage, movement, XP or reward authority.
+import {createCombatIdentityMarkers} from './g37-combat-identity-view.mjs';
 import {createG22View,createG22Markers} from './g22-expedition-view.mjs';
 const names={supply:'Supply Cache',rune:'Rune Circle',hunt:'Hunt',pilgrimage:'Pilgrimage',lastStand:'Last Stand'};
 const relicNames={supply:'Field Kit',rune:'Ward Rune',hunt:'Hunter Sigil',pilgrimage:'Traveler Rune',lastStand:'Bastion Rune'};
@@ -33,7 +34,7 @@ export function createG21ContentView({document,choose,ability,evolve,merchant}){
   const active=s.creatures.filter(a=>a.state==='active');
   const types=['stalker','ironbound','hexcaster'].map(id=>[id,active.filter(a=>a.g21Variant===id).length]).filter(([,n])=>n);
   const boss=active.find(a=>a.guardian),hazards=c.hazards??[];
-  text(by('g21-enemies'),[...types.map(([id,n])=>(id==='stalker'?'Cyan: Stalker':id==='ironbound'?'Amber: Ironbound':'Violet: Hexcaster')+' ×'+n),...(boss?['Guardian '+boss.hp+'/'+boss.maxHp+' HP · '+(boss.hp*2<=boss.maxHp?'Phase II':'Phase I')]:[]),...(hazards.some(h=>h.phase==='warning')?['DODGE: incoming hazard']:[])].join(' · '));
+  text(by('g21-enemies'),[...types.map(([id,n])=>(id==='stalker'?'Cyan: Stalker':id==='ironbound'?'Amber: Ironbound':'Violet: Hexcaster')+' ×'+n),...(boss&&!s.bossMechanics?['Guardian '+boss.hp+'/'+boss.maxHp+' HP · '+(boss.hp*2<=boss.maxHp?'Phase II':'Phase I')]:[]),...(hazards.some(h=>h.phase==='warning')?['DODGE: incoming hazard']:[])].join(' · '));
   choices.hidden=!c.evolutionOffer&&!c.offer;
   for(let i=0;i<talentButtons.length;i++){
    const b=talentButtons[i],e=c.evolutionOffer?.options[i],t=c.evolutionOffer?null:c.offer?.options[i];b.hidden=!e&&!t;b.disabled=!interactive||(!e&&!t);
@@ -52,21 +53,23 @@ export function createG21ContentView({document,choose,ability,evolve,merchant}){
  return {update,reset(){last=null;expeditionView.reset();root.hidden=actions.hidden=true;}};
 }
 export function createG21Markers(T,scene){
- let expeditionMarkers=null;
+ let expeditionMarkers=null,identityMarkers=null;
  const group=new T.Group();group.name='G21 objective and archetype markers';scene.add(group);
  const geo=new T.RingGeometry(.82,1,32);
  function ring(color){const mat=new T.MeshBasicMaterial({color,side:T.DoubleSide,transparent:true,opacity:.85,depthWrite:false});const mesh=new T.Mesh(geo,mat);mesh.rotation.x=-Math.PI/2;mesh.visible=false;group.add(mesh);return mesh;}
  const objective=ring(0xe9c26b),hero=ring(0x85dcff);
  const variants=Array.from({length:8},()=>ring(0x73d9e6));
  const cacheGeo=new T.BoxGeometry(7,5,7),cacheMat=new T.MeshBasicMaterial({color:0xe9c26b});
- const laneGeo=new T.PlaneGeometry(1,1),orbGeo=new T.SphereGeometry(1,8,6);
+ const laneGeo=new T.PlaneGeometry(1,1),orbGeo=new T.SphereGeometry(1,8,6),pulseGeo=new T.CircleGeometry(1,48),donutGeo=new T.RingGeometry(18/80,1,48);
  const hazards=Array.from({length:2},()=>{
   const warning=ring(0xee75c8),lane=new T.Mesh(laneGeo,new T.MeshBasicMaterial({color:0xee75c8,transparent:true,opacity:.30,side:T.DoubleSide,depthWrite:false})),orb=new T.Mesh(orbGeo,new T.MeshBasicMaterial({color:0xf4a9ff}));
-  lane.rotation.x=-Math.PI/2;lane.visible=orb.visible=false;group.add(lane,orb);return {warning,lane,orb};
+  const pulse=new T.Mesh(pulseGeo,new T.MeshBasicMaterial({color:0xee75c8,transparent:true,opacity:.22,depthWrite:false,side:T.DoubleSide})),donut=new T.Mesh(donutGeo,new T.MeshBasicMaterial({color:0xf5a558,transparent:true,opacity:.46,depthWrite:false,side:T.DoubleSide}));
+  for(const m of [lane,pulse,donut])m.rotation.x=-Math.PI/2;lane.visible=orb.visible=pulse.visible=donut.visible=false;group.add(lane,orb,pulse,donut);return {warning,lane,orb,pulse,donut};
  });
  const cache=new T.Mesh(cacheGeo,cacheMat);cache.visible=false;group.add(cache);
  function update(s){
   if(s?.expedition&&!expeditionMarkers)expeditionMarkers=createG22Markers(T,scene);expeditionMarkers?.update(s);
+  if(s?.idle?.endless&&!identityMarkers)identityMarkers=createCombatIdentityMarkers(T,scene);identityMarkers?.update(s);
   const c=s?.contentProgression,active=!!c&&s.status==='running';group.visible=active;if(!active)return;
   const o=c.objective;objective.visible=!!o&&o.kind!=='hunt';cache.visible=!!o&&o.kind==='supply';
   if(objective.visible){objective.position.set(o.position.x,.35,o.position.y);objective.scale.setScalar(o.radius);objective.material.color.setHex(o.kind==='rune'?0x9a8df0:o.kind==='lastStand'?0xe38877:o.kind==='pilgrimage'?0x77dfcf:0xe9c26b);}
@@ -75,14 +78,15 @@ export function createG21Markers(T,scene){
   hero.visible=!!ability;if(ability){hero.position.set(s.player.position.x,.4,s.player.position.y);hero.scale.setScalar(15);hero.material.color.setHex(ability.id==='brace'?0xf7d48c:ability.id==='weaponArt'?0xf28e5e:0x85dcff);}
   const actors=s.creatures.filter(a=>a.state==='active'&&a.g21Variant);
   variants.forEach((m,i)=>{const a=actors[i];m.visible=!!a;if(a){m.position.set(a.position.x,.32,a.position.y);m.scale.setScalar(a.radius+4);m.material.color.setHex(a.g21Variant==='stalker'?0x73d9e6:a.g21Variant==='hexcaster'?0xc28aff:0xf2bd59);}});
-  hazards.forEach(({warning,lane,orb},i)=>{
-   const h=c.hazards?.[i];warning.visible=!!h&&h.phase==='warning'&&h.kind==='guardianPulse';
+  hazards.forEach(({warning,lane,orb,pulse,donut},i)=>{
+   const h=c.hazards?.[i];warning.visible=!!h&&h.phase==='warning'&&h.kind==='guardianPulse';pulse.visible=warning.visible&&!!s.idle?.endless;donut.visible=!!h&&h.phase==='warning'&&h.kind==='guardianRing';
    lane.visible=!!h&&h.phase==='warning'&&h.kind==='hexBolt';orb.visible=!!h&&h.phase==='flight'&&h.kind==='hexBolt';
    if(!h)return;
-   if(warning.visible){warning.position.set(h.target.x,.5,h.target.y);warning.scale.setScalar(h.radius+12);}
+   if(warning.visible){warning.position.set(h.target.x,.5,h.target.y);warning.scale.setScalar(h.radius+12);pulse.position.copy(warning.position);pulse.position.y=.49;pulse.scale.setScalar(h.radius+12);}
+   if(donut.visible){donut.position.set(h.target.x,.48,h.target.y);donut.scale.setScalar(h.radius+12);}
    if(lane.visible){const dx=h.target.x-h.origin.x,dz=h.target.y-h.origin.y;lane.position.set((h.origin.x+h.target.x)/2,.45,(h.origin.y+h.target.y)/2);lane.rotation.set(-Math.PI/2,0,-Math.atan2(dz,dx));lane.scale.set(Math.hypot(dx,dz),2*(h.radius+12),1);}
    if(orb.visible){orb.position.set(h.position.x,8,h.position.y);orb.scale.setScalar(h.radius);}
   });
  }
- return {update,dispose(){expeditionMarkers?.dispose();scene.remove(group);geo.dispose();cacheGeo.dispose();cacheMat.dispose();laneGeo.dispose();orbGeo.dispose();for(const mesh of [objective,hero,...variants,...hazards.flatMap(h=>[h.warning,h.lane,h.orb])])mesh.material.dispose();}};
+ return {update,dispose(){expeditionMarkers?.dispose();identityMarkers?.dispose();scene.remove(group);pulseGeo.dispose();donutGeo.dispose();geo.dispose();cacheGeo.dispose();cacheMat.dispose();laneGeo.dispose();orbGeo.dispose();for(const mesh of [objective,hero,...variants,...hazards.flatMap(h=>[h.warning,h.lane,h.orb,h.pulse,h.donut])])mesh.material.dispose();}};
 }
