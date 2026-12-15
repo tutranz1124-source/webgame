@@ -2,6 +2,7 @@ import {G21Encounters,G21_ENCOUNTER_CONFIG,type G21Hazard,type G21HazardEvent} f
 import {normalizeCampLoadout,type CampLoadout} from './bridgebound-camp.ts';
 import {CHECKPOINT_VERSION,saveRecord,saveInt,saveEnum,saveIds} from './bridgebound-checkpoint.ts';
 import {G23Identity,type G23Commit,type G23Choice,type G23Ultimate,type G23Event,type G23Legend} from './bridgebound-g23.ts';
+import {BossMechanics,type BossEvent} from './bridgebound-g38-boss.ts';
 import {IdleProgression,type IdleInput,type IdleEvent} from './bridgebound-idle.ts';
 import {G22Expedition,g22ModifierAt,type G22Event,type G22Modifier,type G22Purchase} from './bridgebound-g22.ts';
 import type {G21Loadout} from './bridgebound-g21-meta.ts';
@@ -211,7 +212,7 @@ export type BridgeboundActorView = Readonly<Omit<Actor,'attack'> & {
 export type BridgeboundEvent = Readonly<{
   runId:string; eventId:number; tick:number;
 } & (
-  G21Event | G21HazardEvent | G22Event | IdleEvent | G23Event |
+  G21Event | G21HazardEvent | G22Event | BossEvent | IdleEvent | G23Event |
   { kind:'eliteBreach'; actorId:number; species:'stoneback'; nextEligibleTick:number } |
   { kind:'siegeOrder'; orderId:number; cycle:number; slot:number; motif:SiegeMotif; preferredAnchor:number; nextOrderTick:number; actorId:number|null } |
   { kind:'ingress'; actorId:number; state:BridgeboundIngress|'aborted'; anchor:number|null } |
@@ -219,7 +220,7 @@ export type BridgeboundEvent = Readonly<{
   { kind:'attackStarted'; sourceId:number; attack:BridgeboundAttackView } |
   { kind:'contact'; attackId:number; windowId:0|1; hand:Hand; definitionId:Attack['definitionId'];
     sourceId:number; targetId:number; sourcePosition:Point; targetPosition:Point;
-    direction:Point; result:'miss'|'hit'|'fatal'; hpDamage:number; mitigatedDamage:number; guardMitigation:number; earthMitigation:number; recoveryBonus:number; counterBonus:number; counterOriginEventId:number|null; targetHp:number; element:BridgeboundElementId|null; g21DamageBonus?:number; g21ContractBonus?:number; g22DamageBonus?:number; g22ArmorMitigation?:number; idleDamageBonus?:number; idleArmorMitigation?:number; g23Ultimate?:true; g23DamageBonus?:number; g21BraceMitigation?:number; g21ArmorMitigation?:number; g21Art?:boolean; g21Evolution?:G21EvolutionId; g20Mastery?:G20MasteryCommitment; g20Curse?:G20CurseId; g20CurseDamageBonus?:number; g20Specialization?:WeaponSpecialization; g16?:Readonly<{reach:number;blessingMitigation:number;graceMitigation:number;furyBonus:number}> } |
+    direction:Point; result:'miss'|'hit'|'fatal'; hpDamage:number; mitigatedDamage:number; guardMitigation:number; earthMitigation:number; recoveryBonus:number; counterBonus:number; counterOriginEventId:number|null; targetHp:number; element:BridgeboundElementId|null; g21DamageBonus?:number; g21ContractBonus?:number; g22DamageBonus?:number; g22ArmorMitigation?:number; idleDamageBonus?:number; idleArmorMitigation?:number; g23Ultimate?:true; g23DamageBonus?:number; bossExposureBonus?:number; bossArmorMitigation?:number; g21BraceMitigation?:number; g21ArmorMitigation?:number; g21Art?:boolean; g21Evolution?:G21EvolutionId; g20Mastery?:G20MasteryCommitment; g20Curse?:G20CurseId; g20CurseDamageBonus?:number; g20Specialization?:WeaponSpecialization; g16?:Readonly<{reach:number;blessingMitigation:number;graceMitigation:number;furyBonus:number}> } |
   { kind:'attackInterrupted'; actorId:number; attackId:number; causedByEventId:number; untilTick:number } |
   { kind:'counterPrimed'; originEventId:number; expiresTick:number; cooldownUntil:number } |
   { kind:'counterConsumed'; originEventId:number; contactEventId:number; attackId:number; hpDamage:number } |
@@ -384,6 +385,7 @@ export class BridgeboundRun {
   private readonly expedition:G22Expedition|null;
   private readonly idle:IdleProgression|null;
   private readonly ultimate:G23Identity|null;
+  private readonly bosses:BossMechanics|null;
   private checkpointRestored=false;
   private idleRetreatPending=false;
   private readonly encounters:G21Encounters|null;
@@ -414,6 +416,7 @@ export class BridgeboundRun {
     if(endless&&(!idleProgression||camp===undefined)||checkpoint!==undefined&&!endless)throw new RangeError('Endless requires loot and camp');
     this.idle=idleProgression?new IdleProgression(R.player.hp,seed,camp,endless):null;
     this.ultimate=endless?new G23Identity('citadel',weaponId):null;
+    this.bosses=endless?new BossMechanics():null;
     if(camp!==undefined)this.hero.hp=this.maxHeroHp();
     this.encounters=contentProgression?new G21Encounters():null;
     if(!validPolicy(blessingPolicy))throw new RangeError('Invalid blessing policy');
@@ -649,6 +652,7 @@ export class BridgeboundRun {
       ...(this.content?{contentProgression:{...this.content.snapshot(this.tick,!this.paused&&!this.terminal,this.idle?4:1),hazards:this.encounters?.snapshot()??[]}}:{}),
       ...(this.expedition?{expedition:this.expedition.snapshot(this.tick,this.hero.position,!this.paused&&!this.terminal)}:{}),
       ...(this.idle?{idle:this.idle.snapshot(this.tick,this.availablePoints())}:{}),
+      ...(this.bosses?{bossMechanics:this.bosses.snapshot(this.tick)}:{}),
       ...(this.ultimate?{checkpointRestored:this.checkpointRestored,ultimate:this.ultimate.snapshot(this.tick,this.hero.position,this.bounds,!this.paused&&!this.terminal).ultimate,legend:this.ultimate.snapshot(this.tick,this.hero.position,this.bounds,!this.paused&&!this.terminal).legend,legendOffer:this.ultimate.snapshot(this.tick,this.hero.position,this.bounds,!this.paused&&!this.terminal).legendOffer}:{}),
       paused:this.paused, status:this.defeated?'defeat' as const:this.victorious?'victory' as const:'running' as const,
       ...(this.finaleProfile==='none'?{}:{finale:{profile:this.finaleProfile,eligibleTick:this.guardianEligibleTick(),actorId:this.guardianId,state:this.victorious?'cleared' as const:this.defeated?'failed' as const:this.guardianId!==null?'engaged' as const:'waiting' as const}}),
@@ -826,6 +830,7 @@ export class BridgeboundRun {
     a.state=state;a.stageTick=this.tick;this.emit({kind:'ingress',actorId:a.id,state,anchor:a.anchor});
   }
   private abort(a:Actor):void {
+    this.bosses?.remove(a.id);
     this.aborted++;this.emit({kind:'ingress',actorId:a.id,state:'aborted',anchor:a.anchor});
     this.actors=this.actors.filter(b=>b!==a);
     // Blocked ingress must not award a victory or permanently deadlock the finale.
@@ -888,7 +893,7 @@ export class BridgeboundRun {
     if(this.expedition){if(sourceId===0&&a.g21){a.g21=Object.freeze({...a.g21,edge:a.g21.edge+2*this.expedition.rank('edge'),firstBonus:a.g21.firstBonus+(a.g21.art?3*this.expedition.rank('art'):0)});}else if(source?.g22Modifier)a.g22DamageBonus=source.g22Modifier==='champion'?4:source.g22Modifier==='frenzied'?3:0;}
     if(this.ultimate&&sourceId===0){const u=this.ultimate.commit(this.tick,a.id,e=>this.emit(e));if(u)a.g23=u;}
     if(this.idle&&sourceId===0)a.idleBonus=Object.freeze({attack:this.idle.attackBonus(),art:this.idle.artBonus(),execute:this.idle.stat('execute'),boss:this.idle.stat('boss')});
-    else if(this.idle&&source?.idleStage)a.g22DamageBonus=(a.g22DamageBonus??0)+this.idle.enemyBonus(source.idleStage);
+    else if(this.idle&&source?.idleStage)a.g22DamageBonus=(a.g22DamageBonus??0)+this.idle.enemyBonus(source.idleStage)+(this.bosses?.attackBonus(source.id)??0);
     // A surviving guard receipt grants one faster commitment, not repeated speed on misses.
     // Lock both contact windows and the end tick before emitting attackStarted.
     if(this.counterStyle==='riposte'&&a.counterOriginEventId!==null&&a.counterOriginEventId!==this.counterTempoOrigin){
@@ -982,6 +987,7 @@ export class BridgeboundRun {
   }
   private advanceCrawler(a:Actor):void {
     const r=creatureRules(a),attack=a.attack;
+    if(this.bosses&&a.idleBoss)this.bosses.enter(a.id,a.idleStage??1,!!a.guardian,a.hp,creatureMaxHp(a),e=>this.emit(e));
     if(attack){
       const committed=rules(attack);
       if(this.tick===attack.startTick+committed.windup)this.resolve(a.id,attack,windows(attack,this.balance)[0]);
@@ -990,6 +996,7 @@ export class BridgeboundRun {
     }
     // Landing itself cannot attack: first eligible tick is strictly later.
     if(a.stageTick===this.tick||this.tick<a.staggerUntil||this.encounters?.warning(a.id))return;
+    if(this.bosses?.ready(a.id,this.tick,e=>this.emit(e)))return;
     const d=gap(a.position,this.hero.position);
     if(this.encounters&&a.g21Variant==='hexcaster'){
       const c=G21_ENCOUNTER_CONFIG;
@@ -999,7 +1006,9 @@ export class BridgeboundRun {
       const h=heading(a.position,this.hero.position),direction=d<c.hexMinRange?{x:-h.x,y:-h.y}:h;
       a.position=this.moveActor(a.id,a.position,direction,r.speed*STEP*.85,r.radius,a.flankSign);return;
     }
-    if(this.encounters&&a.guardian&&a.hp*2<=creatureMaxHp(a)&&d<=120&&this.encounters.cast(this.tick,a.id,'guardianPulse',a.position,this.hero.position,this.bounds,(this.activeCurse()==='glassPact'?25:0)+(this.content?.incomingPercent()??0),e=>this.emit(e)))return;
+    const bossHazard=this.bosses?.hazard(a.id);
+    if(this.encounters&&bossHazard&&d<=120&&this.encounters.cast(this.tick,a.id,bossHazard,a.position,this.hero.position,this.bounds,(this.activeCurse()==='glassPact'?25:0)+(this.content?.incomingPercent()??0),e=>this.emit(e),Math.min(36,Math.floor((this.idle?.enemyBonus(a.idleStage??1)??0)*.3)))){this.bosses?.cast(a.id);return;}
+    if(!this.bosses&&this.encounters&&a.guardian&&a.hp*2<=creatureMaxHp(a)&&d<=120&&this.encounters.cast(this.tick,a.id,'guardianPulse',a.position,this.hero.position,this.bounds,(this.activeCurse()==='glassPact'?25:0)+(this.content?.incomingPercent()??0),e=>this.emit(e)))return;
     if(d<=r.reach){
       if(this.coordinationActive()&&this.attackGrant!==a.id)return;
       const readySince=a.readySince??this.tick;
@@ -1023,6 +1032,7 @@ export class BridgeboundRun {
     const victim=this.actors.find(b=>b.id===actorId&&b.state==='active');
     if(!victim)return;
     const xp=this.idle?this.idle.xpReward(creatureRules(victim).xp,victim.idleStage??this.idle.currentStage()):creatureRules(victim).xp;
+    this.bosses?.remove(actorId);
     this.actors=this.actors.filter(b=>b.id!==actorId);
     this.encounters?.removeSource(actorId,e=>this.emit(e));
     this.kills++;this.xp+=xp;
@@ -1149,7 +1159,9 @@ export class BridgeboundRun {
     const g22DamageBonus=hit?(a.g22DamageBonus??0):0;
     const idleDamageBonus=hit&&sourceId===0&&a.idleBonus&&w.windowId===0?a.idleBonus.attack+(a.g21?.art?a.idleBonus.art:0)+(target&&'species' in target?(target.hp*2<=creatureMaxHp(target)?a.idleBonus.execute:0)+(target.idleBoss?a.idleBonus.boss:0):0):0;
     const g23DamageBonus=hit&&sourceId===0&&a.g23?(w.windowId===0?a.g23.bonus:w.windowId===1?a.g23.second:0):0;
-    const rawDamage=w.damage+curseDamageBonus+g21DamageBonus+g21ContractBonus+g22DamageBonus+idleDamageBonus+g23DamageBonus;
+    const rawBase=w.damage+curseDamageBonus+g21DamageBonus+g21ContractBonus+g22DamageBonus+idleDamageBonus+g23DamageBonus;
+    const bossExposureBonus=hit&&sourceId===0?(this.bosses?.exposedBonus(a.targetId,this.tick,rawBase)??0):0;
+    const rawDamage=rawBase+bossExposureBonus;
     const legacyGuard=hit&&a.targetId===0&&this.guarding?Math.min(rawDamage-1,this.weaponProgression==='skillTrial'?this.trialGuard:this.balance.guardMitigation):0;
     const g21BraceMitigation=hit&&a.targetId===0?(this.content?.brace(this.tick,rawDamage-legacyGuard-1,2*(this.expedition?.rank('ward')??0)+(this.idle?.braceBonus()??0))??0):0;
     const guardMitigation=legacyGuard+g21BraceMitigation;
@@ -1159,7 +1171,8 @@ export class BridgeboundRun {
     const g22ArmorMitigation=hit&&sourceId===0&&target&&'species' in target&&target.g22Modifier==='armored'?Math.min(2,Math.max(0,rawDamage-g21ArmorMitigation-1)):0;
     const legacyMitigation=guardMitigation+earthMitigation+blessingMitigation+graceMitigation+g21ArmorMitigation+g22ArmorMitigation;
     const idleArmorMitigation=hit&&a.targetId===0?Math.min(this.idle?.armor()??0,Math.max(0,rawDamage-legacyMitigation-1)):0;
-    const mitigatedDamage=legacyMitigation+idleArmorMitigation;
+    const bossArmorMitigation=hit&&sourceId===0?Math.min(Math.max(0,rawDamage-legacyMitigation-1),this.bosses?.armor(a.targetId,this.tick,rawDamage)??0):0;
+    const mitigatedDamage=legacyMitigation+idleArmorMitigation+bossArmorMitigation;
     if(legacyGuard){this.guardUntil=0;this.guarding=false;}
     if(earthMitigation)this.wardUntil=0;
     const recoveryBonus=hit&&sourceId===0&&this.actors.some(b=>b.id===a.targetId&&b.species==='stoneback'&&b.attack&&this.tick<attackEnd(b.attack,this.balance)&&attackView(b.attack,this.tick,this.balance).phase==='recovery')?BRIDGEBOUND_ELITE.recoveryBonus:0;
@@ -1173,8 +1186,9 @@ export class BridgeboundRun {
     const result=damage===0?'miss':target?.hp===0?'fatal':'hit';
     this.emit({kind:'contact',attackId:a.id,windowId:w.windowId,hand:w.hand,definitionId:a.definitionId,sourceId,
       targetId:a.targetId,sourcePosition:copy(p),targetPosition:copy(q),direction:h,
-      result,hpDamage:damage,mitigatedDamage,guardMitigation,earthMitigation,recoveryBonus,counterBonus,counterOriginEventId:counterEligible?a.counterOriginEventId:null,targetHp:target?.hp??0,element:a.element,...(this.ultimate?{g23DamageBonus,...(a.g23?{g23Ultimate:true as const}:{})}:{}),...(this.idle?{idleDamageBonus,idleArmorMitigation}:{}),...(this.expedition?{g22DamageBonus,g22ArmorMitigation}:{}),...(this.content?{g21DamageBonus,g21ContractBonus,g21BraceMitigation,g21ArmorMitigation,...(a.g21?.art?{g21Art:true}:{}),...(a.g21?.evolution?{g21Evolution:a.g21.evolution}:{})}:{}),...(a.g20Mastery?{g20Mastery:a.g20Mastery}:{}),...(a.g20Specialization?{g20Specialization:a.g20Specialization}:{}),...(a.g20Curse?{g20Curse:a.g20Curse,g20CurseDamageBonus:curseDamageBonus}:{}),...(this.g16===null?{}:{g16:{reach:r.reach,blessingMitigation,graceMitigation,furyBonus}})});
+      result,hpDamage:damage,mitigatedDamage,guardMitigation,earthMitigation,recoveryBonus,counterBonus,counterOriginEventId:counterEligible?a.counterOriginEventId:null,targetHp:target?.hp??0,element:a.element,...(this.ultimate?{g23DamageBonus,...(a.g23?{g23Ultimate:true as const}:{})}:{}),...(this.bosses?{bossExposureBonus,bossArmorMitigation}:{}),...(this.idle?{idleDamageBonus,idleArmorMitigation}:{}),...(this.expedition?{g22DamageBonus,g22ArmorMitigation}:{}),...(this.content?{g21DamageBonus,g21ContractBonus,g21BraceMitigation,g21ArmorMitigation,...(a.g21?.art?{g21Art:true}:{}),...(a.g21?.evolution?{g21Evolution:a.g21.evolution}:{})}:{}),...(a.g20Mastery?{g20Mastery:a.g20Mastery}:{}),...(a.g20Specialization?{g20Specialization:a.g20Specialization}:{}),...(a.g20Curse?{g20Curse:a.g20Curse,g20CurseDamageBonus:curseDamageBonus}:{}),...(this.g16===null?{}:{g16:{reach:r.reach,blessingMitigation,graceMitigation,furyBonus}})});
     const contactEventId=this.nextEvent-1;
+    if(sourceId===0&&damage>0&&target&&target.hp>0)this.bosses?.contact(a.targetId,a.id,!!a.g23,this.tick);
     if(this.ultimate&&sourceId===0&&damage>0)this.ultimate.contact(a.id,this.hero.position,this.bounds,!!a.g23);
     if(this.combatEvolution){
       if(sourceId===0&&result!=='miss')this.chargeMastery(a,result);
