@@ -16,6 +16,7 @@ try{
  const read=()=>page.evaluate(()=>JSON.parse(document.querySelector('#telemetry').textContent));
  const wait=(predicate,arg,timeout=90000)=>page.waitForFunction(predicate,arg,{timeout});
  await wait(()=>{try{return JSON.parse(document.querySelector('#telemetry').textContent).idle?.endless===true;}catch{return false;}});
+ assert.ok(await page.locator('#management-panel').isHidden());await page.locator('#management-toggle').click();assert.ok(await page.locator('#management-panel').isVisible());
  await page.locator('#loot-panel > summary').click();await page.locator('#loot-craft-slot').selectOption('weapon');await page.locator('#loot-craft').click();
  await wait(()=>JSON.parse(document.querySelector('#telemetry').textContent).idle.loot.items.some(i=>i.slot==='weapon'&&i.equipped));
  await page.locator('#loot-panel > summary').click();
@@ -42,7 +43,7 @@ try{
  catch(e){console.error('G30_RESUME_FAILURE',await page.evaluate(()=>({status:document.querySelector('#checkpoint-status')?.textContent,stats:document.querySelector('#stats')?.textContent,telemetry:document.querySelector('#telemetry')?.textContent?.slice(0,1000)})));await page.screenshot({path:'g18-polish-evidence/endless-resume-failure.png'});throw e;}
  const n=await read();assert.equal(n.runId,saved.runId);assert.ok(n.xp>=saved.xp);assert.equal(n.idle.maxStage,200);assert.equal(n.idle.skillPolicy,'survival');assert.equal(n.idle.adaptiveFarm,true);assert.equal(n.idle.bounties.active,'hunt');assert.equal(n.idle.loot.gearPolicy,'assault');assert.ok(n.idle.loot.items.some(i=>i.locked));assert.ok(n.idle.loot.items.some(i=>i.slot==='weapon'));assert.ok(n.tick>=saved.tick);
  await wait(t=>JSON.parse(document.querySelector('#telemetry').textContent).tick>t+120,n.tick);
- assert.ok(await page.locator('#ultimate-panel').isVisible());assert.ok(await page.locator('#expedition-quick').isVisible());assert.ok(await page.locator('#progression-details').isHidden());await page.locator('#progression-toggle').click();assert.ok(await page.locator('#progression-details').isVisible());await page.locator('#progression-toggle').click();assert.ok(await page.locator('#progression-details').isHidden());await page.screenshot({path:'g18-polish-evidence/endless-resume.png'});
+ assert.ok(await page.locator('#ultimate-panel').isVisible());assert.ok(await page.locator('#management-panel').isHidden());assert.ok(await page.locator('#expedition-quick').isVisible());assert.ok(await page.locator('#progression-details').isHidden());await page.locator('#progression-toggle').click();assert.ok(await page.locator('#progression-details').isVisible());await page.locator('#progression-toggle').click();assert.ok(await page.locator('#progression-details').isHidden());await page.screenshot({path:'g18-polish-evidence/endless-resume.png'});
  // Fixture derived from the saved expedition: start a real Stage 5 gate, without faking boss actors or damage.
  await page.locator('#pause').click();const fresh=await page.evaluate(()=>JSON.parse(localStorage.getItem('bridgebound.endless.checkpoint.v1')));
  const bossPage=await browser.newPage({viewport:{width:1200,height:820}});bossPage.on('pageerror',e=>errors.push(String(e)));
