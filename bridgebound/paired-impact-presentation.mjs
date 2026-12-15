@@ -34,6 +34,7 @@ export function createPairedImpactPresentation(THREE,scene,{reduced=false}={}){
    if(victories.length!==1||v.actorId!==s.finale.actorId||!cause||cause.eventId>=v.eventId||cause.result!=='fatal'||cause.targetHp!==0||!(cause.hpDamage>0)||(cause.targetId??cause.actorId)!==v.actorId)throw Error('Invalid paired impact victory join');
    state={runId:s.runId,tick:s.tick,cursor,pairs:[]};suppressed.clear();elemental.clear();clear();return;
   }
+  if(!state&&s.checkpointRestored===true&&s.tick>0&&s.status==='running'&&s.creatures.length===0&&events.length===0)state={runId:s.runId,tick:s.tick-1,cursor:0,pairs:[]};
   const n=advanceBridgeboundImpactPairs(state,s,events);
   if(!n||n.gap)throw Error('Invalid paired impact receipt stream');
   // B14 omits valid G16 mitigation contacts. Supplement only the
