@@ -9,7 +9,7 @@ function classify(e,variant){
  if(!variant&&(e.definitionId!=='gauntletStraight'||![0,1].includes(e.windowId)))return null;
  return {style:variant??'gauntlet',eventId:e.eventId,attackId:e.attackId,windowId:e.windowId,targetId:e.targetId,tick:e.tick,x:e.targetPosition.x,z:e.targetPosition.y,yaw:Math.atan2(e.direction.x,e.direction.y)};
 }
-export function createReforgedImpacts(T,scene,{reduced=false,deferDraw=false}={}){
+export function createReforgedImpacts(T,scene,{reduced=false,deferDraw=false,identity=false}={}){
  const root=new T.Group();root.name='g18-d-receipt-vfx';root.visible=false;scene.add(root);
  const ringGeometry=new T.RingGeometry(2.5,3.2,24,1,-.9,1.8),sparkGeometry=new T.OctahedronGeometry(.48,0);
  const sparkMaterial=new T.MeshBasicMaterial({color:0xffffff,depthWrite:false});
@@ -27,6 +27,7 @@ export function createReforgedImpacts(T,scene,{reduced=false,deferDraw=false}={}
   momentum:{color:0xffb544,spread:1.9,extent:1.6},bladeDance:{color:0x74e8ff,spread:1.8,extent:1.45},
   predatorFrenzy:{color:0xff526b,spread:1.1,extent:1.45},emberFusion:{color:0xff783c,spread:1.2,extent:1.2},
   ultimate:{color:0xffefab,spread:3,extent:2.6},
+  earthshatter:{color:0xffa34d,spread:3.3,extent:3.0},astralSever:{color:0x99dfff,spread:1.45,extent:2.8,reverse:true},nightfall:{color:0xc08aff,spread:2.2,extent:2.7},
   titanStrike:{color:0xffd56c,spread:2,extent:1.85},crosswind:{color:0xa4f5ff,spread:1.8,extent:1.6,reverse:true},bloodHunt:{color:0xc653e6,spread:1.2,extent:1.6},
   titanBrawler:{color:0xffdf91,spread:2.4,extent:2.1},flameMonk:{color:0xff6327,spread:2.1,extent:1.85},counterGuardian:{color:0xe9c974,spread:1.4,extent:1.7},
   bladeDancer:{color:0x9de9ff,spread:2.2,extent:1.9,reverse:true},stormAssassin:{color:0x7eacff,spread:1.6,extent:1.9},bloodSwordsman:{color:0xe44567,spread:1.7,extent:1.75,reverse:true},
@@ -65,7 +66,7 @@ export function createReforgedImpacts(T,scene,{reduced=false,deferDraw=false}={}
   const hadRows=rows.length>0;
   while(rows.length&&tick-rows[0].tick>=LIFE)rows.shift();
   for(const e of events){
-   const variant=evolvedContactVariant(s,e,events),q=classify(e,variant);
+   const variant=evolvedContactVariant(s,e,events,identity),q=classify(e,variant);
    if(q){if(variant)q.style=variant;rows.push(q);accepted++;}
   }
   if(rows.length>CAP)rows.splice(0,rows.length-CAP);
