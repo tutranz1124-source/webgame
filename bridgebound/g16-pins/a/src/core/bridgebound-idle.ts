@@ -128,7 +128,7 @@ export class IdleProgression{
    this.push=false;this.farmStage=input.farmStage===this.stage?null:input.farmStage;
   }
   if(this.endless&&input.skillPolicy&&skillPolicies.includes(input.skillPolicy))this.skillPolicy=input.skillPolicy;
-  if(prior!==this.farmStage||priorPush!==this.push||priorPolicy!==this.skillPolicy)emit({kind:'idlePolicy',farmStage:this.farmStage,skillPolicy:this.skillPolicy,push:this.push});
+  if(this.endless&&(prior!==this.farmStage||priorPush!==this.push||priorPolicy!==this.skillPolicy))emit({kind:'idlePolicy',farmStage:this.farmStage,skillPolicy:this.skillPolicy,push:this.push});
   if(typeof input.autoCast==='boolean')this.autoCast=input.autoCast;
   if(typeof input.autoDraft==='boolean')this.autoDraft=input.autoDraft;
   if(input.preset==='manual'||Object.hasOwn(order,input.preset??''))this.preset=input.preset!;
