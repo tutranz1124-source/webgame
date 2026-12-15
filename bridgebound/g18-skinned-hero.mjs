@@ -56,6 +56,7 @@ export function createSkinnedHeroDecorator({cache,createDriver,normalize,createF
     group.position.copy(fallback.root.position);group.quaternion.copy(fallback.root.quaternion);
     const animateTerminal=s.status==='defeat'&&wasActive&&typeof driver.sampleTerminal==='function';
     const result=driver.step({snapshot:s,pose:fallback.poseRows()[0]?.frame??null,reaction,frame,facing:{x:Math.sin(fallback.root.rotation.y),y:Math.cos(fallback.root.rotation.y)},animateTerminal});
+    art?.updateIdentity?.(s);
     if(trails){
      const attack=show?s.player.attack:null;
      trails.update(s,attack&&{weaponId:s.weaponId,attackId:attack.id,windowId:attack.windowId,phase:attack.phase,hand:attack.windows.find(w=>w.windowId===attack.windowId)?.hand});
