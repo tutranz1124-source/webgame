@@ -56,9 +56,9 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
  if(!weapons.includes(weaponId))throw RangeError('Unknown starter art');
  // Normalize in actor-local space; reject transformed parents instead of silently mixing spaces.
  if(root.parent)throw Error('Decorate detached Knight clone before attaching to actor');
- const owned=[],generated=[],restore=[],originalScale=root.scale.clone(),originalPosition=root.position.clone();let disposed=false;
+ const owned=[],generated=[],ornaments=[],restore=[],originalScale=root.scale.clone(),originalPosition=root.position.clone();let disposed=false;
  const own=x=>(owned.push(x),x);
- function dispose(){if(disposed)return;disposed=true;for(const g of generated)g.removeFromParent();for(const undo of restore.reverse())undo();root.scale.copy(originalScale);root.position.copy(originalPosition);for(const o of owned.reverse())o.dispose();}
+ function dispose(){if(disposed)return;disposed=true;for(const g of [...generated,...ornaments])g.removeFromParent();for(const undo of restore.reverse())undo();root.scale.copy(originalScale);root.position.copy(originalPosition);for(const o of owned.reverse())o.dispose();}
  try{
   const left=socket(root,'handslot.l'),right=socket(root,'handslot.r');
   const sourceL=root.getObjectByName('1H_Sword_Offhand'),sourceR=root.getObjectByName('1H_Sword');
@@ -128,10 +128,28 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
     for(let k=-1;k<=1;k++)blade(g,k*L*.095,L*.15,0,L*.055,L*(k===0?.36:.30),L*.045,edge,k*L*.018);
    }
    batchSocket(g);
+   // Lease-owned, socket-local evolution ornaments. Hidden until an evolution
+   // is earned; fixed allocation, never touch rig transforms or contact geometry.
+   const ornament=new THREE.Group();ornament.name='evolution-ornament-'+i;ornament.quaternion.copy(g.quaternion);slot.add(ornament);ornaments.push(ornament);ornament.visible=false;
+   const y=weaponId==='dualBlades'?L*.17:L*.18;
+   const forms=Array.from({length:3},(_,variant)=>{
+    const shape=new THREE.Group();ornament.add(shape);shape.visible=false;
+    if(variant===0){
+     for(const side of [-1,1]){const m=mesh(shape,new THREE.ConeGeometry(L*.065,L*.22,4),brass,side*L*.15,y,0);m.rotation.z=side*-.6;}
+    }else if(variant===1){
+     const m=mesh(shape,new THREE.TorusGeometry(L*.14,L*.021,5,16),accent,0,y,0);m.rotation.x=Math.PI/2;
+     mesh(shape,new THREE.OctahedronGeometry(L*.052),edge,0,y+L*.12,0);
+    }else{
+     for(const side of [-1,1]){const m=box(shape,L*.065,L*.22,L*.12,accent,side*L*.14,y,0);m.rotation.z=side*.25;}
+    }
+    return shape;
+   });
+   ornament.userData.forms=forms;
   }
   const baseColors=[metal,edge,brass,dark,accent].map(m=>m.color.clone());
   const rarityColors=[0x9daab0,0x78b889,0x548fcc,0xaa82d9,0xe6b85c,0xe66b77];
   const evolutionColors={titanBrawler:0xffd88b,flameMonk:0xff692b,counterGuardian:0xf2dfb3,bladeDancer:0x82dcff,stormAssassin:0x789dff,bloodSwordsman:0xe54969,apexPredator:0xffa054,venomReaper:0x8be069,shadowBeast:0xbb8afa};
+  const evolutionForms={titanBrawler:0,flameMonk:1,counterGuardian:2,bladeDancer:2,stormAssassin:1,bloodSwordsman:0,apexPredator:0,venomReaper:1,shadowBeast:2};
   let identityKey='',identity=null;
   function updateIdentity(s){
    const loot=s.idle?.endless?s.idle.loot:null,gear=loot?.items.find(i=>i.slot==='weapon'&&i.equipped),evolution=loot?s.contentProgression?.evolution?.id:null,primed=!!loot&&s.ultimate?.primedUntil>s.tick;
@@ -140,7 +158,8 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
    if(gear){const hue=rarityColors[gear.rarity]??rarityColors[0];edge.color.lerp(new THREE.Color(hue),.72);metal.color.lerp(new THREE.Color(hue),.27);brass.color.lerp(new THREE.Color(hue),.28);}
    if(evolution&&evolutionColors[evolution])accent.color.setHex(evolutionColors[evolution]);
    edge.emissive.setHex(primed?0xffdba0:0x000000);edge.emissiveIntensity=primed?.65:0;
-   identity=loot?{rarity:gear?.rarity??null,evolution:evolution??null,primed}:null;
+   const form=evolutionForms[evolution];for(const g of ornaments){g.visible=form!==undefined;g.userData.forms.forEach((m,i)=>m.visible=i===form);}
+   identity=loot?{rarity:gear?.rarity??null,evolution:evolution??null,primed,ornament:form??null}:null;
   }
   return Object.freeze({weaponId,root,dispose,updateIdentity,diagnostics:()=>({bodyHeight:height,sourceHeight,scale:height/sourceHeight,sourceSockets:['handslot.l','handslot.r'],authoredWeaponMeshes,weaponMeshes:generated.reduce((n,g)=>n+g.children.length,0),packedBatches,weaponGeometryBytes:generated.reduce((n,g)=>n+g.children.reduce((bytes,m)=>bytes+geometryBytes(m.geometry),0),0),identity,stockPropsHidden:props.every(p=>!root.getObjectByName(p).visible),disposed})});
  }catch(e){dispose();throw e;}
