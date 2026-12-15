@@ -1,8 +1,8 @@
 // Bounded deterministic ranged encounters. Independent of melee animation contracts.
 import type {Vec,BattlefieldBounds} from './feasibility.ts';
 type Point=Readonly<Vec>;
-export type G21HazardKind='hexBolt'|'guardianPulse';
-export type G21Hazard=Readonly<{id:number;sourceId:number;kind:G21HazardKind;origin:Point;target:Point;position:Point;startTick:number;releaseTick:number;expiresTick:number;radius:number;damage:number;phase:'warning'|'flight'}>;
+export type G21HazardKind='hexBolt'|'guardianPulse'|'guardianRing';
+export type G21Hazard=Readonly<{id:number;sourceId:number;kind:G21HazardKind;origin:Point;target:Point;position:Point;startTick:number;releaseTick:number;expiresTick:number;radius:number;innerRadius?:number;damage:number;phase:'warning'|'flight'}>;
 export type G21HazardEvent=
  | {kind:'g21HazardStarted'|'g21HazardReleased';hazard:G21Hazard}
  | {kind:'g21HazardEnded';hazardId:number;sourceId:number;hazardKind:G21HazardKind;reason:'hit'|'miss'|'cancelled'}
@@ -31,12 +31,12 @@ export class G21Encounters{
   this.hazards=this.hazards.filter(x=>x.id!==h.id);
   emit({kind:'g21HazardEnded',hazardId:h.id,sourceId:h.sourceId,hazardKind:h.kind,reason});
  }
- cast(tick:number,sourceId:number,kind:G21HazardKind,origin:Point,player:Point,bounds:BattlefieldBounds,damagePercent:number,emit:(e:G21HazardEvent)=>void):boolean{
+ cast(tick:number,sourceId:number,kind:G21HazardKind,origin:Point,player:Point,bounds:BattlefieldBounds,damagePercent:number,emit:(e:G21HazardEvent)=>void,bonusDamage=0):boolean{
   const c=G21_ENCOUNTER_CONFIG;
   if(this.hazards.length>=c.maxHazards||tick<this.nextCastTick||tick<(this.cooldown.get(sourceId)??0)||this.hazards.some(h=>h.sourceId===sourceId))return false;
   const d=distance(origin,player);
   if(kind==='hexBolt'&&(d>c.hexRange||d<c.hexMinRange))return false;
-  const releaseTick=tick+(kind==='hexBolt'?c.hexWindup:c.pulseWindup);
+  const releaseTick=tick+(kind==='hexBolt'?c.hexWindup:kind==='guardianRing'?84:c.pulseWindup);
   // Fixed ray extends beyond the original aim point; collision is swept each tick.
   let target=point(player);
   if(kind==='hexBolt'){
@@ -46,8 +46,9 @@ export class G21Encounters{
    const length=Math.max(0,Math.min(c.hexRange,limitX,limitY));
    target={x:origin.x+dx*length,y:origin.y+dy*length};
   }
-  const raw=kind==='hexBolt'?c.hexDamage:c.pulseDamage;
-  const h:G21Hazard={id:this.nextId++,sourceId,kind,origin:point(origin),target,position:point(origin),startTick:tick,releaseTick,expiresTick:releaseTick+(kind==='hexBolt'?c.hexFlight:0),radius:kind==='hexBolt'?c.hexRadius:c.pulseRadius,damage:raw+Math.floor(raw*damagePercent/100),phase:'warning'};
+  if(kind==='guardianRing')target=point(origin);
+  const raw=(kind==='hexBolt'?c.hexDamage:kind==='guardianRing'?22:c.pulseDamage)+bonusDamage;
+  const h:G21Hazard={id:this.nextId++,sourceId,kind,origin:point(origin),target,position:point(origin),startTick:tick,releaseTick,expiresTick:releaseTick+(kind==='hexBolt'?c.hexFlight:0),radius:kind==='hexBolt'?c.hexRadius:kind==='guardianRing'?68:c.pulseRadius,...(kind==='guardianRing'?{innerRadius:30}:{}),damage:raw+Math.floor(raw*damagePercent/100),phase:'warning'};
   this.cooldown.set(sourceId,tick+(kind==='hexBolt'?c.hexCooldown:c.pulseCooldown));
   this.nextCastTick=tick+60;this.hazards.push(h);emit({kind:'g21HazardStarted',hazard:h});return true;
  }
@@ -60,8 +61,8 @@ export class G21Encounters{
     if(tick<h.releaseTick)continue;
     h={...h,phase:'flight'};this.hazards=this.hazards.map(x=>x.id===h.id?h:x);
     emit({kind:'g21HazardReleased',hazard:h});
-    if(h.kind==='guardianPulse'){
-     const landed=distance(player,h.target)<=h.radius+playerRadius;
+    if(h.kind!=='hexBolt'){
+     const d=distance(player,h.target),landed=d<=h.radius+playerRadius&&(!h.innerRadius||d+playerRadius>=h.innerRadius);
      this.end(h,landed?'hit':'miss',emit);if(landed&&hit(h))return;continue;
     }
    }
