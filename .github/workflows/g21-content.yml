@@ -1,11 +1,12 @@
 name: G21 content progression validation (no deployment)
 on:
   push:
-    branches: [dev/g21-content-progression, dev/g21-weapon-evolution, dev/g21-encounters, dev/g21-meta-progression, dev/g22-expedition-content, dev/g23-world-identity, dev/g26-g29-idle-loot]
+    branches: [dev/g21-content-progression, dev/g21-weapon-evolution, dev/g21-encounters, dev/g21-meta-progression, dev/g22-expedition-content, dev/g23-world-identity, dev/g26-g29-idle-loot, dev/g30-g33-endless-save]
     paths:
       - 'bridgebound/**'
       - 'scripts/g18-user-feel-browser.mjs'
       - 'scripts/g23-idle-browser.mjs'
+      - 'scripts/g30-checkpoint-browser.mjs'
       - '.github/workflows/g21-content.yml'
   workflow_dispatch:
 permissions:
@@ -46,7 +47,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - name: G20 compatibility and G21 progression/host regressions
-        run: node --experimental-strip-types --test bridgebound/g18-impact-vfx.test.mjs bridgebound/g18-render-scale.test.mjs bridgebound/combat-audio.test.mjs bridgebound/g18-local-impact-bank.test.mjs bridgebound/g19-damage-readout.test.mjs bridgebound/g20-knight-runtime.test.mjs bridgebound/g20-combat-runtime.test.mjs bridgebound/g20-recovery.test.mjs bridgebound/g21-content.test.mjs bridgebound/g21-evolution.test.mjs bridgebound/g21-encounters.test.mjs bridgebound/g21-meta.test.mjs bridgebound/g22-expedition.test.mjs bridgebound/g23-idle.test.mjs bridgebound/g26-loot-camp.test.mjs
+        run: node --experimental-strip-types --test bridgebound/g18-impact-vfx.test.mjs bridgebound/g18-render-scale.test.mjs bridgebound/combat-audio.test.mjs bridgebound/g18-local-impact-bank.test.mjs bridgebound/g19-damage-readout.test.mjs bridgebound/g20-knight-runtime.test.mjs bridgebound/g20-combat-runtime.test.mjs bridgebound/g20-recovery.test.mjs bridgebound/g21-content.test.mjs bridgebound/g21-evolution.test.mjs bridgebound/g21-encounters.test.mjs bridgebound/g21-meta.test.mjs bridgebound/g22-expedition.test.mjs bridgebound/g23-idle.test.mjs bridgebound/g26-loot-camp.test.mjs bridgebound/g30-endless.test.mjs
       - run: node --experimental-strip-types scripts/g18-user-feel-core.mjs
       - id: candidate_build
         run: npx vite build --config vite.g18.config.mjs
@@ -55,6 +56,8 @@ jobs:
         run: |
           npx playwright install chromium
           node --input-type=module -e "import {chromium} from 'playwright'; const b=await chromium.launch({headless:true}); await b.close()" || (npx playwright install --with-deps chromium && node --input-type=module -e "import {chromium} from 'playwright'; const b=await chromium.launch({headless:true}); await b.close()")
+      - name: G30 checkpoint resume browser smoke
+        run: node scripts/g30-checkpoint-browser.mjs
       - name: G20 browser compatibility
         run: node scripts/g18-user-feel-browser.mjs --g20
       - name: G21 browser progression, touch and restart

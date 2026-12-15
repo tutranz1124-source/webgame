@@ -4,17 +4,21 @@ const set=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
 export function createIdleView(document,send){
  const by=id=>document.getElementById(id),root=by('idle-panel'),workshop=by('idle-workshop'),skills=by('idle-skills'),preset=by('idle-preset'),push=by('idle-push'),cast=by('idle-auto-cast'),draft=by('idle-auto-draft');
  const shopButtons=new Map(),skillButtons=new Map(),branches=new Map();let notice=null;
+ const farm=by('idle-farm-stage'),skillPolicy=by('idle-skill-policy');let farmMax=0;
+ farm.onchange=()=>send({farmStage:Number(farm.value)});skillPolicy.onchange=()=>send({skillPolicy:skillPolicy.value});
  function button(parent,collection,id,key){
   let b=collection.get(id);if(!b){b=document.createElement('button');b.type='button';b.dataset[key]=id;b.onclick=()=>send({[key]:id});parent.append(b);collection.set(id,b);}return b;
  }
  preset.onchange=()=>send({preset:preset.value});push.onchange=()=>send({push:push.checked});cast.onchange=()=>send({autoCast:cast.checked});draft.onchange=()=>send({autoDraft:draft.checked});
  function update(s,interactive){
   const x=s?.idle;root.hidden=!x;if(!x)return;
-  set(by('idle-stage'),'Stage '+x.stage+' · '+(x.boss?'Boss gate':'Skirmish')+' · '+x.progress+'/'+x.quota+' kills');
+  set(by('idle-stage'),'Stage '+x.stage+(x.endless?'/'+x.maxStage:'')+' · '+(x.boss?'Boss gate':'Skirmish')+' · '+x.progress+'/'+x.quota+' kills');
   set(by('idle-resources'),'Lv. '+x.level+' · '+s.xp+(x.nextXp===null?' XP':' / '+x.nextXp+' XP')+' · '+x.gold+' Gold · '+x.availablePoints+' SP');
   set(by('idle-notice'),notice&&notice.runId===s.runId&&s.tick<=notice.until?notice.text:'');
+  by('idle-farm-controls').hidden=!x.endless;
+  if(x.endless){if(farmMax!==x.stage){farmMax=x.stage;farm.replaceChildren();for(let n=1;n<=x.stage;n++){const o=document.createElement('option');o.value=String(n);o.textContent='Stage '+n+(n===x.stage?' (frontier)':'');farm.append(o);}}farm.value=String(x.farmStage??x.stage);farm.disabled=!interactive;skillPolicy.value=x.skillPolicy;skillPolicy.disabled=!interactive;}
   const progress=by('idle-progress');progress.max=x.quota;progress.value=x.progress;
-  set(by('idle-status'),x.retryTick>s.tick?'Recovering / farming · retry in '+Math.ceil((x.retryTick-s.tick)/60)+'s':x.bossDue?'Boss challenge ready':x.push?'Auto push enabled':'Farming current stage');
+  set(by('idle-status'),x.retryTick>s.tick?'Recovering / farming · retry in '+Math.ceil((x.retryTick-s.tick)/60)+'s':x.bossDue?'Boss challenge ready':x.push?'Auto push enabled':'Farming stage '+(x.farmStage??x.stage)+' · frontier '+x.stage);
   preset.value=x.preset;push.checked=x.push;cast.checked=x.autoCast;draft.checked=x.autoDraft;
   for(const control of [preset,push,cast,draft])control.disabled=!interactive;
   for(const item of x.workshop){
