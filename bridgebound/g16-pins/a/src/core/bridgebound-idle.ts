@@ -1,5 +1,6 @@
 // G23–25 opt-in incremental expedition. All currencies and choices are run-local.
 import {saveRecord,saveInt,saveBool,saveEnum,saveRanks,ENDLESS_MAX_STAGE} from './bridgebound-checkpoint.ts';
+import {ExpeditionBounties,type BountyChoice,type BountyEvent} from './bridgebound-bounties.ts';
 import {IdleLoot,type LootCommand,type LootEvent} from './bridgebound-loot.ts';
 import {normalizeCampLoadout,type CampLoadout} from './bridgebound-camp.ts';
 export const IDLE_CONFIG=Object.freeze({maxStage:50,maxLevel:200,healPercent:25,retreatTicks:1200,workshopCap:40,skillCap:3,autoBuyInterval:60});
@@ -56,8 +57,9 @@ export type IdleSkillId=keyof typeof IDLE_SKILLS;
 export type IdlePreset='manual'|'balanced'|'attack'|'survival';
 export type IdleSkillPolicy='manual'|'combat'|'survival'|'economy';
 const skillPolicies=['manual','combat','survival','economy'] as const;
-export type IdleInput=Readonly<{runId:string;farmStage?:number;skillPolicy?:IdleSkillPolicy;buy?:WorkshopId;skill?:IdleSkillId;preset?:IdlePreset;push?:boolean;autoCast?:boolean;autoDraft?:boolean;loot?:LootCommand}>;
-export type IdleEvent=LootEvent
+export type IdleInput=Readonly<{runId:string;adaptiveFarm?:boolean;bounty?:BountyChoice;farmStage?:number;skillPolicy?:IdleSkillPolicy;buy?:WorkshopId;skill?:IdleSkillId;preset?:IdlePreset;push?:boolean;autoCast?:boolean;autoDraft?:boolean;loot?:LootCommand}>;
+export type IdleEvent=LootEvent | BountyEvent
+ | {kind:'idleAdaptive';state:'farming'|'retrying'|'cancelled';stage:number;until:number}
  | {kind:'idleLevelUp';level:number;maxHp:number;requestedHeal:number;actualHeal:number;skillPoints:number}
  | {kind:'idleGold';amount:number;balance:number;actorId:number}
  | {kind:'idleWorkshop';item:WorkshopId;rank:number;cost:number;balance:number}
@@ -75,6 +77,8 @@ const skillIds=Object.keys(IDLE_SKILLS) as IdleSkillId[];
 const order:Record<Exclude<IdlePreset,'manual'>,readonly WorkshopId[]>={balanced:['attack','vitality','defense','regen','gold','art'],attack:['attack','art','gold','vitality','defense','regen'],survival:['vitality','defense','regen','attack','gold','art']};
 export class IdleProgression{
  private level=1;private xp=0;private gold=0;private stage=1;private cleared=0;private progress=0;private retryTick=0;private retreats=0;
+ private adaptiveFarm=false;private adaptiveUntil=0;private adaptiveFailures=0;
+ private readonly bounties=new ExpeditionBounties();
  private farmStage:number|null=null;private skillPolicy:IdleSkillPolicy='manual';
  private push=true;private autoCast=true;private autoDraft=true;private preset:IdlePreset='balanced';
  private workshop:Partial<Record<WorkshopId,number>>={};private skills:Partial<Record<IdleSkillId,number>>={};
@@ -123,6 +127,11 @@ export class IdleProgression{
  }
  command(input:IdleInput,points:number,emit:(e:IdleEvent)=>void){
   const prior=this.farmStage,priorPush=this.push,priorPolicy=this.skillPolicy;
+  if(this.endless){
+   if(typeof input.adaptiveFarm==='boolean'){this.adaptiveFarm=input.adaptiveFarm;if(!input.adaptiveFarm&&this.adaptiveUntil){this.adaptiveUntil=0;this.adaptiveFailures=0;emit({kind:'idleAdaptive',state:'cancelled',stage:this.currentStage(),until:0});}}
+   if(input.bounty)this.bounties.choose(input.bounty,emit);
+   if(typeof input.push==='boolean'||input.farmStage!==undefined){this.adaptiveUntil=0;this.adaptiveFailures=0;}
+  }
   if(typeof input.push==='boolean'){this.push=input.push;if(this.push)this.farmStage=null;}
   if(this.endless&&input.farmStage!==undefined&&Number.isSafeInteger(input.farmStage)&&input.farmStage>=1&&input.farmStage<=this.stage){
    this.push=false;this.farmStage=input.farmStage===this.stage?null:input.farmStage;
@@ -153,6 +162,7 @@ export class IdleProgression{
   const base=(boss?24:6)+Math.min(30,actorStage*2),amount=Math.floor(base*(100+5*this.rank('gold')+this.stat('gold')+5*this.camp.goldRank+(this.loot?.stat('gold')??0))/100);
   this.gold=Math.min(1e9,this.gold+amount);emit({kind:'idleGold',amount,balance:this.gold,actorId});
   this.loot?.onKill(actorId,actorStage,boss,emit);
+  if(this.endless)this.bounties.kill(actorStage,boss,emit,(g,m)=>this.bountyReward(g,m));
   this.xp=xp;const next=idleLevel(xp).level;
   while(this.level<next){this.level++;const maxHp=this.maxHp(),requestedHeal=Math.floor(maxHp*Math.min(60,IDLE_CONFIG.healPercent+this.stat('heal'))/100);
    const actualHeal=heal(requestedHeal);emit({kind:'idleLevelUp',level:this.level,maxHp,requestedHeal,actualHeal,skillPoints:this.earnedPoints()});}
@@ -160,16 +170,25 @@ export class IdleProgression{
   if(boss&&(this.stage%5!==0||this.progress<this.quota()))return;
   if(!boss)this.progress=Math.min(this.quota(),this.progress+1);
   if((!boss&&this.progress<this.quota())||this.stage%5===0&&!boss)return;
-  const cleared=this.stage;this.cleared=Math.max(this.cleared,cleared);const reward=cleared*3+(boss?25:0);
+  const cleared=this.stage,firstClear=cleared>this.cleared;this.cleared=Math.max(this.cleared,cleared);this.adaptiveFailures=0;
+  if(this.endless&&firstClear)this.bounties.clear(cleared,emit,(g,m)=>this.bountyReward(g,m));const reward=cleared*3+(boss?25:0);
   this.gold=Math.min(1e9,this.gold+reward);if(boss)heal(Math.floor(this.maxHp()*.20));
   if(this.stage<this.maxStage())this.stage++;this.progress=0;
   emit({kind:'idleStage',stage:this.stage,cleared,boss,reward});
  }
+ private bountyReward(gold:number,materials:number){this.gold=Math.min(1e9,this.gold+gold);this.loot?.grantMaterials(materials);}
  retreat(tick:number,heal:(n:number)=>number,emit:(e:IdleEvent)=>void){
   this.retreats++;this.retryTick=tick+IDLE_CONFIG.retreatTicks;this.progress=0;
   const actualHeal=heal(Math.ceil(this.maxHp()*.6));emit({kind:'idleRetreat',stage:this.stage,retryTick:this.retryTick,actualHeal});
+  if(this.endless&&this.adaptiveFarm&&this.stage>1&&(this.push||this.adaptiveUntil>0)){
+   this.adaptiveFailures=Math.min(10,this.adaptiveFailures+1);this.push=false;
+   this.farmStage=Math.max(1,this.stage-Math.min(10,this.adaptiveFailures*2));
+   this.adaptiveUntil=tick+Math.min(7200,2700+900*(this.adaptiveFailures-1));
+   emit({kind:'idleAdaptive',state:'farming',stage:this.farmStage,until:this.adaptiveUntil});
+  }
  }
- advance(tick:number,heal:(n:number)=>number,emit:(e:IdleEvent)=>void){
+ advance(tick:number,heal:(n:number)=>number,emit:(e:IdleEvent)=>void,hp=this.maxHp()){
+  if(this.adaptiveUntil&&tick>=this.adaptiveUntil&&hp>=this.maxHp()*.65){this.adaptiveUntil=0;this.farmStage=null;this.push=true;emit({kind:'idleAdaptive',state:'retrying',stage:this.stage,until:0});}
   // One integer HP at a time; no fractional receipt drift.
   this.regenCarry+=this.rank('regen')+this.stat('regen')+(this.loot?.stat('regen')??0);
   if(this.regenCarry>=300){const n=Math.floor(this.regenCarry/300);this.regenCarry%=300;const actualHeal=heal(n);if(actualHeal)emit({kind:'idleRecovery',actualHeal});}
@@ -180,20 +199,22 @@ export class IdleProgression{
   const next=list.filter(id=>this.rank(id)<IDLE_CONFIG.workshopCap).sort((a,b)=>this.rank(a)/weight(a)-this.rank(b)/weight(b)||list.indexOf(a)-list.indexOf(b))[0];
   if(next)this.buy(next,emit);
  }
- checkpoint(){return {farmStage:this.farmStage,skillPolicy:this.skillPolicy,xp:this.xp,gold:this.gold,stage:this.stage,cleared:this.cleared,progress:this.progress,retryTick:this.retryTick,retreats:this.retreats,push:this.push,autoCast:this.autoCast,autoDraft:this.autoDraft,preset:this.preset,workshop:{...this.workshop},skills:{...this.skills},regenCarry:this.regenCarry,camp:{...this.camp},loot:this.loot?.checkpoint()};}
+ checkpoint(){return {adaptiveFarm:this.adaptiveFarm,adaptiveUntil:this.adaptiveUntil,adaptiveFailures:this.adaptiveFailures,bounties:this.bounties.checkpoint(),farmStage:this.farmStage,skillPolicy:this.skillPolicy,xp:this.xp,gold:this.gold,stage:this.stage,cleared:this.cleared,progress:this.progress,retryTick:this.retryTick,retreats:this.retreats,push:this.push,autoCast:this.autoCast,autoDraft:this.autoDraft,preset:this.preset,workshop:{...this.workshop},skills:{...this.skills},regenCarry:this.regenCarry,camp:{...this.camp},loot:this.loot?.checkpoint()};}
  restore(value:unknown,tick:number){
   if(!this.endless||!this.loot)throw new RangeError('Checkpoint requires expanded idle');
   const s=saveRecord(value,'idle');this.xp=saveInt(s.xp,0,1000000000);this.level=idleLevel(this.xp).level;
   this.gold=saveInt(s.gold,0,1000000000);this.stage=saveInt(s.stage,1,this.maxStage());this.cleared=saveInt(s.cleared,0,this.stage-1);if(this.cleared!==this.stage-1)throw new RangeError('Invalid cleared stage');
   this.progress=saveInt(s.progress,0,this.quota());this.retryTick=saveInt(s.retryTick,0,tick+IDLE_CONFIG.retreatTicks);this.retreats=saveInt(s.retreats,0,100000000);
   this.push=saveBool(s.push);this.farmStage=s.farmStage==null?null:saveInt(s.farmStage,1,this.stage-1,'farm stage');if(this.farmStage!==null&&this.push)throw new RangeError('Invalid checkpoint farm mode');this.skillPolicy=s.skillPolicy===undefined?'manual':saveEnum(s.skillPolicy,skillPolicies);this.autoCast=saveBool(s.autoCast);this.autoDraft=saveBool(s.autoDraft);this.preset=saveEnum(s.preset,['manual','balanced','attack','survival'] as const);
+  this.adaptiveFarm=s.adaptiveFarm===undefined?false:saveBool(s.adaptiveFarm);this.adaptiveUntil=s.adaptiveUntil===undefined?0:saveInt(s.adaptiveUntil,0,tick+7200,'adaptive until');this.adaptiveFailures=s.adaptiveFailures===undefined?0:saveInt(s.adaptiveFailures,0,10,'adaptive failures');
+  if(this.adaptiveUntil&&(!this.adaptiveFarm||this.farmStage===null||this.push))throw new RangeError('Invalid checkpoint adaptive policy');this.bounties.restore(s.bounties);
   this.workshop=saveRanks(s.workshop,workshopIds,IDLE_CONFIG.workshopCap);this.skills=saveRanks(s.skills,skillIds,IDLE_CONFIG.skillCap);
   this.spent=0;for(const id of skillIds){const rank=this.skillRank(id),d:Node=IDLE_SKILLS[id];if(rank&&(this.level<d.level||d.requires&&!this.skillRank(d.requires as IdleSkillId)))throw new RangeError('Invalid checkpoint skill prerequisite');this.spent+=rank*d.cost+rank*(rank-1)/2;}
   if(this.spent>this.earnedPoints())throw new RangeError('Invalid checkpoint spent skill points');
   this.regenCarry=saveInt(s.regenCarry,0,299);this.loot.restore(s.loot,this.stage);
  }
  snapshot(tick:number,points:number){
-  return {profile:'idle' as const,...(this.endless?{endless:true,maxStage:this.maxStage(),farmStage:this.farmStage,skillPolicy:this.skillPolicy}:{}),...(this.loot?{loot:this.loot.snapshot(),camp:{...this.camp}}:{}),stage:this.stage,cleared:this.cleared,progress:this.progress,quota:this.quota(),boss:this.stage%5===0,bossDue:this.bossDue(tick),push:this.push,retryTick:this.retryTick,retreats:this.retreats,gold:this.gold,preset:this.preset,autoCast:this.autoCast,autoDraft:this.autoDraft,level:this.level,nextXp:idleLevel(this.xp).nextXp,earnedPoints:this.earnedPoints(),spentPoints:this.spent,availablePoints:points,
+  return {profile:'idle' as const,...(this.endless?{endless:true,maxStage:this.maxStage(),farmStage:this.farmStage,skillPolicy:this.skillPolicy,adaptiveFarm:this.adaptiveFarm,adaptiveUntil:this.adaptiveUntil,adaptiveFailures:this.adaptiveFailures,bounties:this.bounties.snapshot()}:{}),...(this.loot?{loot:this.loot.snapshot(),camp:{...this.camp}}:{}),stage:this.stage,cleared:this.cleared,progress:this.progress,quota:this.quota(),boss:this.stage%5===0,bossDue:this.bossDue(tick),push:this.push,retryTick:this.retryTick,retreats:this.retreats,gold:this.gold,preset:this.preset,autoCast:this.autoCast,autoDraft:this.autoDraft,level:this.level,nextXp:idleLevel(this.xp).nextXp,earnedPoints:this.earnedPoints(),spentPoints:this.spent,availablePoints:points,
    workshop:workshopIds.map(id=>({id,...IDLE_WORKSHOP[id],rank:this.rank(id),cost:this.cost(id),available:this.rank(id)<IDLE_CONFIG.workshopCap&&this.gold>=this.cost(id)})),
    skills:skillIds.map(id=>({...IDLE_SKILLS[id],id,rank:this.skillRank(id),nextCost:this.skillCost(id),available:this.skillAvailable(id,points)}))};
  }
