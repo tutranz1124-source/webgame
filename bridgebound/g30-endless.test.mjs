@@ -102,3 +102,24 @@ test('all three actual presentation hosts resume at nonzero tick with fresh rece
   }finally{host.dispose();}
  }
 });
+
+test('farm lower cleared stage preserves frontier, skips repeat clear reward and restores policy',()=>{
+ const p=new IdleProgression(100,0,camp,true),events=[];let tick=0,id=0;
+ const emit=e=>events.push(e);
+ for(let i=0;i<4;i++)p.onKill(++tick,++id,1,false,30,n=>n,emit);
+ assert.equal(p.frontierStage(),2);const gold=p.snapshot(tick,0).gold;
+ p.command({runId:'r',farmStage:1,skillPolicy:'economy'},0,emit);
+ assert.equal(p.currentStage(),1);assert.equal(p.frontierStage(),2);
+ for(let i=0;i<20;i++)p.onKill(++tick,++id,1,false,1000,n=>n,emit);
+ assert.equal(p.snapshot(tick,0).cleared,1);assert.equal(events.filter(e=>e.kind==='idleStage').length,1);
+ assert.ok(p.snapshot(tick,0).gold>gold);assert.equal(p.bossDue(tick),false);
+ p.autoLearn(120,p.earnedPoints(),emit);assert.equal(p.skillRank('prospect'),1);
+ const restored=new IdleProgression(100,0,camp,true);restored.restore(clone(p.checkpoint()),tick);
+ assert.equal(restored.currentStage(),1);assert.equal(restored.frontierStage(),2);assert.equal(restored.snapshot(tick,0).skillPolicy,'economy');
+ restored.command({runId:'r',farmStage:99},0,emit);assert.equal(restored.currentStage(),1);
+ restored.command({runId:'r',push:true},0,emit);assert.equal(restored.currentStage(),2);
+ assert.equal(restored.snapshot(tick,0).farmStage,null);
+ const before=restored.spentPoints();restored.autoLearn(240,0,emit);assert.equal(restored.spentPoints(),before);
+ const legacy=new IdleProgression(100,0,camp,false);legacy.command({runId:'r',skillPolicy:'combat',farmStage:1},0,emit);
+ assert.equal(legacy.snapshot(0,0).skillPolicy,undefined);
+});
