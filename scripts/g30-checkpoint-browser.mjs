@@ -20,6 +20,8 @@ try{
  await wait(()=>JSON.parse(document.querySelector('#telemetry').textContent).idle.loot.items.some(i=>i.slot==='weapon'&&i.equipped));
  await page.locator('#loot-panel > summary').click();
  await wait(()=>JSON.parse(document.querySelector('#telemetry').textContent).xp>=30,null,180000);
+ await page.locator('#idle-skill-policy').selectOption('survival');
+ await wait(()=>JSON.parse(document.querySelector('#telemetry').textContent).idle.skillPolicy==='survival');
  await page.locator('#checkpoint-save').click();
  await page.locator('#pause').click();
  const old=await read();await page.reload();await page.bringToFront();
@@ -28,7 +30,7 @@ try{
  await page.locator('#checkpoint-resume').click({timeout:30000});
  try{await wait(()=>{try{return JSON.parse(document.querySelector('#telemetry').textContent).checkpointRestored===true;}catch{return false;}},null,20000);}
  catch(e){console.error('G30_RESUME_FAILURE',await page.evaluate(()=>({status:document.querySelector('#checkpoint-status')?.textContent,stats:document.querySelector('#stats')?.textContent,telemetry:document.querySelector('#telemetry')?.textContent?.slice(0,1000)})));await page.screenshot({path:'g18-polish-evidence/endless-resume-failure.png'});throw e;}
- const n=await read();assert.equal(n.runId,saved.runId);assert.ok(n.xp>=saved.xp);assert.equal(n.idle.maxStage,200);assert.ok(n.idle.loot.items.some(i=>i.slot==='weapon'));assert.ok(n.tick>=saved.tick);
+ const n=await read();assert.equal(n.runId,saved.runId);assert.ok(n.xp>=saved.xp);assert.equal(n.idle.maxStage,200);assert.equal(n.idle.skillPolicy,'survival');assert.ok(n.idle.loot.items.some(i=>i.slot==='weapon'));assert.ok(n.tick>=saved.tick);
  await wait(t=>JSON.parse(document.querySelector('#telemetry').textContent).tick>t+120,n.tick);
  assert.ok(await page.locator('#ultimate-panel').isVisible());await page.screenshot({path:'g18-polish-evidence/endless-resume.png'});
  assert.deepEqual(errors,[]);console.log('G30_RESUME_BROWSER '+JSON.stringify({tick:saved.tick,xp:saved.xp,stage:saved.idle.stage,resumedTick:(await read()).tick}));await page.close();
