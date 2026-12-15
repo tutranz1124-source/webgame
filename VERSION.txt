@@ -1,3 +1,8 @@
+G36 verified personal playtest
+Source: d03cacd80f22c9135e322358a78b389f4ce69984ce0f486d643f1b63832fb6ad
+CI: 49447363873
+Parent Pages: f60d7990108ac4b4426c8a3ebcb62ddc2ab32f9e09aee7cda3139e742e613732
+
 G33 verified personal playtest
 Source: 30c1c60eadf4a174e4486170f0cfda3eb82be5939bf898eb997fe210f7a62a32
 CI: 49446533809
