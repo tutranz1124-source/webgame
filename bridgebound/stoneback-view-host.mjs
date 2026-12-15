@@ -42,6 +42,13 @@ export function createStonebackViewHost({advance,sampleDeath,createView,options}
   if(!snapshot||!Array.isArray(events))throw TypeError('Invalid tick');
   try{
    if(state&&snapshot.runId!==state.runId)reset();
+   // Checkpoint restore starts a new empty visual epoch at the saved tick.
+   // Seed only the presentation state; no fake ingress, damage or receipt.
+   if(!state&&!previous&&snapshot.checkpointRestored===true&&snapshot.tick>0&&snapshot.status==='running'&&snapshot.creatures.length===0&&events.length===0){
+    state={runId:snapshot.runId,tick:snapshot.tick,cursor:0,gap:false,reduced:!!options.reduced,active:[],ingress:[],deaths:[],hits:[],...(options.turnSmoothing?{turnSmoothing:true}:{})};
+    previous=snapshot;terminalAge=0;
+    return {state,active:[],ingress:[],deaths:[],accepted:[],interruptions:[],captured:[],gap:false};
+   }
    const old=state;
    const result=advance(old,previous,snapshot,events,options);
    if(!result||result.gap)throw Error('Stoneback receipt continuity failure');
