@@ -15,20 +15,22 @@ export function createIdentityMarkers(T,scene,{reduced=false}={}){
   const mesh=new T.InstancedMesh(geometry,mat,cap);mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);group.add(mesh);
   return batches[id]={mesh,geometry,mat,cap,count:0};
  }
- batch('spike',new T.ConeGeometry(1,1,4),MAX_ACTORS*3);
- batch('plate',new T.BoxGeometry(1,1,1),MAX_ACTORS*2+12);
- batch('gem',new T.OctahedronGeometry(1,0),MAX_ACTORS*2+8);
+ batch('spike',new T.ConeGeometry(1,1,4),MAX_ACTORS*3+2);
+ batch('plate',new T.BoxGeometry(1,1,1),MAX_ACTORS*3+14);
+ batch('gem',new T.OctahedronGeometry(1,0),MAX_ACTORS*2+10);
  batch('ring',new T.RingGeometry(.85,1,32),MAX_ACTORS+12,.64);
- let disposed=false;
+ let disposed=false,lastRun=null,lastTick=-1,lastVisible=false;
  function put(id,x,y,z,sx,sy,sz,hex,rx=0,ry=0,rz=0){
   const b=batches[id];if(b.count>=b.cap)return;
   temp.position.set(x,y,z);temp.rotation.set(rx,ry,rz);temp.scale.set(sx,sy,sz);temp.updateMatrix();b.mesh.setMatrixAt(b.count,temp.matrix);
   color.setHex(hex);b.mesh.setColorAt(b.count,color);b.count++;
  }
- function flush(){for(const b of Object.values(batches)){b.mesh.count=b.count;b.mesh.visible=b.count>0;if(b.count){b.mesh.instanceMatrix.needsUpdate=true;if(b.mesh.instanceColor)b.mesh.instanceColor.needsUpdate=true;}}}
+ function flush(){for(const b of Object.values(batches)){b.mesh.count=b.count;b.mesh.visible=b.count>0;if(b.count){b.mesh.instanceMatrix.clearUpdateRanges();b.mesh.instanceMatrix.addUpdateRange(0,b.count*16);b.mesh.instanceMatrix.needsUpdate=true;if(b.mesh.instanceColor){b.mesh.instanceColor.clearUpdateRanges();b.mesh.instanceColor.addUpdateRange(0,b.count*3);b.mesh.instanceColor.needsUpdate=true;}}}}
  function update(s,enabled=true){
-  if(disposed)return;for(const b of Object.values(batches))b.count=0;
-  group.visible=enabled&&!!s?.idle?.endless&&s.status==='running';if(!group.visible){flush();return;}
+  if(disposed)return;const visible=enabled&&!!s?.idle?.endless&&s.status==='running';
+  if(lastRun===s?.runId&&lastTick===s?.tick&&lastVisible===visible)return;
+  lastRun=s?.runId;lastTick=s?.tick;lastVisible=visible;
+  for(const b of Object.values(batches))b.count=0;group.visible=visible;if(!visible){flush();return;}
   const p=s.player.position,t=s.tick,anim=reduced?0:t/60;
   // Distinct silhouettes above the existing rig, never new collision objects.
   for(const a of s.creatures.filter(a=>a.state==='active').slice(0,MAX_ACTORS)){
@@ -44,7 +46,10 @@ export function createIdentityMarkers(T,scene,{reduced=false}={}){
    put('ring',p.x,.55,p.y,17,17,1,hex,-Math.PI/2);
    for(const d of [-1,1]){
     const angle=anim*.8+d*Math.PI/2;
-    put('gem',p.x+Math.cos(angle)*15,9,p.y+Math.sin(angle)*15,2.6,4,2.6,hex,0,angle,0);
+    const x=p.x+Math.cos(angle)*15,z=p.y+Math.sin(angle)*15;
+    if(s.weaponId==='warGauntlets')put('plate',x,8,z,4,5,4,hex,0,angle,0);
+    else if(s.weaponId==='dualBlades')put('gem',x,9,z,1.5,6,1.5,hex,0,angle,d*.45);
+    else put('spike',x,7,z,2.5,7,2.5,hex,0,angle,d*.45);
    }
   }
   const loot=s.idle.loot,items=loot?.items??[];
@@ -78,9 +83,9 @@ export function createIdentityHud(document){
   set(by('identity-stage'),(i.farmStage?'FARM ':'STAGE ')+actual+' / '+i.maxStage);
   set(by('identity-resource'),'Lv '+i.level+' · '+i.gold.toLocaleString()+' G · '+i.availablePoints+' SP');
   const prog=by('identity-progress');prog.max=i.quota;prog.value=i.progress;
-  set(by('identity-build'),s.contentProgression?.evolution?.name??s.weaponId);
+  set(by('identity-build'),s.contentProgression?.evolution?.name??({warGauntlets:'War Gauntlets',dualBlades:'Dual Blades',claws:'Claws'}[s.weaponId]??s.weaponId));
   set(by('identity-mode'),i.adaptiveUntil?'RECOVERING':i.push?'AUTO PUSH':'FARMING');
   const a=s.creatures.find(x=>x.state==='active'&&x.idleBoss);
-  boss.hidden=!a;if(a){set(by('identity-boss-name'),a.guardian?'Guardian · Stage '+a.idleStage:'Champion · Stage '+a.idleStage);bar.max=a.maxHp;bar.value=a.hp;set(by('identity-boss-label'),a.hp+' / '+a.maxHp+' HP'+(a.hp*2<=a.maxHp?' · Phase II':''));}
+  boss.hidden=!a;if(a){set(by('identity-boss-name'),a.guardian?'Guardian · Stage '+a.idleStage:'Champion · Stage '+a.idleStage);bar.max=a.maxHp;bar.value=a.hp;set(by('identity-boss-label'),a.hp+' / '+a.maxHp+' HP'+(a.guardian&&a.hp*2<=a.maxHp?' · Phase II':''));}
  }};
 }
