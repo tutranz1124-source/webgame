@@ -20,6 +20,16 @@ try{
  await wait(()=>JSON.parse(document.querySelector('#telemetry').textContent).idle.loot.items.some(i=>i.slot==='weapon'&&i.equipped));
  await page.locator('#loot-panel > summary').click();
  await wait(()=>JSON.parse(document.querySelector('#telemetry').textContent).xp>=30,null,180000);
+ await page.locator('#idle-adaptive-farm').check();
+ await page.locator('#idle-bounties > summary').click();await page.locator('#idle-bounty').selectOption('hunt');
+ await wait(()=>{const x=JSON.parse(document.querySelector('#telemetry').textContent).idle;return x.adaptiveFarm&&x.bounties.active==='hunt';});
+ await page.locator('#idle-bounties > summary').click();
+ await page.locator('#loot-panel > summary').click();await page.locator('#loot-gear-policy').selectOption('assault');
+ await wait(()=>JSON.parse(document.querySelector('#telemetry').textContent).idle.loot.gearPolicy==='assault');
+ await page.locator('#loot-items button[data-loot-action="lock"]').first().click();
+ await wait(()=>JSON.parse(document.querySelector('#telemetry').textContent).idle.loot.items.some(i=>i.locked));
+ await page.locator('#loot-filter').selectOption('locked');assert.ok(await page.locator('#loot-items .loot-row:visible').count()>0);
+ await page.locator('#loot-panel > summary').click();
  await page.locator('#idle-skill-policy').selectOption('survival');
  await wait(()=>JSON.parse(document.querySelector('#telemetry').textContent).idle.skillPolicy==='survival');
  await page.locator('#checkpoint-save').click();
@@ -30,7 +40,7 @@ try{
  await page.locator('#checkpoint-resume').click({timeout:30000});
  try{await wait(()=>{try{return JSON.parse(document.querySelector('#telemetry').textContent).checkpointRestored===true;}catch{return false;}},null,20000);}
  catch(e){console.error('G30_RESUME_FAILURE',await page.evaluate(()=>({status:document.querySelector('#checkpoint-status')?.textContent,stats:document.querySelector('#stats')?.textContent,telemetry:document.querySelector('#telemetry')?.textContent?.slice(0,1000)})));await page.screenshot({path:'g18-polish-evidence/endless-resume-failure.png'});throw e;}
- const n=await read();assert.equal(n.runId,saved.runId);assert.ok(n.xp>=saved.xp);assert.equal(n.idle.maxStage,200);assert.equal(n.idle.skillPolicy,'survival');assert.ok(n.idle.loot.items.some(i=>i.slot==='weapon'));assert.ok(n.tick>=saved.tick);
+ const n=await read();assert.equal(n.runId,saved.runId);assert.ok(n.xp>=saved.xp);assert.equal(n.idle.maxStage,200);assert.equal(n.idle.skillPolicy,'survival');assert.equal(n.idle.adaptiveFarm,true);assert.equal(n.idle.bounties.active,'hunt');assert.equal(n.idle.loot.gearPolicy,'assault');assert.ok(n.idle.loot.items.some(i=>i.locked));assert.ok(n.idle.loot.items.some(i=>i.slot==='weapon'));assert.ok(n.tick>=saved.tick);
  await wait(t=>JSON.parse(document.querySelector('#telemetry').textContent).tick>t+120,n.tick);
  assert.ok(await page.locator('#ultimate-panel').isVisible());await page.screenshot({path:'g18-polish-evidence/endless-resume.png'});
  assert.deepEqual(errors,[]);console.log('G30_RESUME_BROWSER '+JSON.stringify({tick:saved.tick,xp:saved.xp,stage:saved.idle.stage,resumedTick:(await read()).tick}));await page.close();
