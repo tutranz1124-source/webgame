@@ -49,7 +49,7 @@ try{
   await page.screenshot({path:'g18-polish-evidence/g37-desktop.png'});
   await page.setViewportSize({width:390,height:844});
   await page.waitForTimeout(300);
-  const box=await page.locator('#identity-hud').boundingBox(),controls=await page.locator('.controls').boundingBox();
+  const box=await page.locator('.combat-hud').boundingBox(),controls=await page.locator('.controls').boundingBox();
   assert.ok(box&&controls&&box.y+box.height<=controls.y+1,'identity HUD overlaps controls');
   assert.ok(box.x>=0&&box.x+box.width<=390);
   await page.screenshot({path:'g18-polish-evidence/g37-portrait.png'});
