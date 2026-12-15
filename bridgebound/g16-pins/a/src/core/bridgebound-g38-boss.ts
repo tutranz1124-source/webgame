@@ -1,0 +1,44 @@
+// G38: transient boss identity and break windows. Never changes a committed attack.
+export type BossStyle='bulwark'|'ravager'|'hexlord'|'guardian';
+export type BossEvent=
+ | {kind:'bossPhase';actorId:number;style:BossStyle;phase:1|2|3}
+ | {kind:'bossExposed';actorId:number;untilTick:number};
+export const BOSS_STYLES={
+ bulwark:{name:'Iron Bulwark',description:'Armored opening; break its stance with repeated hits.'},
+ ravager:{name:'Ember Ravager',description:'Enrages below 30% HP.'},
+ hexlord:{name:'Hollow Hexlord',description:'Telegraphed pulse and ring attacks.'},
+ guardian:{name:'Ancient Guardian',description:'Three phases, pulse and ring attacks.'}
+} as const;
+export function bossStyle(stage:number,guardian:boolean):BossStyle{return guardian?'guardian':stage%15===0?'hexlord':stage%10===0?'ravager':'bulwark';}
+export function bossPhase(hp:number,maxHp:number):1|2|3{return hp*10<=maxHp*3?3:hp*10<=maxHp*6?2:1;}
+type BossState={style:BossStyle;phase:1|2|3;poise:number;lastAttack:number;exposedUntil:number;pending:boolean;casts:number};
+const threshold=6;
+export class BossMechanics{
+ private readonly states=new Map<number,BossState>();
+ enter(id:number,stage:number,guardian:boolean,hp:number,maxHp:number,emit:(e:BossEvent)=>void){
+  let s=this.states.get(id);const phase=bossPhase(hp,maxHp);
+  if(!s){s={style:bossStyle(stage,guardian),phase,poise:0,lastAttack:0,exposedUntil:0,pending:false,casts:0};this.states.set(id,s);emit({kind:'bossPhase',actorId:id,style:s.style,phase});}
+  else if(s.phase!==phase){s.phase=phase;emit({kind:'bossPhase',actorId:id,style:s.style,phase});}
+  return s;
+ }
+ remove(id:number){this.states.delete(id);}
+ contact(id:number,attackId:number,ultimate:boolean,tick:number){
+  const s=this.states.get(id);if(!s||s.pending||tick<s.exposedUntil||s.lastAttack===attackId)return;
+  s.lastAttack=attackId;s.poise=Math.min(threshold,s.poise+(ultimate?3:1));s.pending=s.poise===threshold;
+ }
+ // Called only after an attack has ended and no hazard warning is active.
+ ready(id:number,tick:number,emit:(e:BossEvent)=>void){
+  const s=this.states.get(id);if(!s)return false;
+  if(s.pending){s.pending=false;s.poise=0;s.exposedUntil=tick+120;emit({kind:'bossExposed',actorId:id,untilTick:s.exposedUntil});}
+  return tick<s.exposedUntil;
+ }
+ exposedBonus(id:number,tick:number,raw:number){const s=this.states.get(id);return s&&tick<s.exposedUntil?Math.min(35,Math.floor(raw*.20)):0;}
+ armor(id:number,tick:number,raw:number){const s=this.states.get(id);return s?.style==='bulwark'&&s.phase===1&&tick>=s.exposedUntil?Math.min(6,Math.floor(raw*.15)):0;}
+ attackBonus(id:number){const s=this.states.get(id);return s?.phase===3?(s.style==='ravager'?8:s.style==='guardian'?6:3):0;}
+ hazard(id:number):'guardianPulse'|'guardianRing'|null{
+  const s=this.states.get(id);if(!s||s.phase===1||!['hexlord','guardian'].includes(s.style))return null;
+  return s.phase===3&&s.casts%2===1?'guardianRing':'guardianPulse';
+ }
+ cast(id:number){const s=this.states.get(id);if(s)s.casts++;}
+ snapshot(tick:number){return [...this.states].map(([actorId,s])=>({actorId,style:s.style,name:BOSS_STYLES[s.style].name,description:BOSS_STYLES[s.style].description,phase:s.phase,poise:s.poise,threshold,pending:s.pending,exposedUntil:s.exposedUntil,exposed:tick<s.exposedUntil,enraged:s.phase===3}));}
+}
