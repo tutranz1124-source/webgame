@@ -21,6 +21,7 @@ export function createCombatIdentityHud(document){
   text(by('quick-stage'),'Stage '+(x.farmStage??x.stage)+(x.farmStage?' / '+x.stage:' / '+x.maxStage));
   text(by('quick-gold'),x.gold.toLocaleString()+' G');text(by('quick-sp'),x.availablePoints+' SP');
   text(by('quick-mode'),x.adaptiveUntil?'Recovering':x.push?'Auto-push':'Farming');
+  text(by('quick-level'),'Lv '+x.level);text(by('quick-gear'),(x.loot?.items.filter(i=>i.equipped).length??0)+'/7 gear');
   const b=bossPresentation(s);root.hidden=!b;if(!b)return;
   root.dataset.style=b.style;root.dataset.exposed=String(b.exposed);
   text(by('boss-name'),b.name+' · Phase '+b.phase+'/3');text(by('boss-hp-label'),b.hp+' / '+b.maxHp);
@@ -32,10 +33,10 @@ export function createCombatIdentityHud(document){
 }
 export function createCombatIdentityMarkers(T,scene){
  const group=new T.Group();group.name='G37 pooled identity badges';scene.add(group);
- const cone=new T.ConeGeometry(1,1,4),box=new T.BoxGeometry(1,1,1),orb=new T.OctahedronGeometry(1),ring=new T.TorusGeometry(1,.12,6,24);
+ const cone=new T.ConeGeometry(1,1,4),box=new T.BoxGeometry(1,1,1),orb=new T.OctahedronGeometry(1),ring=new T.TorusGeometry(1,.12,6,24),crest=new T.CylinderGeometry(.55,1,1,5);
  const slots=Array.from({length:8},()=>{
   const node=new T.Group(),mat=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,depthWrite:false});
-  const shapes=[cone,box,orb,ring].map(g=>{const m=new T.Mesh(g,mat);m.visible=false;node.add(m);return m;});
+  const shapes=[cone,box,orb,ring,crest].map(g=>{const m=new T.Mesh(g,mat);m.visible=false;node.add(m);return m;});
   group.add(node);node.visible=false;return {node,mat,shapes};
  });
  function update(s){
@@ -44,11 +45,11 @@ export function createCombatIdentityMarkers(T,scene){
   slots.forEach(({node,mat,shapes},i)=>{
    const a=actors[i];node.visible=!!a;if(!a)return;
    const b=s.bossMechanics?.find(b=>b.actorId===a.id),kind=b?.style??a.g21Variant;
-   const index=b?3:kind==='stalker'?0:kind==='ironbound'?1:2;
+   const index=b?({bulwark:1,ravager:0,hexlord:2,guardian:4}[b.style]??3):kind==='stalker'?0:kind==='ironbound'?1:2;
    shapes.forEach((m,j)=>m.visible=j===index);const m=shapes[index],size=b?5:2.8;
-   node.position.set(a.position.x,b?32:18,a.position.y);m.scale.setScalar(size);m.rotation.set(index===3?Math.PI/2:0,index===1?Math.PI/4:0,0);
+   node.position.set(a.position.x,b?32:18,a.position.y);m.scale.setScalar(size);m.rotation.set(index===3?Math.PI/2:0,index===1?Math.PI/4:0,0);if(b?.enraged)m.scale.multiplyScalar(1.18);
    mat.color.setHex(b?.exposed?0x9af1cc:palette[kind]??0xffffff);
   });
  }
- return {update,dispose(){scene.remove(group);for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring])g.dispose();}};
+ return {update,dispose(){scene.remove(group);for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
 }
