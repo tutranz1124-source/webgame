@@ -1,0 +1,13 @@
+{
+  "source": "30c1c60eadf4a174e4486170f0cfda3eb82be5939bf898eb997fe210f7a62a32",
+  "workflowRun": 49446533809,
+  "artifactId": 16836576704,
+  "status": "experimental G33 extended expedition playtest; automated and browser checks pass; G33 matched performance and human acceptance remain open; Guardian finale enabled; full boss run remains unverified",
+  "files": {
+    "bridgebound/g18-reforged-review.html": "656bd6face92c9dbce0531b75744ae1147f895a664eaff1a3ba22d5c7ffbe576",
+    "assets/reforged-Dv_MR2oI.js": "7b1163149a22e3ecc707e29b5b4d49b1e7e07d8ff62f9bdb6b9191a311a695a6",
+    "assets/Knight-CPV_ZDt6.glb": "e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a",
+    "licenses/LICENSE.txt": "ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629",
+    "licenses/curated-manifest.json": "fb403200e9ad39cd8bbd47f8b2fe36775666be27c155adaeec92dee09a8deffb"
+  }
+}
