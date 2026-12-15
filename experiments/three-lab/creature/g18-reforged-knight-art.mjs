@@ -129,6 +129,19 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
    }
    batchSocket(g);
   }
-  return Object.freeze({weaponId,root,dispose,diagnostics:()=>({bodyHeight:height,sourceHeight,scale:height/sourceHeight,sourceSockets:['handslot.l','handslot.r'],authoredWeaponMeshes,weaponMeshes:generated.reduce((n,g)=>n+g.children.length,0),packedBatches,weaponGeometryBytes:generated.reduce((n,g)=>n+g.children.reduce((bytes,m)=>bytes+geometryBytes(m.geometry),0),0),stockPropsHidden:props.every(p=>!root.getObjectByName(p).visible),disposed})});
+  const baseColors=[metal,edge,brass,dark,accent].map(m=>m.color.clone());
+  const rarityColors=[0x9daab0,0x78b889,0x548fcc,0xaa82d9,0xe6b85c,0xe66b77];
+  const evolutionColors={titanBrawler:0xffd88b,flameMonk:0xff692b,counterGuardian:0xf2dfb3,bladeDancer:0x82dcff,stormAssassin:0x789dff,bloodSwordsman:0xe54969,apexPredator:0xffa054,venomReaper:0x8be069,shadowBeast:0xbb8afa};
+  let identityKey='',identity=null;
+  function updateIdentity(s){
+   const loot=s.idle?.endless?s.idle.loot:null,gear=loot?.items.find(i=>i.slot==='weapon'&&i.equipped),evolution=loot?s.contentProgression?.evolution?.id:null,primed=!!loot&&s.ultimate?.primedUntil>s.tick;
+   const key=[gear?.rarity??-1,evolution??'',primed].join(':');if(key===identityKey)return;identityKey=key;
+   [metal,edge,brass,dark,accent].forEach((m,i)=>m.color.copy(baseColors[i]));
+   if(gear){const hue=rarityColors[gear.rarity]??rarityColors[0];edge.color.lerp(new THREE.Color(hue),.72);metal.color.lerp(new THREE.Color(hue),.27);brass.color.lerp(new THREE.Color(hue),.28);}
+   if(evolution&&evolutionColors[evolution])accent.color.setHex(evolutionColors[evolution]);
+   edge.emissive.setHex(primed?0xffdba0:0x000000);edge.emissiveIntensity=primed?.65:0;
+   identity=loot?{rarity:gear?.rarity??null,evolution:evolution??null,primed}:null;
+  }
+  return Object.freeze({weaponId,root,dispose,updateIdentity,diagnostics:()=>({bodyHeight:height,sourceHeight,scale:height/sourceHeight,sourceSockets:['handslot.l','handslot.r'],authoredWeaponMeshes,weaponMeshes:generated.reduce((n,g)=>n+g.children.length,0),packedBatches,weaponGeometryBytes:generated.reduce((n,g)=>n+g.children.reduce((bytes,m)=>bytes+geometryBytes(m.geometry),0),0),identity,stockPropsHidden:props.every(p=>!root.getObjectByName(p).visible),disposed})});
  }catch(e){dispose();throw e;}
 }
