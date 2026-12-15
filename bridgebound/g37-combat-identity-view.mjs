@@ -10,11 +10,13 @@ export function bossPresentation(s){
 }
 export function createCombatIdentityHud(document){
  const by=id=>document.getElementById(id),root=by('boss-hud'),summary=by('expedition-quick'),detail=by('progression-details'),toggle=by('progression-toggle'),shell=document.querySelector('main');
- let expanded=false;
+ let expanded=false,management=false;const managementPanel=by('management-panel'),managementToggle=by('management-toggle');
+ function setManagement(value){management=value;managementToggle.setAttribute('aria-expanded',String(value));text(managementToggle,value?'Hide build & inventory':'Build & inventory');}
+ managementToggle.onclick=()=>{setManagement(!management);managementPanel.hidden=!management;};
  function setExpanded(value){expanded=value;shell.dataset.progressionExpanded=String(value);toggle.setAttribute('aria-expanded',String(value));text(toggle,value?'Hide details':'Run details');}
  toggle.onclick=()=>setExpanded(!expanded);
  function update(s){
-  const enabled=!!s?.idle?.endless&&s.status==='running';shell.dataset.identity=String(enabled);summary.hidden=!enabled;toggle.hidden=!enabled;
+  const enabled=!!s?.idle?.endless&&s.status==='running';shell.dataset.identity=String(enabled);summary.hidden=!enabled;toggle.hidden=!enabled;managementToggle.hidden=!enabled;managementPanel.hidden=enabled&&!management;
   if(!enabled){detail.hidden=false;root.hidden=true;return;}
   detail.hidden=!expanded;
   const x=s.idle;
@@ -29,7 +31,7 @@ export function createCombatIdentityHud(document){
   text(by('boss-poise-label'),b.exposed?'EXPOSED':b.pending?'BREAK READY':b.poise+'/'+b.threshold);
   text(by('boss-instruction'),b.instruction);
  }
- return {update,reset(){setExpanded(false);root.hidden=summary.hidden=true;detail.hidden=false;}};
+ return {update,reset(){setExpanded(false);setManagement(false);root.hidden=summary.hidden=true;detail.hidden=false;managementPanel.hidden=false;}};
 }
 export function createCombatIdentityMarkers(T,scene){
  const group=new T.Group();group.name='G37 pooled identity badges';scene.add(group);
