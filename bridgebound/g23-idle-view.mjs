@@ -4,7 +4,8 @@ const set=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
 export function createIdleView(document,send){
  const by=id=>document.getElementById(id),root=by('idle-panel'),workshop=by('idle-workshop'),skills=by('idle-skills'),preset=by('idle-preset'),push=by('idle-push'),cast=by('idle-auto-cast'),draft=by('idle-auto-draft');
  const shopButtons=new Map(),skillButtons=new Map(),branches=new Map();let notice=null;
- const farm=by('idle-farm-stage'),skillPolicy=by('idle-skill-policy');let farmMax=0;
+ const farm=by('idle-farm-stage'),skillPolicy=by('idle-skill-policy'),adaptive=by('idle-adaptive-farm'),bounty=by('idle-bounty');
+ adaptive.onchange=()=>send({adaptiveFarm:adaptive.checked});bounty.onchange=()=>send({bounty:bounty.value});let farmMax=0;
  farm.onchange=()=>send({farmStage:Number(farm.value)});skillPolicy.onchange=()=>send({skillPolicy:skillPolicy.value});
  function button(parent,collection,id,key){
   let b=collection.get(id);if(!b){b=document.createElement('button');b.type='button';b.dataset[key]=id;b.onclick=()=>send({[key]:id});parent.append(b);collection.set(id,b);}return b;
@@ -16,7 +17,10 @@ export function createIdleView(document,send){
   set(by('idle-resources'),'Lv. '+x.level+' · '+s.xp+(x.nextXp===null?' XP':' / '+x.nextXp+' XP')+' · '+x.gold+' Gold · '+x.availablePoints+' SP');
   set(by('idle-notice'),notice&&notice.runId===s.runId&&s.tick<=notice.until?notice.text:'');
   by('idle-farm-controls').hidden=!x.endless;
-  if(x.endless){if(farmMax!==x.stage){farmMax=x.stage;farm.replaceChildren();for(let n=1;n<=x.stage;n++){const o=document.createElement('option');o.value=String(n);o.textContent='Stage '+n+(n===x.stage?' (frontier)':'');farm.append(o);}}farm.value=String(x.farmStage??x.stage);farm.disabled=!interactive;skillPolicy.value=x.skillPolicy;skillPolicy.disabled=!interactive;}
+  if(x.endless){if(farmMax!==x.stage){farmMax=x.stage;farm.replaceChildren();for(let n=1;n<=x.stage;n++){const o=document.createElement('option');o.value=String(n);o.textContent='Stage '+n+(n===x.stage?' (frontier)':'');farm.append(o);}}farm.value=String(x.farmStage??x.stage);farm.disabled=!interactive;skillPolicy.value=x.skillPolicy;skillPolicy.disabled=!interactive;
+   adaptive.checked=x.adaptiveFarm;adaptive.disabled=!interactive;bounty.value=x.bounties.active;bounty.disabled=!interactive;
+   set(by('idle-adaptive-status'),x.adaptiveUntil?('Adaptive recovery · Stage '+x.farmStage+' · retry in '+Math.max(0,Math.ceil((x.adaptiveUntil-s.tick)/60))+'s; requires 65% HP'):(x.adaptiveFarm?'Adaptive farming ready':'Manual recovery'));
+   const b=x.bounties.options.find(o=>o.id===x.bounties.active);set(by('idle-bounty-status'),b?b.name+' · Tier '+(b.tier+1)+' · '+b.progress+'/'+b.goal+' · '+b.description:'Choose a contract; progress is retained when switching.');}
   const progress=by('idle-progress');progress.max=x.quota;progress.value=x.progress;
   set(by('idle-status'),x.retryTick>s.tick?'Recovering / farming · retry in '+Math.ceil((x.retryTick-s.tick)/60)+'s':x.bossDue?'Boss challenge ready':x.push?'Auto push enabled':'Farming stage '+(x.farmStage??x.stage)+' · frontier '+x.stage);
   preset.value=x.preset;push.checked=x.push;cast.checked=x.autoCast;draft.checked=x.autoDraft;
@@ -36,6 +40,8 @@ export function createIdleView(document,send){
    let text=null;
    if(e.kind==='idleLevelUp')text='LEVEL UP '+e.level+' · +5 Max HP · +'+e.actualHeal+' HP restored';
    if(e.kind==='idleStage')text='STAGE '+e.cleared+' CLEARED · +'+e.reward+' Gold'+(e.boss?' · Boss defeated':'');
+   if(e.kind==='bountyCompleted')text='CONTRACT COMPLETE · +'+e.gold+' Gold · +'+e.materials+' Materials';
+   if(e.kind==='idleAdaptive')text=e.state==='farming'?'ADAPTIVE FARM · Stage '+e.stage:e.state==='retrying'?'RETRY · Stage '+e.stage:'Adaptive retry cancelled';
    if(e.kind==='idleRetreat')text='RETREAT · Farming stage '+e.stage+' · +'+e.actualHeal+' HP recovered';
    if(text)notice={runId:s.runId,text,until:s.tick+240};
   }
