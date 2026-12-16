@@ -53,6 +53,7 @@ try{
  const bossPage=await browser.newPage({viewport:{width:1200,height:820}});bossPage.on('pageerror',e=>errors.push(String(e)));
  fresh.idle.stage=5;fresh.idle.cleared=4;fresh.idle.progress=5;fresh.idle.farmStage=null;fresh.idle.push=true;fresh.idle.retryTick=0;fresh.idle.adaptiveUntil=0;fresh.idle.preset='manual';fresh.idle.workshop={...fresh.idle.workshop,vitality:20,defense:20,regen:20};
  await bossPage.addInitScript(cp=>localStorage.setItem('bridgebound.endless.checkpoint.v1',JSON.stringify(cp)),fresh);
+ bossPage.on('console',m=>{if(m.type()==='error'&&/Shader Error|VALIDATE_STATUS|ERROR: 0:/.test(m.text()))errors.push(m.text());});
  await bossPage.goto(url);await bossPage.bringToFront();await bossPage.locator('#checkpoint-resume').click({timeout:30000});
  await bossPage.locator('#boss-hud').waitFor({state:'visible',timeout:120000});assert.match(await bossPage.locator('#boss-name').textContent(),/Iron Bulwark/);assert.ok(await bossPage.locator('#boss-hp').isVisible());assert.equal(await bossPage.locator('#boss-poise').getAttribute('max'),'4');
  await bossPage.screenshot({path:'g18-polish-evidence/g37-boss-hud.png'});
