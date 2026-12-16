@@ -53,10 +53,11 @@ try{
  await bossPage.locator('#boss-hud').waitFor({state:'visible',timeout:120000});assert.match(await bossPage.locator('#boss-name').textContent(),/Iron Bulwark/);assert.ok(await bossPage.locator('#boss-hp').isVisible());assert.equal(await bossPage.locator('#boss-poise').getAttribute('max'),'4');
  await bossPage.screenshot({path:'g18-polish-evidence/g37-boss-hud.png'});
  
+ await bossPage.locator('#pause').click();
  // Verify the HUD uses distinct regions and its menu remains operable at each viewport.
  const checkHud=async(width,height)=>{
   await bossPage.setViewportSize({width,height});
-  await bossPage.waitForFunction(()=>document.querySelector('main').dataset.identity==='true');
+  await bossPage.waitForFunction(()=>document.querySelector('main').dataset.identity==='true');await bossPage.locator('#boss-hud').waitFor({state:'visible'});
   const boxes=await bossPage.evaluate(()=>{
    const selectors=['.combat-hud','.controls','#setup','#boss-hud','.movement','.tray'];
    return Object.fromEntries(selectors.map(selector=>{
@@ -72,7 +73,7 @@ try{
  await checkHud(1200,820);
  await checkHud(390,844);
  await bossPage.locator('#management-toggle').click();await bossPage.locator('#management-panel').waitFor({state:'visible'});
- assert.ok(await bossPage.locator('#management-close').isVisible());
+ assert.ok(await bossPage.locator('#management-close').isVisible());assert.ok(await bossPage.locator('#setup').isHidden());assert.ok(await bossPage.locator('.controls').isHidden());
  await bossPage.screenshot({path:'g18-polish-evidence/g40-build-portrait.png'});
  await bossPage.locator('#management-close').click();await bossPage.locator('#management-panel').waitFor({state:'hidden'});
  await bossPage.locator('#progression-toggle').click();await bossPage.locator('#progression-details').waitFor({state:'visible'});
