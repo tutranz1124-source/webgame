@@ -82,3 +82,5 @@ jobs:
           path: g18-polish-evidence/
           if-no-files-found: warn
           retention-days: 7
+
+# G43 character material and studio-lighting validation batch.
