@@ -12,15 +12,18 @@ export function bossPresentation(s){
 }
 export function createCombatIdentityHud(document){
  const by=id=>document.getElementById(id),root=by('boss-hud'),summary=by('expedition-quick'),detail=by('progression-details'),toggle=by('progression-toggle'),shell=document.querySelector('main');
- let expanded=false,management=false;const managementPanel=by('management-panel'),managementToggle=by('management-toggle');
- function setManagement(value){management=value;managementPanel.hidden=!value;managementToggle.setAttribute('aria-expanded',String(value));text(managementToggle,value?'Hide build & inventory':'Build & inventory');}
- managementToggle.onclick=()=>setManagement(!management);
- function setExpanded(value){expanded=value;detail.hidden=!value;shell.dataset.progressionExpanded=String(value);toggle.setAttribute('aria-expanded',String(value));text(toggle,value?'Hide details':'Run details');}
- toggle.onclick=()=>setExpanded(!expanded);
+ let expanded=false,management=false;const progressionPanel=by('g21-panel');const managementPanel=by('management-panel'),managementToggle=by('management-toggle');
+ function setManagement(value){management=value;managementPanel.hidden=!value;managementToggle.setAttribute('aria-expanded',String(value));text(managementToggle,value?'Close build':'Build');shell.dataset.managementOpen=String(value);}
+ managementToggle.onclick=()=>{if(!management)setExpanded(false);setManagement(!management);};by('management-close').onclick=()=>setManagement(false);
+ function setExpanded(value){expanded=value;detail.hidden=!value;shell.dataset.progressionExpanded=String(value);toggle.setAttribute('aria-expanded',String(value));text(toggle,value?'Close run':'Run details');}
+ toggle.onclick=()=>{if(!expanded)setManagement(false);setExpanded(!expanded);};
  function update(s){
   const enabled=!!s?.idle?.endless&&s.status==='running';shell.dataset.identity=String(enabled);summary.hidden=!enabled;toggle.hidden=!enabled;managementToggle.hidden=!enabled;managementPanel.hidden=enabled&&!management;
   if(!enabled){detail.hidden=false;root.hidden=true;return;}
   detail.hidden=!expanded;
+  progressionPanel.dataset.objective=String(!!s.contentProgression?.objective);
+  if(!expanded)text(toggle,s.expedition?.merchant?.inRange?'Merchant':'Run details');
+  text(by('hud-run-stats'),'XP '+s.xp+' · Defeated '+s.kills+' · '+Math.floor(s.tick/60)+'s');
   const x=s.idle;
   text(by('quick-stage'),'Stage '+(x.farmStage??x.stage)+(x.farmStage?' / '+x.stage:' / '+x.maxStage));
   text(by('quick-gold'),x.gold.toLocaleString()+' G');text(by('quick-sp'),x.availablePoints+' SP');

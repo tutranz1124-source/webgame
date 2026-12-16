@@ -52,6 +52,32 @@ try{
  await bossPage.goto(url);await bossPage.bringToFront();await bossPage.locator('#checkpoint-resume').click({timeout:30000});
  await bossPage.locator('#boss-hud').waitFor({state:'visible',timeout:120000});assert.match(await bossPage.locator('#boss-name').textContent(),/Iron Bulwark/);assert.ok(await bossPage.locator('#boss-hp').isVisible());assert.equal(await bossPage.locator('#boss-poise').getAttribute('max'),'4');
  await bossPage.screenshot({path:'g18-polish-evidence/g37-boss-hud.png'});
- await bossPage.setViewportSize({width:390,height:844});await bossPage.screenshot({path:'g18-polish-evidence/g37-boss-portrait.png'});await bossPage.close();
+ 
+ // Verify the HUD uses distinct regions and its menu remains operable at each viewport.
+ const checkHud=async(width,height)=>{
+  await bossPage.setViewportSize({width,height});
+  await bossPage.waitForFunction(()=>document.querySelector('main').dataset.identity==='true');
+  const boxes=await bossPage.evaluate(()=>{
+   const selectors=['.combat-hud','.controls','#setup','#boss-hud','.movement','.tray'];
+   return Object.fromEntries(selectors.map(selector=>{
+    const r=document.querySelector(selector).getBoundingClientRect();
+    return [selector,{x:r.x,y:r.y,w:r.width,h:r.height}];
+   }));
+  });
+  const overlap=(a,b)=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>2&&Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)>2;
+  for(const [key,r] of Object.entries(boxes))assert.ok(r.x>=-1&&r.y>=-1&&r.x+r.w<=width+1&&r.y+r.h<=height+1,key+' outside '+width+'x'+height+' '+JSON.stringify(r));
+  for(const [a,b] of [['.combat-hud','#boss-hud'],['.combat-hud','.controls'],['#boss-hud','.controls'],['#boss-hud','#setup'],['.movement','.tray']])assert.ok(!overlap(boxes[a],boxes[b]),a+' overlaps '+b+' '+JSON.stringify(boxes));
+  await bossPage.screenshot({path:'g18-polish-evidence/g40-hud-'+width+'x'+height+'.png'});
+ };
+ await checkHud(1200,820);
+ await checkHud(390,844);
+ await bossPage.locator('#management-toggle').click();await bossPage.locator('#management-panel').waitFor({state:'visible'});
+ assert.ok(await bossPage.locator('#management-close').isVisible());
+ await bossPage.screenshot({path:'g18-polish-evidence/g40-build-portrait.png'});
+ await bossPage.locator('#management-close').click();await bossPage.locator('#management-panel').waitFor({state:'hidden'});
+ await bossPage.locator('#progression-toggle').click();await bossPage.locator('#progression-details').waitFor({state:'visible'});
+ await bossPage.locator('#progression-toggle').click();await bossPage.locator('#progression-details').waitFor({state:'hidden'});
+ await checkHud(844,390);
+ await bossPage.close();
  assert.deepEqual(errors,[]);console.log('G30_RESUME_BROWSER '+JSON.stringify({tick:saved.tick,xp:saved.xp,stage:saved.idle.stage,resumedTick:(await read()).tick}));await page.close();
 }finally{await browser?.close();server.kill();}
