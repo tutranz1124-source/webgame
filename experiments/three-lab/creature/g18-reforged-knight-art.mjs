@@ -1,6 +1,7 @@
 // C art only. Caller owns lifetime and authoritative placement; no animation or hit logic.
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {createKnightMaterialFinish} from './g43-character-art.mjs';
 export const KNIGHT_ART_SOURCE=Object.freeze({ref:'672074b73ba276876a19e8816ecdc5241817ab47',sha256:'60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168',bytes:3659532,clips:76,bones:41});
 const weapons=['warGauntlets','dualBlades','claws'];
 const props=['1H_Sword_Offhand','Badge_Shield','Rectangle_Shield','Round_Shield','Spike_Shield','1H_Sword','2H_Sword'];
@@ -67,7 +68,7 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
   for(const name of props){const node=root.getObjectByName(name);if(!node)throw Error('Missing pinned prop '+name);const old=node.visible;restore.push(()=>{node.visible=old;});node.visible=false;}
   // Preserve embedded palette and texture. Clone per-lease materials, never mutate cache-owned originals.
   root.traverseVisible(o=>{if(!o.isMesh||!o.material)return;const old=o.material;
-   const tint=m=>{const n=own(m.clone());if(n.color)n.color.multiplyScalar(.79);if('roughness'in n)n.roughness=.78;return n;};
+   const tint=m=>own(createKnightMaterialFinish(THREE,m));
    o.material=Array.isArray(old)?old.map(tint):tint(old);restore.push(()=>{o.material=old;});
   });
   const body=visibleBounds(root),fallback=visibleBounds(fallbackRoot),height=fallback.max.y-fallback.min.y,sourceHeight=body.max.y-body.min.y;
