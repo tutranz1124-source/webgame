@@ -1,0 +1,6 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {createKnightMaterialFinish,G43_KNIGHT_FINISH} from '../experiments/three-lab/creature/g43-character-art.mjs';
+test('G43 preserves texture maps and adds a controlled metallic clearcoat',()=>{const map=new THREE.Texture(),source=new THREE.MeshStandardMaterial({color:0x9aaabb,map,metalness:.72,roughness:.8}),finished=createKnightMaterialFinish(THREE,source);assert.ok(finished.isMeshPhysicalMaterial);assert.equal(finished.map,map);assert.equal(finished.metalness,.72);assert.ok(finished.roughness<source.roughness&&finished.roughness>=G43_KNIGHT_FINISH.roughnessMin);assert.equal(finished.clearcoat,G43_KNIGHT_FINISH.metalClearcoat);assert.ok(finished.color.r<source.color.r&&finished.color.r>source.color.r*.89);finished.dispose();source.dispose();map.dispose();});
+test('G43 keeps cloth matte with a restrained sheen',()=>{const source=new THREE.MeshStandardMaterial({color:0x8899aa,metalness:0,roughness:.9}),finished=createKnightMaterialFinish(THREE,source);assert.equal(finished.clearcoat,G43_KNIGHT_FINISH.nonMetalClearcoat);assert.equal(finished.sheen,G43_KNIGHT_FINISH.fabricSheen);assert.ok(finished.metalness<=.12);assert.ok(finished.roughness>=.34&&finished.roughness<=.72);finished.dispose();source.dispose();});
