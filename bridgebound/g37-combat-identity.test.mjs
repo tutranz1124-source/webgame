@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import {TimedCounter,timedCounterDamage} from './g16-pins/a/src/core/bridgebound-g41-counter.ts';
 import {BossMechanics,bossStyle,bossPhase} from './g16-pins/a/src/core/bridgebound-g38-boss.ts';
 import {inBlast,G21Encounters} from './g16-pins/a/src/core/bridgebound-g21-encounters.ts';
 import {createG16Run} from './g16-diagnostic.mjs';
@@ -100,4 +101,33 @@ test('inventory and details respond synchronously even between simulation frames
    by(toggle).onclick();assert.equal(by(panel).hidden,!open);assert.equal(by(toggle)['aria-expanded'],String(open));
   }
  }
+});
+
+test('manual brace grants only one timed counter, expires and resets on retreat',()=>{
+ const c=new TimedCounter();
+ assert.equal(c.blocked(10,8),false);
+ c.manualBrace(20,38);assert.equal(c.blocked(38,6),false);
+ c.manualBrace(50,68);assert.equal(c.blocked(59,0),false);assert.equal(c.blocked(60,6),true);
+ assert.equal(c.blocked(61,6),false);assert.ok(c.snapshot(61).ready);
+ assert.equal(c.commit(239),true);assert.equal(c.commit(239),false);
+ c.manualBrace(250,268);assert.equal(c.blocked(261,6),true);assert.equal(c.commit(441),false);
+ c.manualBrace(450,468);c.blocked(451,2);c.reset();assert.equal(c.commit(452),false);
+ assert.deepEqual([timedCounterDamage(2),timedCounterDamage(40),timedCounterDamage(200)],[1,10,25]);
+ const b=new BossMechanics();b.enter(1,5,false,100,100,noop);b.contact(1,1,false,1,true);b.contact(1,1,false,2,true);assert.equal(b.snapshot(2)[0].poise,2);
+});
+test('timed guard in a real expedition rewards manual input without changing checkpoint state',()=>{
+ const r=createG16Run({...opts,runId:'g41-manual'});
+ let blocked=false,boosted=false;
+ for(let i=0;i<24000;i++){
+  const s=r.snapshot(),brace=s.contentProgression.abilities.find(a=>a.id==='brace');
+  const threatened=s.creatures.some(a=>a.state==='active'&&a.attack?.targetId===0&&a.attack.contactTick>s.tick&&a.attack.contactTick-s.tick<=10);
+  const cmds={autoEngage:true,...(i===0?{idle:{runId:s.runId,autoCast:false}}:{}),...(brace.ready&&threatened?{ability:{runId:s.runId,id:'brace'}}:{})};
+  for(const e of r.step(cmds)){
+   if(e.kind==='contact'&&e.targetId===0&&e.g21BraceMitigation>0)blocked=true;
+   if(e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0&&e.timedCounterBonus>0){assert.ok(blocked);assert.ok(e.timedCounterBonus<=25);boosted=true;}
+  }
+  if(boosted)break;
+ }
+ assert.ok(blocked,'manual brace mitigated a real contact');assert.ok(boosted,'follow-up attack received the counter bonus');
+ const cp=r.checkpoint();const restored=createG16Run({...opts,runId:cp.runId,policy:cp.policy,loadout:cp.loadout,checkpoint:cp});assert.equal(restored.snapshot().timedCounter.ready,false);
 });

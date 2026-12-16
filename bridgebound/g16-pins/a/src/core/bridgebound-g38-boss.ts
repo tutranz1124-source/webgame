@@ -22,9 +22,9 @@ export class BossMechanics{
   return s;
  }
  remove(id:number){this.states.delete(id);}
- contact(id:number,attackId:number,ultimate:boolean,tick:number){
+ contact(id:number,attackId:number,ultimate:boolean,tick:number,counter=false){
   const s=this.states.get(id);if(!s||s.pending||tick<s.exposedUntil||s.lastAttack===attackId)return;
-  const threshold=thresholds[s.style];s.lastAttack=attackId;s.poise=Math.min(threshold,s.poise+(ultimate?3:1));s.pending=s.poise===threshold;
+  const threshold=thresholds[s.style];s.lastAttack=attackId;s.poise=Math.min(threshold,s.poise+(ultimate?3:counter?2:1));s.pending=s.poise===threshold;
  }
  // Called only after an attack has ended and no hazard warning is active.
  ready(id:number,tick:number,emit:(e:BossEvent)=>void){

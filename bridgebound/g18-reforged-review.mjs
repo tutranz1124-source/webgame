@@ -54,7 +54,7 @@ const cache=createPinnedKnightCache({url:new URL('./g18-local-assets/Knight.glb'
 let assetReady=false;cache.load().then(()=>{assetReady=true;setText($('asset-state'),'Pinned Knight ready');},()=>{setText($('asset-state'),'Knight unavailable — G17 fallback');}).finally(()=>{if(!disposed&&!faulted){$('start').disabled=false;updateCheckpoint();}});
 let pendingIdle=null;
 const sendIdle=command=>{const s=run?.snapshot();if(canMove(s)&&s?.idle){pendingIdle={...(pendingIdle??{}),...command,runId:s.runId};$('arena').focus({preventScroll:true});}};
-const idleView=createIdleView(document,sendIdle),lootView=createLootView(document,sendIdle),identityHud=createCombatIdentityHud(document);
+const idleView=createIdleView(document,sendIdle),lootView=createLootView(document,sendIdle),identityHud=createCombatIdentityHud(document,()=>{const s=run?.snapshot();if(s?.idle)sendIdle({autoCast:!s.idle.autoCast});});
 const campView=createCampView(document,localProfileStorage,()=>{
  const s=run?.snapshot();if(!s?.idle?.loot||s.idle.cleared<10||disposed||faulted)return;
  if(!window.confirm('Ascend now? Current expedition XP, gold and gear reset. Permanent Embers and camp perks remain.'))return;

@@ -16,7 +16,11 @@ try{
  const read=()=>page.evaluate(()=>JSON.parse(document.querySelector('#telemetry').textContent));
  const wait=(predicate,arg,timeout=90000)=>page.waitForFunction(predicate,arg,{timeout});
  await wait(()=>{try{return JSON.parse(document.querySelector('#telemetry').textContent).idle?.endless===true;}catch{return false;}});
- assert.ok(await page.locator('#management-panel').isHidden());await page.locator('#management-toggle').click();assert.ok(await page.locator('#management-panel').isVisible());
+ assert.ok(await page.locator('#management-panel').isHidden());
+ await page.locator('#quick-cast').click();await wait(()=>JSON.parse(document.querySelector('#telemetry').textContent).idle.autoCast===false);
+ assert.equal(await page.locator('#quick-cast').getAttribute('aria-pressed'),'false');
+ await page.locator('#quick-cast').click();await wait(()=>JSON.parse(document.querySelector('#telemetry').textContent).idle.autoCast===true);
+ assert.ok(await page.locator('#stage-gauge').isVisible());await page.locator('#management-toggle').click();assert.ok(await page.locator('#management-panel').isVisible());
  await page.locator('#loot-panel > summary').click();await page.locator('#loot-craft-slot').selectOption('weapon');await page.locator('#loot-craft').click();
  await wait(()=>JSON.parse(document.querySelector('#telemetry').textContent).idle.loot.items.some(i=>i.slot==='weapon'&&i.equipped));
  await page.locator('#loot-panel > summary').click();

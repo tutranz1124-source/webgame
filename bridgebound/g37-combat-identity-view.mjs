@@ -6,19 +6,21 @@ export function bossPresentation(s){
  if(!boss||s.status!=='running')return null;
  const a=s.creatures.find(a=>a.id===boss.actorId),warning=s.contentProgression?.hazards?.find(h=>h.sourceId===a.id&&h.phase==='warning');
  const remaining=until=>Number.isFinite(until-s.tick)?' · '+(Math.max(0,Math.ceil((until-s.tick)/6))/10).toFixed(1)+'s':'';
+ const melee=a.attack?.phase==='windup'&&a.attack.targetId===0;
  const cue=warning?.kind==='guardianRing'?'RING — move outside':warning?.kind==='guardianPulse'?'PULSE — leave circle':null;
- const instruction=cue?cue+remaining(warning.releaseTick)+(boss.evadable&&!boss.pending?' · Dodge for Break':''):boss.exposed?'EXPOSED — attack now'+remaining(boss.exposedUntil):boss.pending?'Break ready · waiting for commitment to end':boss.enraged?'ENRAGED — stronger attacks':boss.description;
- return {...boss,hp:a.hp,maxHp:a.maxHp,instruction,warning:warning?.kind??null};
+ const instruction=cue?cue+remaining(warning.releaseTick)+(boss.evadable&&!boss.pending?' · Dodge for Break':''):boss.exposed?'EXPOSED — attack now'+remaining(boss.exposedUntil):boss.pending?'Break ready · waiting for commitment to end':melee?'STRIKE'+remaining(a.attack.contactTick)+' · Brace or move':boss.enraged?'ENRAGED — stronger attacks':boss.description;
+ return {...boss,hp:a.hp,maxHp:a.maxHp,instruction,warning:warning?.kind??(melee?'melee':null)};
 }
-export function createCombatIdentityHud(document){
+export function createCombatIdentityHud(document,toggleCast=()=>{}){
  const by=id=>document.getElementById(id),root=by('boss-hud'),summary=by('expedition-quick'),detail=by('progression-details'),toggle=by('progression-toggle'),shell=document.querySelector('main');
+ const combatMode=by('combat-mode'),cast=by('quick-cast'),counter=by('counter-status');cast.onclick=()=>toggleCast();
  let expanded=false,management=false;const progressionPanel=by('g21-panel');const managementPanel=by('management-panel'),managementToggle=by('management-toggle');
  function setManagement(value){management=value;managementPanel.hidden=!value;managementToggle.setAttribute('aria-expanded',String(value));text(managementToggle,value?'Close build':'Build');shell.dataset.managementOpen=String(value);}
  managementToggle.onclick=()=>{if(!management)setExpanded(false);setManagement(!management);};by('management-close').onclick=()=>setManagement(false);
  function setExpanded(value){expanded=value;detail.hidden=!value;shell.dataset.progressionExpanded=String(value);toggle.setAttribute('aria-expanded',String(value));text(toggle,value?'Close run':'Run details');}
  toggle.onclick=()=>{if(!expanded)setManagement(false);setExpanded(!expanded);};
  function update(s){
-  const enabled=!!s?.idle?.endless&&s.status==='running';shell.dataset.identity=String(enabled);summary.hidden=!enabled;toggle.hidden=!enabled;managementToggle.hidden=!enabled;managementPanel.hidden=enabled&&!management;
+  const enabled=!!s?.idle?.endless&&s.status==='running';shell.dataset.identity=String(enabled);summary.hidden=!enabled;combatMode.hidden=!enabled;toggle.hidden=!enabled;managementToggle.hidden=!enabled;managementPanel.hidden=enabled&&!management;
   if(!enabled){detail.hidden=false;root.hidden=true;return;}
   detail.hidden=!expanded;
   progressionPanel.dataset.objective=String(!!s.contentProgression?.objective);
@@ -29,14 +31,22 @@ export function createCombatIdentityHud(document){
   text(by('quick-gold'),x.gold.toLocaleString()+' G');text(by('quick-sp'),x.availablePoints+' SP');
   text(by('quick-mode'),x.adaptiveUntil?'Recovering':x.push?'Auto-push':'Farming');
   text(by('quick-level'),'Lv '+x.level);text(by('quick-gear'),(x.loot?.items.filter(i=>i.equipped).length??0)+'/7 gear');
+  const gauge=by('stage-gauge'),stageProgress=by('stage-progress');gauge.hidden=x.farmStage!=null;
+  stageProgress.max=Math.max(1,x.quota??1);stageProgress.value=Math.min(stageProgress.max,x.progress??0);
+  text(by('stage-progress-label'),x.bossDue?'Boss gate':stageProgress.value+'/'+stageProgress.max+' kills');
+  cast.setAttribute('aria-pressed',String(x.autoCast));cast.disabled=!!s.paused;
+  text(cast,x.autoCast?'Auto cast':'Manual cast');
+  const c=s.timedCounter,remaining=c?.ready?Math.max(0,Math.ceil((c.until-s.tick)/6)/10):0;
+  counter.dataset.state=c?.ready?'ready':c?.landed?'landed':c?.guarding?'guarding':'idle';
+  text(counter,c?.ready?'Counter ready · '+remaining.toFixed(1)+'s':c?.landed?'Counter landed':c?.guarding?'Brace active':'Brace to counter');
   const b=bossPresentation(s);root.hidden=!b;if(!b)return;
-  root.dataset.style=b.style;root.dataset.exposed=String(b.exposed);
+  root.dataset.warning=String(!!b.warning);root.dataset.style=b.style;root.dataset.exposed=String(b.exposed);
   text(by('boss-name'),b.name+' · Phase '+b.phase+'/3');text(by('boss-hp-label'),b.hp+' / '+b.maxHp);
   const hp=by('boss-hp'),poise=by('boss-poise');hp.max=b.maxHp;hp.value=b.hp;poise.max=b.threshold;poise.value=b.poise;
   text(by('boss-poise-label'),b.dodgeGain?'DODGE +'+b.dodgeGain:b.exposed?'EXPOSED':b.pending?'BREAK READY':b.poise+'/'+b.threshold);
   text(by('boss-instruction'),b.instruction);
  }
- return {update,reset(){setExpanded(false);setManagement(false);root.hidden=summary.hidden=true;detail.hidden=false;managementPanel.hidden=false;}};
+ return {update,reset(){setExpanded(false);setManagement(false);root.hidden=summary.hidden=combatMode.hidden=true;detail.hidden=false;managementPanel.hidden=false;}};
 }
 export function createCombatIdentityMarkers(T,scene){
  const group=new T.Group();group.name='G37 pooled identity badges';scene.add(group);

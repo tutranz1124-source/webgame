@@ -3,7 +3,7 @@ import {createCombatIdentityMarkers} from './g37-combat-identity-view.mjs';
 import {createG22View,createG22Markers} from './g22-expedition-view.mjs';
 const names={supply:'Supply Cache',rune:'Rune Circle',hunt:'Hunt',pilgrimage:'Pilgrimage',lastStand:'Last Stand'};
 const relicNames={supply:'Field Kit',rune:'Ward Rune',hunt:'Hunter Sigil',pilgrimage:'Traveler Rune',lastStand:'Bastion Rune'};
-const abilityHelp={dash:'Q · dash in last movement direction; no invulnerability',brace:'E · brief guard, absorbs one hit',weaponArt:'R · empower next committed attack'};
+const abilityHelp={dash:'Q · dash in last movement direction; no invulnerability',brace:'E · brief guard, absorbs one hit; manual timed guard primes a counter in extended expedition',weaponArt:'R · empower next committed attack'};
 const seconds=n=>Math.max(0,Math.ceil(n/60));
 const text=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
 export function createG21ContentView({document,choose,ability,evolve,merchant}){
@@ -47,7 +47,21 @@ export function createG21ContentView({document,choose,ability,evolve,merchant}){
    b.disabled=!interactive||!a.ready;b.title=abilityHelp[a.id];
    const key=a.id==='dash'?'Q':a.id==='brace'?'E':'R';
    const status=a.activeUntil>s.tick?'ACTIVE':a.ready?'Ready':seconds(a.readyTick-s.tick)+'s';
-   text(b,key+' '+a.name+' · '+status);
+   if(s.idle?.endless){
+    if(!b.querySelector('.ability-key')){
+     b.replaceChildren();
+     for(const name of ['key','name','status']){const el=document.createElement('span');el.className='ability-'+name;b.append(el);}
+    }
+    text(b.querySelector('.ability-key'),key);
+    text(b.querySelector('.ability-name'),a.name);
+    text(b.querySelector('.ability-status'),status);
+    b.dataset.state=a.activeUntil>s.tick?'active':a.ready?'ready':'cooldown';
+    const label=key+' '+a.name+' · '+status;
+    if(b.getAttribute('aria-label')!==label)b.setAttribute('aria-label',label);
+   }else{
+    if(b.hasAttribute('aria-label'))b.removeAttribute('aria-label');
+    text(b,key+' '+a.name+' · '+status);
+   }
   }
  }
  return {update,reset(){last=null;expeditionView.reset();root.hidden=actions.hidden=true;}};
