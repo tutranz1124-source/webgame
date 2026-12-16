@@ -1,3 +1,4 @@
+import {WeaponChain} from './g16-pins/a/src/core/bridgebound-g42-chain.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -130,4 +131,22 @@ test('timed guard in a real expedition rewards manual input without changing che
  }
  assert.ok(blocked,'manual brace mitigated a real contact');assert.ok(boosted,'follow-up attack received the counter bonus');
  const cp=r.checkpoint();const restored=createG16Run({...opts,runId:cp.runId,policy:cp.policy,loadout:cp.loadout,checkpoint:cp});assert.equal(restored.snapshot().timedCounter.ready,false);
+});
+
+test('weapon chains have distinct timing, target and counter rules',()=>{
+ const b=new WeaponChain('warGauntlets'),d=new WeaponChain('dualBlades'),c=new WeaponChain('claws');
+ const hit=(w,t,id,target=1,counter=false,art=false,step=0,focus=0,guard=0)=>w.strike(t,id,target,50,counter,art,step,focus,guard);
+ assert.equal(hit(b,1,1,1,true),0);assert.equal(hit(b,2,1),0);assert.equal(hit(b,3,2),14);
+ hit(c,1,1);assert.equal(hit(c,5,2,2),0);assert.equal(hit(c,6,3,2),8);
+ hit(d,1,1);hit(d,121,2);assert.equal(d.snapshot(121).count,1);
+ hit(d,122,3,2,false,true,1,1);assert.equal(hit(d,252,4),21);
+ assert.equal(hit(c,300,4,3,true,false,0,0,1),8);
+ c.clear();assert.equal(c.snapshot(301).bonus,0);
+});
+test('expedition chains trigger in simulation and stay out of legacy mode',()=>{
+ const run=createG16Run(opts);let landed=false;
+ for(let i=0;i<12000&&!landed;i++)for(const e of run.step({autoEngage:true})){
+  if(e.kind==='contact'&&e.chainBonus){assert.equal(e.sourceId,0);assert.ok(e.hpDamage>0);landed=true;}
+ }
+ assert.ok(landed);assert.equal(createG16Run({...opts,endless:false}).snapshot().weaponChain,undefined);
 });

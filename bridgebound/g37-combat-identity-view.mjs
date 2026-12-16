@@ -25,7 +25,7 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   detail.hidden=!expanded;
   progressionPanel.dataset.objective=String(!!s.contentProgression?.objective);
   if(!expanded)text(toggle,s.expedition?.merchant?.inRange?'Merchant':'Run details');
-  text(by('hud-run-stats'),'XP '+s.xp+' · Defeated '+s.kills+' · '+Math.floor(s.tick/60)+'s');
+  text(by('hud-run-stats'),'XP '+s.xp+' · Defeated '+s.kills+' · '+Math.floor(s.tick/60)+'s'+(s.weaponChain?' · '+({Impact:'Impact — 3 attacks. Counters count twice.',Flurry:'Flurry — 4 attacks, under 2s apart. Switch targets freely.',Hunt:'Hunt — hit the same target twice.'}[s.weaponChain.style])+' Manual Brace primes a counter.':''));
   const x=s.idle;
   text(by('quick-stage'),'Stage '+(x.farmStage??x.stage)+(x.farmStage?' / '+x.stage:' / '+x.maxStage));
   text(by('quick-gold'),x.gold.toLocaleString()+' G');text(by('quick-sp'),x.availablePoints+' SP');
@@ -38,7 +38,9 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   text(cast,x.autoCast?'Auto cast':'Manual cast');
   const c=s.timedCounter,remaining=c?.ready?Math.max(0,Math.ceil((c.until-s.tick)/6)/10):0;
   counter.dataset.state=c?.ready?'ready':c?.landed?'landed':c?.guarding?'guarding':'idle';
-  text(counter,c?.ready?'Counter ready · '+remaining.toFixed(1)+'s':c?.landed?'Counter landed':c?.guarding?'Brace active':'Brace to counter');
+  const chain=s.weaponChain;
+  const prompt=chain?(chain.bonus?chain.style+' +'+chain.bonus:chain.style+' '+chain.count+'/'+chain.goal+(chain.count?' · '+(Math.ceil((chain.until-s.tick)/6)/10).toFixed(1)+'s':'')):'Brace to counter';
+  text(counter,c?.ready?'Counter ready · '+remaining.toFixed(1)+'s':c?.landed?'Counter landed':c?.guarding?'Brace active':prompt);
   const b=bossPresentation(s);root.hidden=!b;if(!b)return;
   root.dataset.warning=String(!!b.warning);root.dataset.style=b.style;root.dataset.exposed=String(b.exposed);
   text(by('boss-name'),b.name+' · Phase '+b.phase+'/3');text(by('boss-hp-label'),b.hp+' / '+b.maxHp);

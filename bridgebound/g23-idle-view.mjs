@@ -31,7 +31,7 @@ export function createIdleView(document,send){
   for(const item of x.skills){
    let group=branches.get(item.branch);if(!group){group=document.createElement('details');const title=document.createElement('summary');title.textContent=item.branch;group.append(title);skills.append(group);branches.set(item.branch,group);}
    const b=button(group,skillButtons,item.id,'skill');b.disabled=!interactive||!item.available;
-   set(b,item.name+' · R'+item.rank+'/3 · +'+item.value+' '+stats[item.stat]+' · '+item.nextCost+' SP · Lv'+item.level+(item.requires?' · requires '+item.requires:''));
+   set(b,item.name+' · R'+item.rank+'/3 · +'+item.value+' '+stats[item.stat]+' · '+item.nextCost+' SP · Lv'+item.level+(item.requires?' · requires '+item.requires:'')+(x.endless?({step:' · +0.25s combo time per rank',focus:' · Weapon Art counts twice from rank 1',guard:' · Counters count twice from rank 1 (innate for Impact)'}[item.id]??''):''));
   }
  }
  function consume(s,events){
