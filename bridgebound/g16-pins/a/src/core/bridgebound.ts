@@ -1,4 +1,4 @@
-import {G21Encounters,G21_ENCOUNTER_CONFIG,type G21Hazard,type G21HazardEvent} from './bridgebound-g21-encounters.ts';
+import {inBlast,G21Encounters,G21_ENCOUNTER_CONFIG,type G21Hazard,type G21HazardEvent} from './bridgebound-g21-encounters.ts';
 import {normalizeCampLoadout,type CampLoadout} from './bridgebound-camp.ts';
 import {CHECKPOINT_VERSION,saveRecord,saveInt,saveEnum,saveIds} from './bridgebound-checkpoint.ts';
 import {G23Identity,type G23Commit,type G23Choice,type G23Ultimate,type G23Event,type G23Legend} from './bridgebound-g23.ts';
@@ -747,7 +747,10 @@ export class BridgeboundRun {
       if(a.state!=='active'||this.terminal)continue;
       this.advanceCrawler(a);
     }
-    if(this.encounters&&!this.terminal)this.encounters.advance(this.tick,this.hero.position,R.player.radius,id=>this.actors.some(a=>a.id===id&&a.state==='active'),h=>this.resolveHazard(h),e=>this.emit(e));
+    if(this.encounters&&!this.terminal)this.encounters.advance(this.tick,this.hero.position,R.player.radius,id=>this.actors.some(a=>a.id===id&&a.state==='active'),h=>this.resolveHazard(h),e=>{
+      if(e.kind==='g21HazardEnded')this.bosses?.resolveCast(e.sourceId,e.hazardId,e.reason,this.tick);
+      this.emit(e);
+    });
     if(this.terminal)return this.events.slice();
     this.advanceBlessings(input);
     if(this.content&&!this.terminal)this.content.advance(this.tick,this.xp,this.kills,this.hero.position,this.bounds,e=>this.emit(e),n=>this.contentHeal(n,'supply'),this.idle?4:1);
@@ -1007,7 +1010,10 @@ export class BridgeboundRun {
       a.position=this.moveActor(a.id,a.position,direction,r.speed*STEP*.85,r.radius,a.flankSign);return;
     }
     const bossHazard=this.bosses?.hazard(a.id);
-    if(this.encounters&&bossHazard&&d<=120&&this.encounters.cast(this.tick,a.id,bossHazard,a.position,this.hero.position,this.bounds,(this.activeCurse()==='glassPact'?25:0)+(this.content?.incomingPercent()??0),e=>this.emit(e),Math.min(36,Math.floor((this.idle?.enemyBonus(a.idleStage??1)??0)*.3)))){this.bosses?.cast(a.id);return;}
+    if(this.encounters&&bossHazard&&d<=120&&this.encounters.cast(this.tick,a.id,bossHazard,a.position,this.hero.position,this.bounds,(this.activeCurse()==='glassPact'?25:0)+(this.content?.incomingPercent()??0),e=>{
+      if(e.kind==='g21HazardStarted')this.bosses?.cast(a.id,inBlast(e.hazard,this.hero.position,R.player.radius)?e.hazard.id:null);
+      this.emit(e);
+    },Math.min(36,Math.floor((this.idle?.enemyBonus(a.idleStage??1)??0)*.3))))return;
     if(!this.bosses&&this.encounters&&a.guardian&&a.hp*2<=creatureMaxHp(a)&&d<=120&&this.encounters.cast(this.tick,a.id,'guardianPulse',a.position,this.hero.position,this.bounds,(this.activeCurse()==='glassPact'?25:0)+(this.content?.incomingPercent()??0),e=>this.emit(e)))return;
     if(d<=r.reach){
       if(this.coordinationActive()&&this.attackGrant!==a.id)return;

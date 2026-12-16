@@ -11,13 +11,13 @@ export const BOSS_STYLES={
 } as const;
 export function bossStyle(stage:number,guardian:boolean):BossStyle{return guardian?'guardian':stage%15===0?'hexlord':stage%10===0?'ravager':'bulwark';}
 export function bossPhase(hp:number,maxHp:number):1|2|3{return hp*10<=maxHp*3?3:hp*10<=maxHp*6?2:1;}
-type BossState={style:BossStyle;phase:1|2|3;poise:number;lastAttack:number;exposedUntil:number;pending:boolean;casts:number};
+type BossState={style:BossStyle;phase:1|2|3;poise:number;lastAttack:number;exposedUntil:number;pending:boolean;casts:number;threat:number|null;dodgeTick:number;gain:number};
 const thresholds:Record<BossStyle,number>={bulwark:4,ravager:5,hexlord:6,guardian:8};
 export class BossMechanics{
  private readonly states=new Map<number,BossState>();
  enter(id:number,stage:number,guardian:boolean,hp:number,maxHp:number,emit:(e:BossEvent)=>void){
   let s=this.states.get(id);const phase=bossPhase(hp,maxHp);
-  if(!s){s={style:bossStyle(stage,guardian),phase,poise:0,lastAttack:0,exposedUntil:0,pending:false,casts:0};this.states.set(id,s);emit({kind:'bossPhase',actorId:id,style:s.style,phase});}
+  if(!s){s={style:bossStyle(stage,guardian),phase,poise:0,lastAttack:0,exposedUntil:0,pending:false,casts:0,threat:null,dodgeTick:-1,gain:0};this.states.set(id,s);emit({kind:'bossPhase',actorId:id,style:s.style,phase});}
   else if(s.phase!==phase){s.phase=phase;emit({kind:'bossPhase',actorId:id,style:s.style,phase});}
   return s;
  }
@@ -41,6 +41,17 @@ export class BossMechanics{
   if(s.style==='bulwark')return null;
   return (s.style==='hexlord'||s.phase===3)&&s.casts%2===1?'guardianRing':'guardianPulse';
  }
- cast(id:number){const s=this.states.get(id);if(s)s.casts++;}
- snapshot(tick:number){return [...this.states].map(([actorId,s])=>({actorId,style:s.style,name:BOSS_STYLES[s.style].name,description:BOSS_STYLES[s.style].description,phase:s.phase,poise:s.poise,threshold:thresholds[s.style],pending:s.pending,exposedUntil:s.exposedUntil,exposed:tick<s.exposedUntil,enraged:s.phase===3}));}
+ cast(id:number,threat:number|null=null){
+  const s=this.states.get(id);if(!s)return;
+  s.casts++;s.threat=threat;
+ }
+ resolveCast(id:number,hazardId:number,reason:'hit'|'miss'|'cancelled',tick:number){
+  const s=this.states.get(id);if(!s||s.threat!==hazardId)return;
+  s.threat=null;
+  if(reason!=='miss'||s.pending||tick<s.exposedUntil)return;
+  const threshold=thresholds[s.style];
+  s.gain=Math.min(2,threshold-s.poise);s.dodgeTick=tick;
+  s.poise+=s.gain;s.pending=s.poise===threshold;
+ }
+ snapshot(tick:number){return [...this.states].map(([actorId,s])=>({actorId,dodgeGain:s.dodgeTick>=0&&tick-s.dodgeTick<60?s.gain:0,evadable:s.threat!==null,style:s.style,name:BOSS_STYLES[s.style].name,description:BOSS_STYLES[s.style].description,phase:s.phase,poise:s.poise,threshold:thresholds[s.style],pending:s.pending,exposedUntil:s.exposedUntil,exposed:tick<s.exposedUntil,enraged:s.phase===3}));}
 }

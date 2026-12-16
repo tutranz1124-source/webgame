@@ -10,6 +10,10 @@ export type G21HazardEvent=
 export const G21_ENCOUNTER_CONFIG=Object.freeze({hexRange:104,hexMinRange:55,hexWindup:42,hexFlight:32,hexRadius:5,hexDamage:9,hexCooldown:240,pulseWindup:66,pulseRadius:35,pulseDamage:16,pulseCooldown:420,maxHazards:2} as const);
 const point=(p:Point):Point=>({x:p.x,y:p.y});
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
+export function inBlast(h:G21Hazard,player:Point,playerRadius:number){
+ const d=distance(player,h.target);
+ return d<=h.radius+playerRadius&&(!h.innerRadius||d+playerRadius>=h.innerRadius);
+}
 export function segmentDistance(p:Point,a:Point,b:Point):number{
  const dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;
  const t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/len)):0;
@@ -62,7 +66,7 @@ export class G21Encounters{
     h={...h,phase:'flight'};this.hazards=this.hazards.map(x=>x.id===h.id?h:x);
     emit({kind:'g21HazardReleased',hazard:h});
     if(h.kind!=='hexBolt'){
-     const d=distance(player,h.target),landed=d<=h.radius+playerRadius&&(!h.innerRadius||d+playerRadius>=h.innerRadius);
+     const landed=inBlast(h,player,playerRadius);
      this.end(h,landed?'hit':'miss',emit);if(landed&&hit(h))return;continue;
     }
    }

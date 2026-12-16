@@ -5,7 +5,9 @@ export function bossPresentation(s){
  const boss=s?.bossMechanics?.find(b=>s.creatures.some(a=>a.id===b.actorId&&a.state==='active'));
  if(!boss||s.status!=='running')return null;
  const a=s.creatures.find(a=>a.id===boss.actorId),warning=s.contentProgression?.hazards?.find(h=>h.sourceId===a.id&&h.phase==='warning');
- const instruction=warning?.kind==='guardianRing'?'RING — move into the center or outside the ring':warning?.kind==='guardianPulse'?'PULSE — leave the marked circle':boss.exposed?'EXPOSED — attack now':boss.pending?'Break ready · waiting for commitment to end':boss.enraged?'ENRAGED — stronger attacks':boss.description;
+ const remaining=until=>Number.isFinite(until-s.tick)?' · '+(Math.max(0,Math.ceil((until-s.tick)/6))/10).toFixed(1)+'s':'';
+ const cue=warning?.kind==='guardianRing'?'RING — move outside':warning?.kind==='guardianPulse'?'PULSE — leave circle':null;
+ const instruction=cue?cue+remaining(warning.releaseTick)+(boss.evadable&&!boss.pending?' · Dodge for Break':''):boss.exposed?'EXPOSED — attack now'+remaining(boss.exposedUntil):boss.pending?'Break ready · waiting for commitment to end':boss.enraged?'ENRAGED — stronger attacks':boss.description;
  return {...boss,hp:a.hp,maxHp:a.maxHp,instruction,warning:warning?.kind??null};
 }
 export function createCombatIdentityHud(document){
@@ -28,7 +30,7 @@ export function createCombatIdentityHud(document){
   root.dataset.style=b.style;root.dataset.exposed=String(b.exposed);
   text(by('boss-name'),b.name+' · Phase '+b.phase+'/3');text(by('boss-hp-label'),b.hp+' / '+b.maxHp);
   const hp=by('boss-hp'),poise=by('boss-poise');hp.max=b.maxHp;hp.value=b.hp;poise.max=b.threshold;poise.value=b.poise;
-  text(by('boss-poise-label'),b.exposed?'EXPOSED':b.pending?'BREAK READY':b.poise+'/'+b.threshold);
+  text(by('boss-poise-label'),b.dodgeGain?'DODGE +'+b.dodgeGain:b.exposed?'EXPOSED':b.pending?'BREAK READY':b.poise+'/'+b.threshold);
   text(by('boss-instruction'),b.instruction);
  }
  return {update,reset(){setExpanded(false);setManagement(false);root.hidden=summary.hidden=true;detail.hidden=false;managementPanel.hidden=false;}};

@@ -2,9 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {BossMechanics,bossStyle,bossPhase} from './g16-pins/a/src/core/bridgebound-g38-boss.ts';
-import {G21Encounters} from './g16-pins/a/src/core/bridgebound-g21-encounters.ts';
+import {inBlast,G21Encounters} from './g16-pins/a/src/core/bridgebound-g21-encounters.ts';
 import {createG16Run} from './g16-diagnostic.mjs';
-import {bossPresentation,createCombatIdentityMarkers} from './g37-combat-identity-view.mjs';
+import {createCombatIdentityHud,bossPresentation,createCombatIdentityMarkers} from './g37-combat-identity-view.mjs';
 import {createG21Markers} from './g21-content-view.mjs';
 const noop=()=>{},p={x:600,y:600},bounds={minX:330,maxX:870,minZ:460,maxZ:740};
 test('boss families have distinct break thresholds, phases and commitment-safe exposure',()=>{
@@ -65,4 +65,39 @@ test('real frontier boss receives armor receipts and exposure without fake kills
  }
  assert.ok(phase);assert.ok(armor);assert.ok(cleared);assert.equal(r.snapshot().idle.stage,6);assert.equal(r.snapshot().bossMechanics.length,0);
  const legacy=createG16Run({...opts,endless:false});assert.equal(legacy.snapshot().bossMechanics,undefined);
+});
+
+test('break rewards a threatened dodge once, with capped gain and deferred exposure',()=>{
+ const b=new BossMechanics(),boss=()=>b.snapshot(12)[0];
+ b.enter(7,10,false,20,100,noop);
+ for(const [id,result] of [[1,'hit'],[2,'cancelled'],[3,'miss']]){
+  b.cast(7,id===3?null:id);b.resolveCast(7,id,result,10);b.resolveCast(7,id,'miss',11);
+ }
+ assert.equal(boss().poise,0);
+ b.cast(7,4);b.resolveCast(7,3,'miss',11);assert.equal(boss().evadable,true);
+ b.resolveCast(7,4,'miss',12);b.resolveCast(7,4,'miss',12);
+ assert.equal(boss().poise,2);assert.equal(boss().dodgeGain,2);
+ b.contact(7,1,false,12);b.contact(7,2,false,12);
+ b.cast(7,5);b.resolveCast(7,5,'miss',12);
+ assert.equal(boss().dodgeGain,1);assert.equal(boss().pending,true);assert.equal(boss().exposed,false);
+ assert.equal(b.ready(7,13,noop),true);assert.equal(b.snapshot(72)[0].dodgeGain,0);
+ b.cast(7,6);b.resolveCast(7,6,'miss',73);assert.equal(b.snapshot(73)[0].poise,0);
+});
+test('initial threat matches ring and pulse boundaries',()=>{
+ for(const [d,expected] of [[17,false],[18,true],[80,true],[81,false]])
+  assert.equal(inBlast({target:p,radius:68,innerRadius:30},{...p,x:p.x+d},12),expected);
+ assert.equal(inBlast({target:p,radius:35},{...p,x:p.x+47},12),true);
+ assert.equal(inBlast({target:p,radius:35},{...p,x:p.x+48},12),false);
+});
+test('inventory and details respond synchronously even between simulation frames',()=>{
+ const nodes=new Map(),by=id=>{
+  if(!nodes.has(id))nodes.set(id,{dataset:{},setAttribute(k,v){this[k]=v;}});
+  return nodes.get(id);
+ };
+ createCombatIdentityHud({getElementById:by,querySelector:by}).reset();
+ for(const [toggle,panel] of [['management-toggle','management-panel'],['progression-toggle','progression-details']]){
+  for(const open of [true,false,true,false]){
+   by(toggle).onclick();assert.equal(by(panel).hidden,!open);assert.equal(by(toggle)['aria-expanded'],String(open));
+  }
+ }
 });
