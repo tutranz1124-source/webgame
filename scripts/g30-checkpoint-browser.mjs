@@ -63,6 +63,7 @@ try{
  const checkHud=async(width,height)=>{
   await bossPage.setViewportSize({width,height});
   await bossPage.waitForFunction(()=>document.querySelector('main').dataset.identity==='true');await bossPage.locator('#boss-hud').waitFor({state:'visible'});
+  assert.equal(await bossPage.locator('#asset-state').textContent(),'Knight active');
   const boxes=await bossPage.evaluate(()=>{
    const selectors=['.combat-hud','.controls','#setup','#boss-hud','.movement','.tray'];
    return Object.fromEntries(selectors.map(selector=>{

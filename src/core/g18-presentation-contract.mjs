@@ -41,7 +41,7 @@ function actorFrame(actor,tick,previous,stopped){
   guarding:actor.guarding===true,warding:actor.warding===true,staggerUntil:actor.staggerUntil??null});
 }
 export function createReforgedPresentation(snapshot){
- if(snapshot?.g16?.profile!=='g17OpenCrossing'||snapshot.tick!==0)throw new RangeError('G18 requires a fresh G17 Open Crossing run');
+ if(snapshot?.g16?.profile!=='g17OpenCrossing'||(snapshot.tick!==0&&!(snapshot.checkpointRestored===true&&snapshot.idle?.endless===true&&Number.isSafeInteger(snapshot.tick)&&snapshot.tick>0)))throw new RangeError('G18 requires a fresh G17 Open Crossing run');
  return advance(null,snapshot,[]);
 }
 // Each call must receive the complete batch from exactly one simulation step, not a filtered
