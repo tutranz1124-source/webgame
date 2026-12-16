@@ -52,6 +52,34 @@ function packExactGeometry(g){
  result.setIndex(new THREE.BufferAttribute(new Index(indices),1));
  return result;
 }
+// Shape highlights in view space after skinning. No extra pass or texture fetch.
+function knightFinish(material,weaponId){
+ if(!material.isMeshStandardMaterial)return material;
+ const accent=weaponId==='claws'?0xff5266:weaponId==='dualBlades'?0x52e3fa:0xffae43;
+ material.roughness=.54;
+ material.metalness=.12;
+ material.customProgramCacheKey=()=> 'knight-finish-43';
+ material.onBeforeCompile=shader=>{
+  shader.uniforms.knightAccent={value:new THREE.Color(accent)};
+  shader.fragmentShader='uniform vec3 knightAccent;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   // Isolate cool armour from warm leather and brass in the embedded atlas.
+   vec3 paint=diffuseColor.rgb;
+   float steel=smoothstep(-.012,.026,paint.b-paint.r)*smoothstep(.01,.08,paint.g);
+   float trim=smoothstep(.035,.17,paint.r-paint.b)*smoothstep(.12,.45,paint.r);
+   vec3 eyeDir=normalize(vViewPosition);
+   float rim=pow(1.0-clamp(dot(normal,eyeDir),0.0,1.0),3.0);
+   float topLight=smoothstep(-.45,.8,normal.y);
+   float glint=pow(max(0.0,dot(reflect(-eyeDir,normal),normalize(vec3(-.52,.75,.4)))),9.0);
+   vec3 graded=mix(outgoingLight*vec3(.74,.93,1.18),outgoingLight*vec3(1.14,1.19,1.26),topLight);
+   outgoingLight=mix(outgoingLight,graded,steel);
+   outgoingLight+=steel*(vec3(.15,.26,.39)*topLight*topLight+vec3(.58,.80,1.)*glint);
+   outgoingLight+=trim*vec3(.26,.125,.018)*(.35+topLight);
+   outgoingLight+=rim*mix(knightAccent,vec3(.52,.8,1.),smoothstep(-.25,.55,normal.x))*(.16+.48*steel);
+   #include <opaque_fragment>
+  `);
+ };
+ return material;
+}
 export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=true}={}){
  if(!weapons.includes(weaponId))throw RangeError('Unknown starter art');
  // Normalize in actor-local space; reject transformed parents instead of silently mixing spaces.
@@ -67,18 +95,18 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
   for(const name of props){const node=root.getObjectByName(name);if(!node)throw Error('Missing pinned prop '+name);const old=node.visible;restore.push(()=>{node.visible=old;});node.visible=false;}
   // Preserve embedded palette and texture. Clone per-lease materials, never mutate cache-owned originals.
   root.traverseVisible(o=>{if(!o.isMesh||!o.material)return;const old=o.material;
-   const tint=m=>{const n=own(m.clone());if(n.color)n.color.multiplyScalar(.79);if('roughness'in n)n.roughness=.78;return n;};
+   const finishes=new Map();const tint=m=>{if(!finishes.has(m))finishes.set(m,knightFinish(own(m.clone()),weaponId));return finishes.get(m);};
    o.material=Array.isArray(old)?old.map(tint):tint(old);restore.push(()=>{o.material=old;});
   });
   const body=visibleBounds(root),fallback=visibleBounds(fallbackRoot),height=fallback.max.y-fallback.min.y,sourceHeight=body.max.y-body.min.y;
   if(!(height>0&&sourceHeight>0))throw Error('Invalid body normalization');
   root.scale.multiplyScalar(height/sourceHeight);root.updateWorldMatrix(true,true);
   const grounded=visibleBounds(root);root.position.y-=grounded.min.y;root.updateWorldMatrix(true,true);
-  const metal=own(new THREE.MeshStandardMaterial({color:0x3f5361,metalness:.74,roughness:.38}));
-  const edge=own(new THREE.MeshStandardMaterial({color:0xa9c1c9,metalness:.83,roughness:.27}));
-  const brass=own(new THREE.MeshStandardMaterial({color:0x9b673d,metalness:.68,roughness:.44}));
+  const metal=own(new THREE.MeshStandardMaterial({color:0x496c85,metalness:.42,roughness:.38}));
+  const edge=own(new THREE.MeshStandardMaterial({color:0xe3f6ff,emissive:0x304759,metalness:.46,roughness:.27}));
+  const brass=own(new THREE.MeshStandardMaterial({color:0xe2a34d,metalness:.44,roughness:.44}));
   const dark=own(new THREE.MeshStandardMaterial({color:0x241e24,metalness:.22,roughness:.86}));
-  const accent=own(new THREE.MeshStandardMaterial({color:weaponId==='claws'?0x923c48:weaponId==='dualBlades'?0x557b8b:0xa86832,roughness:.48,metalness:.52}));
+  const accent=own(new THREE.MeshStandardMaterial({color:weaponId==='claws'?0xc73350:weaponId==='dualBlades'?0x219aba:0xd88021,roughness:.48,metalness:.52}));
   function mesh(g,geometry,mat,x,y,z){const m=new THREE.Mesh(own(geometry),mat);m.position.set(x,y,z);g.add(m);return m;}
   function box(g,w,h,d,mat,x,y,z){return mesh(g,new THREE.BoxGeometry(w,h,d),mat,x,y,z);}
   function blade(g,x,y,z,w,h,d,mat,bend=0){
