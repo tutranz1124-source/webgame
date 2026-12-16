@@ -1,3 +1,8 @@
+G40 verified personal playtest
+Source: cb341a41182c80b80f8cb605ae2db4ea5afc8f7ea15e58cd9a218ebbd1a455c6
+CI: 49719340044
+Parent Pages: adeda21f3350cbd01c90b165b2ca6df898fde5cce4d5cd79753d037b4c6d1d05
+
 G39 verified personal playtest
 Source: d783589e5d8fdede665e62df5e05ec65276aa72219d2698f00eec5ee00b87d45
 CI: 49715556533
