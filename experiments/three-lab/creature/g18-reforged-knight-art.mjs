@@ -191,6 +191,26 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
     mesh(g,new THREE.CylinderGeometry(L*.135,L*.16,L*.22,10),dark,0,-L*.07,0);
     band(g,-L*.16,L*.165,L*.035,brass);
     band(g,L*.035,L*.155,L*.028,edge);
+    // Two overlapping dorsal wrist lames bridge the cuff into the palm shell.
+    // The offset plates create a readable articulated transition instead of
+    // leaving a single uninterrupted cylindrical wrist-to-hand silhouette.
+    for(const side of [-1,1]){
+     const lameShape=new THREE.Shape();
+     lameShape.moveTo(-L*.030,-L*.075);
+     lameShape.quadraticCurveTo(-L*.040,-L*.020,-L*.022,L*.060);
+     lameShape.quadraticCurveTo(0,L*.080,L*.022,L*.060);
+     lameShape.lineTo(L*.030,-L*.050);
+     lameShape.quadraticCurveTo(0,-L*.090,-L*.030,-L*.075);
+     lameShape.closePath();
+     const lameDepth=L*.032;
+     const lameGeometry=new THREE.ExtrudeGeometry(lameShape,{
+      depth:lameDepth,steps:1,bevelEnabled:true,bevelSegments:2,
+      bevelSize:L*.006,bevelThickness:L*.005,curveSegments:5
+     });
+     lameGeometry.translate(0,0,-lameDepth/2);
+     const lame=mesh(g,lameGeometry,edge,side*L*.115,-L*.055,L*.105);
+     lame.name='gauntlet-wrist-lame';
+    }
     forgedPalm(g,0,L*.075,L*.035,L*.34,L*.25,L*.27,metal,'gauntlet-forged-palm');
     blade(g,0,L*.09,L*.14,L*.27,L*.26,L*.06,edge,0);
     box(g,L*.07,L*.17,L*.028,accent,0,L*.23,L*.19);
@@ -213,6 +233,24 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
      const plate=mesh(g,plateGeometry,edge,x,-L*.12,L*.17);
      plate.name='gauntlet-knuckle-plate';
      rivet(g,x,-L*.06,L*.205,L*.018,brass);
+     // A smaller distal joint scale separates the finger articulation from
+     // the main knuckle cap while retaining the same forged plate language.
+     const jointShape=new THREE.Shape();
+     jointShape.moveTo(-L*.019,-L*.027);
+     jointShape.quadraticCurveTo(-L*.022,-L*.034,-L*.010,-L*.036);
+     jointShape.lineTo(L*.010,-L*.036);
+     jointShape.quadraticCurveTo(L*.022,-L*.034,L*.019,-L*.027);
+     jointShape.lineTo(L*.016,L*.026);
+     jointShape.quadraticCurveTo(0,L*.034,-L*.016,L*.026);
+     jointShape.closePath();
+     const jointDepth=L*.030;
+     const jointGeometry=new THREE.ExtrudeGeometry(jointShape,{
+      depth:jointDepth,steps:1,bevelEnabled:true,bevelSegments:2,
+      bevelSize:L*.004,bevelThickness:L*.004,curveSegments:4
+     });
+     jointGeometry.translate(0,0,-jointDepth/2);
+     const joint=mesh(g,jointGeometry,metal,x,-L*.185,L*.165);
+     joint.name='gauntlet-finger-joint';
     }
     for(const side of [-1,1])rivet(g,side*L*.145,L*.055,L*.13,L*.022,edge);
    }else if(weaponId==='dualBlades'){
