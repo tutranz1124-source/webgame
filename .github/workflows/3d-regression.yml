@@ -126,8 +126,8 @@ jobs:
         if: github.ref == 'refs/heads/dev/g21-knight-art-quality'
         uses: actions/download-artifact@v4
         with:
-          name: g18-c-lossless-knight-candidate
-          run-id: '49246254173'
+          name: g21-pinned-knight-asset
+          run-id: '50220582144'
           github-token: ${{ github.token }}
           path: bridgebound/g18-local-assets
       - name: Verify pinned Knight asset and license
