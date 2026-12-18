@@ -88,6 +88,10 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
       assert.equal(plates.length,8,"four individually forged knuckle caps are fitted to each gauntlet");
       assert.ok(plates.every(node=>node.geometry.type==="ExtrudeGeometry"),
         "gauntlet knuckles use beveled plate geometry, not box placeholders");
+      const palms=[];
+      root.traverse(node=>{if(node.name==="gauntlet-forged-palm")palms.push(node);});
+      assert.equal(palms.length,2,"both gauntlets use a shaped forged palm shell");
+      assert.ok(palms.every(node=>node.geometry.type==="ExtrudeGeometry"));
     }
     if(weaponId==="claws"){
       const scales=[];
@@ -95,6 +99,10 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
       assert.equal(scales.length,8,"four articulated knuckle scales are fitted to each claw gauntlet");
       assert.ok(scales.every(node=>node.geometry.type==="ExtrudeGeometry"),
         "claw knuckles use shaped beveled scales, not box placeholders");
+      const palms=[];
+      root.traverse(node=>{if(node.name==="claw-forged-palm")palms.push(node);});
+      assert.equal(palms.length,2,"both claw gauntlets use a shaped forged palm shell");
+      assert.ok(palms.every(node=>node.geometry.type==="ExtrudeGeometry"));
     }
     assert.equal(diagnostics.fittedArmor.pieces,10);
     assert.ok(diagnostics.fittedArmor.headSamples>0,"helmet detail is fitted to actual head-weighted vertices");
