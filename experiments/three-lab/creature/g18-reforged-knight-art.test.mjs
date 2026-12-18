@@ -68,8 +68,8 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
     assert.ok(diagnostics.weaponDetailPieces>=24);
     assert.ok(diagnostics.weaponMeshes<=10,"at most five material batches per hand");
     assert.ok(diagnostics.weaponGeometryBytes>0);
-    assert.equal(diagnostics.sweptTalonPieces,weaponId==="claws"?6:0,
-      "only the claw starter emits six curved outer/inlay talon profiles");
+    assert.equal(diagnostics.sweptTalonPieces,weaponId==="claws"?12:0,
+      "only the claw starter emits six curved outer/inlay talon profiles per hand");
     assert.equal(diagnostics.fittedArmor.pieces,10);
     assert.ok(diagnostics.fittedArmor.headSamples>0,"helmet detail is fitted to actual head-weighted vertices");
     const crown=root.getObjectByName("helmet-crown-ridge");
