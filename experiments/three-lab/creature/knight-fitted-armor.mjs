@@ -94,9 +94,20 @@ export function addFittedKnightArmor({root,materials,own,generated}) {
     pauldronGeometry.translate(0,0,-.11);
     const cap=attach(fit,'pauldron-'+side,pauldronGeometry,materials.metal,fit.center,scale);
     shoulderMeshes.push(cap);
+    // Raised inset plate adds a second forged layer and a clear material break.
+    // It shares the same fitted shoulder anchor, with a shallow forward offset.
+    const insetGeometry=new THREE.ExtrudeGeometry(pauldronShape,{
+      depth:.09,steps:1,bevelEnabled:true,bevelSegments:2,
+      bevelSize:.025,bevelThickness:.018,curveSegments:6
+    });
+    insetGeometry.translate(0,0,-.045);
+    const insetPosition=fit.center.clone();
+    insetPosition.z+=scale.z*.17;
+    const insetScale=new THREE.Vector3(scale.x*.66,scale.y*.66,scale.z*.66);
+    attach(fit,'pauldron-inset-'+side,insetGeometry,materials.edge,insetPosition,insetScale);
     const crestScale=new THREE.Vector3(scale.x*.42,scale.y*.72,scale.z*.18);
     const crestPosition=fit.center.clone();crestPosition.y+=scale.y*.10;
     attach(fit,'pauldron-crest-'+side,new THREE.BoxGeometry(1,1,1),materials.brass,crestPosition,crestScale);
   }
-  return Object.freeze({pieces:6,chestSamples:chest.samples,shoulderSamples:shoulders.map(x=>x.samples),bounds:{chest:{min:chest.bounds.min.toArray(),max:chest.bounds.max.toArray()},shoulders:shoulders.map(x=>({min:x.bounds.min.toArray(),max:x.bounds.max.toArray()}))}});
+  return Object.freeze({pieces:8,chestSamples:chest.samples,shoulderSamples:shoulders.map(x=>x.samples),bounds:{chest:{min:chest.bounds.min.toArray(),max:chest.bounds.max.toArray()},shoulders:shoulders.map(x=>({min:x.bounds.min.toArray(),max:x.bounds.max.toArray()}))}});
 }
