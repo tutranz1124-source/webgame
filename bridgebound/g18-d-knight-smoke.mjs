@@ -126,7 +126,7 @@ window.g18Smoke=async({ticks=600}={})=>{
   const idleArt=idle.host.diagnostics().visual.warrior.skinned;
   assert(idleArt.active&&idleArt.driver?.mode==='loop','actual Knight idle pose missing '+id);
   assert(['Idle','Unarmed_Idle','Blocking'].includes(idleArt.driver.clip),'unexpected idle clip '+idleArt.driver.clip);
-  assert.equal(idleArt.art?.weaponId,id);assert.equal(idleArt.art?.fittedArmor?.pieces,8);
+  assert.equal(idleArt.art?.weaponId,id);assert.equal(idleArt.art?.fittedArmor?.pieces,9);
   assert.ok(idleArt.art.fittedArmor.chestSamples>0&&idleArt.art.fittedArmor.shoulderSamples.every(n=>n>0));
   draw(idle.host,idle.scene);window.g18Images??={};window.g18Images[id+'-idle']=renderer.domElement.toDataURL('image/png');
   idle.host.dispose();assert(cache.diagnostics().active===0,'idle capture lease leak '+id);
@@ -141,7 +141,7 @@ window.g18Smoke=async({ticks=600}={})=>{
    const intent={autoEngage:i>=240,...(i<240?{movement:moves[Math.floor(i/60)]}:{}),...earnedStarterIntent(host.snapshot())};
    const actual=host.step(intent),expected=control.step(intent);same(actual,expected,'event parity '+id+' '+i);same(host.snapshot(),control.snapshot(),'snapshot parity '+id+' '+i);
    assert(host.diagnostics().visual.warrior.skinned.active,'fallback unexpectedly active');fx.update(host.snapshot(),actual);const d=host.diagnostics().visual.warrior.skinned;assert(d.driver?.clip&&d.art?.stockPropsHidden,'missing integrated skeletal driver or art');
-   if(i===0){assert.equal(d.art.weaponId,id);assert.equal(d.art.fittedArmor?.pieces,8);assert.ok(d.art.fittedArmor.chestSamples>0&&d.art.fittedArmor.shoulderSamples.every(n=>n>0));assert.ok(d.art.weaponDetailPieces>=24);assert.ok(d.art.weaponMeshes<=10);assert.ok(d.art.weaponGeometryBytes>0);}
+   if(i===0){assert.equal(d.art.weaponId,id);assert.equal(d.art.fittedArmor?.pieces,9);assert.ok(d.art.fittedArmor.chestSamples>0&&d.art.fittedArmor.shoulderSamples.every(n=>n>0));assert.ok(d.art.weaponDetailPieces>=24);assert.ok(d.art.weaponMeshes<=10);assert.ok(d.art.weaponGeometryBytes>0);}
    clips.add(d.driver.clip);if(d.driver.overlay)overlays.add(d.driver.overlay.clip);assert(d.frameTick===i+1&&d.frameCursor===host.diagnostics().visual.cursor,'frame cursor mismatch');
    if(d.driver.clip.includes('Running')&&!window.g18Images[id+'-run']){draw(host,scene);window.g18Images[id+'-run']=renderer.domElement.toDataURL('image/png');}
    if(d.driver.mode==='attack'&&!window.g18Images[id+'-attack']){draw(host,scene);window.g18Images[id+'-attack']=renderer.domElement.toDataURL('image/png');}
