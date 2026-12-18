@@ -107,7 +107,9 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
    const original=[...g.children],buckets=new Map();authoredWeaponMeshes+=original.length;
    for(const m of original){if(!buckets.has(m.material))buckets.set(m.material,[]);buckets.get(m.material).push(m);}
    for(const [mat,meshes] of buckets){
-    if(meshes.length<2)continue;
+    // Emit one mesh per material even for singleton pieces; otherwise the hand's
+    // draw-call ceiling depends on how many decorative details use unique materials.
+    if(meshes.length===0)continue;
     const parts=[];
     try{
      for(const m of meshes){m.updateMatrix();const p=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();parts.push(p);p.applyMatrix4(m.matrix);}
