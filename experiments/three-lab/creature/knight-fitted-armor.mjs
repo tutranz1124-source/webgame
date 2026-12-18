@@ -73,6 +73,27 @@ export function addFittedKnightArmor({root,materials,own,generated}) {
   const keelScale=new THREE.Vector3(chest.size.x*.105,chest.size.y*.34,chest.size.z*.10);
   const keelPosition=chest.center.clone();
   attach(chest,'cuirass-keel',new THREE.BoxGeometry(1,1,1),materials.edge,keelPosition,keelScale);
+  // A compact heraldic sigil gives the breastplate a deliberate focal point.
+  // It is a fitted, beveled plate rather than a flat decal, so it catches the
+  // same lighting as the surrounding forged armor during locomotion.
+  const sigilShape=new THREE.Shape();
+  sigilShape.moveTo(0,.52);
+  sigilShape.quadraticCurveTo(.18,.30,.43,.20);
+  sigilShape.lineTo(.30,-.18);
+  sigilShape.quadraticCurveTo(0,-.52,-.30,-.18);
+  sigilShape.lineTo(-.43,.20);
+  sigilShape.quadraticCurveTo(-.18,.30,0,.52);
+  sigilShape.closePath();
+  const sigilGeometry=new THREE.ExtrudeGeometry(sigilShape,{
+    depth:.10,steps:1,bevelEnabled:true,bevelSegments:2,
+    bevelSize:.025,bevelThickness:.018,curveSegments:5
+  });
+  sigilGeometry.translate(0,0,-.05);
+  const sigilPosition=chest.center.clone();
+  sigilPosition.y+=chest.size.y*.12;
+  sigilPosition.z+=chest.size.z*.085;
+  const sigilScale=new THREE.Vector3(chest.size.x*.18,chest.size.y*.19,chest.size.z*.18);
+  attach(chest,'cuirass-sigil',sigilGeometry,materials.brass,sigilPosition,sigilScale);
   const shoulderMeshes=[];
   for(let i=0;i<shoulders.length;i++){
     const fit=shoulders[i],side=i===0?'left':'right';
@@ -109,5 +130,5 @@ export function addFittedKnightArmor({root,materials,own,generated}) {
     const crestPosition=fit.center.clone();crestPosition.y+=scale.y*.10;
     attach(fit,'pauldron-crest-'+side,new THREE.BoxGeometry(1,1,1),materials.brass,crestPosition,crestScale);
   }
-  return Object.freeze({pieces:8,chestSamples:chest.samples,shoulderSamples:shoulders.map(x=>x.samples),bounds:{chest:{min:chest.bounds.min.toArray(),max:chest.bounds.max.toArray()},shoulders:shoulders.map(x=>({min:x.bounds.min.toArray(),max:x.bounds.max.toArray()}))}});
+  return Object.freeze({pieces:9,chestSamples:chest.samples,shoulderSamples:shoulders.map(x=>x.samples),bounds:{chest:{min:chest.bounds.min.toArray(),max:chest.bounds.max.toArray()},shoulders:shoulders.map(x=>({min:x.bounds.min.toArray(),max:x.bounds.max.toArray()}))}});
 }
