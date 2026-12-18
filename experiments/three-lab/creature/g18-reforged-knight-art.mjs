@@ -606,7 +606,6 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
    });
    ornament.userData.forms=forms;
   }
-  }
   const baseColors=[metal,edge,brass,dark,accent].map(m=>m.color.clone());
   const rarityColors=[0x9daab0,0x78b889,0x548fcc,0xaa82d9,0xe6b85c,0xe66b77];
   const evolutionColors={titanBrawler:0xffd88b,flameMonk:0xff692b,counterGuardian:0xf2dfb3,bladeDancer:0x82dcff,stormAssassin:0x789dff,bloodSwordsman:0xe54969,apexPredator:0xffa054,venomReaper:0x8be069,shadowBeast:0xbb8afa};
