@@ -150,8 +150,24 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
     blade(g,0,L*.09,L*.14,L*.27,L*.26,L*.06,edge,0);
     box(g,L*.07,L*.17,L*.028,accent,0,L*.23,L*.19);
     for(const x of [-.12,-.04,.04,.12]){
-     box(g,L*.055,L*.10,L*.18,edge,x,-L*.12,L*.07);
-     rivet(g,x,-L*.06,L*.17,L*.018,brass);
+     // Individual beveled knuckle caps replace plain rectangular finger bars.
+     const plateShape=new THREE.Shape();
+     plateShape.moveTo(-L*.026,-L*.042);
+     plateShape.quadraticCurveTo(-L*.030,-L*.052,-L*.018,-L*.052);
+     plateShape.lineTo(L*.018,-L*.052);
+     plateShape.quadraticCurveTo(L*.030,-L*.052,L*.026,-L*.042);
+     plateShape.lineTo(L*.022,L*.040);
+     plateShape.quadraticCurveTo(0,L*.052,-L*.022,L*.040);
+     plateShape.closePath();
+     const plateDepth=L*.045;
+     const plateGeometry=new THREE.ExtrudeGeometry(plateShape,{
+      depth:plateDepth,steps:1,bevelEnabled:true,bevelSegments:2,
+      bevelSize:L*.006,bevelThickness:L*.005,curveSegments:4
+     });
+     plateGeometry.translate(0,0,-plateDepth/2);
+     const plate=mesh(g,plateGeometry,edge,x,-L*.12,L*.17);
+     plate.name='gauntlet-knuckle-plate';
+     rivet(g,x,-L*.06,L*.205,L*.018,brass);
     }
     for(const side of [-1,1])rivet(g,side*L*.145,L*.055,L*.13,L*.022,edge);
    }else if(weaponId==='dualBlades'){
