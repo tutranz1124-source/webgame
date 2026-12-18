@@ -1,0 +1,51 @@
+name: G43 + G21 Knight art integration validation
+on:
+  push:
+    branches: [dev/g43-g21-knight-integration]
+    paths: ['.github/workflows/g43-g21-knight-integration.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  integrate-and-validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Fetch integration base and apply merged G21 Knight art commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout -b integration FETCH_HEAD
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin 8c35e9dedde87d340f86d77b9c31d4193d864121f8d5dae4f42aec8a3a07a2ec
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" cherry-pick FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - name: G20, G21, G43 and Knight art regression tests
+        run: node --experimental-strip-types --test bridgebound/g18-impact-vfx.test.mjs bridgebound/g18-render-scale.test.mjs bridgebound/combat-audio.test.mjs bridgebound/g18-local-impact-bank.test.mjs bridgebound/g19-damage-readout.test.mjs bridgebound/g20-knight-runtime.test.mjs bridgebound/g20-combat-runtime.test.mjs bridgebound/g20-recovery.test.mjs bridgebound/g21-content.test.mjs bridgebound/g21-evolution.test.mjs bridgebound/g21-encounters.test.mjs bridgebound/g21-meta.test.mjs bridgebound/g22-expedition.test.mjs bridgebound/g23-idle.test.mjs bridgebound/g26-loot-camp.test.mjs bridgebound/g30-endless.test.mjs bridgebound/g34-build-depth.test.mjs bridgebound/g37-combat-identity.test.mjs bridgebound/g43-character-art.test.mjs experiments/three-lab/creature/g18-reforged-knight-art.test.mjs experiments/three-lab/creature/knight-material-finish.test.mjs
+      - run: node --experimental-strip-types scripts/g18-user-feel-core.mjs
+      - run: npx vite build --config vite.g18.config.mjs
+      - run: node scripts/g18-d-build-check.mjs
+      - name: Browser acceptance
+        run: |
+          npx playwright install chromium
+          node --input-type=module -e "import {chromium} from 'playwright'; const b=await chromium.launch({headless:true}); await b.close()" || (npx playwright install --with-deps chromium && node --input-type=module -e "import {chromium} from 'playwright'; const b=await chromium.launch({headless:true}); await b.close()")
+          node scripts/g18-user-feel-browser.mjs --g20
+          node scripts/g18-user-feel-browser.mjs --g21 --evolution --meta
+          node scripts/g18-user-feel-browser.mjs --g22
+      - name: Push validated integration commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          git push origin HEAD:refs/heads/dev/g43-g21-knight-integration
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g43-g21-knight-integrated-build
+          path: dist-g18/
+          if-no-files-found: error
+          retention-days: 7
