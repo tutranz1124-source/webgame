@@ -57,7 +57,7 @@ jobs:
           h=d/'bridgebound/g18-reforged-review.html'
           html=h.read_text()
           assert h.is_file() and 'damage-layer' in html and 'resume-menu' in html and 'g21-choices' in html and 'g21-actions' in html and 'g22-stock' in html and 'idle-workshop' in html and 'loot-panel' in html and 'camp-panel' in html and 'checkpoint-save' in html
-          links=re.findall(r'<script[^>]+src=["\\']([^"\\']+)["\\']',html)
+          links=re.findall(r'<script[^>]+src="([^"]+)"',html)
           assert links and all((h.parent/link).resolve().is_relative_to(d.resolve()) and (h.parent/link).is_file() for link in links)
           js='\\n'.join(p.read_text(errors='ignore') for p in d.rglob('*.js'))
           assert 'clearcoat' in js and 'sheen' in js, 'G43 PBR finish code missing from packaged JS'
