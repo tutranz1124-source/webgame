@@ -290,6 +290,9 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
      const talonHeight=L*(k===0?.43:.36);
      sweptTalon(g,k*L*.095,L*.16,L*.04,L*.075,talonHeight,L*.05,edge,k*L*.018);
      sweptTalon(g,k*L*.095,L*.19,L*.068,L*.018,talonHeight*.78,L*.012,metal,k*L*.018);
+     const ferrule=mesh(g,new THREE.TorusGeometry(L*.036,L*.008,6,12),
+      brass,k*L*.095,L*.175,L*.072);
+     ferrule.name='claw-talon-ferrule';
     }
    }
    batchSocket(g);
