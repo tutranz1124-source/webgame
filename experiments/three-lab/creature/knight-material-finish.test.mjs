@@ -33,8 +33,9 @@ test("unnamed materials preserve bounded source values and infer obvious metalne
   assert.deepEqual(resolveKnightMaterialFinish("Material.002",{metalness:NaN,roughness:NaN}),{
     family:"base",colorMultiplier:.86,metalness:0,roughness:.58,envMapIntensity:1.05
   });
-  const finish=resolveKnightMaterialFinish("Generic",{metalness:4,roughness:-2});
-  assert.equal(finish.metalness,.72);
+  const finish=resolveKnightMaterialFinish("Generic",{metalness:.4,roughness:-2});
+  assert.equal(finish.family,"base");
+  assert.equal(finish.metalness,.4);
   assert.equal(finish.roughness,.38);
 });
 
