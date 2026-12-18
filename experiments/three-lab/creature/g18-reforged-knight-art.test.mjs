@@ -115,6 +115,10 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
       const palms=authoredParts(root,"claw-forged-palm");
       assert.equal(palms.length,2,"both claw gauntlets use a shaped forged palm shell");
       assert.ok(palms.every(node=>node.geometry.type==="ExtrudeGeometry"));
+      const ferrules=authoredParts(root,"claw-talon-ferrule");
+      assert.equal(ferrules.length,6,"each of the six talons has a forged root ferrule");
+      assert.ok(ferrules.every(node=>node.geometry.type==="TorusGeometry"),
+        "talon roots use circular forged collars");
     }
     assert.equal(diagnostics.fittedArmor.pieces,10);
     assert.ok(diagnostics.fittedArmor.headSamples>0,"helmet detail is fitted to actual head-weighted vertices");
