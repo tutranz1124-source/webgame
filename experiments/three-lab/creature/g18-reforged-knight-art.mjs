@@ -257,7 +257,23 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
      rivet(g,side*L*.125,L*.075,L*.048,L*.022,edge);
      blade(g,side*L*.061,L*.17,L*.027,L*.014,L*.54,L*.009,brass,side*L*.006);
     }
-    mesh(g,new THREE.SphereGeometry(L*.06,10,7),brass,0,-L*.19,0);
+    // Forged faceted pommel replaces the generic sphere with a compact
+    // kite-shaped counterweight that visually terminates the wrapped grip.
+    const pommelShape=new THREE.Shape();
+    pommelShape.moveTo(0,L*.075);
+    pommelShape.quadraticCurveTo(L*.055,L*.025,L*.045,-L*.025);
+    pommelShape.lineTo(0,-L*.085);
+    pommelShape.lineTo(-L*.045,-L*.025);
+    pommelShape.quadraticCurveTo(-L*.055,L*.025,0,L*.075);
+    pommelShape.closePath();
+    const pommelDepth=L*.075;
+    const pommelGeometry=new THREE.ExtrudeGeometry(pommelShape,{
+     depth:pommelDepth,steps:1,bevelEnabled:true,bevelSegments:3,
+     bevelSize:L*.012,bevelThickness:L*.01,curveSegments:5
+    });
+    pommelGeometry.translate(0,0,-pommelDepth/2);
+    const pommel=mesh(g,pommelGeometry,brass,0,-L*.19,0);
+    pommel.name='dual-blade-forged-pommel';
    }else{
     // Three tapered talons sit over a plated knuckle shell with inset rivets.
     mesh(g,new THREE.CylinderGeometry(L*.12,L*.15,L*.20,10),dark,0,-L*.065,0);
