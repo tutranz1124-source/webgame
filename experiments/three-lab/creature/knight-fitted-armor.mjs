@@ -42,6 +42,7 @@ function influenceBounds(root, anchorName, influenceNames, minimumWeight=.2) {
 export function addFittedKnightArmor({root,materials,own,generated}) {
   root.updateWorldMatrix(true,true);
   const chest=influenceBounds(root,'chest',['chest','spine']);
+  const head=influenceBounds(root,'head',['head']);
   const shoulders=['l','r'].map(side=>influenceBounds(root,'upperarm.'+side,['upperarm.'+side]));
   const attach=(fit,name,geometry,material,position,scale)=>{
     const group=new THREE.Group();group.name='g21-fitted-'+name;fit.anchor.add(group);generated.push(group);
@@ -105,6 +106,26 @@ export function addFittedKnightArmor({root,materials,own,generated}) {
   sigilPosition.z+=chest.size.z*.085;
   const sigilScale=new THREE.Vector3(chest.size.x*.18,chest.size.y*.19,chest.size.z*.18);
   attach(chest,'cuirass-sigil',sigilGeometry,materials.brass,sigilPosition,sigilScale);
+  // A compact swept ridge gives the existing helmet a readable forged crown.
+  // It is fitted to head-weighted vertices and follows the head bone, rather
+  // than guessing from world-space bounds or replacing the pinned helmet.
+  const crownShape=new THREE.Shape();
+  crownShape.moveTo(-.34,-.42);
+  crownShape.quadraticCurveTo(-.10,-.10,0,.52);
+  crownShape.quadraticCurveTo(.10,-.10,.34,-.42);
+  crownShape.quadraticCurveTo(.12,-.30,0,.08);
+  crownShape.quadraticCurveTo(-.12,-.30,-.34,-.42);
+  crownShape.closePath();
+  const crownGeometry=new THREE.ExtrudeGeometry(crownShape,{
+    depth:.12,steps:1,bevelEnabled:true,bevelSegments:2,
+    bevelSize:.025,bevelThickness:.018,curveSegments:5
+  });
+  crownGeometry.translate(0,0,-.06);
+  const crownPosition=head.center.clone();
+  crownPosition.y+=head.size.y*.43;
+  crownPosition.z+=head.size.z*.08;
+  const crownScale=new THREE.Vector3(head.size.x*.18,head.size.y*.20,head.size.z*.18);
+  attach(head,'helmet-crown-ridge',crownGeometry,materials.brass,crownPosition,crownScale);
   const shoulderMeshes=[];
   for(let i=0;i<shoulders.length;i++){
     const fit=shoulders[i],side=i===0?'left':'right';
@@ -154,5 +175,5 @@ export function addFittedKnightArmor({root,materials,own,generated}) {
     const crestPosition=fit.center.clone();crestPosition.y+=scale.y*.10;
     attach(fit,'pauldron-crest-'+side,crestGeometry,materials.brass,crestPosition,crestScale);
   }
-  return Object.freeze({pieces:9,chestSamples:chest.samples,shoulderSamples:shoulders.map(x=>x.samples),bounds:{chest:{min:chest.bounds.min.toArray(),max:chest.bounds.max.toArray()},shoulders:shoulders.map(x=>({min:x.bounds.min.toArray(),max:x.bounds.max.toArray()}))}});
+  return Object.freeze({pieces:10,chestSamples:chest.samples,headSamples:head.samples,shoulderSamples:shoulders.map(x=>x.samples),bounds:{head:{min:head.bounds.min.toArray(),max:head.bounds.max.toArray()},chest:{min:chest.bounds.min.toArray(),max:chest.bounds.max.toArray()},shoulders:shoulders.map(x=>({min:x.bounds.min.toArray(),max:x.bounds.max.toArray()}))}});
 }
