@@ -76,6 +76,9 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
     assert.ok(sigil,"fitted heraldic sigil is attached to the chest rig");
     assert.equal(sigil.geometry.type,"ExtrudeGeometry","breastplate focal detail is a beveled raised plate");
     assert.ok(sigil.position.z>cuirass.position.z,"sigil sits forward of the breastplate center");
+    const keel=root.getObjectByName("cuirass-keel");
+    assert.ok(keel,"center keel is attached to the chest rig");
+    assert.equal(keel.geometry.type,"ExtrudeGeometry","center keel has a forged tapered profile");
     assert.ok(diagnostics.fittedArmor.chestSamples>0);
     assert.ok(diagnostics.fittedArmor.shoulderSamples.every(n=>n>0));
     for(const side of ["left","right"]){
@@ -83,6 +86,9 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
       assert.ok(pauldron,"fitted "+side+" pauldron is attached to the shoulder rig");
       assert.equal(pauldron.geometry.type,"ExtrudeGeometry","pauldron uses a shaped beveled plate");
       assert.ok(pauldron.geometry.getAttribute("position").count>100,"pauldron retains its bevel profile");
+      const crest=root.getObjectByName("pauldron-crest-"+side);
+      assert.ok(crest,"forged crest is present on "+side+" pauldron");
+      assert.equal(crest.geometry.type,"ExtrudeGeometry","pauldron crest uses a shaped forged profile");
       const inset=root.getObjectByName("pauldron-inset-"+side);
       assert.ok(inset,"raised inset plate is present on "+side+" pauldron");
       assert.equal(inset.geometry.type,"ExtrudeGeometry");
