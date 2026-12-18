@@ -45,7 +45,7 @@ try{
      // Exercise the real browser view with a deterministic offer fixture instead of
      // waiting for a long, enemy-AI-dependent automated run to earn 180 XP.
      const selected=await page.evaluate(async()=>{
-      const {createG21ContentView}=await import('/bridgebound/g21-content-view.mjs');
+      const {createG21ContentView}=await import('/assets/g21ContentView.js');
       const frame=document.createElement('iframe');frame.hidden=true;document.body.append(frame);
       frame.contentDocument.write('<main><section id="g21-panel"><strong id="g21-chapter"></strong><p id="g21-objective"></p><p id="g21-build"></p><p id="g21-enemies"></p><div id="g21-actions"><button data-ability="dash"></button><button data-ability="brace"></button><button data-ability="weaponArt"></button></div><div id="g21-choices"></div><section id="g22-panel"><strong id="g22-region"></strong><p id="g22-coins"></p><p id="g22-merchant"></p><div id="g22-stock"></div></section></section></main>');
       let chosen=null;
