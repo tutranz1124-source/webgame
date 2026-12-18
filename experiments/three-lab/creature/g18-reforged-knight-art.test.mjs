@@ -67,11 +67,15 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
     assert.ok(diagnostics.weaponDetailPieces>=24);
     assert.ok(diagnostics.weaponMeshes<=10,"at most five material batches per hand");
     assert.ok(diagnostics.weaponGeometryBytes>0);
-    assert.equal(diagnostics.fittedArmor.pieces,8);
+    assert.equal(diagnostics.fittedArmor.pieces,9);
     const cuirass=root.getObjectByName("cuirass-shell");
     assert.ok(cuirass,"fitted breastplate is attached to the chest rig");
     assert.equal(cuirass.geometry.type,"ExtrudeGeometry","cuirass uses a shaped beveled plate, not a spherical placeholder");
     assert.ok(cuirass.geometry.getAttribute("position").count>100,"breastplate retains a detailed bevel profile");
+    const sigil=root.getObjectByName("cuirass-sigil");
+    assert.ok(sigil,"fitted heraldic sigil is attached to the chest rig");
+    assert.equal(sigil.geometry.type,"ExtrudeGeometry","breastplate focal detail is a beveled raised plate");
+    assert.ok(sigil.position.z>cuirass.position.z,"sigil sits forward of the breastplate center");
     assert.ok(diagnostics.fittedArmor.chestSamples>0);
     assert.ok(diagnostics.fittedArmor.shoulderSamples.every(n=>n>0));
     for(const side of ["left","right"]){
