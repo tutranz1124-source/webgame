@@ -123,6 +123,27 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
    talon.name='claw-swept-talon';
    return talon;
   }
+  function sweptTalonInlay(g,x,y,z,w,h,d,mat,bend=0){
+   sweptTalonPieces++;
+   // Narrow forged inlay follows the same recurved centerline as the blade.
+   // Its width tapers toward the point so it reads as a central fuller/ridge,
+   // not a straight strip laid over the cutting edge.
+   const s=new THREE.Shape();
+   s.moveTo(-w*.34,0);
+   s.quadraticCurveTo(-w*.31,h*.24,-w*.19,h*.48);
+   s.quadraticCurveTo(-w*.08,h*.72,bend-w*.006,h*.94);
+   s.quadraticCurveTo(bend+w*.006,h*.72,w*.17,h*.47);
+   s.quadraticCurveTo(w*.30,h*.20,w*.34,0);
+   s.quadraticCurveTo(0,-h*.025,-w*.34,0);
+   s.closePath();
+   const geometry=new THREE.ExtrudeGeometry(s,{
+    depth:d,steps:1,bevelEnabled:true,bevelSegments:3,
+    bevelSize:d*.10,bevelThickness:d*.10,curveSegments:8
+   });
+   const inlay=mesh(g,geometry,mat,x,y,z-d/2);
+   inlay.name='claw-talon-inlay';
+   return inlay;
+  }
   function forgedPalm(g,x,y,z,w,h,d,mat,name){
    const s=new THREE.Shape();
    s.moveTo(-w*.50,-h*.42);
@@ -501,7 +522,7 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
     for(let k=-1;k<=1;k++){
      const talonHeight=L*(k===0?.43:.36);
      sweptTalon(g,k*L*.095,L*.16,L*.04,L*.075,talonHeight,L*.05,edge,k*L*.018);
-     sweptTalon(g,k*L*.095,L*.19,L*.068,L*.018,talonHeight*.78,L*.012,metal,k*L*.018);
+     sweptTalonInlay(g,k*L*.095,L*.19,L*.068,L*.018,talonHeight*.78,L*.012,metal,k*L*.018);
      // Tapered socket sleeves give each talon a forged root instead of
      // relying on a thin ring alone. The collar axis follows the blade.
      const socket=mesh(g,new THREE.CylinderGeometry(
