@@ -77,6 +77,13 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
       assert.ok(guards.every(node=>node.geometry.type==="ExtrudeGeometry"),
         "dual-blade crossguards use a curved beveled forged profile");
     }
+    if(weaponId==="warGauntlets"){
+      const plates=[];
+      root.traverse(node=>{if(node.name==="gauntlet-knuckle-plate")plates.push(node);});
+      assert.equal(plates.length,8,"four individually forged knuckle caps are fitted to each gauntlet");
+      assert.ok(plates.every(node=>node.geometry.type==="ExtrudeGeometry"),
+        "gauntlet knuckles use beveled plate geometry, not box placeholders");
+    }
     assert.equal(diagnostics.fittedArmor.pieces,10);
     assert.ok(diagnostics.fittedArmor.headSamples>0,"helmet detail is fitted to actual head-weighted vertices");
     const crown=root.getObjectByName("helmet-crown-ridge");
