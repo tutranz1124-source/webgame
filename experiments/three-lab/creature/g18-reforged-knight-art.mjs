@@ -101,6 +101,21 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
    const s=new THREE.Shape();s.moveTo(-w/2,0);s.lineTo(w/2,0);s.lineTo(w*.42,h*.67);s.lineTo(bend,h);s.lineTo(-w*.46,h*.67);s.closePath();
    return mesh(g,new THREE.ExtrudeGeometry(s,{depth:d,bevelEnabled:true,bevelSize:d*.17,bevelThickness:d*.16,bevelSegments:1,steps:1,curveSegments:1}),mat,x,y,z-d/2);
   }
+  function sweptTalon(g,x,y,z,w,h,d,mat,bend=0){
+   // Curved outer profile and tapered point make each claw read as a forged
+   // hooked talon instead of a straight triangular spike.
+   const s=new THREE.Shape();
+   s.moveTo(-w*.50,0);
+   s.quadraticCurveTo(-w*.46,h*.43,bend,h);
+   s.quadraticCurveTo(w*.34,h*.58,w*.50,0);
+   s.quadraticCurveTo(0,-h*.07,-w*.50,0);
+   s.closePath();
+   const geometry=new THREE.ExtrudeGeometry(s,{
+    depth:d,steps:1,bevelEnabled:true,bevelSegments:2,
+    bevelSize:d*.16,bevelThickness:d*.14,curveSegments:5
+   });
+   return mesh(g,geometry,mat,x,y,z-d/2);
+  }
   // Merge only same-material geometry within one socket; preserve independently animated hands.
   // Source rig and shared cache-owned meshes are never merged or disposed here.
   function batchSocket(g){
@@ -163,8 +178,9 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
      rivet(g,x,L*.11,L*.17,L*.018,brass);
     }
     for(let k=-1;k<=1;k++){
-     blade(g,k*L*.095,L*.16,L*.04,L*.065,L*(k===0?.43:.36),L*.05,edge,k*L*.018);
-     blade(g,k*L*.095,L*.19,L*.068,L*.014,L*(k===0?.34:.28),L*.01,metal,k*L*.018);
+     const talonHeight=L*(k===0?.43:.36);
+     sweptTalon(g,k*L*.095,L*.16,L*.04,L*.075,talonHeight,L*.05,edge,k*L*.018);
+     sweptTalon(g,k*L*.095,L*.19,L*.068,L*.018,talonHeight*.78,L*.012,metal,k*L*.018);
     }
    }
    batchSocket(g);
