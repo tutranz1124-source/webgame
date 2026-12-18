@@ -74,6 +74,12 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
     assert.ok(cuirass.geometry.getAttribute("position").count>100,"breastplate retains a detailed bevel profile");
     assert.ok(diagnostics.fittedArmor.chestSamples>0);
     assert.ok(diagnostics.fittedArmor.shoulderSamples.every(n=>n>0));
+    for(const side of ["left","right"]){
+      const pauldron=root.getObjectByName("pauldron-"+side);
+      assert.ok(pauldron,"fitted "+side+" pauldron is attached to the shoulder rig");
+      assert.equal(pauldron.geometry.type,"ExtrudeGeometry","pauldron uses a shaped beveled plate");
+      assert.ok(pauldron.geometry.getAttribute("position").count>100,"pauldron retains its bevel profile");
+    }
     assert.equal(diagnostics.stockPropsHidden,true);
     assert.equal(diagnostics.materialProfiles.metal,1);
     assert.notEqual(body.material,originalMaterial);
