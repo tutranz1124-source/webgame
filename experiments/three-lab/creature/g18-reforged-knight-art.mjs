@@ -103,19 +103,25 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
   }
   function sweptTalon(g,x,y,z,w,h,d,mat,bend=0){
    sweptTalonPieces++;
-   // Curved outer profile and tapered point make each claw read as a forged
-   // hooked talon instead of a straight triangular spike.
+   // An asymmetric recurved cutting edge flows into a deliberately acute
+   // point. Separate shoulder controls keep the inner hook broad while the
+   // outer edge narrows continuously; this changes only the rendered mesh.
    const s=new THREE.Shape();
    s.moveTo(-w*.50,0);
-   s.quadraticCurveTo(-w*.46,h*.43,bend,h);
-   s.quadraticCurveTo(w*.34,h*.58,w*.50,0);
-   s.quadraticCurveTo(0,-h*.07,-w*.50,0);
+   s.quadraticCurveTo(-w*.56,h*.24,-w*.31,h*.52);
+   s.quadraticCurveTo(-w*.13,h*.78,bend,h);
+   s.lineTo(bend+w*.012,h*.955);
+   s.quadraticCurveTo(w*.31,h*.77,w*.43,h*.48);
+   s.quadraticCurveTo(w*.57,h*.18,w*.50,0);
+   s.quadraticCurveTo(w*.05,-h*.055,-w*.50,0);
    s.closePath();
    const geometry=new THREE.ExtrudeGeometry(s,{
-    depth:d,steps:1,bevelEnabled:true,bevelSegments:2,
-    bevelSize:d*.16,bevelThickness:d*.14,curveSegments:5
+    depth:d,steps:1,bevelEnabled:true,bevelSegments:3,
+    bevelSize:d*.105,bevelThickness:d*.11,curveSegments:8
    });
-   return mesh(g,geometry,mat,x,y,z-d/2);
+   const talon=mesh(g,geometry,mat,x,y,z-d/2);
+   talon.name='claw-swept-talon';
+   return talon;
   }
   function forgedPalm(g,x,y,z,w,h,d,mat,name){
    const s=new THREE.Shape();
