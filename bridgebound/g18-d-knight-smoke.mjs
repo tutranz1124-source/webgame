@@ -11,6 +11,8 @@ import {reforgedHostOptions} from './g18-reforged-host.mjs';
 import {createReforgedImpacts} from './g18-impact-vfx.mjs';
 import {feelFirstCamera} from './g17-feel-camera.mjs';
 const assert=(v,m)=>{if(!v)throw Error(m);};
+assert.equal=(actual,expected,message)=>assert(Object.is(actual,expected),message??`expected ${String(expected)}, received ${String(actual)}`);
+assert.ok=(value,message)=>assert(value,message);
 const same=(a,b,m)=>assert(JSON.stringify(a)===JSON.stringify(b),m);
 const cache=createPinnedKnightCache({url:new URL('./g18-local-assets/Knight.glb',import.meta.url)});
 const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
