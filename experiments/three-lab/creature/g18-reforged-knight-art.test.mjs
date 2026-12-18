@@ -81,6 +81,11 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
       assert.equal(blades.length,2,"both dual blades use swept cutting profiles");
       assert.ok(blades.every(node=>node.geometry.type==="ExtrudeGeometry"),
         "dual-blade cutting edges use a curved beveled profile");
+      const wraps=[];
+      root.traverse(node=>{if(node.name==="dual-blade-grip-wrap")wraps.push(node);});
+      assert.equal(wraps.length,2,"both dual-blade grips receive a continuous helical wrap");
+      assert.ok(wraps.every(node=>node.geometry.type==="TubeGeometry"),
+        "grip wrap is a continuous tube, not stacked decorative rings");
     }
     if(weaponId==="warGauntlets"){
       const plates=[];
