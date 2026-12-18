@@ -77,7 +77,22 @@ export function addFittedKnightArmor({root,materials,own,generated}) {
   for(let i=0;i<shoulders.length;i++){
     const fit=shoulders[i],side=i===0?'left':'right';
     const scale=new THREE.Vector3(fit.size.x*.72,fit.size.y*.46,fit.size.z*.72);
-    const cap=attach(fit,'pauldron-'+side,new THREE.SphereGeometry(1,20,14),materials.metal,fit.center,scale);
+    // A swept, beveled pauldron replaces the generic sphere. The shoulder
+    // silhouette is broad at the deltoid and tapers toward the upper arm.
+    const pauldronShape=new THREE.Shape();
+    pauldronShape.moveTo(-.48,.22);
+    pauldronShape.quadraticCurveTo(-.34,.48,-.08,.50);
+    pauldronShape.quadraticCurveTo(.24,.52,.48,.25);
+    pauldronShape.quadraticCurveTo(.42,-.02,.20,-.28);
+    pauldronShape.quadraticCurveTo(0,-.40,-.22,-.27);
+    pauldronShape.quadraticCurveTo(-.42,-.08,-.48,.22);
+    pauldronShape.closePath();
+    const pauldronGeometry=new THREE.ExtrudeGeometry(pauldronShape,{
+      depth:.22,steps:1,bevelEnabled:true,bevelSegments:3,
+      bevelSize:.045,bevelThickness:.035,curveSegments:6
+    });
+    pauldronGeometry.translate(0,0,-.11);
+    const cap=attach(fit,'pauldron-'+side,pauldronGeometry,materials.metal,fit.center,scale);
     shoulderMeshes.push(cap);
     const crestScale=new THREE.Vector3(scale.x*.42,scale.y*.72,scale.z*.18);
     const crestPosition=fit.center.clone();crestPosition.y+=scale.y*.10;
