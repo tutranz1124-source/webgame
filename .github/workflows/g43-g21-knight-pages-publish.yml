@@ -97,10 +97,10 @@ jobs:
             'workflowRun':os.environ['GITHUB_RUN_ID'],
             'validation':'typecheck, G21 Knight geometry/material tests, G43 progression tests, production build and G20 browser lifecycle/combat PASS',
             'files':files
-          },indent=2)+'\\n')
+          },indent=2)+'\n')
           version=pathlib.Path('pages/VERSION.txt')
           prior=version.read_text() if version.exists() else ''
-          version.write_text('G43 + G21 Knight art verified playtest\\nSource: '+os.environ['GITHUB_SHA']+'\\nCI run: '+os.environ['GITHUB_RUN_ID']+'\\n\\n'+prior)
+          version.write_text('G43 + G21 Knight art verified playtest\nSource: '+os.environ['GITHUB_SHA']+'\nCI run: '+os.environ['GITHUB_RUN_ID']+'\n\n'+prior)
           index=pathlib.Path('pages/index.html')
           text=index.read_text()
           text=text.replace('G43 — Character Art Quality','G43 + G21 — Knight Art Quality')
