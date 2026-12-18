@@ -1,0 +1,99 @@
+name: G43 + G21 Knight art Pages publish
+on:
+  push:
+    branches: [dev/g43-character-art-quality]
+    paths:
+      - 'experiments/three-lab/creature/g18-reforged-knight-art.mjs'
+      - 'experiments/three-lab/creature/knight-fitted-armor.mjs'
+      - 'experiments/three-lab/creature/knight-material-finish.mjs'
+      - '.github/workflows/g43-g21-knight-pages-publish.yml'
+permissions:
+  contents: write
+concurrency:
+  group: g43-knight-pages-publish
+  cancel-in-progress: false
+jobs:
+  validate-and-publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev/g43-character-art-quality
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: TypeScript
+        run: npm run typecheck
+      - name: G21 Knight and G43 PBR regressions
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g18-reforged-knight-art.test.mjs experiments/three-lab/creature/knight-material-finish.test.mjs bridgebound/g43-character-art.test.mjs
+      - name: G43 progression and gameplay regressions
+        run: node --experimental-strip-types --test bridgebound/g37-combat-identity.test.mjs bridgebound/g34-build-depth.test.mjs bridgebound/g30-endless.test.mjs bridgebound/g26-loot-camp.test.mjs bridgebound/g23-idle.test.mjs bridgebound/g21-content.test.mjs bridgebound/g21-evolution.test.mjs bridgebound/g21-encounters.test.mjs bridgebound/g21-meta.test.mjs bridgebound/g22-expedition.test.mjs
+      - name: Production build
+        run: npx vite build --config vite.g18.config.mjs
+      - name: G20 browser lifecycle and combat acceptance
+        run: |
+          npx playwright install --with-deps chromium
+          node scripts/g18-user-feel-browser.mjs --g20
+      - name: Checkout current Pages content
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: pages
+          persist-credentials: true
+      - name: Publish verified G43 + G21 Knight build
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f pages/.nojekyll
+          test -f pages/playtest/g43-character-art/CANDIDATE.json
+          mkdir -p pages/playtest/g43-character-art
+          find pages/playtest/g43-character-art -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+          cp -a dist-g18/. pages/playtest/g43-character-art/
+          python3 - <<'PY'
+          import pathlib,hashlib,json,os
+          root=pathlib.Path('pages/playtest/g43-character-art')
+          html=root/'bridgebound/g18-reforged-review.html'
+          assert html.is_file()
+          source=html.read_text()
+          assert 'g21-choices' in source and 'g21-actions' in source
+          assert 'damage-layer' in source and 'resume-menu' in source
+          files={}
+          for p in sorted(root.rglob('*')):
+              if p.is_symlink(): raise SystemExit('symlink not allowed: '+str(p))
+              if p.is_file(): files[str(p.relative_to(root))]=hashlib.sha256(p.read_bytes()).hexdigest()
+          assert len(files)>0 and sum((root/k).stat().st_size for k in files)<=30*1024*1024
+          (root/'CANDIDATE.json').write_text(json.dumps({
+            'release':'G43 + G21 Knight art',
+            'sourceCommit':os.environ['GITHUB_SHA'],
+            'workflowRun':os.environ['GITHUB_RUN_ID'],
+            'validation':'typecheck, G21 Knight geometry/material tests, G43 progression tests, production build and G20 browser lifecycle/combat PASS',
+            'files':files
+          },indent=2)+'\\n')
+          version=pathlib.Path('pages/VERSION.txt')
+          prior=version.read_text() if version.exists() else ''
+          version.write_text('G43 + G21 Knight art verified playtest\\nSource: '+os.environ['GITHUB_SHA']+'\\nCI run: '+os.environ['GITHUB_RUN_ID']+'\\n\\n'+prior)
+          index=pathlib.Path('pages/index.html')
+          text=index.read_text()
+          text=text.replace('G43 — Character Art Quality','G43 + G21 — Knight Art Quality')
+          text=text.replace('Refined Knight PBR materials with controlled metallic clearcoat and restrained fabric sheen. Visual-only experimental playtest.','Refined Knight PBR, fitted forged armor, and detailed starter weapons. Visual-only experimental playtest.')
+          index.write_text(text)
+          PY
+          git -C pages config user.name "github-actions[bot]"
+          git -C pages config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C pages add -A
+          git -C pages diff --cached --check
+          if git -C pages diff --cached --quiet; then
+            echo "No Pages content changes"
+            exit 0
+          fi
+          git -C pages commit -m "deploy: publish G43 G21 Knight art playtest"
+          git -C pages push origin HEAD:gh-pages
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g43-g21-knight-pages-build
+          path: dist-g18/
+          if-no-files-found: error
+          retention-days: 14
