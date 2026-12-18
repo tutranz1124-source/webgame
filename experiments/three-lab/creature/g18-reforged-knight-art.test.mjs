@@ -67,7 +67,7 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
     assert.ok(diagnostics.weaponDetailPieces>=24);
     assert.ok(diagnostics.weaponMeshes<=10,"at most five material batches per hand");
     assert.ok(diagnostics.weaponGeometryBytes>0);
-    assert.equal(diagnostics.fittedArmor.pieces,5);
+    assert.equal(diagnostics.fittedArmor.pieces,6);
     assert.ok(diagnostics.fittedArmor.chestSamples>0);
     assert.ok(diagnostics.fittedArmor.shoulderSamples.every(n=>n>0));
     assert.equal(diagnostics.stockPropsHidden,true);

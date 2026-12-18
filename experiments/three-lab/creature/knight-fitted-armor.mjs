@@ -61,5 +61,5 @@ export function addFittedKnightArmor({root,materials,own,generated}) {
     const crestPosition=fit.center.clone();crestPosition.y+=scale.y*.10;
     attach(fit,'pauldron-crest-'+side,new THREE.BoxGeometry(1,1,1),materials.brass,crestPosition,crestScale);
   }
-  return Object.freeze({pieces:5,chestSamples:chest.samples,shoulderSamples:shoulders.map(x=>x.samples),bounds:{chest:{min:chest.bounds.min.toArray(),max:chest.bounds.max.toArray()},shoulders:shoulders.map(x=>({min:x.bounds.min.toArray(),max:x.bounds.max.toArray()}))}});
+  return Object.freeze({pieces:6,chestSamples:chest.samples,shoulderSamples:shoulders.map(x=>x.samples),bounds:{chest:{min:chest.bounds.min.toArray(),max:chest.bounds.max.toArray()},shoulders:shoulders.map(x=>({min:x.bounds.min.toArray(),max:x.bounds.max.toArray()}))}});
 }
