@@ -6,6 +6,7 @@ on:
       - 'experiments/three-lab/creature/g18-reforged-knight-art.mjs'
       - 'experiments/three-lab/creature/knight-fitted-armor.mjs'
       - 'experiments/three-lab/creature/knight-material-finish.mjs'
+      - 'bridgebound/g18-reforged-review.html'
       - '.github/workflows/g43-g21-knight-pages-publish.yml'
 permissions:
   contents: write
