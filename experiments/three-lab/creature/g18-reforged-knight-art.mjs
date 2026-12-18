@@ -169,6 +169,6 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
    }
    batchSocket(g);
   }
-  return Object.freeze({weaponId,root,dispose,diagnostics:()=>({weaponId,bodyHeight:height,sourceHeight,scale:height/sourceHeight,sourceSockets:['handslot.l','handslot.r'],authoredWeaponMeshes,weaponDetailPieces,weaponMeshes:generated.reduce((n,g)=>n+g.children.length,0),packedBatches,fittedArmor,weaponGeometryBytes:generated.reduce((n,g)=>n+g.children.reduce((bytes,m)=>bytes+geometryBytes(m.geometry),0),0),materialProfiles:{...materialProfiles},stockPropsHidden:props.every(p=>!root.getObjectByName(p).visible),disposed})});
+  return Object.freeze({weaponId,root,dispose,diagnostics:()=>{const weaponGroups=generated.filter(g=>g.name.startsWith('reforged-'));return {weaponId,bodyHeight:height,sourceHeight,scale:height/sourceHeight,sourceSockets:['handslot.l','handslot.r'],authoredWeaponMeshes,weaponDetailPieces,weaponMeshes:weaponGroups.reduce((n,g)=>n+g.children.length,0),packedBatches,fittedArmor,weaponGeometryBytes:weaponGroups.reduce((n,g)=>n+g.children.reduce((bytes,m)=>bytes+geometryBytes(m.geometry),0),0),materialProfiles:{...materialProfiles},stockPropsHidden:props.every(p=>!root.getObjectByName(p).visible),disposed};}});
  }catch(e){dispose();throw e;}
 }
