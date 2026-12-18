@@ -70,6 +70,13 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
     assert.ok(diagnostics.weaponGeometryBytes>0);
     assert.equal(diagnostics.sweptTalonPieces,weaponId==="claws"?12:0,
       "only the claw starter emits six curved outer/inlay talon profiles per hand");
+    if(weaponId==="dualBlades"){
+      const guards=[];
+      root.traverse(node=>{if(node.name==="dual-blade-swept-guard")guards.push(node);});
+      assert.equal(guards.length,2,"both dual blades receive an independent swept crossguard");
+      assert.ok(guards.every(node=>node.geometry.type==="ExtrudeGeometry"),
+        "dual-blade crossguards use a curved beveled forged profile");
+    }
     assert.equal(diagnostics.fittedArmor.pieces,10);
     assert.ok(diagnostics.fittedArmor.headSamples>0,"helmet detail is fitted to actual head-weighted vertices");
     const crown=root.getObjectByName("helmet-crown-ridge");
