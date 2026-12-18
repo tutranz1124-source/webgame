@@ -1,0 +1,74 @@
+name: G43 G21 Knight art integration
+on:
+  push:
+    branches: [dev/g43-g21-knight-art-port]
+  pull_request:
+    branches: [dev/g43-character-art-quality]
+    paths:
+      - 'experiments/three-lab/creature/**'
+      - 'bridgebound/g43-character-art.test.mjs'
+      - '.github/workflows/g43-g21-knight-art-port.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: g43-g21-knight-art-port-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout SHA-256 repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Download pinned Knight asset
+        uses: actions/download-artifact@v4
+        with:
+          name: g21-pinned-knight-asset
+          run-id: '50220582144'
+          github-token: ${{ github.token }}
+          path: bridgebound/g18-local-assets
+      - name: Verify pinned Knight asset and license
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(stat -c %s bridgebound/g18-local-assets/Knight.glb)" = 1055944
+          echo 'e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a  bridgebound/g18-local-assets/Knight.glb' | sha256sum -c -
+          echo 'ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629  bridgebound/g18-local-assets/LICENSE.txt' | sha256sum -c -
+      - name: TypeScript
+        run: npm run typecheck
+      - name: G21 Knight armor, materials and weapon geometry
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g18-reforged-knight-art.test.mjs experiments/three-lab/creature/knight-material-finish.test.mjs bridgebound/g43-character-art.test.mjs
+      - name: G43 content and gameplay regression
+        run: node --experimental-strip-types --test bridgebound/g43-character-art.test.mjs bridgebound/g37-combat-identity.test.mjs bridgebound/g34-build-depth.test.mjs bridgebound/g30-endless.test.mjs bridgebound/g26-loot-camp.test.mjs bridgebound/g23-idle.test.mjs bridgebound/g21-content.test.mjs bridgebound/g21-evolution.test.mjs bridgebound/g21-encounters.test.mjs bridgebound/g21-meta.test.mjs bridgebound/g22-expedition.test.mjs
+      - name: Production build
+        run: npx vite build --config vite.g18.config.mjs
+      - name: G18/G20 browser lifecycle and combat acceptance
+        run: |
+          npx playwright install --with-deps chromium
+          node scripts/g18-user-feel-browser.mjs --g20
+      - name: G21 actual pinned Knight runtime acceptance
+        run: G18_FULL=1 node scripts/g18-d-knight-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g43-g21-knight-runtime-evidence
+          path: g18-d-evidence/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g43-g21-knight-integrated-build
+          path: dist-g18/
+          if-no-files-found: error
+          retention-days: 14

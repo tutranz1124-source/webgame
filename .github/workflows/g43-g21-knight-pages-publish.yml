@@ -1,0 +1,126 @@
+name: G43 + G21 Knight art Pages publish
+on:
+  push:
+    branches: [dev/g43-character-art-quality]
+    paths:
+      - 'experiments/three-lab/creature/g18-reforged-knight-art.mjs'
+      - 'experiments/three-lab/creature/knight-fitted-armor.mjs'
+      - 'experiments/three-lab/creature/knight-material-finish.mjs'
+      - '.github/workflows/g43-g21-knight-pages-publish.yml'
+permissions:
+  contents: write
+  actions: read
+env:
+  GH_TOKEN: ${{ github.token }}
+concurrency:
+  group: g43-knight-pages-publish
+  cancel-in-progress: false
+jobs:
+  validate-and-publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout SHA-256 repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin refs/heads/dev/g43-character-art-quality
+          git checkout --detach FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Download pinned Knight asset
+        uses: actions/download-artifact@v4
+        with:
+          name: g21-pinned-knight-asset
+          run-id: '50220582144'
+          github-token: ${{ github.token }}
+          path: bridgebound/g18-local-assets
+      - name: Verify pinned Knight asset and license
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(stat -c %s bridgebound/g18-local-assets/Knight.glb)" = 1055944
+          echo 'e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a  bridgebound/g18-local-assets/Knight.glb' | sha256sum -c -
+          echo 'ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629  bridgebound/g18-local-assets/LICENSE.txt' | sha256sum -c -
+      - name: TypeScript
+        run: npm run typecheck
+      - name: G21 Knight and G43 PBR regressions
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g18-reforged-knight-art.test.mjs experiments/three-lab/creature/knight-material-finish.test.mjs bridgebound/g43-character-art.test.mjs
+      - name: G43 progression and gameplay regressions
+        run: node --experimental-strip-types --test bridgebound/g37-combat-identity.test.mjs bridgebound/g34-build-depth.test.mjs bridgebound/g30-endless.test.mjs bridgebound/g26-loot-camp.test.mjs bridgebound/g23-idle.test.mjs bridgebound/g21-content.test.mjs bridgebound/g21-evolution.test.mjs bridgebound/g21-encounters.test.mjs bridgebound/g21-meta.test.mjs bridgebound/g22-expedition.test.mjs
+      - name: Production build
+        run: npx vite build --config vite.g18.config.mjs
+      - name: G20 browser lifecycle and combat acceptance
+        run: |
+          npx playwright install --with-deps chromium
+          node scripts/g18-user-feel-browser.mjs --g20
+      - name: G21 actual pinned Knight runtime acceptance
+        run: G18_FULL=1 node scripts/g18-d-knight-smoke.mjs
+      - name: Checkout current Pages content (SHA-256)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 pages
+          git -C pages remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -C pages -c protocol.version=2 fetch --no-tags --depth=1 origin refs/heads/gh-pages
+          git -C pages checkout --detach FETCH_HEAD
+      - name: Publish verified G43 + G21 Knight build
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f pages/.nojekyll
+          test -f pages/playtest/g43-character-art/CANDIDATE.json
+          mkdir -p pages/playtest/g43-character-art
+          find pages/playtest/g43-character-art -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+          cp -a dist-g18/. pages/playtest/g43-character-art/
+          python3 - <<'PY'
+          import pathlib,hashlib,json,os
+          root=pathlib.Path('pages/playtest/g43-character-art')
+          html=root/'bridgebound/g18-reforged-review.html'
+          assert html.is_file()
+          source=html.read_text()
+          assert 'g21-choices' in source and 'g21-actions' in source
+          assert 'damage-layer' in source and 'resume-menu' in source
+          files={}
+          for p in sorted(root.rglob('*')):
+              if p.is_symlink(): raise SystemExit('symlink not allowed: '+str(p))
+              if p.is_file(): files[str(p.relative_to(root))]=hashlib.sha256(p.read_bytes()).hexdigest()
+          assert len(files)>0 and sum((root/k).stat().st_size for k in files)<=30*1024*1024
+          (root/'CANDIDATE.json').write_text(json.dumps({
+            'release':'G43 + G21 Knight art',
+            'sourceCommit':os.environ['GITHUB_SHA'],
+            'workflowRun':os.environ['GITHUB_RUN_ID'],
+            'validation':'typecheck, G21 Knight geometry/material tests, G43 progression tests, production build and G20 browser lifecycle/combat PASS',
+            'files':files
+          },indent=2)+'\n')
+          version=pathlib.Path('pages/VERSION.txt')
+          prior=version.read_text() if version.exists() else ''
+          version.write_text('G43 + G21 Knight art verified playtest\nSource: '+os.environ['GITHUB_SHA']+'\nCI run: '+os.environ['GITHUB_RUN_ID']+'\n\n'+prior)
+          index=pathlib.Path('pages/index.html')
+          text=index.read_text()
+          text=text.replace('G43 — Character Art Quality','G43 + G21 — Knight Art Quality')
+          text=text.replace('Refined Knight PBR materials with controlled metallic clearcoat and restrained fabric sheen. Visual-only experimental playtest.','Refined Knight PBR, fitted forged armor, and detailed starter weapons. Visual-only experimental playtest.')
+          index.write_text(text)
+          PY
+          git -C pages config user.name "github-actions[bot]"
+          git -C pages config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C pages add -A
+          git -C pages diff --cached --check
+          if git -C pages diff --cached --quiet; then
+            echo "No Pages content changes"
+            exit 0
+          fi
+          git -C pages commit -m "deploy: publish G43 G21 Knight art playtest"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" -C pages push origin HEAD:gh-pages
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g43-g21-knight-pages-build
+          path: dist-g18/
+          if-no-files-found: error
+          retention-days: 14
