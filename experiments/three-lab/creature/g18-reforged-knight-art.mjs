@@ -171,7 +171,12 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
      const combined=packGeometry?packExactGeometry(expanded):expanded;
      if(combined!==expanded){own(combined);owned.splice(owned.indexOf(expanded),1);expanded.dispose();packedBatches++;}
      combined.computeBoundingBox();combined.computeBoundingSphere();
-     const merged=new THREE.Mesh(combined,mat);merged.name='reforged-batched-'+g.name;g.add(merged);
+     const merged=new THREE.Mesh(combined,mat);
+     merged.name='reforged-batched-'+g.name;
+     // Keep semantic part identity after draw-call batching so runtime
+     // diagnostics and regression tests can still inspect authored details.
+     merged.userData.reforgedParts=meshes.map(m=>m.name).filter(Boolean);
+     g.add(merged);
      for(const m of meshes){m.removeFromParent();const ix=owned.indexOf(m.geometry);if(ix>=0){owned.splice(ix,1);m.geometry.dispose();}}
     }finally{for(const p of parts)p.dispose();}
    }
