@@ -1,13 +1,11 @@
 {
-  "source": "427a5f074d680de06c0dc582a29dca833eddde64ff9340d76d9c4514aeea8532",
-  "workflowRun": 49767402676,
-  "artifactId": 16986291109,
-  "status": "experimental G43 character-art playtest; G43 material regression, core and browser validation passed",
+  "release": "G43 + G21 Knight art",
+  "sourceCommit": "2d8a946ce8d12cf83183c85acaa57226f604e4a5b52e36404cb27acdbac8f55d",
+  "workflowRun": "50251221836",
+  "validation": "typecheck, G21 Knight geometry/material tests, G43 progression tests, production build and G20 browser lifecycle/combat PASS",
   "files": {
-    "bridgebound/g18-reforged-review.html": "7603a8c6c2b77f84ee09cca0c06b2b7d317493adcd54c8d6b577341e0e2d95dc",
-    "assets/reforged-BwsZxIKZ.js": "05875ea1c4e51dc02534ebb215de21e226529595b8938e7a7af9e272945bd0d9",
     "assets/Knight-CPV_ZDt6.glb": "e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a",
-    "licenses/LICENSE.txt": "ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629",
-    "licenses/curated-manifest.json": "fb403200e9ad39cd8bbd47f8b2fe36775666be27c155adaeec92dee09a8deffb"
+    "assets/reforged-CD7SLOF7.js": "2c4471bd181024b94e5bd9d59a6ab18d44557f4438c448ec1b944e75bb09f7af",
+    "bridgebound/g18-reforged-review.html": "e3a0de000b014a615abc57c05c5c6645d0c504dbef4bb5c1330e456295649d37"
   }
 }

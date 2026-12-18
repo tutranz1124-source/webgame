@@ -1,3 +1,7 @@
+G43 + G21 Knight art verified playtest
+Source: 2d8a946ce8d12cf83183c85acaa57226f604e4a5b52e36404cb27acdbac8f55d
+CI run: 50251221836
+
 G43 verified personal playtest
 Source: 427a5f074d680de06c0dc582a29dca833eddde64ff9340d76d9c4514aeea8532
 CI: 49767402676
