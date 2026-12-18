@@ -48,8 +48,27 @@ export function addFittedKnightArmor({root,materials,own,generated}) {
     const mesh=new THREE.Mesh(own(geometry),material);mesh.name=name;mesh.position.copy(position);mesh.scale.copy(scale);group.add(mesh);
     mesh.castShadow=true;mesh.receiveShadow=true;return mesh;
   };
-  const chestScale=new THREE.Vector3(chest.size.x*.51,chest.size.y*.49,chest.size.z*.54);
-  attach(chest,'cuirass-shell',new THREE.SphereGeometry(1,24,16),materials.metal,chest.center,chestScale);
+  // A shaped, beveled breastplate reads as forged armor instead of a smooth
+  // sphere. Its silhouette narrows toward the waist and follows the fitted
+  // chest envelope; the bind-local fit keeps it attached through animation.
+  const breastplate=new THREE.Shape();
+  breastplate.moveTo(-.34,.48);
+  breastplate.quadraticCurveTo(-.10,.56,0,.49);
+  breastplate.quadraticCurveTo(.10,.56,.34,.48);
+  breastplate.lineTo(.48,.23);
+  breastplate.quadraticCurveTo(.45,.12,.34,.08);
+  breastplate.lineTo(.25,-.39);
+  breastplate.quadraticCurveTo(0,-.53,-.25,-.39);
+  breastplate.lineTo(-.34,.08);
+  breastplate.quadraticCurveTo(-.45,.12,-.48,.23);
+  breastplate.closePath();
+  const shellGeometry=new THREE.ExtrudeGeometry(breastplate,{
+    depth:.16,steps:1,bevelEnabled:true,bevelSegments:2,
+    bevelSize:.035,bevelThickness:.025,curveSegments:5
+  });
+  shellGeometry.translate(0,0,-.08);
+  const chestScale=new THREE.Vector3(chest.size.x*.60,chest.size.y*.54,chest.size.z*.72);
+  attach(chest,'cuirass-shell',shellGeometry,materials.metal,chest.center,chestScale);
   // A raised center keel gives the torso plate a readable forged silhouette.
   const keelScale=new THREE.Vector3(chest.size.x*.105,chest.size.y*.34,chest.size.z*.10);
   const keelPosition=chest.center.clone();
