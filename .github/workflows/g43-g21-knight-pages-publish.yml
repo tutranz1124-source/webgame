@@ -9,6 +9,8 @@ on:
       - '.github/workflows/g43-g21-knight-pages-publish.yml'
 permissions:
   contents: write
+env:
+  GH_TOKEN: ${{ github.token }}
 concurrency:
   group: g43-knight-pages-publish
   cancel-in-progress: false
@@ -17,9 +19,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: dev/g43-character-art-quality
+      - name: Checkout SHA-256 repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --depth=1 origin refs/heads/dev/g43-character-art-quality
+          git checkout --detach FETCH_HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: '22.16.0'
@@ -37,12 +44,14 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           node scripts/g18-user-feel-browser.mjs --g20
-      - name: Checkout current Pages content
-        uses: actions/checkout@v4
-        with:
-          ref: gh-pages
-          path: pages
-          persist-credentials: true
+      - name: Checkout current Pages content (SHA-256)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 pages
+          git -C pages remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -C pages -c protocol.version=2 fetch --no-tags --depth=1 origin refs/heads/gh-pages
+          git -C pages checkout --detach FETCH_HEAD
       - name: Publish verified G43 + G21 Knight build
         shell: bash
         run: |
@@ -90,7 +99,8 @@ jobs:
             exit 0
           fi
           git -C pages commit -m "deploy: publish G43 G21 Knight art playtest"
-          git -C pages push origin HEAD:gh-pages
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" -C pages push origin HEAD:gh-pages
       - uses: actions/upload-artifact@v4
         with:
           name: g43-g21-knight-pages-build
