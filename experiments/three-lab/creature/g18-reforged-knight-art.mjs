@@ -326,7 +326,57 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
     sweptBlade(g,0,L*.11,0,L*.17,L*.80,L*.05,edge,i?L*.022:-L*.022);
     blade(g,0,L*.15,L*.031,L*.034,L*.59,L*.012,metal,0);
     blade(g,0,L*.16,L*.040,L*.012,L*.54,L*.006,accent,0);
+    // A forged ricasso bridges guard to blade: wider at the shoulder and
+    // tapered into the cutting plane, rather than leaving a hard visual seam.
+    const ricassoShape=new THREE.Shape();
+    ricassoShape.moveTo(-L*.066,-L*.025);
+    ricassoShape.quadraticCurveTo(-L*.078,L*.010,-L*.050,L*.055);
+    ricassoShape.lineTo(L*.050,L*.055);
+    ricassoShape.quadraticCurveTo(L*.078,L*.010,L*.066,-L*.025);
+    ricassoShape.lineTo(0,-L*.040);
+    ricassoShape.closePath();
+    const ricassoDepth=L*.018;
+    const ricassoGeometry=new THREE.ExtrudeGeometry(ricassoShape,{
+     depth:ricassoDepth,steps:1,bevelEnabled:true,bevelSegments:2,
+     bevelSize:L*.004,bevelThickness:L*.003,curveSegments:5
+    });
+    ricassoGeometry.translate(0,0,-ricassoDepth/2);
+    const ricasso=mesh(g,ricassoGeometry,brass,0,L*.145,L*.050);
+    ricasso.name='dual-blade-forged-ricasso';
+    // A shallow dark recessed fuller gives the long blade face a readable
+    // central channel. It is a real beveled inset, not a coplanar stripe.
+    const fullerShape=new THREE.Shape();
+    fullerShape.moveTo(-L*.008,L*.235);
+    fullerShape.quadraticCurveTo(-L*.012,L*.255,-L*.006,L*.285);
+    fullerShape.lineTo(L*.006,L*.285);
+    fullerShape.quadraticCurveTo(L*.012,L*.255,L*.008,L*.235);
+    fullerShape.lineTo(L*.005,L*.675);
+    fullerShape.quadraticCurveTo(0,L*.700,-L*.005,L*.675);
+    fullerShape.closePath();
+    const fullerDepth=L*.004;
+    const fullerGeometry=new THREE.ExtrudeGeometry(fullerShape,{
+     depth:fullerDepth,steps:1,bevelEnabled:true,bevelSegments:1,
+     bevelSize:L*.0012,bevelThickness:L*.001,curveSegments:4
+    });
+    fullerGeometry.translate(0,0,-fullerDepth/2);
+    const fuller=mesh(g,fullerGeometry,dark,0,0,L*.050);
+    fuller.name='dual-blade-recessed-fuller';
+    // Narrow forged edge rails catch highlights along both cutting margins.
     for(const side of [-1,1]){
+     const railShape=new THREE.Shape();
+     railShape.moveTo(-L*.004,L*.205);
+     railShape.quadraticCurveTo(-L*.006,L*.230,-L*.003,L*.255);
+     railShape.lineTo(L*.003,L*.690);
+     railShape.quadraticCurveTo(0,L*.715,-L*.003,L*.690);
+     railShape.closePath();
+     const railDepth=L*.006;
+     const railGeometry=new THREE.ExtrudeGeometry(railShape,{
+      depth:railDepth,steps:1,bevelEnabled:true,bevelSegments:1,
+      bevelSize:L*.001,bevelThickness:L*.001,curveSegments:4
+     });
+     railGeometry.translate(0,0,-railDepth/2);
+     const rail=mesh(g,railGeometry,edge,side*L*.071,0,L*.046);
+     rail.name='dual-blade-cutting-edge-rail';
      rivet(g,side*L*.125,L*.075,L*.048,L*.022,edge);
      blade(g,side*L*.061,L*.17,L*.027,L*.014,L*.54,L*.009,brass,side*L*.006);
     }
