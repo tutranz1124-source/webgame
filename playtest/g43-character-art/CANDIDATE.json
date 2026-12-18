@@ -1,11 +1,11 @@
 {
   "release": "G43 + G21 Knight art",
-  "sourceCommit": "276fdb06d28b8746a1715e25cbb28775f750495f3c6bb1c825482e2e795cc493",
-  "workflowRun": "50253558615",
+  "sourceCommit": "4c570b7ab44f5fe63b141c98bf77aece831518e57db3d8dc4e0fcae23610dfe0",
+  "workflowRun": "50254413575",
   "validation": "typecheck, G21 Knight geometry/material tests, G43 progression tests, production build and G20 browser lifecycle/combat PASS",
   "files": {
     "assets/Knight-CPV_ZDt6.glb": "e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a",
     "assets/reforged-CD7SLOF7.js": "2c4471bd181024b94e5bd9d59a6ab18d44557f4438c448ec1b944e75bb09f7af",
-    "bridgebound/g18-reforged-review.html": "ae901acb1ac1bb1c9356ce485cebede97dc6c39a60f050b71cdcd42c41daa66a"
+    "bridgebound/g18-reforged-review.html": "a4166ef7b5eaccb9cc2b7cf16bec932fa3a0417623907b779a382badf77bffb0"
   }
 }
