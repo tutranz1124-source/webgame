@@ -118,6 +118,16 @@ window.g18Smoke=async({ticks=600}={})=>{
  }
  const results=[];
  for(const id of ['warGauntlets','dualBlades','claws']){
+  // Capture a real pinned-model idle pose before the combat trace begins.
+  const idle=run(id,candidate),idleInput={autoEngage:false};
+  same(idle.host.step(idleInput),idle.control.step(idleInput),'idle event parity '+id);
+  const idleArt=idle.host.diagnostics().visual.warrior.skinned;
+  assert(idleArt.active&&idleArt.driver?.mode==='loop','actual Knight idle pose missing '+id);
+  assert(['Idle','Unarmed_Idle','Blocking'].includes(idleArt.driver.clip),'unexpected idle clip '+idleArt.driver.clip);
+  assert.equal(idleArt.art?.weaponId,id);assert.equal(idleArt.art?.fittedArmor?.pieces,6);
+  assert.ok(idleArt.art.fittedArmor.chestSamples>0&&idleArt.art.fittedArmor.shoulderSamples.every(n=>n>0));
+  draw(idle.host,idle.scene);window.g18Images??={};window.g18Images[id+'-idle']=renderer.domElement.toDataURL('image/png');
+  idle.host.dispose();assert(cache.diagnostics().active===0,'idle capture lease leak '+id);
   const {scene,host,control}=run(id,candidate);activeHost=host;activeScene=scene;
   same(host.snapshot(),control.snapshot(),'initial parity');
   assert(host.diagnostics().visual.warrior.skinned.active,'skinned not active at initial tick');
@@ -128,7 +138,11 @@ window.g18Smoke=async({ticks=600}={})=>{
   for(let i=0;i<ticks;i++){
    const intent={autoEngage:i>=240,...(i<240?{movement:moves[Math.floor(i/60)]}:{}),...earnedStarterIntent(host.snapshot())};
    const actual=host.step(intent),expected=control.step(intent);same(actual,expected,'event parity '+id+' '+i);same(host.snapshot(),control.snapshot(),'snapshot parity '+id+' '+i);
-   assert(host.diagnostics().visual.warrior.skinned.active,'fallback unexpectedly active');fx.update(host.snapshot(),actual);const d=host.diagnostics().visual.warrior.skinned;assert(d.driver?.clip&&d.art?.stockPropsHidden,'missing integrated skeletal driver or art');clips.add(d.driver.clip);if(d.driver.overlay)overlays.add(d.driver.overlay.clip);assert(d.frameTick===i+1&&d.frameCursor===host.diagnostics().visual.cursor,'frame cursor mismatch');
+   assert(host.diagnostics().visual.warrior.skinned.active,'fallback unexpectedly active');fx.update(host.snapshot(),actual);const d=host.diagnostics().visual.warrior.skinned;assert(d.driver?.clip&&d.art?.stockPropsHidden,'missing integrated skeletal driver or art');
+   if(i===0){assert.equal(d.art.weaponId,id);assert.equal(d.art.fittedArmor?.pieces,6);assert.ok(d.art.fittedArmor.chestSamples>0&&d.art.fittedArmor.shoulderSamples.every(n=>n>0));assert.ok(d.art.weaponDetailPieces>=24);assert.ok(d.art.weaponMeshes<=10);assert.ok(d.art.weaponGeometryBytes>0);}
+   clips.add(d.driver.clip);if(d.driver.overlay)overlays.add(d.driver.overlay.clip);assert(d.frameTick===i+1&&d.frameCursor===host.diagnostics().visual.cursor,'frame cursor mismatch');
+   if(d.driver.clip.includes('Running')&&!window.g18Images[id+'-run']){draw(host,scene);window.g18Images[id+'-run']=renderer.domElement.toDataURL('image/png');}
+   if(d.driver.mode==='attack'&&!window.g18Images[id+'-attack']){draw(host,scene);window.g18Images[id+'-attack']=renderer.domElement.toDataURL('image/png');}
    hits+=actual.filter(e=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0).length;
    blessings+=actual.filter(e=>e.kind==='blessingChosen').length;earned+=actual.filter(e=>['weaponSkillPurchased','skillPurchased'].includes(e.kind)).length;secondary+=actual.filter((e,j)=>e.kind==='contact'&&e.sourceId===0&&e.hpDamage>0&&actual.slice(0,j).some(p=>p.kind==='contact'&&p.sourceId===0&&p.attackId===e.attackId&&p.windowId===e.windowId&&p.targetId!==e.targetId&&p.hpDamage>0)).length;
    if([3600,7200,18000].includes(i+1))checkpoints.push({tick:i+1,hp:host.snapshot().player.hp,xp:host.snapshot().xp,hits,blessings,earned});
@@ -136,7 +150,7 @@ window.g18Smoke=async({ticks=600}={})=>{
   }
   draw(host,scene);
   assert(renderer.info.render.calls>0,'no WebGL submissions');
-  assert(clips.size>1,'no animation transitions '+id);if(ticks===18000){assert(blessings===12&&earned>0&&hits>0,'300s progression missing');assert(host.snapshot().status==='running','unexpected terminal');if(id==='dualBlades')assert(clips.has('Dualwield_Melee_Attack_Slice')&&clips.has('Dualwield_Melee_Attack_Chop'),'dual variety absent');if(id==='claws')assert(overlays.size>=2,'claw alternate overlays absent');}results.push({clips:[...clips],overlays:[...overlays],checkpoints,blessings,earned,secondary,weaponId:id,tick:host.snapshot().tick,hp:host.snapshot().player.hp,xp:host.snapshot().xp,hits,meshCount,frames,vfx:fx.diagnostics(),elapsedMs:performance.now()-start,drawCalls:renderer.info.render.calls});
+  assert(clips.size>1,'no animation transitions '+id);if(ticks===18000){assert(window.g18Images[id+'-idle']&&window.g18Images[id+'-run']&&window.g18Images[id+'-attack'],'missing actual idle/run/attack visual captures '+id);assert(blessings===12&&earned>0&&hits>0,'300s progression missing');assert(host.snapshot().status==='running','unexpected terminal');if(id==='dualBlades')assert(clips.has('Dualwield_Melee_Attack_Slice')&&clips.has('Dualwield_Melee_Attack_Chop'),'dual variety absent');if(id==='claws')assert(overlays.size>=2,'claw alternate overlays absent');}results.push({clips:[...clips],overlays:[...overlays],checkpoints,blessings,earned,secondary,weaponId:id,tick:host.snapshot().tick,hp:host.snapshot().player.hp,xp:host.snapshot().xp,hits,meshCount,frames,vfx:fx.diagnostics(),elapsedMs:performance.now()-start,drawCalls:renderer.info.render.calls});
   window.g18LastImage=renderer.domElement.toDataURL('image/png');
   // Let the harness collect screenshots for each weapon.
   window.g18Images??={};window.g18Images[id]=window.g18LastImage;
