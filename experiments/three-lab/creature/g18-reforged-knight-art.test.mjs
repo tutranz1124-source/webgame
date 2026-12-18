@@ -15,7 +15,8 @@ function fixture() {
   const chest=new THREE.Bone();chest.name="chest";
   const spine=new THREE.Bone();spine.name="spine";chest.add(spine);root.add(chest);
   const upperL=new THREE.Bone();upperL.name="upperarm.l";
-  const upperR=new THREE.Bone();upperR.name="upperarm.r";root.add(upperL,upperR);
+  const upperR=new THREE.Bone();upperR.name="upperarm.r";
+  const head=new THREE.Bone();head.name="head";root.add(upperL,upperR,head);
   const skinned=(name,parent,boneIndex)=>{
     const geometry=new THREE.BoxGeometry(.8,.9,.7);
     const count=geometry.getAttribute("position").count;
@@ -24,9 +25,9 @@ function fixture() {
     geometry.setAttribute("skinIndex",new THREE.Uint16BufferAttribute(indices,4));
     geometry.setAttribute("skinWeight",new THREE.Float32BufferAttribute(weights,4));
     const mesh=new THREE.SkinnedMesh(geometry,new THREE.MeshStandardMaterial());mesh.name=name;root.add(mesh);
-    const bones=[chest,spine,upperL,upperR];const skeleton=new THREE.Skeleton(bones);mesh.bind(skeleton);return mesh;
+    const bones=[chest,spine,upperL,upperR,head];const skeleton=new THREE.Skeleton(bones);mesh.bind(skeleton);return mesh;
   };
-  skinned("torso-skin",chest,0);skinned("left-arm-skin",upperL,2);skinned("right-arm-skin",upperR,3);
+  skinned("torso-skin",chest,0);skinned("left-arm-skin",upperL,2);skinned("right-arm-skin",upperR,3);skinned("head-skin",head,4);
 
   const left=new THREE.Bone();
   left.name=THREE.PropertyBinding.sanitizeNodeName("handslot.l");
@@ -67,7 +68,12 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
     assert.ok(diagnostics.weaponDetailPieces>=24);
     assert.ok(diagnostics.weaponMeshes<=10,"at most five material batches per hand");
     assert.ok(diagnostics.weaponGeometryBytes>0);
-    assert.equal(diagnostics.fittedArmor.pieces,9);
+    assert.equal(diagnostics.fittedArmor.pieces,10);
+    assert.ok(diagnostics.fittedArmor.headSamples>0,"helmet detail is fitted to actual head-weighted vertices");
+    const crown=root.getObjectByName("helmet-crown-ridge");
+    assert.ok(crown,"a forged crown ridge is attached to the head rig");
+    assert.equal(crown.geometry.type,"ExtrudeGeometry","helmet ridge uses a shaped beveled profile");
+    assert.ok(crown.position.y>0,"crown ridge sits above the head's fitted center");
     const cuirass=root.getObjectByName("cuirass-shell");
     assert.ok(cuirass,"fitted breastplate is attached to the chest rig");
     assert.equal(cuirass.geometry.type,"ExtrudeGeometry","cuirass uses a shaped beveled plate, not a spherical placeholder");
