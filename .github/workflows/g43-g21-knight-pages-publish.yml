@@ -76,6 +76,10 @@ jobs:
           set -euo pipefail
           test -f pages/.nojekyll
           test -f pages/playtest/g43-character-art/CANDIDATE.json
+          # Publish only the newest public build. Remove every older playtest and legacy entry point.
+          find pages -mindepth 1 -maxdepth 1 ! -name .git ! -name .nojekyll ! -name playtest -exec rm -rf {} +
+          mkdir -p pages/playtest
+          find pages/playtest -mindepth 1 -maxdepth 1 ! -name g43-character-art -exec rm -rf {} +
           mkdir -p pages/playtest/g43-character-art
           find pages/playtest/g43-character-art -mindepth 1 -maxdepth 1 -exec rm -rf {} +
           cp -a dist-g18/. pages/playtest/g43-character-art/
@@ -99,14 +103,10 @@ jobs:
             'validation':'typecheck, G21 Knight geometry/material tests, G43 progression tests, production build and G20 browser lifecycle/combat PASS',
             'files':files
           },indent=2)+'\n')
-          version=pathlib.Path('pages/VERSION.txt')
-          prior=version.read_text() if version.exists() else ''
-          version.write_text('G43 + G21 Knight art verified playtest\nSource: '+os.environ['GITHUB_SHA']+'\nCI run: '+os.environ['GITHUB_RUN_ID']+'\n\n'+prior)
           index=pathlib.Path('pages/index.html')
-          text=index.read_text()
-          text=text.replace('G43 — Character Art Quality','G43 + G21 — Knight Art Quality')
-          text=text.replace('Refined Knight PBR materials with controlled metallic clearcoat and restrained fabric sheen. Visual-only experimental playtest.','Refined Knight PBR, fitted forged armor, and detailed starter weapons. Visual-only experimental playtest.')
-          index.write_text(text)
+          index.write_text('''<!doctype html>
+          <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="0; url=./playtest/g43-character-art/bridgebound/g18-reforged-review.html?endless=1"><title>BRIDGEBOUND</title><script>location.replace("./playtest/g43-character-art/bridgebound/g18-reforged-review.html?endless=1");</script></head><body><p>Opening the latest BRIDGEBOUND build… <a href="./playtest/g43-character-art/bridgebound/g18-reforged-review.html?endless=1">Continue</a></p></body></html>
+          ''')
           PY
           git -C pages config user.name "github-actions[bot]"
           git -C pages config user.email "41898282+github-actions[bot]@users.noreply.github.com"
