@@ -210,6 +210,20 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
    }else if(weaponId==='dualBlades'){
     // Distinct grip wrap, swept guard, forged blade, fuller and edge details.
     mesh(g,new THREE.CylinderGeometry(L*.038,L*.038,L*.23,10),dark,0,-L*.07,0);
+    // A continuous helical leather inlay replaces the purely stacked grip rings.
+    const wrapPoints=[];
+    for(let step=0;step<=48;step++){
+     const t=step/48,angle=t*Math.PI*6;
+     wrapPoints.push(new THREE.Vector3(
+      Math.cos(angle)*L*.044,
+      -L*.16+t*L*.17,
+      Math.sin(angle)*L*.044
+     ));
+    }
+    const wrapCurve=new THREE.CatmullRomCurve3(wrapPoints);
+    const wrapGeometry=new THREE.TubeGeometry(wrapCurve,48,L*.008,5,false);
+    const wrap=mesh(g,wrapGeometry,accent,0,0,0);
+    wrap.name='dual-blade-grip-wrap';
     for(const y of [-.15,-.105,-.06,-.015])band(g,L*y,L*.045,L*.016,brass);
     // A swept crossguard replaces the generic rectangular bar. The curved
     // quillons rise toward their tips, giving each blade a forged silhouette.
