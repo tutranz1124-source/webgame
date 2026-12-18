@@ -449,6 +449,42 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
      lame.name='claw-wrist-lame';
     }
     forgedPalm(g,0,L*.08,L*.025,L*.34,L*.19,L*.25,metal,'claw-forged-palm');
+    // Paired tapered metacarpal rails bridge the palm shell into the
+    // knuckle row. Their curved outline follows the gauntlet's hand axis.
+    for(const side of [-1,1]){
+     const railShape=new THREE.Shape();
+     railShape.moveTo(-L*.018,-L*.075);
+     railShape.quadraticCurveTo(-L*.026,-L*.035,-L*.019,L*.055);
+     railShape.quadraticCurveTo(-L*.012,L*.083,0,L*.092);
+     railShape.quadraticCurveTo(L*.012,L*.083,L*.019,L*.055);
+     railShape.quadraticCurveTo(L*.026,-L*.035,L*.018,-L*.075);
+     railShape.quadraticCurveTo(0,-L*.091,-L*.018,-L*.075);
+     railShape.closePath();
+     const railDepth=L*.016;
+     const railGeometry=new THREE.ExtrudeGeometry(railShape,{
+      depth:railDepth,steps:1,bevelEnabled:true,bevelSegments:3,
+      bevelSize:L*.003,bevelThickness:L*.002,curveSegments:7
+     });
+     railGeometry.translate(0,0,-railDepth/2);
+     const rail=mesh(g,railGeometry,edge,side*L*.112,L*.073,L*.125);
+     rail.name='claw-metacarpal-rail';
+    }
+    // A shaped heel plate closes the visual gap between wrist lames and palm.
+    const heelShape=new THREE.Shape();
+    heelShape.moveTo(-L*.105,-L*.026);
+    heelShape.quadraticCurveTo(-L*.118,L*.006,-L*.085,L*.032);
+    heelShape.quadraticCurveTo(0,L*.052,L*.085,L*.032);
+    heelShape.quadraticCurveTo(L*.118,L*.006,L*.105,-L*.026);
+    heelShape.quadraticCurveTo(0,-L*.050,-L*.105,-L*.026);
+    heelShape.closePath();
+    const heelDepth=L*.018;
+    const heelGeometry=new THREE.ExtrudeGeometry(heelShape,{
+     depth:heelDepth,steps:1,bevelEnabled:true,bevelSegments:3,
+     bevelSize:L*.003,bevelThickness:L*.002,curveSegments:7
+    });
+    heelGeometry.translate(0,0,-heelDepth/2);
+    const heel=mesh(g,heelGeometry,brass,0,-L*.012,L*.128);
+    heel.name='claw-palm-heel-plate';
     // Sculpted dorsal shield overlaps the palm shell; its tapered lower
     // point visually directs the eye into the three talon roots.
     const backhandShape=new THREE.Shape();
