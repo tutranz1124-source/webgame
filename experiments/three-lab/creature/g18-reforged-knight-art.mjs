@@ -262,6 +262,26 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
     // Three tapered talons sit over a plated knuckle shell with inset rivets.
     mesh(g,new THREE.CylinderGeometry(L*.12,L*.15,L*.20,10),dark,0,-L*.065,0);
     band(g,-L*.15,L*.16,L*.03,brass);
+    // Overlapping wrist lames bridge the cuff into the claw backhand.
+    // Their swept edges break up the cylindrical wrist silhouette without
+    // changing the hand socket, rig, or combat envelope.
+    for(const side of [-1,1]){
+     const lameShape=new THREE.Shape();
+     lameShape.moveTo(-L*.035,-L*.075);
+     lameShape.quadraticCurveTo(-L*.045,-L*.015,-L*.025,L*.065);
+     lameShape.quadraticCurveTo(0,L*.085,L*.025,L*.065);
+     lameShape.lineTo(L*.035,-L*.055);
+     lameShape.quadraticCurveTo(0,-L*.095,-L*.035,-L*.075);
+     lameShape.closePath();
+     const lameDepth=L*.035;
+     const lameGeometry=new THREE.ExtrudeGeometry(lameShape,{
+      depth:lameDepth,steps:1,bevelEnabled:true,bevelSegments:2,
+      bevelSize:L*.006,bevelThickness:L*.005,curveSegments:5
+     });
+     lameGeometry.translate(0,0,-lameDepth/2);
+     const lame=mesh(g,lameGeometry,edge,side*L*.125,-L*.065,L*.075);
+     lame.name='claw-wrist-lame';
+    }
     forgedPalm(g,0,L*.08,L*.025,L*.34,L*.19,L*.25,metal,'claw-forged-palm');
     blade(g,0,L*.08,L*.15,L*.30,L*.22,L*.055,edge,0);
     box(g,L*.08,L*.13,L*.025,accent,0,L*.17,L*.19);
