@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - dev/g08-g13d4-receipt-host-review
+      - dev/g21-knight-art-quality
       - dev/g08-g13d6-hero-face-review
       - dev/g08-g13d7-hero-torso-review
       - dev/g08-g13d8-unified-hero-review
@@ -35,6 +36,7 @@ on:
     branches:
       - prototype/g02-idle-arena
       - integration/g08
+      - dev/g20-integrated-recovery
       - main
   workflow_dispatch:
 
