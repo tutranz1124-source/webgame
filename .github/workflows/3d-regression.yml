@@ -42,6 +42,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: regression-${{ github.workflow }}-${{ github.ref }}
@@ -121,6 +122,30 @@ jobs:
           retention-days: 7
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
+      - name: Download pinned Knight asset for G21 runtime acceptance
+        if: github.ref == 'refs/heads/dev/g21-knight-art-quality'
+        uses: actions/download-artifact@v4
+        with:
+          name: g18-c-lossless-knight-candidate
+          run-id: '49246254173'
+          github-token: ${{ github.token }}
+          path: bridgebound/g18-local-assets
+      - name: Verify pinned Knight asset and license
+        if: github.ref == 'refs/heads/dev/g21-knight-art-quality'
+        shell: bash
+        run: |
+          cd bridgebound/g18-local-assets
+          test "$(stat -c %s Knight.glb)" = 1055944
+          echo 'e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a  Knight.glb' | sha256sum -c -
+          echo 'ae322141814056dda0deea7540d74c41d87aee1da319977cd1bd84ee5a923629  LICENSE.txt' | sha256sum -c -
+      - name: Preserve pinned Knight asset for future G21 runs
+        if: github.ref == 'refs/heads/dev/g21-knight-art-quality'
+        uses: actions/upload-artifact@v4
+        with:
+          name: g21-pinned-knight-asset
+          path: bridgebound/g18-local-assets/
+          if-no-files-found: error
+          retention-days: 90
       - name: TypeScript
         run: npm run typecheck
       - name: Native gameplay regression
@@ -145,6 +170,25 @@ jobs:
       - name: Install browser
         if: contains(fromJSON('["refs/heads/dev/g08-g13d3-hero-camera-review","refs/heads/dev/g08-g13d4-receipt-host-review","refs/heads/dev/g08-g13d6-hero-face-review","refs/heads/dev/g08-g13d7-hero-torso-review","refs/heads/dev/g08-g13d8-unified-hero-review","refs/heads/dev/g08-g13d9-organ-growth-review","refs/heads/dev/g08-g13d10-hero-animation-review","refs/heads/dev/g08-g13d11-hero-material-review","refs/heads/dev/g08-g13d12-minimal-enemy-review","refs/heads/dev/g08-g13d13-hero-framing-review","refs/heads/dev/g08-g13d14-arena-contrast-review","refs/heads/dev/g08-g13d15-hero-form-review","refs/heads/dev/g08-g13d16-threat-framing-review","refs/heads/dev/g08-g13d17-combat-contrast-review","refs/heads/dev/g08-g13d18-premium-ranks-review","refs/heads/dev/g08-g13d19-pilot-links-review","refs/heads/dev/g08-g13d20-warning-perimeter-review","refs/heads/dev/g08-g13d21-art-gallery-review","refs/heads/dev/g08-g13d22-core-compat-review","refs/heads/dev/g08-g14d1-humanoid-camera-review","refs/heads/dev/g08-g14d2-live-joint-review","refs/heads/dev/g08-g14d3-joint-contract-review","refs/heads/dev/g08-g14d4-joint-compat-review","refs/heads/dev/g08-g14d5-combat-wrist-review","refs/heads/dev/g08-g14d6-attachment-review","refs/heads/dev/g08-g14d7-live-torso-review","refs/heads/dev/g08-g14d8-biped-review","refs/heads/dev/g08-g14d9-live-arms-review","refs/heads/dev/g08-g14d10-live-head-review","refs/heads/dev/g08-g14d11-talons-review","refs/heads/dev/g08-g14d12-palette-review","refs/heads/dev/g08-g14d13-joint-deformation-review","refs/heads/dev/g08-g14d14-posed-clearance-review","refs/heads/dev/g08-g14d15-clearance-evidence-review","refs/heads/dev/g08-g14d16-attachment-acceptance-review","refs/heads/dev/g08-g14d17-crowded-hero-review","refs/heads/dev/g08-g14d18-crowded-init-review","refs/heads/dev/g08-g14d19-piston-live-review","refs/heads/dev/g08-g14d20-duel-camera-review","refs/heads/dev/g08-g14d21-spine-live-review","refs/heads/dev/g08-g14d23-bridge-live-review","refs/heads/dev/g08-g14d24-spine-yaw-review","refs/heads/dev/g08-g14d25-grounded-bridge-review","refs/heads/dev/g08-g14d26-combat-consolidation-review","refs/heads/dev/g08-g14d27-focused-enemy-bridge-review","refs/heads/dev/g08-g14d28-anchored-combat-review","refs/heads/dev/g08-g14d29-paced-combat-review","refs/heads/dev/g08-g14d30-combat-trace-review","refs/heads/dev/g08-g14d31-compact-combat-review","refs/heads/dev/g08-g14d32-contact-trace-host-review","refs/heads/dev/g08-g14d33-linked-contact-review","refs/heads/dev/g08-g13d23-restart-acceptance-review","refs/heads/dev/g08-g13d2-quality-review","refs/heads/dev/g08-g13d1-visual-review","refs/heads/dev/g08-d24-archive-integration-review","refs/heads/dev/g08-integration-review","refs/heads/integration/g08","refs/heads/dev/g08-4-engine-experience","refs/heads/integration/g07-unified","refs/heads/integration/g03-creature-candidate","refs/heads/integration/g03-engine-candidate","refs/heads/prototype/g02-idle-arena","refs/heads/dev/g08-g14d34-living-contact-review","refs/heads/dev/g08-g14d35-contact-choreography-review","refs/heads/dev/g08-g14d36-piston-wrist-review","refs/heads/dev/g21-knight-art-quality"]'), github.ref) || github.base_ref == 'main'
         run: npm exec -- playwright install --with-deps chromium
+      - name: G21 actual Knight runtime acceptance
+        if: github.ref == 'refs/heads/dev/g21-knight-art-quality'
+        run: node scripts/g18-d-knight-smoke.mjs
+        env:
+          G18_FULL: '1'
+      - name: G21 standalone Knight build and package verification
+        if: github.ref == 'refs/heads/dev/g21-knight-art-quality'
+        shell: bash
+        run: |
+          npx vite build --config vite.g18.config.mjs
+          node scripts/g18-d-build-check.mjs
+      - name: Export G21 Knight visual evidence
+        if: always() && github.ref == 'refs/heads/dev/g21-knight-art-quality'
+        uses: actions/upload-artifact@v4
+        with:
+          name: g21-knight-runtime-evidence
+          path: g18-d-evidence/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Browser acceptance
         if: contains(fromJSON('["refs/heads/dev/g08-g13d3-hero-camera-review","refs/heads/dev/g08-g13d4-receipt-host-review","refs/heads/dev/g08-g13d6-hero-face-review","refs/heads/dev/g08-g13d7-hero-torso-review","refs/heads/dev/g08-g13d8-unified-hero-review","refs/heads/dev/g08-g13d9-organ-growth-review","refs/heads/dev/g08-g13d10-hero-animation-review","refs/heads/dev/g08-g13d11-hero-material-review","refs/heads/dev/g08-g13d12-minimal-enemy-review","refs/heads/dev/g08-g13d13-hero-framing-review","refs/heads/dev/g08-g13d14-arena-contrast-review","refs/heads/dev/g08-g13d15-hero-form-review","refs/heads/dev/g08-g13d16-threat-framing-review","refs/heads/dev/g08-g13d17-combat-contrast-review","refs/heads/dev/g08-g13d18-premium-ranks-review","refs/heads/dev/g08-g13d19-pilot-links-review","refs/heads/dev/g08-g13d20-warning-perimeter-review","refs/heads/dev/g08-g13d21-art-gallery-review","refs/heads/dev/g08-g13d22-core-compat-review","refs/heads/dev/g08-g14d1-humanoid-camera-review","refs/heads/dev/g08-g14d2-live-joint-review","refs/heads/dev/g08-g14d3-joint-contract-review","refs/heads/dev/g08-g14d4-joint-compat-review","refs/heads/dev/g08-g14d5-combat-wrist-review","refs/heads/dev/g08-g14d6-attachment-review","refs/heads/dev/g08-g14d7-live-torso-review","refs/heads/dev/g08-g14d8-biped-review","refs/heads/dev/g08-g14d9-live-arms-review","refs/heads/dev/g08-g14d10-live-head-review","refs/heads/dev/g08-g14d11-talons-review","refs/heads/dev/g08-g14d12-palette-review","refs/heads/dev/g08-g14d13-joint-deformation-review","refs/heads/dev/g08-g14d14-posed-clearance-review","refs/heads/dev/g08-g14d15-clearance-evidence-review","refs/heads/dev/g08-g14d16-attachment-acceptance-review","refs/heads/dev/g08-g14d17-crowded-hero-review","refs/heads/dev/g08-g14d18-crowded-init-review","refs/heads/dev/g08-g14d19-piston-live-review","refs/heads/dev/g08-g14d20-duel-camera-review","refs/heads/dev/g08-g14d21-spine-live-review","refs/heads/dev/g08-g14d23-bridge-live-review","refs/heads/dev/g08-g14d24-spine-yaw-review","refs/heads/dev/g08-g14d25-grounded-bridge-review","refs/heads/dev/g08-g14d26-combat-consolidation-review","refs/heads/dev/g08-g14d27-focused-enemy-bridge-review","refs/heads/dev/g08-g14d28-anchored-combat-review","refs/heads/dev/g08-g14d29-paced-combat-review","refs/heads/dev/g08-g14d30-combat-trace-review","refs/heads/dev/g08-g14d31-compact-combat-review","refs/heads/dev/g08-g14d32-contact-trace-host-review","refs/heads/dev/g08-g14d33-linked-contact-review","refs/heads/dev/g08-g13d23-restart-acceptance-review","refs/heads/dev/g08-g13d2-quality-review","refs/heads/dev/g08-g13d1-visual-review","refs/heads/dev/g08-d24-archive-integration-review","refs/heads/dev/g08-integration-review","refs/heads/integration/g08","refs/heads/dev/g08-4-engine-experience","refs/heads/integration/g07-unified","refs/heads/integration/g03-creature-candidate","refs/heads/integration/g03-engine-candidate","refs/heads/prototype/g02-idle-arena","refs/heads/dev/g08-g14d34-living-contact-review","refs/heads/dev/g08-g14d35-contact-choreography-review","refs/heads/dev/g08-g14d36-piston-wrist-review","refs/heads/dev/g21-knight-art-quality"]'), github.ref) || github.base_ref == 'main'
         run: npm run test:browser
