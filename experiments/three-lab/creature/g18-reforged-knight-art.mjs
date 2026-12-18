@@ -117,6 +117,24 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
    });
    return mesh(g,geometry,mat,x,y,z-d/2);
   }
+  function sweptBlade(g,x,y,z,w,h,d,mat,bend=0){
+   // Long, subtly recurved cutting edge and offset point distinguish the
+   // paired blades from generic straight triangular sword props.
+   const s=new THREE.Shape();
+   s.moveTo(-w*.50,0);
+   s.quadraticCurveTo(-w*.58,h*.36,-w*.18,h*.78);
+   s.quadraticCurveTo(bend*.55,h*.94,bend,h);
+   s.quadraticCurveTo(w*.40,h*.72,w*.50,0);
+   s.quadraticCurveTo(w*.08,-h*.035,-w*.50,0);
+   s.closePath();
+   const geometry=new THREE.ExtrudeGeometry(s,{
+    depth:d,steps:1,bevelEnabled:true,bevelSegments:3,
+    bevelSize:d*.17,bevelThickness:d*.14,curveSegments:7
+   });
+   const result=mesh(g,geometry,mat,x,y,z-d/2);
+   result.name='dual-blade-swept-blade';
+   return result;
+  }
   // Merge only same-material geometry within one socket; preserve independently animated hands.
   // Source rig and shared cache-owned meshes are never merged or disposed here.
   function batchSocket(g){
@@ -191,7 +209,7 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
     guardGeometry.translate(0,0,-guardDepth/2);
     const guard=mesh(g,guardGeometry,brass,0,L*.075,0);
     guard.name='dual-blade-swept-guard';
-    blade(g,0,L*.11,0,L*.17,L*.80,L*.05,edge,i?L*.022:-L*.022);
+    sweptBlade(g,0,L*.11,0,L*.17,L*.80,L*.05,edge,i?L*.022:-L*.022);
     blade(g,0,L*.15,L*.031,L*.034,L*.59,L*.012,metal,0);
     blade(g,0,L*.16,L*.040,L*.012,L*.54,L*.006,accent,0);
     for(const side of [-1,1]){
