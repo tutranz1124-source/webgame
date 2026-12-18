@@ -12,6 +12,22 @@ function fixture() {
   body.name="synthetic-body";
   root.add(body);
 
+  const chest=new THREE.Bone();chest.name="chest";
+  const spine=new THREE.Bone();spine.name="spine";chest.add(spine);root.add(chest);
+  const upperL=new THREE.Bone();upperL.name="upperarm.l";
+  const upperR=new THREE.Bone();upperR.name="upperarm.r";root.add(upperL,upperR);
+  const skinned=(name,parent,boneIndex)=>{
+    const geometry=new THREE.BoxGeometry(.8,.9,.7);
+    const count=geometry.getAttribute("position").count;
+    const indices=new Uint16Array(count*4),weights=new Float32Array(count*4);
+    for(let i=0;i<count;i++){indices[i*4]=boneIndex;weights[i*4]=1;}
+    geometry.setAttribute("skinIndex",new THREE.Uint16BufferAttribute(indices,4));
+    geometry.setAttribute("skinWeight",new THREE.Float32BufferAttribute(weights,4));
+    const mesh=new THREE.SkinnedMesh(geometry,new THREE.MeshStandardMaterial());mesh.name=name;root.add(mesh);
+    const bones=[chest,spine,upperL,upperR];const skeleton=new THREE.Skeleton(bones);mesh.bind(skeleton);return mesh;
+  };
+  skinned("torso-skin",chest,0);skinned("left-arm-skin",upperL,2);skinned("right-arm-skin",upperR,3);
+
   const left=new THREE.Bone();
   left.name=THREE.PropertyBinding.sanitizeNodeName("handslot.l");
   const right=new THREE.Bone();
@@ -51,6 +67,9 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
     assert.ok(diagnostics.weaponDetailPieces>=24);
     assert.ok(diagnostics.weaponMeshes<=10,"at most five material batches per hand");
     assert.ok(diagnostics.weaponGeometryBytes>0);
+    assert.equal(diagnostics.fittedArmor.pieces,5);
+    assert.ok(diagnostics.fittedArmor.chestSamples>0);
+    assert.ok(diagnostics.fittedArmor.shoulderSamples.every(n=>n>0));
     assert.equal(diagnostics.stockPropsHidden,true);
     assert.equal(diagnostics.materialProfiles.metal,1);
     assert.notEqual(body.material,originalMaterial);

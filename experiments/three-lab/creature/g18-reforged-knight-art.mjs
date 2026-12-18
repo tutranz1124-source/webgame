@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {resolveKnightMaterialFinish} from './knight-material-finish.mjs';
+import {addFittedKnightArmor} from './knight-fitted-armor.mjs';
 export const KNIGHT_ART_SOURCE=Object.freeze({ref:'672074b73ba276876a19e8816ecdc5241817ab47',sha256:'60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168',bytes:3659532,clips:76,bones:41});
 const weapons=['warGauntlets','dualBlades','claws'];
 const props=['1H_Sword_Offhand','Badge_Shield','Rectangle_Shield','Round_Shield','Spike_Shield','1H_Sword','2H_Sword'];
@@ -90,6 +91,7 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
   const brass=own(new THREE.MeshStandardMaterial({color:0x9b673d,metalness:.68,roughness:.44}));
   const dark=own(new THREE.MeshStandardMaterial({color:0x241e24,metalness:.22,roughness:.86}));
   const accent=own(new THREE.MeshStandardMaterial({color:weaponId==='claws'?0x923c48:weaponId==='dualBlades'?0x557b8b:0xa86832,roughness:.48,metalness:.52}));
+  const fittedArmor=addFittedKnightArmor({root,materials:{metal,edge,brass},own,generated});
   let authoredWeaponMeshes=0,packedBatches=0,weaponDetailPieces=0;
   function mesh(g,geometry,mat,x,y,z){const m=new THREE.Mesh(own(geometry),mat);m.position.set(x,y,z);g.add(m);weaponDetailPieces++;return m;}
   function box(g,w,h,d,mat,x,y,z){return mesh(g,new THREE.BoxGeometry(w,h,d),mat,x,y,z);}
@@ -165,6 +167,6 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
    }
    batchSocket(g);
   }
-  return Object.freeze({weaponId,root,dispose,diagnostics:()=>({bodyHeight:height,sourceHeight,scale:height/sourceHeight,sourceSockets:['handslot.l','handslot.r'],authoredWeaponMeshes,weaponDetailPieces,weaponMeshes:generated.reduce((n,g)=>n+g.children.length,0),packedBatches,weaponGeometryBytes:generated.reduce((n,g)=>n+g.children.reduce((bytes,m)=>bytes+geometryBytes(m.geometry),0),0),materialProfiles:{...materialProfiles},stockPropsHidden:props.every(p=>!root.getObjectByName(p).visible),disposed})});
+  return Object.freeze({weaponId,root,dispose,diagnostics:()=>({bodyHeight:height,sourceHeight,scale:height/sourceHeight,sourceSockets:['handslot.l','handslot.r'],authoredWeaponMeshes,weaponDetailPieces,weaponMeshes:generated.reduce((n,g)=>n+g.children.length,0),packedBatches,fittedArmor,weaponGeometryBytes:generated.reduce((n,g)=>n+g.children.reduce((bytes,m)=>bytes+geometryBytes(m.geometry),0),0),materialProfiles:{...materialProfiles},stockPropsHidden:props.every(p=>!root.getObjectByName(p).visible),disposed})});
  }catch(e){dispose();throw e;}
 }
