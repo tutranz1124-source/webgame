@@ -89,6 +89,13 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
       assert.ok(plates.every(node=>node.geometry.type==="ExtrudeGeometry"),
         "gauntlet knuckles use beveled plate geometry, not box placeholders");
     }
+    if(weaponId==="claws"){
+      const scales=[];
+      root.traverse(node=>{if(node.name==="claw-knuckle-scale")scales.push(node);});
+      assert.equal(scales.length,8,"four articulated knuckle scales are fitted to each claw gauntlet");
+      assert.ok(scales.every(node=>node.geometry.type==="ExtrudeGeometry"),
+        "claw knuckles use shaped beveled scales, not box placeholders");
+    }
     assert.equal(diagnostics.fittedArmor.pieces,10);
     assert.ok(diagnostics.fittedArmor.headSamples>0,"helmet detail is fitted to actual head-weighted vertices");
     const crown=root.getObjectByName("helmet-crown-ridge");
