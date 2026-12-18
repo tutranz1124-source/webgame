@@ -1,6 +1,7 @@
 // C art only. Caller owns lifetime and authoritative placement; no animation or hit logic.
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {resolveKnightMaterialFinish} from './knight-material-finish.mjs';
 export const KNIGHT_ART_SOURCE=Object.freeze({ref:'672074b73ba276876a19e8816ecdc5241817ab47',sha256:'60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168',bytes:3659532,clips:76,bones:41});
 const weapons=['warGauntlets','dualBlades','claws'];
 const props=['1H_Sword_Offhand','Badge_Shield','Rectangle_Shield','Round_Shield','Spike_Shield','1H_Sword','2H_Sword'];
@@ -65,9 +66,19 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
   if(!sourceL||!sourceR)throw Error('Missing source sword references');
   const frames=[propFrame(left,sourceL),propFrame(right,sourceR)];
   for(const name of props){const node=root.getObjectByName(name);if(!node)throw Error('Missing pinned prop '+name);const old=node.visible;restore.push(()=>{node.visible=old;});node.visible=false;}
-  // Preserve embedded palette and texture. Clone per-lease materials, never mutate cache-owned originals.
+  // Preserve every embedded map and texture. Tune only cloned per-lease
+  // materials so steel, leather, cloth and skin retain distinct responses.
+  const materialProfiles=Object.create(null);
   root.traverseVisible(o=>{if(!o.isMesh||!o.material)return;const old=o.material;
-   const tint=m=>{const n=own(m.clone());if(n.color)n.color.multiplyScalar(.79);if('roughness'in n)n.roughness=.78;return n;};
+   const tint=m=>{
+    const n=own(m.clone()),finish=resolveKnightMaterialFinish(m.name,m);
+    if(n.color)n.color.multiplyScalar(finish.colorMultiplier);
+    if('metalness'in n)n.metalness=finish.metalness;
+    if('roughness'in n)n.roughness=finish.roughness;
+    if('envMapIntensity'in n)n.envMapIntensity=finish.envMapIntensity;
+    materialProfiles[finish.family]=(materialProfiles[finish.family]??0)+1;
+    return n;
+   };
    o.material=Array.isArray(old)?old.map(tint):tint(old);restore.push(()=>{o.material=old;});
   });
   const body=visibleBounds(root),fallback=visibleBounds(fallbackRoot),height=fallback.max.y-fallback.min.y,sourceHeight=body.max.y-body.min.y;
@@ -79,13 +90,15 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
   const brass=own(new THREE.MeshStandardMaterial({color:0x9b673d,metalness:.68,roughness:.44}));
   const dark=own(new THREE.MeshStandardMaterial({color:0x241e24,metalness:.22,roughness:.86}));
   const accent=own(new THREE.MeshStandardMaterial({color:weaponId==='claws'?0x923c48:weaponId==='dualBlades'?0x557b8b:0xa86832,roughness:.48,metalness:.52}));
-  function mesh(g,geometry,mat,x,y,z){const m=new THREE.Mesh(own(geometry),mat);m.position.set(x,y,z);g.add(m);return m;}
+  let authoredWeaponMeshes=0,packedBatches=0,weaponDetailPieces=0;
+  function mesh(g,geometry,mat,x,y,z){const m=new THREE.Mesh(own(geometry),mat);m.position.set(x,y,z);g.add(m);weaponDetailPieces++;return m;}
   function box(g,w,h,d,mat,x,y,z){return mesh(g,new THREE.BoxGeometry(w,h,d),mat,x,y,z);}
+  function band(g,y,radius,width,mat){return mesh(g,new THREE.CylinderGeometry(radius,radius,width,10),mat,0,y,0);}
+  function rivet(g,x,y,z,radius,mat=brass){return mesh(g,new THREE.SphereGeometry(radius,8,6),mat,x,y,z);}
   function blade(g,x,y,z,w,h,d,mat,bend=0){
    const s=new THREE.Shape();s.moveTo(-w/2,0);s.lineTo(w/2,0);s.lineTo(w*.42,h*.67);s.lineTo(bend,h);s.lineTo(-w*.46,h*.67);s.closePath();
    return mesh(g,new THREE.ExtrudeGeometry(s,{depth:d,bevelEnabled:true,bevelSize:d*.17,bevelThickness:d*.16,bevelSegments:1,steps:1,curveSegments:1}),mat,x,y,z-d/2);
   }
-  let authoredWeaponMeshes=0,packedBatches=0;
   // Merge only same-material geometry within one socket; preserve independently animated hands.
   // Source rig and shared cache-owned meshes are never merged or disposed here.
   function batchSocket(g){
@@ -109,26 +122,49 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
   for(const [i,slot] of [left,right].entries()){
    const {length:L,direction}=frames[i],g=new THREE.Group();g.name='reforged-'+weaponId+'-'+(i?'right':'left');g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction);slot.add(g);generated.push(g);
    if(weaponId==='warGauntlets'){
-    mesh(g,new THREE.CylinderGeometry(L*.12,L*.145,L*.19,8),dark,0,-L*.07,0);
-    mesh(g,new THREE.CylinderGeometry(L*.16,L*.14,L*.075,8),brass,0,-L*.10,0);
-    box(g,L*.28,L*.24,L*.23,metal,0,L*.07,0);
-    for(let k=-1;k<=1;k++)box(g,L*.073,L*.07,L*.25,edge,k*L*.09,L*.205,0);
-    box(g,L*.12,L*.12,L*.245,accent,0,L*.06,0);
+    // Layered wrist cuff, raised backhand plate and four individually readable knuckles.
+    mesh(g,new THREE.CylinderGeometry(L*.135,L*.16,L*.22,10),dark,0,-L*.07,0);
+    band(g,-L*.16,L*.165,L*.035,brass);
+    band(g,L*.035,L*.155,L*.028,edge);
+    box(g,L*.34,L*.25,L*.27,metal,0,L*.075,L*.035);
+    blade(g,0,L*.09,L*.14,L*.27,L*.26,L*.06,edge,0);
+    box(g,L*.07,L*.17,L*.028,accent,0,L*.23,L*.19);
+    for(const x of [-.12,-.04,.04,.12]){
+     box(g,L*.055,L*.10,L*.18,edge,x,-L*.12,L*.07);
+     rivet(g,x,-L*.06,L*.17,L*.018,brass);
+    }
+    for(const side of [-1,1])rivet(g,side*L*.145,L*.055,L*.13,L*.022,edge);
    }else if(weaponId==='dualBlades'){
-    // Reuse actual KayKit grip orientation with an original forged blade silhouette.
-    mesh(g,new THREE.CylinderGeometry(L*.038,L*.038,L*.21,8),dark,0,-L*.07,0);
-    box(g,L*.24,L*.055,L*.075,brass,0,L*.065,0);
-    blade(g,0,L*.09,0,L*.15,L*.76,L*.045,edge,i?L*.022:-L*.022);
-    box(g,L*.045,L*.51,L*.051,accent,0,L*.35,0);
-    mesh(g,new THREE.SphereGeometry(L*.06,8,5),brass,0,-L*.19,0);
+    // Distinct grip wrap, swept guard, forged blade, fuller and edge details.
+    mesh(g,new THREE.CylinderGeometry(L*.038,L*.038,L*.23,10),dark,0,-L*.07,0);
+    for(const y of [-.15,-.105,-.06,-.015])band(g,L*y,L*.045,L*.016,brass);
+    box(g,L*.31,L*.055,L*.085,brass,0,L*.075,0);
+    blade(g,0,L*.11,0,L*.17,L*.80,L*.05,edge,i?L*.022:-L*.022);
+    blade(g,0,L*.15,L*.031,L*.034,L*.59,L*.012,metal,0);
+    blade(g,0,L*.16,L*.040,L*.012,L*.54,L*.006,accent,0);
+    for(const side of [-1,1]){
+     rivet(g,side*L*.125,L*.075,L*.048,L*.022,edge);
+     blade(g,side*L*.061,L*.17,L*.027,L*.014,L*.54,L*.009,brass,side*L*.006);
+    }
+    mesh(g,new THREE.SphereGeometry(L*.06,10,7),brass,0,-L*.19,0);
    }else{
-    mesh(g,new THREE.CylinderGeometry(L*.12,L*.15,L*.20,8),dark,0,-L*.065,0);
-    box(g,L*.28,L*.17,L*.20,metal,0,L*.09,0);
-    box(g,L*.24,L*.05,L*.22,accent,0,L*.15,0);
-    for(let k=-1;k<=1;k++)blade(g,k*L*.095,L*.15,0,L*.055,L*(k===0?.36:.30),L*.045,edge,k*L*.018);
+    // Three tapered talons sit over a plated knuckle shell with inset rivets.
+    mesh(g,new THREE.CylinderGeometry(L*.12,L*.15,L*.20,10),dark,0,-L*.065,0);
+    band(g,-L*.15,L*.16,L*.03,brass);
+    box(g,L*.34,L*.19,L*.25,metal,0,L*.08,L*.025);
+    blade(g,0,L*.08,L*.15,L*.30,L*.22,L*.055,edge,0);
+    box(g,L*.08,L*.13,L*.025,accent,0,L*.17,L*.19);
+    for(const x of [-.12,-.04,.04,.12]){
+     box(g,L*.052,L*.09,L*.18,edge,x,L*.085,L*.07);
+     rivet(g,x,L*.11,L*.17,L*.018,brass);
+    }
+    for(let k=-1;k<=1;k++){
+     blade(g,k*L*.095,L*.16,L*.04,L*.065,L*(k===0?.43:.36),L*.05,edge,k*L*.018);
+     blade(g,k*L*.095,L*.19,L*.068,L*.014,L*(k===0?.34:.28),L*.01,metal,k*L*.018);
+    }
    }
    batchSocket(g);
   }
-  return Object.freeze({weaponId,root,dispose,diagnostics:()=>({bodyHeight:height,sourceHeight,scale:height/sourceHeight,sourceSockets:['handslot.l','handslot.r'],authoredWeaponMeshes,weaponMeshes:generated.reduce((n,g)=>n+g.children.length,0),packedBatches,weaponGeometryBytes:generated.reduce((n,g)=>n+g.children.reduce((bytes,m)=>bytes+geometryBytes(m.geometry),0),0),stockPropsHidden:props.every(p=>!root.getObjectByName(p).visible),disposed})});
+  return Object.freeze({weaponId,root,dispose,diagnostics:()=>({bodyHeight:height,sourceHeight,scale:height/sourceHeight,sourceSockets:['handslot.l','handslot.r'],authoredWeaponMeshes,weaponDetailPieces,weaponMeshes:generated.reduce((n,g)=>n+g.children.length,0),packedBatches,weaponGeometryBytes:generated.reduce((n,g)=>n+g.children.reduce((bytes,m)=>bytes+geometryBytes(m.geometry),0),0),materialProfiles:{...materialProfiles},stockPropsHidden:props.every(p=>!root.getObjectByName(p).visible),disposed})});
  }catch(e){dispose();throw e;}
 }
