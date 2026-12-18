@@ -1,0 +1,44 @@
+name: G43 G21 Knight art integration
+on:
+  push:
+    branches: [dev/g43-g21-knight-art-port]
+  pull_request:
+    branches: [dev/g43-character-art-quality]
+    paths:
+      - 'experiments/three-lab/creature/**'
+      - 'bridgebound/g43-character-art.test.mjs'
+      - '.github/workflows/g43-g21-knight-art-port.yml'
+permissions:
+  contents: read
+concurrency:
+  group: g43-g21-knight-art-port-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: TypeScript
+        run: npm run typecheck
+      - name: G21 Knight armor, materials and weapon geometry
+        run: node --experimental-strip-types --test experiments/three-lab/creature/g18-reforged-knight-art.test.mjs experiments/three-lab/creature/knight-material-finish.test.mjs bridgebound/g43-character-art.test.mjs
+      - name: G43 content and gameplay regression
+        run: node --experimental-strip-types --test bridgebound/g43-character-art.test.mjs bridgebound/g37-combat-identity.test.mjs bridgebound/g34-build-depth.test.mjs bridgebound/g30-endless.test.mjs bridgebound/g26-loot-camp.test.mjs bridgebound/g23-idle.test.mjs bridgebound/g21-content.test.mjs bridgebound/g21-evolution.test.mjs bridgebound/g21-encounters.test.mjs bridgebound/g21-meta.test.mjs bridgebound/g22-expedition.test.mjs
+      - name: Production build
+        run: npx vite build --config vite.g18.config.mjs
+      - name: G18/G20 browser lifecycle and combat acceptance
+        run: |
+          npx playwright install --with-deps chromium
+          node scripts/g18-user-feel-browser.mjs --g20
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g43-g21-knight-integrated-build
+          path: dist-g18/
+          if-no-files-found: error
+          retention-days: 14
