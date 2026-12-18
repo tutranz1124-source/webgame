@@ -76,6 +76,11 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
       assert.equal(guards.length,2,"both dual blades receive an independent swept crossguard");
       assert.ok(guards.every(node=>node.geometry.type==="ExtrudeGeometry"),
         "dual-blade crossguards use a curved beveled forged profile");
+      const blades=[];
+      root.traverse(node=>{if(node.name==="dual-blade-swept-blade")blades.push(node);});
+      assert.equal(blades.length,2,"both dual blades use swept cutting profiles");
+      assert.ok(blades.every(node=>node.geometry.type==="ExtrudeGeometry"),
+        "dual-blade cutting edges use a curved beveled profile");
     }
     if(weaponId==="warGauntlets"){
       const plates=[];
