@@ -69,10 +69,21 @@ export function addFittedKnightArmor({root,materials,own,generated}) {
   shellGeometry.translate(0,0,-.08);
   const chestScale=new THREE.Vector3(chest.size.x*.60,chest.size.y*.54,chest.size.z*.72);
   attach(chest,'cuirass-shell',shellGeometry,materials.metal,chest.center,chestScale);
-  // A raised center keel gives the torso plate a readable forged silhouette.
+  // A tapered, beveled center keel catches a narrow highlight down the torso.
+  const keelShape=new THREE.Shape();
+  keelShape.moveTo(-.24,.50);
+  keelShape.quadraticCurveTo(0,.58,.24,.50);
+  keelShape.lineTo(.16,-.34);
+  keelShape.quadraticCurveTo(0,-.52,-.16,-.34);
+  keelShape.closePath();
+  const keelGeometry=new THREE.ExtrudeGeometry(keelShape,{
+    depth:.14,steps:1,bevelEnabled:true,bevelSegments:2,
+    bevelSize:.035,bevelThickness:.025,curveSegments:4
+  });
+  keelGeometry.translate(0,0,-.07);
   const keelScale=new THREE.Vector3(chest.size.x*.105,chest.size.y*.34,chest.size.z*.10);
   const keelPosition=chest.center.clone();
-  attach(chest,'cuirass-keel',new THREE.BoxGeometry(1,1,1),materials.edge,keelPosition,keelScale);
+  attach(chest,'cuirass-keel',keelGeometry,materials.edge,keelPosition,keelScale);
   // A compact heraldic sigil gives the breastplate a deliberate focal point.
   // It is a fitted, beveled plate rather than a flat decal, so it catches the
   // same lighting as the surrounding forged armor during locomotion.
@@ -126,9 +137,22 @@ export function addFittedKnightArmor({root,materials,own,generated}) {
     insetPosition.z+=scale.z*.17;
     const insetScale=new THREE.Vector3(scale.x*.66,scale.y*.66,scale.z*.66);
     attach(fit,'pauldron-inset-'+side,insetGeometry,materials.edge,insetPosition,insetScale);
+    // A swept crest echoes the Knight's blade profile without becoming a spike.
+    const crestShape=new THREE.Shape();
+    crestShape.moveTo(-.42,-.42);
+    crestShape.quadraticCurveTo(-.12,-.08,-.02,.48);
+    crestShape.quadraticCurveTo(.20,.30,.42,.42);
+    crestShape.quadraticCurveTo(.22,-.18,.02,-.50);
+    crestShape.quadraticCurveTo(-.18,-.30,-.42,-.42);
+    crestShape.closePath();
+    const crestGeometry=new THREE.ExtrudeGeometry(crestShape,{
+      depth:.12,steps:1,bevelEnabled:true,bevelSegments:2,
+      bevelSize:.025,bevelThickness:.018,curveSegments:5
+    });
+    crestGeometry.translate(0,0,-.06);
     const crestScale=new THREE.Vector3(scale.x*.42,scale.y*.72,scale.z*.18);
     const crestPosition=fit.center.clone();crestPosition.y+=scale.y*.10;
-    attach(fit,'pauldron-crest-'+side,new THREE.BoxGeometry(1,1,1),materials.brass,crestPosition,crestScale);
+    attach(fit,'pauldron-crest-'+side,crestGeometry,materials.brass,crestPosition,crestScale);
   }
   return Object.freeze({pieces:9,chestSamples:chest.samples,shoulderSamples:shoulders.map(x=>x.samples),bounds:{chest:{min:chest.bounds.min.toArray(),max:chest.bounds.max.toArray()},shoulders:shoulders.map(x=>({min:x.bounds.min.toArray(),max:x.bounds.max.toArray()}))}});
 }
