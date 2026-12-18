@@ -117,6 +117,25 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
    });
    return mesh(g,geometry,mat,x,y,z-d/2);
   }
+  function forgedPalm(g,x,y,z,w,h,d,mat,name){
+   const s=new THREE.Shape();
+   s.moveTo(-w*.50,-h*.42);
+   s.quadraticCurveTo(-w*.54,-h*.22,-w*.38,h*.30);
+   s.quadraticCurveTo(-w*.30,h*.48,-w*.12,h*.50);
+   s.lineTo(w*.12,h*.50);
+   s.quadraticCurveTo(w*.30,h*.48,w*.38,h*.30);
+   s.quadraticCurveTo(w*.54,-h*.22,w*.50,-h*.42);
+   s.quadraticCurveTo(0,-h*.54,-w*.50,-h*.42);
+   s.closePath();
+   const geometry=new THREE.ExtrudeGeometry(s,{
+    depth:d,steps:1,bevelEnabled:true,bevelSegments:3,
+    bevelSize:d*.16,bevelThickness:d*.14,curveSegments:7
+   });
+   geometry.translate(0,0,-d/2);
+   const plate=mesh(g,geometry,mat,x,y,z);
+   plate.name=name;
+   return plate;
+  }
   function sweptBlade(g,x,y,z,w,h,d,mat,bend=0){
    // Long, subtly recurved cutting edge and offset point distinguish the
    // paired blades from generic straight triangular sword props.
@@ -164,7 +183,7 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
     mesh(g,new THREE.CylinderGeometry(L*.135,L*.16,L*.22,10),dark,0,-L*.07,0);
     band(g,-L*.16,L*.165,L*.035,brass);
     band(g,L*.035,L*.155,L*.028,edge);
-    box(g,L*.34,L*.25,L*.27,metal,0,L*.075,L*.035);
+    forgedPalm(g,0,L*.075,L*.035,L*.34,L*.25,L*.27,metal,'gauntlet-forged-palm');
     blade(g,0,L*.09,L*.14,L*.27,L*.26,L*.06,edge,0);
     box(g,L*.07,L*.17,L*.028,accent,0,L*.23,L*.19);
     for(const x of [-.12,-.04,.04,.12]){
@@ -221,7 +240,7 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
     // Three tapered talons sit over a plated knuckle shell with inset rivets.
     mesh(g,new THREE.CylinderGeometry(L*.12,L*.15,L*.20,10),dark,0,-L*.065,0);
     band(g,-L*.15,L*.16,L*.03,brass);
-    box(g,L*.34,L*.19,L*.25,metal,0,L*.08,L*.025);
+    forgedPalm(g,0,L*.08,L*.025,L*.34,L*.19,L*.25,metal,'claw-forged-palm');
     blade(g,0,L*.08,L*.15,L*.30,L*.22,L*.055,edge,0);
     box(g,L*.08,L*.13,L*.025,accent,0,L*.17,L*.19);
     for(const x of [-.12,-.04,.04,.12]){
