@@ -163,6 +163,13 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
       assert.equal(ferrules.length,6,"each of the six talons has a forged root ferrule");
       assert.ok(ferrules.every(node=>node.geometry.type==="TorusGeometry"),
         "talon roots use circular forged collars");
+      const rootSockets=authoredParts(root,"claw-talon-root-socket");
+      assert.equal(rootSockets.length,6,"each talon receives a tapered forged root socket");
+      assert.ok(rootSockets.every(node=>node.geometry.type==="CylinderGeometry"));
+      const rootScales=authoredParts(root,"claw-talon-root-scale");
+      assert.equal(rootScales.length,6,"each talon receives a shaped overlapping root scale");
+      assert.ok(rootScales.every(node=>node.geometry.type==="ExtrudeGeometry"),
+        "talon insertion seams are covered by beveled armor scales");
     }
     assert.equal(diagnostics.fittedArmor.pieces,10);
     assert.ok(diagnostics.fittedArmor.headSamples>0,"helmet detail is fitted to actual head-weighted vertices");
