@@ -92,7 +92,7 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
   const dark=own(new THREE.MeshStandardMaterial({color:0x241e24,metalness:.22,roughness:.86}));
   const accent=own(new THREE.MeshStandardMaterial({color:weaponId==='claws'?0x923c48:weaponId==='dualBlades'?0x557b8b:0xa86832,roughness:.48,metalness:.52}));
   const fittedArmor=addFittedKnightArmor({root,materials:{metal,edge,brass},own,generated});
-  let authoredWeaponMeshes=0,packedBatches=0,weaponDetailPieces=0;
+  let authoredWeaponMeshes=0,packedBatches=0,weaponDetailPieces=0,sweptTalonPieces=0;
   function mesh(g,geometry,mat,x,y,z){const m=new THREE.Mesh(own(geometry),mat);m.position.set(x,y,z);g.add(m);weaponDetailPieces++;return m;}
   function box(g,w,h,d,mat,x,y,z){return mesh(g,new THREE.BoxGeometry(w,h,d),mat,x,y,z);}
   function band(g,y,radius,width,mat){return mesh(g,new THREE.CylinderGeometry(radius,radius,width,10),mat,0,y,0);}
@@ -102,6 +102,7 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
    return mesh(g,new THREE.ExtrudeGeometry(s,{depth:d,bevelEnabled:true,bevelSize:d*.17,bevelThickness:d*.16,bevelSegments:1,steps:1,curveSegments:1}),mat,x,y,z-d/2);
   }
   function sweptTalon(g,x,y,z,w,h,d,mat,bend=0){
+   sweptTalonPieces++;
    // Curved outer profile and tapered point make each claw read as a forged
    // hooked talon instead of a straight triangular spike.
    const s=new THREE.Shape();
@@ -185,6 +186,6 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
    }
    batchSocket(g);
   }
-  return Object.freeze({weaponId,root,dispose,diagnostics:()=>{const weaponGroups=generated.filter(g=>g.name.startsWith('reforged-'));return {weaponId,bodyHeight:height,sourceHeight,scale:height/sourceHeight,sourceSockets:['handslot.l','handslot.r'],authoredWeaponMeshes,weaponDetailPieces,weaponMeshes:weaponGroups.reduce((n,g)=>n+g.children.length,0),packedBatches,fittedArmor,weaponGeometryBytes:weaponGroups.reduce((n,g)=>n+g.children.reduce((bytes,m)=>bytes+geometryBytes(m.geometry),0),0),materialProfiles:{...materialProfiles},stockPropsHidden:props.every(p=>!root.getObjectByName(p).visible),disposed};}});
+  return Object.freeze({weaponId,root,dispose,diagnostics:()=>{const weaponGroups=generated.filter(g=>g.name.startsWith('reforged-'));return {weaponId,bodyHeight:height,sourceHeight,scale:height/sourceHeight,sourceSockets:['handslot.l','handslot.r'],authoredWeaponMeshes,weaponDetailPieces,sweptTalonPieces,weaponMeshes:weaponGroups.reduce((n,g)=>n+g.children.length,0),packedBatches,fittedArmor,weaponGeometryBytes:weaponGroups.reduce((n,g)=>n+g.children.reduce((bytes,m)=>bytes+geometryBytes(m.geometry),0),0),materialProfiles:{...materialProfiles},stockPropsHidden:props.every(p=>!root.getObjectByName(p).visible),disposed};}});
  }catch(e){dispose();throw e;}
 }
