@@ -121,6 +121,12 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
       assert.equal(fingerJoints.length,8,"each gauntlet finger receives a secondary articulated joint scale");
       assert.ok(fingerJoints.every(node=>node.geometry.type==="ExtrudeGeometry"),
         "finger joints use individually beveled forged scales");
+      const thumbSaddles=authoredParts(root,"gauntlet-thumb-saddle");
+      assert.equal(thumbSaddles.length,4,"each gauntlet thumb receives a shaped saddle plate");
+      assert.ok(thumbSaddles.every(node=>node.geometry.type==="ExtrudeGeometry"));
+      const thumbTips=authoredParts(root,"gauntlet-thumb-tip");
+      assert.equal(thumbTips.length,4,"each gauntlet thumb receives a separate distal cap");
+      assert.ok(thumbTips.every(node=>node.geometry.type==="ExtrudeGeometry"));
     }
     if(weaponId==="claws"){
       const scales=authoredParts(root,"claw-knuckle-scale");
