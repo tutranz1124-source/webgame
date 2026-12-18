@@ -60,11 +60,14 @@ function authoredParts(root,name) {
   const matches=[];
   root.traverse(node=>{
     if(node.name===name)matches.push(node);
-    if(node.userData?.reforgedParts?.includes(name)){
-      matches.push({
-        name,
-        geometry:{type:node.userData.reforgedPartTypes?.[name]??node.geometry.type}
-      });
+    if(node.userData?.reforgedParts){
+      for(const partName of node.userData.reforgedParts){
+        if(partName!==name)continue;
+        matches.push({
+          name:partName,
+          geometry:{type:node.userData.reforgedPartTypes?.[partName]??node.geometry.type}
+        });
+      }
     }
   });
   return matches;
