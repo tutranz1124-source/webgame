@@ -252,7 +252,42 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
      const joint=mesh(g,jointGeometry,metal,x,-L*.185,L*.165);
      joint.name='gauntlet-finger-joint';
     }
-    for(const side of [-1,1])rivet(g,side*L*.145,L*.055,L*.13,L*.022,edge);
+    // Thumb armor closes the otherwise exposed outer edge of the palm.
+    // A broad saddle and a smaller distal cap articulate each thumb without
+    // changing the underlying hand rig or collision silhouette.
+    for(const side of [-1,1]){
+     const thumbShape=new THREE.Shape();
+     thumbShape.moveTo(-L*.034,-L*.050);
+     thumbShape.quadraticCurveTo(-L*.044,-L*.020,-L*.025,L*.045);
+     thumbShape.quadraticCurveTo(0,L*.064,L*.025,L*.045);
+     thumbShape.quadraticCurveTo(L*.040,-L*.018,L*.034,-L*.050);
+     thumbShape.quadraticCurveTo(0,-L*.068,-L*.034,-L*.050);
+     thumbShape.closePath();
+     const thumbDepth=L*.038;
+     const thumbGeometry=new THREE.ExtrudeGeometry(thumbShape,{
+      depth:thumbDepth,steps:1,bevelEnabled:true,bevelSegments:2,
+      bevelSize:L*.005,bevelThickness:L*.004,curveSegments:5
+     });
+     thumbGeometry.translate(0,0,-thumbDepth/2);
+     const thumb=mesh(g,thumbGeometry,edge,side*L*.205,-L*.095,L*.135);
+     thumb.name='gauntlet-thumb-saddle';
+     const tipShape=new THREE.Shape();
+     tipShape.moveTo(-L*.022,-L*.032);
+     tipShape.quadraticCurveTo(-L*.026,-L*.040,0,-L*.044);
+     tipShape.quadraticCurveTo(L*.026,-L*.040,L*.022,-L*.032);
+     tipShape.lineTo(L*.017,L*.030);
+     tipShape.quadraticCurveTo(0,L*.040,-L*.017,L*.030);
+     tipShape.closePath();
+     const tipDepth=L*.030;
+     const tipGeometry=new THREE.ExtrudeGeometry(tipShape,{
+      depth:tipDepth,steps:1,bevelEnabled:true,bevelSegments:2,
+      bevelSize:L*.004,bevelThickness:L*.004,curveSegments:4
+     });
+     tipGeometry.translate(0,0,-tipDepth/2);
+     const tip=mesh(g,tipGeometry,metal,side*L*.215,-L*.145,L*.151);
+     tip.name='gauntlet-thumb-tip';
+     rivet(g,side*L*.145,L*.055,L*.13,L*.022,edge);
+    }
    }else if(weaponId==='dualBlades'){
     // Distinct grip wrap, swept guard, forged blade, fuller and edge details.
     mesh(g,new THREE.CylinderGeometry(L*.038,L*.038,L*.23,10),dark,0,-L*.07,0);
