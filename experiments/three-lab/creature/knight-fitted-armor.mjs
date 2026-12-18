@@ -4,8 +4,11 @@ import * as THREE from 'three';
 
 function influenceBounds(root, anchorName, influenceNames, minimumWeight=.2) {
   const clean=name=>THREE.PropertyBinding.sanitizeNodeName(name);
+  // Imported rigs and synthetic fixtures may retain dotted bone names while
+  // PropertyBinding normalizes dots to underscores. Match both representations.
+  const sameBoneName=(actual,expected)=>actual===expected||clean(actual)===clean(expected);
   const matches=[];
-  root.traverse(node=>{if(node.isBone&&node.name===clean(anchorName))matches.push(node);});
+  root.traverse(node=>{if(node.isBone&&sameBoneName(node.name,anchorName))matches.push(node);});
   if(matches.length!==1)throw new Error('Armor anchor missing or ambiguous: '+anchorName);
   const anchor=matches[0], bounds=new THREE.Box3(), point=new THREE.Vector3();
   const targets=new Set(influenceNames.map(clean));
@@ -17,7 +20,7 @@ function influenceBounds(root, anchorName, influenceNames, minimumWeight=.2) {
     const weights=mesh.geometry.getAttribute('skinWeight');
     if(!positions||!indices||!weights)return;
     const boneIndices=[];
-    for(let i=0;i<mesh.skeleton.bones.length;i++)if(targets.has(mesh.skeleton.bones[i].name))boneIndices.push(i);
+    for(let i=0;i<mesh.skeleton.bones.length;i++)if([...targets].some(name=>sameBoneName(mesh.skeleton.bones[i].name,name)))boneIndices.push(i);
     if(!boneIndices.length)return;
     const wanted=new Set(boneIndices),inverse=mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(anchor)];
     if(!inverse)throw new Error('Armor anchor is outside mesh skeleton: '+anchorName);
