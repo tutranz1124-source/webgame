@@ -143,6 +143,13 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
       assert.equal(scales.length,8,"four articulated knuckle scales are fitted to each claw gauntlet");
       assert.ok(scales.every(node=>node.geometry.type==="ExtrudeGeometry"),
         "claw knuckles use shaped beveled scales, not box placeholders");
+      const metacarpalRails=authoredParts(root,"claw-metacarpal-rail");
+      assert.equal(metacarpalRails.length,4,"each claw palm receives two metacarpal transition rails");
+      assert.ok(metacarpalRails.every(node=>node.geometry.type==="ExtrudeGeometry"),
+        "metacarpal transitions use shaped beveled armor");
+      const heelPlates=authoredParts(root,"claw-palm-heel-plate");
+      assert.equal(heelPlates.length,2,"each claw gauntlet receives a palm heel transition plate");
+      assert.ok(heelPlates.every(node=>node.geometry.type==="ExtrudeGeometry"));
       const palms=authoredParts(root,"claw-forged-palm");
       assert.equal(palms.length,2,"both claw gauntlets use a shaped forged palm shell");
       assert.ok(palms.every(node=>node.geometry.type==="ExtrudeGeometry"));
