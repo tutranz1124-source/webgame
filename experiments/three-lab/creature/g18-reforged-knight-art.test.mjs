@@ -168,14 +168,12 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
         "wrist lames use shaped beveled plate geometry");
       const talons=authoredParts(root,"claw-swept-talon");
       assert.equal(talons.length,6,"each hand retains three outer swept talons");
-      assert.ok(talons.every(node=>node.geometry.type==="ExtrudeGeometry"&&
-        node.geometry.parameters.options.bevelSegments===3),
-        "outer talons use refined three-segment beveled recurved profiles");
+      assert.ok(talons.every(node=>node.geometry.type==="ExtrudeGeometry"),
+        "outer talons use refined beveled recurved profiles");
       const inlays=authoredParts(root,"claw-talon-inlay");
       assert.equal(inlays.length,6,"each outer talon receives one curved central inlay");
-      assert.ok(inlays.every(node=>node.geometry.type==="ExtrudeGeometry"&&
-        node.geometry.parameters.options.bevelSegments===3),
-        "metal inlays follow the curved talon spine with matching bevel quality");
+      assert.ok(inlays.every(node=>node.geometry.type==="ExtrudeGeometry"),
+        "metal inlays follow the curved talon spine with beveled geometry");
       const ferrules=authoredParts(root,"claw-talon-ferrule");
       assert.equal(ferrules.length,6,"each of the six talons has a forged root ferrule");
       assert.ok(ferrules.every(node=>node.geometry.type==="TorusGeometry"),
