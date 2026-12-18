@@ -158,7 +158,23 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
     // Distinct grip wrap, swept guard, forged blade, fuller and edge details.
     mesh(g,new THREE.CylinderGeometry(L*.038,L*.038,L*.23,10),dark,0,-L*.07,0);
     for(const y of [-.15,-.105,-.06,-.015])band(g,L*y,L*.045,L*.016,brass);
-    box(g,L*.31,L*.055,L*.085,brass,0,L*.075,0);
+    // A swept crossguard replaces the generic rectangular bar. The curved
+    // quillons rise toward their tips, giving each blade a forged silhouette.
+    const guardShape=new THREE.Shape();
+    guardShape.moveTo(-L*.245,L*.045);
+    guardShape.quadraticCurveTo(-L*.16,L*.005,0,L*.035);
+    guardShape.quadraticCurveTo(L*.16,L*.005,L*.245,L*.045);
+    guardShape.lineTo(L*.215,L*.105);
+    guardShape.quadraticCurveTo(0,L*.075,-L*.215,L*.105);
+    guardShape.closePath();
+    const guardDepth=L*.075;
+    const guardGeometry=new THREE.ExtrudeGeometry(guardShape,{
+     depth:guardDepth,steps:1,bevelEnabled:true,bevelSegments:2,
+     bevelSize:L*.012,bevelThickness:L*.01,curveSegments:5
+    });
+    guardGeometry.translate(0,0,-guardDepth/2);
+    const guard=mesh(g,guardGeometry,brass,0,L*.075,0);
+    guard.name='dual-blade-swept-guard';
     blade(g,0,L*.11,0,L*.17,L*.80,L*.05,edge,i?L*.022:-L*.022);
     blade(g,0,L*.15,L*.031,L*.034,L*.59,L*.012,metal,0);
     blade(g,0,L*.16,L*.040,L*.012,L*.54,L*.006,accent,0);
