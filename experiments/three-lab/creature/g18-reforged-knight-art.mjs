@@ -176,6 +176,9 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
      // Keep semantic part identity after draw-call batching so runtime
      // diagnostics and regression tests can still inspect authored details.
      merged.userData.reforgedParts=meshes.map(m=>m.name).filter(Boolean);
+     merged.userData.reforgedPartTypes=Object.fromEntries(
+      meshes.filter(m=>m.name).map(m=>[m.name,m.geometry.type])
+     );
      g.add(merged);
      for(const m of meshes){m.removeFromParent();const ix=owned.indexOf(m.geometry);if(ix>=0){owned.splice(ix,1);m.geometry.dispose();}}
     }finally{for(const p of parts)p.dispose();}
