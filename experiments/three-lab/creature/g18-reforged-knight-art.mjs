@@ -225,7 +225,24 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
     blade(g,0,L*.08,L*.15,L*.30,L*.22,L*.055,edge,0);
     box(g,L*.08,L*.13,L*.025,accent,0,L*.17,L*.19);
     for(const x of [-.12,-.04,.04,.12]){
-     box(g,L*.052,L*.09,L*.18,edge,x,L*.085,L*.07);
+     // Separate swept knuckle scales give the claw gauntlet a plated,
+     // articulated backhand instead of a row of plain box bars.
+     const scaleShape=new THREE.Shape();
+     scaleShape.moveTo(-L*.024,-L*.043);
+     scaleShape.quadraticCurveTo(-L*.030,-L*.052,-L*.014,-L*.052);
+     scaleShape.lineTo(L*.014,-L*.052);
+     scaleShape.quadraticCurveTo(L*.030,-L*.052,L*.024,-L*.043);
+     scaleShape.lineTo(L*.020,L*.034);
+     scaleShape.quadraticCurveTo(0,L*.050,-L*.020,L*.034);
+     scaleShape.closePath();
+     const scaleDepth=L*.042;
+     const scaleGeometry=new THREE.ExtrudeGeometry(scaleShape,{
+      depth:scaleDepth,steps:1,bevelEnabled:true,bevelSegments:2,
+      bevelSize:L*.006,bevelThickness:L*.005,curveSegments:5
+     });
+     scaleGeometry.translate(0,0,-scaleDepth/2);
+     const scale=mesh(g,scaleGeometry,edge,x,L*.085,L*.13);
+     scale.name='claw-knuckle-scale';
      rivet(g,x,L*.11,L*.17,L*.018,brass);
     }
     for(let k=-1;k<=1;k++){
