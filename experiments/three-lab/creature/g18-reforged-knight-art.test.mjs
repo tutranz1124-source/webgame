@@ -67,7 +67,7 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
     assert.ok(diagnostics.weaponDetailPieces>=24);
     assert.ok(diagnostics.weaponMeshes<=10,"at most five material batches per hand");
     assert.ok(diagnostics.weaponGeometryBytes>0);
-    assert.equal(diagnostics.fittedArmor.pieces,6);
+    assert.equal(diagnostics.fittedArmor.pieces,8);
     const cuirass=root.getObjectByName("cuirass-shell");
     assert.ok(cuirass,"fitted breastplate is attached to the chest rig");
     assert.equal(cuirass.geometry.type,"ExtrudeGeometry","cuirass uses a shaped beveled plate, not a spherical placeholder");
@@ -79,6 +79,10 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
       assert.ok(pauldron,"fitted "+side+" pauldron is attached to the shoulder rig");
       assert.equal(pauldron.geometry.type,"ExtrudeGeometry","pauldron uses a shaped beveled plate");
       assert.ok(pauldron.geometry.getAttribute("position").count>100,"pauldron retains its bevel profile");
+      const inset=root.getObjectByName("pauldron-inset-"+side);
+      assert.ok(inset,"raised inset plate is present on "+side+" pauldron");
+      assert.equal(inset.geometry.type,"ExtrudeGeometry");
+      assert.ok(inset.position.z>pauldron.position.z,"inset sits proud of the base pauldron");
     }
     assert.equal(diagnostics.stockPropsHidden,true);
     assert.equal(diagnostics.materialProfiles.metal,1);
