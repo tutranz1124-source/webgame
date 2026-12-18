@@ -146,6 +146,15 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
       const palms=authoredParts(root,"claw-forged-palm");
       assert.equal(palms.length,2,"both claw gauntlets use a shaped forged palm shell");
       assert.ok(palms.every(node=>node.geometry.type==="ExtrudeGeometry"));
+      const backhand=authoredParts(root,"claw-backhand-shield");
+      assert.equal(backhand.length,2,"both claw gauntlets receive a sculpted dorsal shield");
+      assert.ok(backhand.every(node=>node.geometry.type==="ExtrudeGeometry"));
+      const backhandInsets=authoredParts(root,"claw-backhand-inset");
+      assert.equal(backhandInsets.length,2,"both dorsal shields receive a second forged layer");
+      assert.ok(backhandInsets.every(node=>node.geometry.type==="ExtrudeGeometry"));
+      const backhandSpines=authoredParts(root,"claw-backhand-spine");
+      assert.equal(backhandSpines.length,2,"both dorsal shields receive a raised center spine");
+      assert.ok(backhandSpines.every(node=>node.geometry.type==="ExtrudeGeometry"));
       const wristLames=authoredParts(root,"claw-wrist-lame");
       assert.equal(wristLames.length,4,"each claw wrist receives a pair of overlapping forged lames");
       assert.ok(wristLames.every(node=>node.geometry.type==="ExtrudeGeometry"),
