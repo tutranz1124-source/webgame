@@ -56,6 +56,15 @@ function fixture() {
   return {root,fallback,body,originalMaterial,sourceLeft,sourceRight};
 }
 
+function authoredParts(root,name) {
+  const matches=[];
+  root.traverse(node=>{
+    if(node.name===name)matches.push(node);
+    if(node.userData?.reforgedParts?.includes(name))matches.push(node);
+  });
+  return matches;
+}
+
 test("reforged Knight art adds detailed starter gear while keeping draw batches bounded",()=>{
   for(const weaponId of ["warGauntlets","dualBlades","claws"]){
     const {root,fallback,body,originalMaterial,sourceLeft,sourceRight}=fixture();
@@ -71,41 +80,34 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
     assert.equal(diagnostics.sweptTalonPieces,weaponId==="claws"?12:0,
       "only the claw starter emits six curved outer/inlay talon profiles per hand");
     if(weaponId==="dualBlades"){
-      const guards=[];
-      root.traverse(node=>{if(node.name==="dual-blade-swept-guard")guards.push(node);});
+      const guards=authoredParts(root,"dual-blade-swept-guard");
       assert.equal(guards.length,2,"both dual blades receive an independent swept crossguard");
       assert.ok(guards.every(node=>node.geometry.type==="ExtrudeGeometry"),
         "dual-blade crossguards use a curved beveled forged profile");
-      const blades=[];
-      root.traverse(node=>{if(node.name==="dual-blade-swept-blade")blades.push(node);});
+      const blades=authoredParts(root,"dual-blade-swept-blade");
       assert.equal(blades.length,2,"both dual blades use swept cutting profiles");
       assert.ok(blades.every(node=>node.geometry.type==="ExtrudeGeometry"),
         "dual-blade cutting edges use a curved beveled profile");
-      const wraps=[];
-      root.traverse(node=>{if(node.name==="dual-blade-grip-wrap")wraps.push(node);});
+      const wraps=authoredParts(root,"dual-blade-grip-wrap");
       assert.equal(wraps.length,2,"both dual-blade grips receive a continuous helical wrap");
       assert.ok(wraps.every(node=>node.geometry.type==="TubeGeometry"),
         "grip wrap is a continuous tube, not stacked decorative rings");
     }
     if(weaponId==="warGauntlets"){
-      const plates=[];
-      root.traverse(node=>{if(node.name==="gauntlet-knuckle-plate")plates.push(node);});
+      const plates=authoredParts(root,"gauntlet-knuckle-plate");
       assert.equal(plates.length,8,"four individually forged knuckle caps are fitted to each gauntlet");
       assert.ok(plates.every(node=>node.geometry.type==="ExtrudeGeometry"),
         "gauntlet knuckles use beveled plate geometry, not box placeholders");
-      const palms=[];
-      root.traverse(node=>{if(node.name==="gauntlet-forged-palm")palms.push(node);});
+      const palms=authoredParts(root,"gauntlet-forged-palm");
       assert.equal(palms.length,2,"both gauntlets use a shaped forged palm shell");
       assert.ok(palms.every(node=>node.geometry.type==="ExtrudeGeometry"));
     }
     if(weaponId==="claws"){
-      const scales=[];
-      root.traverse(node=>{if(node.name==="claw-knuckle-scale")scales.push(node);});
+      const scales=authoredParts(root,"claw-knuckle-scale");
       assert.equal(scales.length,8,"four articulated knuckle scales are fitted to each claw gauntlet");
       assert.ok(scales.every(node=>node.geometry.type==="ExtrudeGeometry"),
         "claw knuckles use shaped beveled scales, not box placeholders");
-      const palms=[];
-      root.traverse(node=>{if(node.name==="claw-forged-palm")palms.push(node);});
+      const palms=authoredParts(root,"claw-forged-palm");
       assert.equal(palms.length,2,"both claw gauntlets use a shaped forged palm shell");
       assert.ok(palms.every(node=>node.geometry.type==="ExtrudeGeometry"));
     }
