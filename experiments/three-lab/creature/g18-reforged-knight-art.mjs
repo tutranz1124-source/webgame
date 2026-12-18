@@ -422,8 +422,55 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
      lame.name='claw-wrist-lame';
     }
     forgedPalm(g,0,L*.08,L*.025,L*.34,L*.19,L*.25,metal,'claw-forged-palm');
-    blade(g,0,L*.08,L*.15,L*.30,L*.22,L*.055,edge,0);
-    box(g,L*.08,L*.13,L*.025,accent,0,L*.17,L*.19);
+    // Sculpted dorsal shield overlaps the palm shell; its tapered lower
+    // point visually directs the eye into the three talon roots.
+    const backhandShape=new THREE.Shape();
+    backhandShape.moveTo(-L*.145,L*.115);
+    backhandShape.quadraticCurveTo(-L*.155,L*.165,-L*.095,L*.205);
+    backhandShape.quadraticCurveTo(0,L*.235,L*.095,L*.205);
+    backhandShape.quadraticCurveTo(L*.155,L*.165,L*.145,L*.115);
+    backhandShape.lineTo(L*.105,-L*.025);
+    backhandShape.quadraticCurveTo(0,-L*.105,-L*.105,-L*.025);
+    backhandShape.closePath();
+    const backhandDepth=L*.045;
+    const backhandGeometry=new THREE.ExtrudeGeometry(backhandShape,{
+     depth:backhandDepth,steps:1,bevelEnabled:true,bevelSegments:3,
+     bevelSize:L*.009,bevelThickness:L*.007,curveSegments:7
+    });
+    backhandGeometry.translate(0,0,-backhandDepth/2);
+    const backhand=mesh(g,backhandGeometry,edge,0,L*.075,L*.145);
+    backhand.name='claw-backhand-shield';
+    // Smaller inset creates a second forged layer and a clean material break.
+    const insetShape=new THREE.Shape();
+    insetShape.moveTo(-L*.091,L*.112);
+    insetShape.quadraticCurveTo(-L*.101,L*.153,-L*.060,L*.177);
+    insetShape.quadraticCurveTo(0,L*.198,L*.060,L*.177);
+    insetShape.quadraticCurveTo(L*.101,L*.153,L*.091,L*.112);
+    insetShape.lineTo(L*.066,L*.005);
+    insetShape.quadraticCurveTo(0,-L*.055,-L*.066,L*.005);
+    insetShape.closePath();
+    const insetDepth=L*.014;
+    const insetGeometry=new THREE.ExtrudeGeometry(insetShape,{
+     depth:insetDepth,steps:1,bevelEnabled:true,bevelSegments:2,
+     bevelSize:L*.004,bevelThickness:L*.003,curveSegments:6
+    });
+    insetGeometry.translate(0,0,-insetDepth/2);
+    const inset=mesh(g,insetGeometry,metal,0,L*.075,L*.174);
+    inset.name='claw-backhand-inset';
+    // A narrow raised spine terminates the layered plate before the talons.
+    const spineShape=new THREE.Shape();
+    spineShape.moveTo(-L*.009,-L*.015);
+    spineShape.quadraticCurveTo(-L*.012,L*.075,0,L*.185);
+    spineShape.quadraticCurveTo(L*.012,L*.075,L*.009,-L*.015);
+    spineShape.closePath();
+    const spineDepth=L*.012;
+    const spineGeometry=new THREE.ExtrudeGeometry(spineShape,{
+     depth:spineDepth,steps:1,bevelEnabled:true,bevelSegments:2,
+     bevelSize:L*.002,bevelThickness:L*.002,curveSegments:5
+    });
+    spineGeometry.translate(0,0,-spineDepth/2);
+    const spine=mesh(g,spineGeometry,accent,0,L*.075,L*.190);
+    spine.name='claw-backhand-spine';
     for(const x of [-.12,-.04,.04,.12]){
      // Separate swept knuckle scales give the claw gauntlet a plated,
      // articulated backhand instead of a row of plain box bars.
