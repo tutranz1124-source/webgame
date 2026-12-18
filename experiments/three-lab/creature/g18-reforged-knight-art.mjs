@@ -496,9 +496,32 @@ export function decorateReforgedKnight(root,fallbackRoot,weaponId,{packGeometry=
      const talonHeight=L*(k===0?.43:.36);
      sweptTalon(g,k*L*.095,L*.16,L*.04,L*.075,talonHeight,L*.05,edge,k*L*.018);
      sweptTalon(g,k*L*.095,L*.19,L*.068,L*.018,talonHeight*.78,L*.012,metal,k*L*.018);
+     // Tapered socket sleeves give each talon a forged root instead of
+     // relying on a thin ring alone. The collar axis follows the blade.
+     const socket=mesh(g,new THREE.CylinderGeometry(
+      L*.026,L*.043,L*.052,9,1,false
+     ),brass,k*L*.095,L*.177,L*.073);
+     socket.name='claw-talon-root-socket';
      const ferrule=mesh(g,new THREE.TorusGeometry(L*.036,L*.008,6,12),
-      brass,k*L*.095,L*.175,L*.072);
+      edge,k*L*.095,L*.153,L*.073);
      ferrule.name='claw-talon-ferrule';
+     // A short swept shoulder scale overlaps the socket and backhand,
+     // hiding the blade insertion seam while preserving each claw's outline.
+     const rootShape=new THREE.Shape();
+     rootShape.moveTo(-L*.030,-L*.020);
+     rootShape.quadraticCurveTo(-L*.034,L*.002,-L*.022,L*.026);
+     rootShape.lineTo(L*.022,L*.026);
+     rootShape.quadraticCurveTo(L*.034,L*.002,L*.030,-L*.020);
+     rootShape.quadraticCurveTo(0,-L*.032,-L*.030,-L*.020);
+     rootShape.closePath();
+     const rootDepth=L*.018;
+     const rootGeometry=new THREE.ExtrudeGeometry(rootShape,{
+      depth:rootDepth,steps:1,bevelEnabled:true,bevelSegments:2,
+      bevelSize:L*.003,bevelThickness:L*.002,curveSegments:5
+     });
+     rootGeometry.translate(0,0,-rootDepth/2);
+     const rootScale=mesh(g,rootGeometry,metal,k*L*.095,L*.155,L*.105);
+     rootScale.name='claw-talon-root-scale';
     }
    }
    batchSocket(g);
