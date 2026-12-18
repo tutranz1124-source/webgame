@@ -96,6 +96,16 @@ test("reforged Knight art adds detailed starter gear while keeping draw batches 
       assert.equal(blades.length,2,"both dual blades use swept cutting profiles");
       assert.ok(blades.every(node=>node.geometry.type==="ExtrudeGeometry"),
         "dual-blade cutting edges use a curved beveled profile");
+      const ricassos=authoredParts(root,"dual-blade-forged-ricasso");
+      assert.equal(ricassos.length,2,"both blades receive a forged guard-to-blade ricasso");
+      assert.ok(ricassos.every(node=>node.geometry.type==="ExtrudeGeometry"));
+      const fullers=authoredParts(root,"dual-blade-recessed-fuller");
+      assert.equal(fullers.length,2,"both blade faces receive a recessed central fuller");
+      assert.ok(fullers.every(node=>node.geometry.type==="ExtrudeGeometry"),
+        "fullers use separate shallow inset geometry, not coplanar decoration");
+      const edgeRails=authoredParts(root,"dual-blade-cutting-edge-rail");
+      assert.equal(edgeRails.length,4,"both cutting margins are highlighted on each blade");
+      assert.ok(edgeRails.every(node=>node.geometry.type==="ExtrudeGeometry"));
       const pommels=authoredParts(root,"dual-blade-forged-pommel");
       assert.equal(pommels.length,2,"both dual-blade grips terminate in forged pommels");
       assert.ok(pommels.every(node=>node.geometry.type==="ExtrudeGeometry"),
