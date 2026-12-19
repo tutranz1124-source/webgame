@@ -106,14 +106,14 @@ export class G21Progression {
  dash(tick:number){return tick<this.dashUntil?{direction:point(this.dashDirection),speed:G21_CONFIG.dashSpeed}:null;}
  use(tick:number,id:G21AbilityId,emit:(e:G21Event)=>void,dashReduction=0){
   if(!Object.hasOwn(this.cooldown,id)||tick<this.cooldown[id])return false;
-  if(id==='dash'){this.lastDashTick=tick;this.dashDirection=point(this.lastDirection);this.dashUntil=tick+G21_CONFIG.dashTicks+2*this.rank('longstride')+(this.evolution==='shadowBeast'?4:0);this.cooldown.dash=tick+G21_CONFIG.dashCooldown-30*this.rank('quickstep')-(this.evolution==='stormAssassin'?90:this.evolution==='shadowBeast'?60:0)+(this.loadout.charm==='wayfarer'?-30:this.loadout.charm==='sentinel'?30:0)-15*this.relics.pilgrimage-dashReduction;if(dashReduction>0)this.cooldown.dash=Math.max(tick+60,this.cooldown.dash);}
-  if(id==='brace'){this.braceUntil=tick+G21_CONFIG.braceTicks;this.cooldown.brace=tick+G21_CONFIG.braceCooldown;}
-  if(id==='weaponArt'){this.artUntil=tick+G21_CONFIG.artTicks;this.cooldown.weaponArt=tick+G21_CONFIG.artCooldown-60*this.rank('artMastery')-(this.evolution==='bladeDancer'?180:0)+(this.loadout.charm==='ember'?120:0);}
+  if(id==='dash'){this.lastDashTick=tick;this.dashDirection=point(this.lastDirection);this.dashUntil=tick+G21_CONFIG.dashTicks+2*this.rank('longstride')+(this.evolution==='shadowBeast'?4:0);this.cooldown.dash=tick+G21_CONFIG.dashCooldown-30*this.rank('quickstep')-(this.evolution==='stormAssassin'?90:this.evolution==='shadowBeast'?60:0)+(this.loadout.charm==='wayfarer'?-30:this.loadout.charm==='sentinel'?30:this.loadout.charm==='tempo'?-20:0)-15*this.relics.pilgrimage-dashReduction;if(dashReduction>0)this.cooldown.dash=Math.max(tick+60,this.cooldown.dash);}
+  if(id==='brace'){this.braceUntil=tick+G21_CONFIG.braceTicks;this.cooldown.brace=tick+G21_CONFIG.braceCooldown+(this.loadout.charm==='vanguard'?90:0);}
+  if(id==='weaponArt'){this.artUntil=tick+G21_CONFIG.artTicks;this.cooldown.weaponArt=tick+G21_CONFIG.artCooldown-60*this.rank('artMastery')-(this.evolution==='bladeDancer'?180:0)+(this.loadout.charm==='ember'?120:this.loadout.charm==='tempo'?-90:0);}
   emit({kind:'g21AbilityUsed',ability:id,readyTick:this.cooldown[id],activeUntil:id==='dash'?this.dashUntil:id==='brace'?this.braceUntil:this.artUntil});return true;
  }
  brace(tick:number,availableDamage:number,extra=0){
   if(tick>=this.braceUntil||availableDamage<=0)return 0;
-  const amount=Math.min(availableDamage,G21_CONFIG.braceMitigation+2*this.rank('ironWill')+2*this.relics.rune+(this.evolution==='counterGuardian'?4:0)+(this.loadout.charm==='sentinel'?2:this.loadout.charm==='wayfarer'?-1:0)+this.relics.lastStand+extra);
+  const amount=Math.min(availableDamage,Math.max(1,G21_CONFIG.braceMitigation+2*this.rank('ironWill')+2*this.relics.rune+(this.evolution==='counterGuardian'?4:0)+(this.loadout.charm==='sentinel'?2:this.loadout.charm==='wayfarer'?-1:this.loadout.charm==='tempo'?-2:0)+this.relics.lastStand+extra));
   this.braceUntil=0;
   if(amount>0&&this.evolution==='counterGuardian')this.cooldown.weaponArt=Math.max(tick,this.cooldown.weaponArt-180);
   return amount;
@@ -122,7 +122,7 @@ export class G21Progression {
   const art=tick<this.artUntil;if(art)this.artUntil=0;
   const first=art?(this.weapon==='warGauntlets'?10:this.weapon==='dualBlades'?5:6)+2*this.relics.hunt:0;
   const e=this.evolution,dashCombo=tick-this.lastDashTick<=120;
-  return Object.freeze({edge:2*this.rank('keenEdge'),execute:3*this.rank('executioner')+(e==='apexPredator'?5:0),art,
+  return Object.freeze({edge:2*this.rank('keenEdge')+(this.loadout.charm==='vanguard'?2:0),execute:3*this.rank('executioner')+(e==='apexPredator'?5:0),art,
    firstBonus:first+(art?(this.loadout.charm==='ember'?3:this.loadout.charm==='pilgrim'?-2:0):0)+(art?(e==='titanBrawler'?8:e==='apexPredator'?5:dashCombo&&(e==='stormAssassin'||e==='shadowBeast')?6:0):0),
    secondBonus:art&&this.weapon==='dualBlades'?3+(e==='bladeDancer'?6:0):0,
    healOnKill:art?(e==='bloodSwordsman'?6:this.weapon==='claws'?4:0):0,

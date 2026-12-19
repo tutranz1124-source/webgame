@@ -16,6 +16,10 @@ export function createG21ProfileView(document,storage){
   if([...charm.options].map(o=>o.value).join('|')!==p.unlocked.join('|')){
    charm.replaceChildren();for(const id of p.unlocked){const o=document.createElement('option');o.value=id;o.textContent=G21_CHARMS[id].name;charm.append(o);}
   }
+  const contractIds=Object.keys(G21_CONTRACTS);
+  if([...contract.options].map(o=>o.value).join('|')!==contractIds.join('|')){
+   contract.replaceChildren();for(const id of contractIds){const o=document.createElement('option');o.value=id;o.textContent=G21_CONTRACTS[id].name;contract.append(o);}
+  }
   charm.value=p.unlocked.includes(p.charm)?p.charm:'none';contract.value=p.contract;
   text(by('g21-loadout-description'),G21_CHARMS[charm.value].description+' '+G21_CONTRACTS[contract.value].description);
   for(const [id,def] of Object.entries(G21_CHARMS)){
