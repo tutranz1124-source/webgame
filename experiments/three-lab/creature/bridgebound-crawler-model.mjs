@@ -1,4 +1,4 @@
-// G15C06: reuse ordinary enemy sculpt/face with a six-limb solved-frame host.
+// G15C06/G44: reuse ordinary enemy sculpt/face with a six-limb solved-frame host.
 // No IK, phase sampling, clock, damage or admission authority.
 // Parent must be an identity world-space scene/group; frame rows are WORLD
 // coordinates with scale already applied. Convert exactly once to root local.
@@ -12,7 +12,8 @@ export function createBridgeboundCrawler(THREE,mergeGeometries){
  const own=r=>(owned.push(r),r);
  function dispose(){if(disposed)return;disposed=true;root.removeFromParent();root.clear();for(const r of owned)r.dispose();}
  try{
-  const skin=own(new THREE.MeshStandardMaterial({color:0x3d5149,roughness:.78})),dark=own(new THREE.MeshStandardMaterial({color:0x28191e,roughness:.85})),ivory=own(new THREE.MeshStandardMaterial({color:0xd9b67d,roughness:.65})),pupil=own(new THREE.MeshStandardMaterial({color:0x191d20,roughness:.55}));
+  // G44 physically based chitinous carapace and subtle predator eye glow.
+  const skin=own(new THREE.MeshPhysicalMaterial({color:0x394f47,roughness:.54,metalness:.14,clearcoat:.32,clearcoatRoughness:.42,sheen:.22,sheenRoughness:.68,sheenColor:new THREE.Color(0x789c8d)})),dark=own(new THREE.MeshStandardMaterial({color:0x28191e,roughness:.85})),ivory=own(new THREE.MeshStandardMaterial({color:0xd9b67d,roughness:.52})),eyeMat=own(new THREE.MeshStandardMaterial({color:0xf2cb7c,roughness:.35,emissive:new THREE.Color(0xd97d2b),emissiveIntensity:.55})),pupil=own(new THREE.MeshStandardMaterial({color:0x191d20,roughness:.45}));
   const ball=own(new THREE.SphereGeometry(1,12,8)),rod=own(new THREE.CylinderGeometry(.65,1,1,8)),coreGeo=own(new THREE.SphereGeometry(1,28,20)),teeth=own(createSpeciesTeeth(THREE,mergeGeometries,'enemy'));
   // Contact-local +Y points back toward the joint; the tip stays at the
   // solved endpoint, with no sphere centered beyond the contact.
@@ -39,11 +40,11 @@ export function createBridgeboundCrawler(THREE,mergeGeometries){
   coreGeo.setAttribute('color',new THREE.BufferAttribute(pigments,3));
   pos.needsUpdate=true;coreGeo.computeVertexNormals();coreGeo.computeBoundingBox();coreGeo.computeBoundingSphere();
   const mesh=(g,m,parent,name)=>{const o=new THREE.Mesh(g,m);o.name=name;parent.add(o);return o;};
-  const coreMat=own(new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.82}));
+  const coreMat=own(new THREE.MeshPhysicalMaterial({color:0xffffff,vertexColors:true,roughness:.48,metalness:.18,clearcoat:.38,clearcoatRoughness:.35,sheen:.2,sheenRoughness:.65,sheenColor:new THREE.Color(0xc7a26b)}));
   // C14: a caller-owned fatal presentation channel. It only changes
   // actor-local materials; no death detection, clock or lifecycle authority.
   // Alpha hash avoids sorting translucent overlapping body/limb surfaces.
-  const fadeMaterials=[skin,dark,ivory,pupil,coreMat];
+  const fadeMaterials=[skin,dark,ivory,eyeMat,pupil,coreMat];
   let lastFade=0;
   function applyFatalFade(value){
    const fade=Number.isFinite(value)&&value>=0&&value<=1?value:0;
@@ -59,7 +60,7 @@ export function createBridgeboundCrawler(THREE,mergeGeometries){
   const face=facePose('enemy',profile.core,profile.jaw);
   for(const [i,e] of face.eyes.entries()){
    const socket=mesh(ball,dark,body,'crawler-socket-'+i);socket.position.set(...e.socket);socket.scale.setScalar(e.radius*1.12);
-   const eye=mesh(ball,ivory,body,'crawler-eye-'+i);eye.position.set(...e.center);eye.scale.set(e.radius*.85,e.radius*.7,e.radius*.55);
+   const eye=mesh(ball,eyeMat,body,'crawler-eye-'+i);eye.position.set(...e.center);eye.scale.set(e.radius*.85,e.radius*.7,e.radius*.55);
    const p=mesh(ball,pupil,body,'crawler-pupil-'+i);p.position.set(e.center[0],e.center[1],e.center[2]+e.radius*.48);p.scale.set(e.radius*.35,e.radius*.52,e.radius*.18);
   }
   const jaw=mesh(ball,dark,body,'crawler-jaw');jaw.position.set(...face.jaw.center);jaw.scale.set(...face.jaw.scale);

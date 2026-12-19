@@ -4,6 +4,9 @@ export function evolvedContactVariant(snapshot,contact,events) {
  if(snapshot.combatEvolution?.profile!=='g20'||contact.kind!=='contact'||contact.sourceId!==0||
     contact.targetId<=0||contact.hpDamage<=0||!['hit','fatal'].includes(contact.result))return null;
  if(contact.g23Ultimate&&contact.g23DamageBonus>0)return 'ultimate';
+ if(contact.timedCounterBonus>0)return 'timedCounter';
+ if(contact.bossExposureBonus>0)return 'bossBreak';
+ if(contact.chainBonus>0)return 'chainFinisher';
  if(snapshot.contentProgression?.profile==='g21'&&contact.g21Art&&contact.g21DamageBonus>0){
   if(['titanBrawler','flameMonk','counterGuardian','bladeDancer','stormAssassin','bloodSwordsman','apexPredator','venomReaper','shadowBeast'].includes(contact.g21Evolution))return contact.g21Evolution;
   if(contact.definitionId==='gauntletStraight')return 'titanStrike';

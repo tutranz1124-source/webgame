@@ -27,6 +27,7 @@ export function createReforgedImpacts(T,scene,{reduced=false,deferDraw=false}={}
   momentum:{color:0xffb544,spread:1.9,extent:1.6},bladeDance:{color:0x74e8ff,spread:1.8,extent:1.45},
   predatorFrenzy:{color:0xff526b,spread:1.1,extent:1.45},emberFusion:{color:0xff783c,spread:1.2,extent:1.2},
   ultimate:{color:0xffefab,spread:3,extent:2.6},
+  timedCounter:{color:0xfff0a6,spread:2.2,extent:2.0},bossBreak:{color:0x8effd4,spread:2.6,extent:2.25},chainFinisher:{color:0xffa654,spread:2.0,extent:1.8},
   titanStrike:{color:0xffd56c,spread:2,extent:1.85},crosswind:{color:0xa4f5ff,spread:1.8,extent:1.6,reverse:true},bloodHunt:{color:0xc653e6,spread:1.2,extent:1.6},
   titanBrawler:{color:0xffdf91,spread:2.4,extent:2.1},flameMonk:{color:0xff6327,spread:2.1,extent:1.85},counterGuardian:{color:0xe9c974,spread:1.4,extent:1.7},
   bladeDancer:{color:0x9de9ff,spread:2.2,extent:1.9,reverse:true},stormAssassin:{color:0x7eacff,spread:1.6,extent:1.9},bloodSwordsman:{color:0xe44567,spread:1.7,extent:1.75,reverse:true},

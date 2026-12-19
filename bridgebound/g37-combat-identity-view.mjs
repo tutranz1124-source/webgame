@@ -1,5 +1,5 @@
 // Bounded presentation only. Snapshot coordinates and warning receipts remain authoritative.
-const palette={bulwark:0xd6b475,ravager:0xf07949,hexlord:0xc59aff,guardian:0xf2db91,stalker:0x6ddbe8,ironbound:0xd4ae66,hexcaster:0xbd86ff};
+const palette={bulwark:0xd6b475,ravager:0xf07949,hexlord:0xc59aff,dreadknight:0xe65c7a,guardian:0xf2db91,stalker:0x6ddbe8,ironbound:0xd4ae66,hexcaster:0xbd86ff};
 const text=(n,v)=>{if(n.textContent!==v)n.textContent=v;};
 export function bossPresentation(s){
  const boss=s?.bossMechanics?.find(b=>s.creatures.some(a=>a.id===b.actorId&&a.state==='active'));
@@ -52,23 +52,37 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
 }
 export function createCombatIdentityMarkers(T,scene){
  const group=new T.Group();group.name='G37 pooled identity badges';scene.add(group);
- const cone=new T.ConeGeometry(1,1,4),box=new T.BoxGeometry(1,1,1),orb=new T.OctahedronGeometry(1),ring=new T.TorusGeometry(1,.12,6,24),crest=new T.CylinderGeometry(.55,1,1,5);
+ const cone=new T.ConeGeometry(1,1,4),box=new T.BoxGeometry(1,1,1),orb=new T.OctahedronGeometry(1),ring=new T.TorusGeometry(1,.14,8,24),crest=new T.CylinderGeometry(.55,1,1,5);
+ const auraGeo=new T.RingGeometry(.76,1,36);
+ const auraMat=new T.MeshBasicMaterial({color:0xf2db91,transparent:true,opacity:.68,depthWrite:false,side:T.DoubleSide});
+ const bossAura=new T.Mesh(auraGeo,auraMat);bossAura.name='g44-boss-aura';bossAura.rotation.x=-Math.PI/2;bossAura.visible=false;group.add(bossAura);
  const slots=Array.from({length:8},()=>{
-  const node=new T.Group(),mat=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,depthWrite:false});
+  const node=new T.Group(),mat=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.88,depthWrite:false});
   const shapes=[cone,box,orb,ring,crest].map(g=>{const m=new T.Mesh(g,mat);m.visible=false;node.add(m);return m;});
   group.add(node);node.visible=false;return {node,mat,shapes};
  });
  function update(s){
   group.visible=!!s?.idle?.endless&&s.status==='running';if(!group.visible)return;
   const actors=s.creatures.filter(a=>a.state==='active'&&(a.g21Variant||s.bossMechanics?.some(b=>b.actorId===a.id)));
+  let activeBoss=null,bossActor=null;
   slots.forEach(({node,mat,shapes},i)=>{
    const a=actors[i];node.visible=!!a;if(!a)return;
    const b=s.bossMechanics?.find(b=>b.actorId===a.id),kind=b?.style??a.g21Variant;
-   const index=b?({bulwark:1,ravager:0,hexlord:2,guardian:4}[b.style]??3):kind==='stalker'?0:kind==='ironbound'?1:2;
+   if(b&&!activeBoss){activeBoss=b;bossActor=a;}
+   const index=b?({bulwark:1,ravager:0,hexlord:2,dreadknight:3,guardian:4}[b.style]??3):kind==='stalker'?0:kind==='ironbound'?1:2;
    shapes.forEach((m,j)=>m.visible=j===index);const m=shapes[index],size=b?5:2.8;
    node.position.set(a.position.x,b?32:18,a.position.y);m.scale.setScalar(size);m.rotation.set(index===3?Math.PI/2:0,index===1?Math.PI/4:0,0);if(b?.enraged)m.scale.multiplyScalar(1.18);
    mat.color.setHex(b?.exposed?0x9af1cc:palette[kind]??0xffffff);
   });
+  bossAura.visible=!!activeBoss&&!!bossActor;
+  if(bossAura.visible){
+   const pulse=.5+.5*Math.sin((s.tick??0)*.12);
+   const radius=(bossActor.radius??14)+9+(activeBoss.enraged?3.5*pulse:1.5*pulse);
+   bossAura.position.set(bossActor.position.x,.36,bossActor.position.y);
+   bossAura.scale.setScalar(radius);
+   auraMat.color.setHex(activeBoss.exposed?0x8effd4:activeBoss.enraged?0xff5a3d:palette[activeBoss.style]??0xf2db91);
+   auraMat.opacity=activeBoss.exposed?.82:activeBoss.enraged?.58+.25*pulse:.48+.15*pulse;
+  }
  }
- return {update,dispose(){scene.remove(group);for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
+ return {update,dispose(){scene.remove(group);auraMat.dispose();auraGeo.dispose();for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
 }

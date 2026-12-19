@@ -1,4 +1,4 @@
-// C19 Stoneback heavy art candidate; B12 supplies dimensionless pose intent.
+// C19/G44 Stoneback heavy art; B12 supplies dimensionless pose intent.
 // Ground-plane root and yaw are authoritative. No clock, damage, ingress or death inference.
 import {solveTwoLink} from '../ik.mjs';
 const channels=['brace','armRaise','slamDrive','recoveryExposure','stagger','step'];
@@ -8,13 +8,12 @@ export function createBridgeboundStoneback(THREE){
  const own=r=>(owned.push(r),r);
  function dispose(){if(disposed)return;disposed=true;root.removeFromParent();root.clear();for(const r of owned)r.dispose();}
  try{
-  // Original mineral/forged-metal palette. Faceted surfaces use existing
-  // geometry; shared materials retain the original per-actor resource budget.
-  const stone=own(new THREE.MeshStandardMaterial({color:0x84917c,roughness:.93,flatShading:true}));
-  const plate=own(new THREE.MeshStandardMaterial({color:0x50677a,roughness:.63,metalness:.18,flatShading:true}));
-  const edge=own(new THREE.MeshStandardMaterial({color:0xd3a35b,roughness:.72,metalness:.1,flatShading:true}));
-  const flesh=own(new THREE.MeshStandardMaterial({color:0x685044,roughness:.94}));
-  const eye=own(new THREE.MeshStandardMaterial({color:0xffce80,roughness:.6}));
+  // G44 physically based mineral & forged-plate finish aligned with G43 Knight lighting.
+  const stone=own(new THREE.MeshPhysicalMaterial({color:0x768572,roughness:.84,metalness:.06,sheen:.22,sheenRoughness:.75,sheenColor:new THREE.Color(0x9eb09a),flatShading:true}));
+  const plate=own(new THREE.MeshPhysicalMaterial({color:0x465d72,roughness:.38,metalness:.66,clearcoat:.28,clearcoatRoughness:.36,flatShading:true}));
+  const edge=own(new THREE.MeshPhysicalMaterial({color:0xd8a85c,roughness:.36,metalness:.62,clearcoat:.24,clearcoatRoughness:.32,emissive:new THREE.Color(0x4a2406),emissiveIntensity:.12,flatShading:true}));
+  const flesh=own(new THREE.MeshPhysicalMaterial({color:0x5f463b,roughness:.82,sheen:.28,sheenRoughness:.72,sheenColor:new THREE.Color(0x8d6e5d)}));
+  const eye=own(new THREE.MeshStandardMaterial({color:0xffd890,roughness:.32,emissive:new THREE.Color(0xff8f33),emissiveIntensity:.75}));
   // All materials are per instance, shared only by this actor's meshes.
   const materials=[stone,plate,edge,flesh,eye];
   function opacity(value){for(const mat of materials){const transparent=value<1;if(mat.transparent!==transparent){mat.transparent=transparent;mat.needsUpdate=true;}mat.opacity=value;mat.depthWrite=!transparent;}}
@@ -25,14 +24,28 @@ export function createBridgeboundStoneback(THREE){
   const mesh=(g,m,name,scale)=>{const o=new THREE.Mesh(g,m);o.name='stoneback-'+name;o.scale.set(...scale);root.add(o);return o;};
   const torso=mesh(rock,stone,'torso',[11,10,9]),shell=mesh(rock,plate,'carapace',[12,9,9.5]),head=mesh(rock,stone,'head',[5.6,4.5,5.8]);
   const brow=mesh(rock,plate,'brow',[5.8,2.1,3.8]);
-  const eyes=[-1,1].map(i=>mesh(ball,eye,'eye-'+i,[.85,.55,.55]));
+  const crest=mesh(rock,edge,'dorsal-crest',[2.4,3.4,4.8]);
+  const eyes=[-1,1].map(i=>mesh(ball,eye,'eye-'+i,[.92,.6,.6]));
   const ridges=[-1,0,1].map(i=>mesh(rock,edge,'ridge-'+i,[2.3,2.5,3.8]));
-  const arms=[-1,1].map(side=>({side,upper:mesh(rod,flesh,'arm-'+side+'-upper',[1,1,1]),lower:mesh(rod,stone,'arm-'+side+'-lower',[1,1,1]),joint:mesh(ball,stone,'arm-'+side+'-joint',[3.3,3.3,3.3]),shoulder:mesh(rock,plate,'arm-'+side+'-shoulder',[4.5,5.1,4.8]),fist:mesh(rock,plate,'arm-'+side+'-fist',[4.3,3.5,4.5])}));
+  const arms=[-1,1].map(side=>({side,upper:mesh(rod,flesh,'arm-'+side+'-upper',[1,1,1]),lower:mesh(rod,stone,'arm-'+side+'-lower',[1,1,1]),joint:mesh(ball,stone,'arm-'+side+'-joint',[3.3,3.3,3.3]),shoulder:mesh(rock,plate,'arm-'+side+'-shoulder',[4.5,5.1,4.8]),cuff:mesh(rock,edge,'arm-'+side+'-cuff',[4.2,2.1,4.2]),fist:mesh(rock,plate,'arm-'+side+'-fist',[4.3,3.5,4.5])}));
   const legs=[-1,1].map(side=>({side,upper:mesh(rod,flesh,'leg-'+side+'-upper',[1,1,1]),lower:mesh(shinRod,stone,'leg-'+side+'-lower',[1,1,1]),joint:mesh(ball,stone,'leg-'+side+'-joint',[2.7,2.7,2.7]),foot:mesh(rock,plate,'leg-'+side+'-foot',[4.2,2.4,5.1])}));
   const up=new THREE.Vector3(0,1,0),a=new THREE.Vector3(),b=new THREE.Vector3(),d=new THREE.Vector3();
   // Rigid decoration sockets use the parent's rotation, not its nonuniform mesh scale.
   function attach(o,parent,x,y,z){o.position.set(x,y,z).applyQuaternion(parent.quaternion).add(parent.position);o.quaternion.copy(parent.quaternion);}
   function segment(o,start,end,w){a.set(...start);b.set(...end);d.subVectors(b,a);const length=d.length();o.position.copy(a).addScaledVector(d,.5);o.quaternion.setFromUnitVectors(up,d.multiplyScalar(1/length));o.scale.set(w,length,w);}
+  function applyPhaseGlow(frame){
+   if(frame.phase==='windup'||frame.phase==='contact'||frame.slamDrive>.2){
+    const charge=Math.max(frame.armRaise,frame.slamDrive);
+    eye.emissive.setHex(0xff5a24);eye.emissiveIntensity=.95+1.15*charge;
+    edge.emissive.setHex(0xff6b22);edge.emissiveIntensity=.20+.65*charge;
+   }else if(frame.phase==='stagger'||frame.recoveryExposure>.3){
+    eye.emissive.setHex(0x88f0cc);eye.emissiveIntensity=.7;
+    edge.emissive.setHex(0x4cb899);edge.emissiveIntensity=.24;
+   }else{
+    eye.emissive.setHex(0xff8f33);eye.emissiveIntensity=.75;
+    edge.emissive.setHex(0x4a2406);edge.emissiveIntensity=.12;
+   }
+  }
   function update(frame,stance=null){
    if(disposed)throw Error('Stoneback disposed');
    if(!frame||!Array.isArray(frame.root)||frame.root.length!==3||!frame.root.every(Number.isFinite)||Math.abs(frame.root[1])>1e-6||!Number.isFinite(frame.yaw)||!phases.has(frame.phase)||!channels.every(k=>Number.isFinite(frame[k])&&frame[k]>=0&&frame[k]<=1)){root.visible=false;return false;}
@@ -44,11 +57,12 @@ export function createBridgeboundStoneback(THREE){
     const same=stance.runId===frame.runId&&stance.actorId===frame.actorId&&stance.tick===frame.tick&&stance.yaw===frame.yaw&&Array.isArray(stance.root)&&stance.root.length===3&&stance.root.every((v,i)=>v===frame.root[i]);
     if(!same||!Array.isArray(stance.feet)||stance.feet.length!==2||![-1,1].every((s,i)=>{const f=stance.feet[i],t=f?.target;return f?.side===s&&Array.isArray(t)&&t.length===3&&t.every(Number.isFinite)&&t[1]>=2.4-1e-6&&t[1]<=4.6+1e-6&&Math.hypot(t[0]-s*(8+1.5*brace),t[2]+7)<=4.5+1e-6;})){root.visible=false;return false;}
    }
-   opacity(1);for(const o of root.children)o.quaternion.identity();root.position.set(...frame.root);root.rotation.set(0,frame.yaw,0);
+   opacity(1);applyPhaseGlow(frame);for(const o of root.children)o.quaternion.identity();root.position.set(...frame.root);root.rotation.set(0,frame.yaw,0);
    torso.position.set(0,y,z);torso.rotation.x=.15+.38*slamDrive+.15*recoveryExposure;
    shell.position.set(0,y+5,z-5);shell.rotation.x=torso.rotation.x;
    head.position.set(0,y+2-2*slamDrive,z+9);head.rotation.x=.2*slamDrive;
    attach(brow,head,0,2,2.8);
+   attach(crest,shell,0,8.2,-2.2);
    for(let i=0;i<2;i++)attach(eyes[i],head,(i?1:-1)*2.4,.7,5);
    for(let i=0;i<3;i++)attach(ridges[i],shell,(i-1)*5,7,-1);
    for(const o of arms){
@@ -56,6 +70,8 @@ export function createBridgeboundStoneback(THREE){
     const q=solveTwoLink(shoulder,target,[s,.2,-.25],14,14,1);
     segment(o.upper,shoulder,q.knee,3.5);segment(o.lower,q.knee,q.foot,3.8);
     o.shoulder.position.set(...shoulder);o.joint.position.set(...q.knee);o.fist.position.set(...q.foot);
+    o.cuff.position.set(q.foot[0]+(q.knee[0]-q.foot[0])*.28,q.foot[1]+(q.knee[1]-q.foot[1])*.28,q.foot[2]+(q.knee[2]-q.foot[2])*.28);
+    o.cuff.quaternion.copy(o.lower.quaternion);
    }
    for(const o of legs){
     const s=o.side,hip=[s*6,y-8,z-4],target=stance?stance.feet[s===-1?0:1].target:[s*(8+1.5*brace),2.4,-7];
@@ -86,6 +102,8 @@ export function createBridgeboundStoneback(THREE){
     const q=solveTwoLink(shoulder,target,[s,.2,-.25],14,14,1);
     segment(o.upper,shoulder,q.knee,3.5);segment(o.lower,q.knee,q.foot,3.8);
     o.shoulder.position.set(...shoulder);o.joint.position.set(...q.knee);o.fist.position.set(...q.foot);
+    o.cuff.position.set(q.foot[0]+(q.knee[0]-q.foot[0])*.28,q.foot[1]+(q.knee[1]-q.foot[1])*.28,q.foot[2]+(q.knee[2]-q.foot[2])*.28);
+    o.cuff.quaternion.copy(o.lower.quaternion);
    }
    for(const o of legs){
     const s=o.side,hip=[s*6,y-8,-4],lift=s===-1?2*frame.kneeLift:0,target=[s*(8+1.5*frame.brace),2.4+lift,-7+lift];
