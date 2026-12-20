@@ -1,10 +1,15 @@
 // D camera-only projection. G16 tick smoothing stays the reference.
 import {renaissanceCamera} from './renaissance-camera.mjs';
+import {readIdleShake} from './g45-idle-telemetry.mjs';
 export const FEEL_CAMERA_SCALES=Object.freeze({reference:1,close:.95,default:1.14,wide:1.28});
 export function feelFirstCamera(previous,s,aspect,fallback,mode='default'){
  if(!Object.hasOwn(FEEL_CAMERA_SCALES,mode))throw RangeError('Unknown camera mode');
  const baseline=renaissanceCamera(previous?.baseline??null,s,aspect,fallback),scale=FEEL_CAMERA_SCALES[mode],d=baseline.distance*scale,t=baseline.target;
- return {...baseline,baseline,mode,scale,distance:d,position:[t[0],t[1]+.6*d,t[2]+.8*d]};
+ const reduced=typeof globalThis.matchMedia==='function'&&globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const shake=!reduced&&s?.status==='running'&&!s.paused&&s.idle?.endless?readIdleShake(s.runId,s.tick):null;
+ const target=shake?[t[0]+shake[0],t[1]+shake[1],t[2]+shake[2]]:t;
+ const position=shake?[t[0]+shake[0],t[1]+.6*d+shake[1],t[2]+.8*d+shake[2]]:[t[0],t[1]+.6*d,t[2]+.8*d];
+ return {...baseline,baseline,mode,scale,distance:d,target,position};
 }
 // Exact visible mesh vertex projection, sampled only on paused frames.
 export function measureHeroProjection(THREE,root,camera,width,height){

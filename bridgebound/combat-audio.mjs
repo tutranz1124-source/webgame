@@ -2,12 +2,19 @@
 import {advanceBridgeboundSignatures} from './owner-pins/three-lab/creature/animation/bridgebound-signatures.mjs';
 import {evolvedContactVariant} from './g20-combat-cues.mjs';
 const MAX_VOICES=4;
-const evolutionSounds={bladeEcho:'bladeEcho',clawInterrupt:'clawInterrupt',clawBleed:'clawBleed',counter:'counterStrike',gauntletFollowup:'followup'};
+const evolutionSounds={
+ bladeEcho:'bladeEcho',clawInterrupt:'clawInterrupt',clawBleed:'clawBleed',
+ counter:'counterStrike',gauntletFollowup:'followup',
+ ultimate:'ultimateBurst',timedCounter:'timedCounter',bossBreak:'bossBreak',chainFinisher:'chainFinisher'
+};
 const presets=Object.freeze({
  punch:[.15,115,48,.30,.48],followup:[.19,145,41,.39,.50],bite:[.18,92,38,.55,.40],
  guard:[.16,430,100,.24,.36],ward:[.23,260,56,.44,.42],guardWard:[.25,340,48,.42,.44],
- infernoFist:[.32,170,36,.70,.44],seismicFist:[.36,85,26,.48,.50],defeat:[.32,100,31,.20,.42],bladeSlash:[.16,680,155,.68,.33],clawRake:[.12,410,92,.82,.36],clawFollowup:[.14,510,115,.86,.40],heavyThud:[.20,105,34,.36,.53],
- bladeEcho:[.12,825,255,.60,.37],clawInterrupt:[.16,230,54,.66,.47],clawBleed:[.14,470,135,.89,.34],counterStrike:[.22,190,30,.27,.51]
+ infernoFist:[.32,170,36,.70,.44],seismicFist:[.36,85,26,.48,.50],defeat:[.32,100,31,.20,.42],
+ bladeSlash:[.16,680,155,.68,.33],clawRake:[.12,410,92,.82,.36],clawFollowup:[.14,510,115,.86,.40],heavyThud:[.20,105,34,.36,.53],
+ bladeEcho:[.12,825,255,.60,.37],clawInterrupt:[.16,230,54,.66,.47],clawBleed:[.14,470,135,.89,.34],counterStrike:[.22,190,30,.27,.51],
+ ultimateBurst:[.34,140,28,.58,.50],timedCounter:[.20,920,310,.18,.44],bossBreak:[.30,640,95,.34,.48],
+ chainFinisher:[.18,260,72,.36,.48],lootChime:[.28,880,1320,.08,.36],stageClear:[.32,520,780,.10,.38]
 });
 export function contactSound(e,{feelFirst=false}={}){
  if(e?.kind!=='contact'||!['hit','fatal'].includes(e.result)||!Number.isFinite(e.hpDamage)||e.hpDamage<=0)return null;
@@ -25,16 +32,19 @@ export function synthCombatSound(kind,sampleRate){
  const p=Object.hasOwn(presets,kind)?presets[kind]:null;
  if(!p||!Number.isInteger(sampleRate)||sampleRate<8000||sampleRate>192000)throw RangeError('Invalid audio preset');
  const [duration,start,end,noiseMix,level]=p,count=Math.ceil(duration*sampleRate);
- const metal=kind==='guard'||kind==='guardWard'||kind==='bladeSlash'||kind==='bladeEcho';
+ const metal=kind==='guard'||kind==='guardWard'||kind==='bladeSlash'||kind==='bladeEcho'||kind==='timedCounter'||kind==='bossBreak';
+ const chime=kind==='lootChime'||kind==='stageClear';
  const samples=new Float32Array(count);let phase=0,noiseState=0x6d2b79f5,low=0;
  for(let i=0;i<count;i++){
-   const t=i/sampleRate,u=t/duration,frequency=end+(start-end)*Math.exp(-7*u);
+   const t=i/sampleRate,u=t/duration;
+   const frequency=chime?(start+(end-start)*Math.min(1,u*1.4)):(end+(start-end)*Math.exp(-7*u));
    phase+=2*Math.PI*frequency/sampleRate;
    noiseState^=noiseState<<13;noiseState^=noiseState>>>17;noiseState^=noiseState<<5;
    const noise=(noiseState>>>0)/2147483648-1;
    low+=.14*(noise-low);
-   const tone=.72*Math.sin(phase)+.28*Math.sin(phase*(metal?2.71:1.5));
-   const envelope=Math.min(1,t/.004)*Math.min(1,(duration-t)/.018)*Math.exp(-5*u);
+   const tone=chime?(.62*Math.sin(phase)+.26*Math.sin(phase*1.5)+.12*Math.sin(phase*2)):(.72*Math.sin(phase)+.28*Math.sin(phase*(metal?2.71:1.5)));
+   const decay=chime?Math.exp(-3.2*u):Math.exp(-5*u);
+   const envelope=Math.min(1,t/.004)*Math.min(1,(duration-t)/.018)*decay;
    samples[i]=Math.max(-.5,Math.min(.5,level*envelope*((1-noiseMix)*tone+noiseMix*(.55*low+.45*noise))));
  }
  // Canonical positive-zero endpoints avoid signed-zero ambiguity and a final sample discontinuity.
@@ -137,10 +147,21 @@ export function createCombatAudio({feelFirst=false,sampleBank=null,createContext
      cues.push(kind);
    }
    for(const r of n.released)cues.push(r.signature);
+   if(s.idle||s.bossMechanics){
+     for(const e of fresh){
+       if(e.kind==='bossExposed')cues.push('bossBreak');
+       else if((e.kind==='lootDropped'||e.kind==='lootCrafted')&&e.item?.rarity>=3)cues.push('lootChime');
+       else if(e.kind==='idleStage')cues.push('stageClear');
+     }
+   }
    // Priority for distinct signature/defense cues if a multi-step frame exhausts voices.
    cues.sort((a,b)=>(priority(b)-priority(a)));for(const k of cues)play(k);
  }
- function priority(k){return ['infernoFist','seismicFist','defeat'].includes(k)?3:['ward','guard','guardWard'].includes(k)?2:1;}
+ function priority(k){
+   if(['ultimateBurst','bossBreak','infernoFist','seismicFist','defeat'].includes(k))return 3;
+   if(['timedCounter','lootChime','stageClear','chainFinisher','ward','guard','guardWard'].includes(k))return 2;
+   return 1;
+ }
  function dispose(){if(disposed)return;disposed=true;enabled=false;stop();buffers.clear();try{sampleBank?.dispose();}catch{}try{master?.disconnect();}catch{}try{context?.close()?.catch(()=>{});}catch{}}
  function diagnostics(){return {enabled,volume,unavailable,contextState:context?.state??'none',cursor,played,dropped,muted,active:voices.size,counts:{...counts}};}
  return {setEnabled,setVolume,setRun,consume,dispose,diagnostics};

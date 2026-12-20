@@ -1,12 +1,39 @@
-// G45/G46 read-only presentation telemetry for Idle RPG HUD (DPS, peak hit, burst share, KPM).
+// G45/G46/G47 read-only presentation telemetry for Idle RPG HUD (DPS, peak hit, burst share, kill streaks & camera shake).
 // Never mutates simulation state or owns gameplay authority.
 const WINDOW_TICKS=600;
+const STREAK_TICKS=240;
+const SHAKE_TICKS=8;
+const FLASH_TICKS=18;
 const BURST_KEYS=['g23DamageBonus','timedCounterBonus','bossExposureBonus','chainBonus'];
 let activeRunId=null,lastTick=-1,peakHit=0,bursts=0,totalDamage=0,totalBurstDamage=0;
+let streak=0,bestStreak=0,streakUntil=-1;
+let shakeTick=-100,shakeStrength=0;
+let flashUntil=-1,flashKind=null;
 const samples=[];
 
 export function resetIdleTelemetry(){
- activeRunId=null;lastTick=-1;peakHit=0;bursts=0;totalDamage=0;totalBurstDamage=0;samples.length=0;
+ activeRunId=null;lastTick=-1;peakHit=0;bursts=0;totalDamage=0;totalBurstDamage=0;
+ streak=0;bestStreak=0;streakUntil=-1;
+ shakeTick=-100;shakeStrength=0;
+ flashUntil=-1;flashKind=null;
+ samples.length=0;
+}
+
+export function streakTitle(count){
+ if(count>=20)return 'GODLIKE x'+count;
+ if(count>=10)return 'UNSTOPPABLE x'+count;
+ if(count>=5)return 'RAMPAGE x'+count;
+ if(count>=3)return 'TRIPLE KILL x'+count;
+ if(count>=2)return 'DOUBLE KILL';
+ return '';
+}
+
+function triggerShake(tick,strength){
+ if(strength<=0)return;
+ const currentDecay=Math.max(0,1-(tick-shakeTick)/SHAKE_TICKS);
+ if(strength>=shakeStrength*currentDecay){
+  shakeTick=tick;shakeStrength=Math.min(1,strength);
+ }
 }
 
 export function recordIdleContact(snapshot,events){
@@ -18,13 +45,34 @@ export function recordIdleContact(snapshot,events){
  if(tick<=lastTick&&events.length===0)return;
  lastTick=Math.max(lastTick,tick);
  for(const e of events){
+  if(e?.kind==='bossExposed'){
+   triggerShake(tick,.85);flashKind='bossBreak';flashUntil=tick+FLASH_TICKS;
+   continue;
+  }
   if(e?.kind!=='contact'||e.sourceId!==0||!Number.isFinite(e.hpDamage)||e.hpDamage<=0)continue;
   if(!['hit','fatal'].includes(e.result))continue;
   const dmg=e.hpDamage;
   totalDamage+=dmg;
   if(dmg>peakHit)peakHit=dmg;
-  const isBurst=e.result==='fatal'||!!e.g21Art||!!e.g23Ultimate||BURST_KEYS.some(k=>Number(e[k])>0);
+  const isUltimate=!!e.g23Ultimate||Number(e.g23DamageBonus)>0;
+  const isCounter=Number(e.timedCounterBonus)>0;
+  const isBreak=Number(e.bossExposureBonus)>0;
+  const isChain=Number(e.chainBonus)>0;
+  const isBurst=e.result==='fatal'||!!e.g21Art||isUltimate||BURST_KEYS.some(k=>Number(e[k])>0);
   if(isBurst){bursts++;totalBurstDamage+=dmg;}
+  if(isUltimate){
+   triggerShake(tick,1);flashKind='ultimate';flashUntil=tick+FLASH_TICKS;
+  }else if(isBreak||isCounter){
+   triggerShake(tick,.72);flashKind=isBreak?'bossBreak':'counter';flashUntil=tick+FLASH_TICKS;
+  }else if(isChain||e.g21Art){
+   triggerShake(tick,.45);
+  }
+  if(e.result==='fatal'){
+   streak=tick<=streakUntil?streak+1:1;
+   streakUntil=tick+STREAK_TICKS;
+   if(streak>bestStreak)bestStreak=streak;
+   triggerShake(tick,streak>=5?.55:.32);
+  }
   samples.push({tick:Number.isSafeInteger(e.tick)?e.tick:lastTick,damage:dmg,burst:isBurst});
  }
  const cutoff=lastTick-WINDOW_TICKS;
@@ -38,9 +86,18 @@ export function formatCompactNumber(value){
  return String(Math.round(value));
 }
 
+export function readIdleShake(runId,tick){
+ if(!runId||runId!==activeRunId||!Number.isSafeInteger(tick))return null;
+ const age=tick-shakeTick;
+ if(age<0||age>=SHAKE_TICKS||shakeStrength<=0)return null;
+ const amp=1.6*shakeStrength*(1-age/SHAKE_TICKS);
+ const phase=(tick*1.73+shakeTick*.61);
+ return [Math.sin(phase)*amp,Math.cos(phase*1.37)*amp*.45,Math.cos(phase*.89)*amp];
+}
+
 export function readIdleTelemetry(runId,tick,kills=0){
  if(!runId||runId!==activeRunId){
-  return {dps:0,peakHit:0,bursts:0,totalDamage:0,totalBurstDamage:0,normalDamage:0,burstDamage:0,burstShare:0,kpm:0};
+  return {dps:0,peakHit:0,bursts:0,totalDamage:0,totalBurstDamage:0,normalDamage:0,burstDamage:0,burstShare:0,kpm:0,streak:0,bestStreak:0,streakLabel:'',flash:null};
  }
  const now=Number.isSafeInteger(tick)?tick:lastTick;
  const cutoff=now-WINDOW_TICKS;
@@ -56,5 +113,7 @@ export function readIdleTelemetry(runId,tick,kills=0){
  const dps=windowDamage/elapsedSeconds;
  const totalMinutes=Math.max(1/60,(Number.isSafeInteger(tick)?tick:0)/3600);
  const kpm=kills>0?kills/totalMinutes:0;
- return {dps,peakHit,bursts,totalDamage,totalBurstDamage,normalDamage,burstDamage,burstShare,kpm};
+ const activeStreak=now<=streakUntil?streak:0;
+ const flash=now<flashUntil?flashKind:null;
+ return {dps,peakHit,bursts,totalDamage,totalBurstDamage,normalDamage,burstDamage,burstShare,kpm,streak:activeStreak,bestStreak,streakLabel:streakTitle(activeStreak),flash};
 }
