@@ -17,6 +17,14 @@ function injectIdleStyles(document){
 #g45-loot-toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:3;pointer-events:none;padding:7px 14px;border-radius:999px;background:#141d29eb;border:1px solid #e7bd7c;color:#f9e7be;font:700 12px system-ui;box-shadow:0 6px 24px #0009;letter-spacing:.02em}
 #g45-loot-toast[data-rarity=mythic]{border-color:#f26bff;color:#ffd4ff}
 #g45-loot-toast[data-rarity=epic]{border-color:#9e82ff;color:#e0d6ff}
+#g47-streak-pill{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2;pointer-events:none;padding:5px 13px;border-radius:999px;background:#1a151ce6;border:1px solid #f0b254;color:#ffe4a3;font:800 12px system-ui;letter-spacing:.06em;box-shadow:0 4px 18px #0008}
+#g47-streak-pill[data-tier=rampage]{border-color:#ff7b47;color:#ffd2b3;box-shadow:0 0 18px #ff6b3d66}
+#g47-streak-pill[data-tier=unstoppable]{border-color:#e96bff;color:#ffd9ff;box-shadow:0 0 22px #d95eff88}
+#g47-burst-flash{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity .12s ease}
+#g47-burst-flash[data-kind=ultimate]{opacity:.45;box-shadow:inset 0 0 90px #ffd86b88}
+#g47-burst-flash[data-kind=bossBreak]{opacity:.42;box-shadow:inset 0 0 90px #7ef5c988}
+#g47-burst-flash[data-kind=counter]{opacity:.34;box-shadow:inset 0 0 70px #ffe8a366}
+@media(prefers-reduced-motion:reduce){#g47-burst-flash{display:none!important}}
 #g46-build-analytics{margin:8px 0;padding:8px 10px;border:1px solid #485966;border-radius:8px;background:#111b24;display:grid;gap:5px;font-size:11px;color:#d8e3ec}
 #g46-build-analytics .g46-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 #g46-build-analytics strong{color:#84e8c4;font-size:12px}
@@ -32,7 +40,7 @@ function injectIdleStyles(document){
  main[data-identity=true] #management-panel{top:64px;bottom:14px;right:14px;left:auto;transform:none;width:min(410px,34vw);max-height:none;border-color:#697c88;box-shadow:-8px 0 36px #000a}
  main[data-identity=true][data-management-open=true] .tray{right:calc(min(410px,34vw) + 24px)}
 }
-@media(max-width:780px),(max-height:500px){#g45-dps{display:none}}
+@media(max-width:780px),(max-height:500px){#g45-dps,#g47-streak-pill{display:none}}
 `;
  document.head.append(style);
 }
@@ -51,11 +59,13 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
  const by=id=>document.getElementById(id),root=by('boss-hud'),summary=by('expedition-quick'),detail=by('progression-details'),toggle=by('progression-toggle'),shell=document.querySelector('main');
  const combatMode=by('combat-mode'),cast=by('quick-cast'),counter=by('counter-status');cast.onclick=()=>toggleCast();
  const progressionPanel=by('g21-panel'),managementPanel=by('management-panel'),managementToggle=by('management-toggle');
- let dpsNode=by('g45-dps'),toastNode=by('g45-loot-toast'),analytics=by('g46-build-analytics'),analyticsDps=null,analyticsStats=null,burstFill=null;
+ let dpsNode=by('g45-dps'),toastNode=by('g45-loot-toast'),streakNode=by('g47-streak-pill'),flashNode=by('g47-burst-flash'),analytics=by('g46-build-analytics'),analyticsDps=null,analyticsStats=null,burstFill=null;
  if(typeof document.createElement==='function'){
   const resourceLine=summary?.querySelector?.('.resource-line');
   if(resourceLine&&!dpsNode){dpsNode=document.createElement('span');dpsNode.id='g45-dps';resourceLine.append(dpsNode);}
   if(shell?.append&&!toastNode){toastNode=document.createElement('div');toastNode.id='g45-loot-toast';toastNode.hidden=true;shell.append(toastNode);}
+  if(shell?.append&&!streakNode){streakNode=document.createElement('div');streakNode.id='g47-streak-pill';streakNode.hidden=true;shell.append(streakNode);}
+  if(shell?.append&&!flashNode){flashNode=document.createElement('div');flashNode.id='g47-burst-flash';flashNode.setAttribute?.('aria-hidden','true');shell.append(flashNode);}
   if(managementPanel?.insertBefore&&!analytics){
    analytics=document.createElement('div');analytics.id='g46-build-analytics';
    const row=document.createElement('div');row.className='g46-row';
@@ -75,7 +85,7 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
  toggle.onclick=()=>{if(!expanded)setManagement(false);setExpanded(!expanded);};
  function update(s){
   const enabled=!!s?.idle?.endless&&s.status==='running';shell.dataset.identity=String(enabled);summary.hidden=!enabled;combatMode.hidden=!enabled;toggle.hidden=!enabled;managementToggle.hidden=!enabled;managementPanel.hidden=enabled&&!management;
-  if(!enabled){detail.hidden=false;root.hidden=true;if(toastNode)toastNode.hidden=true;return;}
+  if(!enabled){detail.hidden=false;root.hidden=true;if(toastNode)toastNode.hidden=true;if(streakNode)streakNode.hidden=true;if(flashNode)delete flashNode.dataset.kind;return;}
   if(s.runId!==seenRun){
    seenRun=s.runId;seenLoot=new Set((s.idle.loot?.items??[]).map(i=>i.id));toastUntil=-1;
   }else if(s.idle.loot?.items){
@@ -102,8 +112,12 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   }
   if(analyticsDps&&analyticsStats&&burstFill){
    text(analyticsDps,metrics.dps>0?'Live DPS '+formatCompactNumber(metrics.dps)+'/s':'Live DPS —');
-   text(analyticsStats,'Peak '+formatCompactNumber(metrics.peakHit)+' · Burst '+metrics.burstShare+'% · '+metrics.kpm.toFixed(1)+'/m');
+   text(analyticsStats,'Peak '+formatCompactNumber(metrics.peakHit)+' · Burst '+metrics.burstShare+'% · Best x'+metrics.bestStreak);
    burstFill.style.width=Math.max(0,Math.min(100,metrics.burstShare))+'%';
+  }
+  if(flashNode){
+   if(metrics.flash)flashNode.dataset.kind=metrics.flash;
+   else delete flashNode.dataset.kind;
   }
   text(by('hud-run-stats'),'XP '+s.xp+' · Defeated '+s.kills+' · '+Math.floor(s.tick/60)+'s'+(metrics.dps>0?' · DPS '+formatCompactNumber(metrics.dps)+'/s · Peak '+formatCompactNumber(metrics.peakHit):'')+(s.weaponChain?' · '+({Impact:'Impact — 3 attacks. Counters count twice.',Flurry:'Flurry — 4 attacks, under 2s apart. Switch targets freely.',Hunt:'Hunt — hit the same target twice.'}[s.weaponChain.style])+' Manual Brace primes a counter.':''));
   const x=s.idle;
@@ -121,14 +135,23 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   const chain=s.weaponChain;
   const prompt=chain?(chain.bonus?chain.style+' +'+chain.bonus:chain.style+' '+chain.count+'/'+chain.goal+(chain.count?' · '+(Math.ceil((chain.until-s.tick)/6)/10).toFixed(1)+'s':'')):'Brace to counter';
   text(counter,c?.ready?'Counter ready · '+remaining.toFixed(1)+'s':c?.landed?'Counter landed':c?.guarding?'Brace active':prompt);
-  const b=bossPresentation(s);root.hidden=!b;if(!b)return;
+  const b=bossPresentation(s);root.hidden=!b;
+  if(streakNode){
+   const showStreak=!b&&metrics.streak>=2&&!!metrics.streakLabel;
+   streakNode.hidden=!showStreak;
+   if(showStreak){
+    streakNode.dataset.tier=metrics.streak>=10?'unstoppable':metrics.streak>=5?'rampage':'double';
+    text(streakNode,metrics.streakLabel);
+   }
+  }
+  if(!b)return;
   root.dataset.warning=String(!!b.warning);root.dataset.style=b.style;root.dataset.exposed=String(b.exposed);
   text(by('boss-name'),b.name+' · Phase '+b.phase+'/3');text(by('boss-hp-label'),b.hp+' / '+b.maxHp);
   const hp=by('boss-hp'),poise=by('boss-poise');hp.max=b.maxHp;hp.value=b.hp;poise.max=b.threshold;poise.value=b.poise;
   text(by('boss-poise-label'),b.dodgeGain?'DODGE +'+b.dodgeGain:b.exposed?'EXPOSED':b.pending?'BREAK READY':b.poise+'/'+b.threshold);
   text(by('boss-instruction'),b.instruction);
  }
- return {update,reset(){setExpanded(false);setManagement(false);seenRun=null;seenLoot.clear();toastUntil=-1;if(toastNode)toastNode.hidden=true;root.hidden=summary.hidden=combatMode.hidden=true;detail.hidden=false;managementPanel.hidden=false;}};
+ return {update,reset(){setExpanded(false);setManagement(false);seenRun=null;seenLoot.clear();toastUntil=-1;if(toastNode)toastNode.hidden=true;if(streakNode)streakNode.hidden=true;if(flashNode)delete flashNode.dataset.kind;root.hidden=summary.hidden=combatMode.hidden=true;detail.hidden=false;managementPanel.hidden=false;}};
 }
 export function createCombatIdentityMarkers(T,scene){
  const group=new T.Group();group.name='G37 pooled identity badges';scene.add(group);
