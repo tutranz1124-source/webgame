@@ -1,7 +1,24 @@
-// G19 presentation only: authoritative damage receipts, bounded readout, active ticks.
+// G19/G46 presentation only: authoritative damage receipts, tiered burst readouts, active ticks.
 export const DAMAGE_READOUT_CAP=12;
 export const DAMAGE_READOUT_TICKS=36;
 const finite=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y);
+function classifyTier(e,incoming){
+ if(incoming)return 'incoming';
+ if(e.g23Ultimate||Number(e.g23DamageBonus)>0)return 'ultimate';
+ if(Number(e.timedCounterBonus)>0||Number(e.bossExposureBonus)>0||Number(e.chainBonus)>0||e.g21Art||Number(e.counterBonus)>0)return 'burst';
+ if(e.result==='fatal')return 'fatal';
+ return 'normal';
+}
+function injectDamageStyles(doc){
+ if(!doc?.head||typeof doc.createElement!=='function'||doc.getElementById('g46-damage-styles'))return;
+ const style=doc.createElement('style');style.id='g46-damage-styles';
+ style.textContent=`
+.damage-number[data-tier=burst]{color:#ffd778!important;font-size:19px;font-weight:800;text-shadow:0 2px 8px #000,0 0 10px #ff9e3d99}
+.damage-number[data-tier=ultimate]{color:#fff5c2!important;font-size:22px;font-weight:900;text-shadow:0 2px 10px #000,0 0 14px #ffd24ccc}
+.damage-number[data-tier=fatal]{color:#ffab84!important;font-size:18px;font-weight:800;text-shadow:0 2px 8px #000,0 0 8px #ff5a3d88}
+`;
+ doc.head.append(style);
+}
 export function createDamageReadout(){
  let runId=null,tick=-1,cursor=0,lastIncoming=-Infinity,rows=[];
  function reset(s){runId=s.runId;tick=s.tick;cursor=0;lastIncoming=-Infinity;rows.length=0;}
@@ -20,7 +37,8 @@ export function createDamageReadout(){
    if(!incoming&&!outgoing)continue;
    if(incoming)lastIncoming=tick;
    if(!finite(e.targetPosition))continue;
-   rows.push({eventId:e.eventId,tick,amount:e.hpDamage,x:e.targetPosition.x,z:e.targetPosition.y,incoming,fatal:e.result==='fatal'});
+   const tier=classifyTier(e,incoming);
+   rows.push({eventId:e.eventId,tick,amount:e.hpDamage,x:e.targetPosition.x,z:e.targetPosition.y,incoming,fatal:e.result==='fatal',tier,burst:tier==='burst'||tier==='ultimate'});
    if(rows.length>DAMAGE_READOUT_CAP)rows.shift();
   }
  }
@@ -33,6 +51,7 @@ export function createDamageReadout(){
 
 // Reuse DOM elements and one scratch vector; no extra Three.js draws or timers.
 export function createDamageOverlay(T,layer,vignette,{reduced=false}={}){
+ injectDamageStyles(layer.ownerDocument);
  const nodes=Array.from({length:DAMAGE_READOUT_CAP},()=>{
   const el=layer.ownerDocument.createElement('span');el.className='damage-number';el.hidden=true;layer.append(el);return el;
  });
@@ -49,9 +68,11 @@ export function createDamageOverlay(T,layer,vignette,{reduced=false}={}){
    const text=(r.incoming?'−':'')+String(r.amount);
    if(el.textContent!==text)el.textContent=text;
    el.dataset.incoming=String(r.incoming);el.dataset.fatal=String(r.fatal);
+   el.dataset.tier=r.tier??'normal';
    el.style.left=((v.x+1)*50)+'%';el.style.top=((1-v.y)*50)+'%';
+   const pop=reduced?1:r.tier==='ultimate'?(1+.36*Math.max(0,1-r.age*3.5)):r.tier==='burst'||r.fatal?(1+.22*Math.max(0,1-r.age*4)):1;
    // Screen-relative rise, not a world/actor movement or hitbox correction.
-   el.style.transform='translate(-50%, '+(-8-(reduced?0:r.age*26))+'px)';
+   el.style.transform='translate(-50%, '+(-8-(reduced?0:r.age*26))+'px) scale('+pop.toFixed(3)+')';
    el.style.opacity=String(reduced?1:Math.min(1,(1-r.age)*2));
    el.hidden=false;
   }

@@ -2,6 +2,12 @@
 import {readIdleTelemetry,formatCompactNumber} from './g45-idle-telemetry.mjs';
 const palette={bulwark:0xd6b475,ravager:0xf07949,hexlord:0xc59aff,dreadknight:0xe65c7a,guardian:0xf2db91,stalker:0x6ddbe8,ironbound:0xd4ae66,hexcaster:0xbd86ff};
 const lootRarityColor={epic:0x9e82ff,legendary:0xffc857,mythic:0xf26bff};
+const numericRarityNames=['common','uncommon','rare','epic','legendary','mythic'];
+export function normalizeLootRarity(rarity){
+ if(typeof rarity==='number'&&Number.isInteger(rarity))return numericRarityNames[rarity]??null;
+ if(typeof rarity==='string'){const key=rarity.toLowerCase();return Object.hasOwn(lootRarityColor,key)?key:null;}
+ return null;
+}
 const text=(n,v)=>{if(n&&n.textContent!==v)n.textContent=v;};
 function injectIdleStyles(document){
  if(typeof document.createElement!=='function'||!document.head||document.getElementById('g45-idle-ux'))return;
@@ -11,6 +17,17 @@ function injectIdleStyles(document){
 #g45-loot-toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:3;pointer-events:none;padding:7px 14px;border-radius:999px;background:#141d29eb;border:1px solid #e7bd7c;color:#f9e7be;font:700 12px system-ui;box-shadow:0 6px 24px #0009;letter-spacing:.02em}
 #g45-loot-toast[data-rarity=mythic]{border-color:#f26bff;color:#ffd4ff}
 #g45-loot-toast[data-rarity=epic]{border-color:#9e82ff;color:#e0d6ff}
+#g46-build-analytics{margin:8px 0;padding:8px 10px;border:1px solid #485966;border-radius:8px;background:#111b24;display:grid;gap:5px;font-size:11px;color:#d8e3ec}
+#g46-build-analytics .g46-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+#g46-build-analytics strong{color:#84e8c4;font-size:12px}
+#g46-burst-bar{height:5px;border-radius:999px;background:#2e4150;overflow:hidden}
+#g46-burst-fill{height:100%;width:0%;background:linear-gradient(90deg,#f5b95b,#ff6b57);transition:width .18s ease}
+#management-panel button[data-affordable=true]{border-color:#e7bd7c!important;box-shadow:inset 0 0 0 1px #e7bd7c44}
+.g46-presets{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}
+.g46-presets button{border:1px solid #6b7f8d;background:#243442;color:#f0f5f8;font-weight:700;border-radius:6px;padding:6px 8px}
+.g46-presets button[data-active=true]{border-color:#e7bd7c;color:#f7d598;background:#3a3226}
+#g46-offline-banner{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:10px;background:#16222ef5;border:1px solid #e7bd7c;color:#f5efe0;font:600 12px system-ui;box-shadow:0 10px 32px #000b}
+#g46-offline-banner button{margin:0;padding:5px 10px;min-height:30px;background:#d8ad72;color:#121820;border:0;border-radius:6px;font-weight:700;cursor:pointer}
 @media(min-width:1024px){
  main[data-identity=true] #management-panel{top:64px;bottom:14px;right:14px;left:auto;transform:none;width:min(410px,34vw);max-height:none;border-color:#697c88;box-shadow:-8px 0 36px #000a}
  main[data-identity=true][data-management-open=true] .tray{right:calc(min(410px,34vw) + 24px)}
@@ -33,14 +50,25 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
  injectIdleStyles(document);
  const by=id=>document.getElementById(id),root=by('boss-hud'),summary=by('expedition-quick'),detail=by('progression-details'),toggle=by('progression-toggle'),shell=document.querySelector('main');
  const combatMode=by('combat-mode'),cast=by('quick-cast'),counter=by('counter-status');cast.onclick=()=>toggleCast();
- let dpsNode=by('g45-dps'),toastNode=by('g45-loot-toast');
+ const progressionPanel=by('g21-panel'),managementPanel=by('management-panel'),managementToggle=by('management-toggle');
+ let dpsNode=by('g45-dps'),toastNode=by('g45-loot-toast'),analytics=by('g46-build-analytics'),analyticsDps=null,analyticsStats=null,burstFill=null;
  if(typeof document.createElement==='function'){
   const resourceLine=summary?.querySelector?.('.resource-line');
   if(resourceLine&&!dpsNode){dpsNode=document.createElement('span');dpsNode.id='g45-dps';resourceLine.append(dpsNode);}
   if(shell?.append&&!toastNode){toastNode=document.createElement('div');toastNode.id='g45-loot-toast';toastNode.hidden=true;shell.append(toastNode);}
+  if(managementPanel?.insertBefore&&!analytics){
+   analytics=document.createElement('div');analytics.id='g46-build-analytics';
+   const row=document.createElement('div');row.className='g46-row';
+   analyticsDps=document.createElement('strong');analyticsStats=document.createElement('span');
+   row.append(analyticsDps,analyticsStats);
+   const bar=document.createElement('div');bar.id='g46-burst-bar';
+   burstFill=document.createElement('div');burstFill.id='g46-burst-fill';bar.append(burstFill);
+   analytics.append(row,bar);
+   const header=managementPanel.querySelector?.('.build-header');
+   managementPanel.insertBefore(analytics,header?header.nextSibling:managementPanel.firstChild);
+  }
  }
  let expanded=false,management=false,seenRun=null,seenLoot=new Set(),toastUntil=-1,toastText='',toastRarity='';
- const progressionPanel=by('g21-panel'),managementPanel=by('management-panel'),managementToggle=by('management-toggle');
  function setManagement(value){management=value;managementPanel.hidden=!value;managementToggle.setAttribute('aria-expanded',String(value));text(managementToggle,value?'Close build':'Build');shell.dataset.managementOpen=String(value);}
  managementToggle.onclick=()=>{if(!management)setExpanded(false);setManagement(!management);};by('management-close').onclick=()=>setManagement(false);
  function setExpanded(value){expanded=value;detail.hidden=!value;shell.dataset.progressionExpanded=String(value);toggle.setAttribute('aria-expanded',String(value));text(toggle,value?'Close run':'Run details');}
@@ -54,8 +82,9 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
    for(const item of s.idle.loot.items){
     if(seenLoot.has(item.id))continue;
     seenLoot.add(item.id);
-    if(Object.hasOwn(lootRarityColor,item.rarity)){
-     toastRarity=item.rarity;toastText=item.rarity.toUpperCase()+' DROP · '+(item.name??item.slot);toastUntil=s.tick+210;
+    const rarityKey=normalizeLootRarity(item.rarity);
+    if(rarityKey&&Object.hasOwn(lootRarityColor,rarityKey)){
+     toastRarity=rarityKey;toastText=rarityKey.toUpperCase()+' DROP · '+(item.name??item.slot);toastUntil=s.tick+210;
     }
    }
   }
@@ -67,7 +96,15 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   progressionPanel.dataset.objective=String(!!s.contentProgression?.objective);
   if(!expanded)text(toggle,s.expedition?.merchant?.inRange?'Merchant':'Run details');
   const metrics=readIdleTelemetry(s.runId,s.tick,s.kills);
-  if(dpsNode)text(dpsNode,metrics.dps>0?'DPS '+formatCompactNumber(metrics.dps)+'/s':'DPS —');
+  if(dpsNode){
+   text(dpsNode,metrics.dps>0?'DPS '+formatCompactNumber(metrics.dps)+'/s':'DPS —');
+   dpsNode.title=metrics.dps>0?'Peak '+formatCompactNumber(metrics.peakHit)+' · Burst '+metrics.burstShare+'% · '+metrics.kpm.toFixed(1)+' kills/min':'Rolling 10s DPS';
+  }
+  if(analyticsDps&&analyticsStats&&burstFill){
+   text(analyticsDps,metrics.dps>0?'Live DPS '+formatCompactNumber(metrics.dps)+'/s':'Live DPS —');
+   text(analyticsStats,'Peak '+formatCompactNumber(metrics.peakHit)+' · Burst '+metrics.burstShare+'% · '+metrics.kpm.toFixed(1)+'/m');
+   burstFill.style.width=Math.max(0,Math.min(100,metrics.burstShare))+'%';
+  }
   text(by('hud-run-stats'),'XP '+s.xp+' · Defeated '+s.kills+' · '+Math.floor(s.tick/60)+'s'+(metrics.dps>0?' · DPS '+formatCompactNumber(metrics.dps)+'/s · Peak '+formatCompactNumber(metrics.peakHit):'')+(s.weaponChain?' · '+({Impact:'Impact — 3 attacks. Counters count twice.',Flurry:'Flurry — 4 attacks, under 2s apart. Switch targets freely.',Hunt:'Hunt — hit the same target twice.'}[s.weaponChain.style])+' Manual Brace primes a counter.':''));
   const x=s.idle;
   text(by('quick-stage'),'Stage '+(x.farmStage??x.stage)+(x.farmStage?' / '+x.stage:' / '+x.maxStage));
@@ -122,9 +159,10 @@ export function createCombatIdentityMarkers(T,scene){
    for(const item of s.idle.loot.items){
     if(seenItems.has(item.id))continue;
     seenItems.add(item.id);
-    if(!Object.hasOwn(lootRarityColor,item.rarity))continue;
+    const rarityKey=normalizeLootRarity(item.rarity);
+    if(!rarityKey||!Object.hasOwn(lootRarityColor,rarityKey))continue;
     const slot=beams[beamCursor++%beams.length];
-    slot.color=lootRarityColor[item.rarity];
+    slot.color=lootRarityColor[rarityKey];
     slot.x=s.player.position.x+(beamCursor%2?14:-14);slot.z=s.player.position.y;
     slot.until=(s.tick??0)+210;
    }
