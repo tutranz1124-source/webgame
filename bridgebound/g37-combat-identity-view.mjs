@@ -1,6 +1,24 @@
 // Bounded presentation only. Snapshot coordinates and warning receipts remain authoritative.
-const palette={bulwark:0xd6b475,ravager:0xf07949,hexlord:0xc59aff,guardian:0xf2db91,stalker:0x6ddbe8,ironbound:0xd4ae66,hexcaster:0xbd86ff};
-const text=(n,v)=>{if(n.textContent!==v)n.textContent=v;};
+import {readIdleTelemetry,formatCompactNumber} from './g45-idle-telemetry.mjs';
+const palette={bulwark:0xd6b475,ravager:0xf07949,hexlord:0xc59aff,dreadknight:0xe65c7a,guardian:0xf2db91,stalker:0x6ddbe8,ironbound:0xd4ae66,hexcaster:0xbd86ff};
+const lootRarityColor={epic:0x9e82ff,legendary:0xffc857,mythic:0xf26bff};
+const text=(n,v)=>{if(n&&n.textContent!==v)n.textContent=v;};
+function injectIdleStyles(document){
+ if(typeof document.createElement!=='function'||!document.head||document.getElementById('g45-idle-ux'))return;
+ const style=document.createElement('style');style.id='g45-idle-ux';
+ style.textContent=`
+#g45-dps{color:#7ee6c4;font-weight:700}
+#g45-loot-toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:3;pointer-events:none;padding:7px 14px;border-radius:999px;background:#141d29eb;border:1px solid #e7bd7c;color:#f9e7be;font:700 12px system-ui;box-shadow:0 6px 24px #0009;letter-spacing:.02em}
+#g45-loot-toast[data-rarity=mythic]{border-color:#f26bff;color:#ffd4ff}
+#g45-loot-toast[data-rarity=epic]{border-color:#9e82ff;color:#e0d6ff}
+@media(min-width:1024px){
+ main[data-identity=true] #management-panel{top:64px;bottom:14px;right:14px;left:auto;transform:none;width:min(410px,34vw);max-height:none;border-color:#697c88;box-shadow:-8px 0 36px #000a}
+ main[data-identity=true][data-management-open=true] .tray{right:calc(min(410px,34vw) + 24px)}
+}
+@media(max-width:780px),(max-height:500px){#g45-dps{display:none}}
+`;
+ document.head.append(style);
+}
 export function bossPresentation(s){
  const boss=s?.bossMechanics?.find(b=>s.creatures.some(a=>a.id===b.actorId&&a.state==='active'));
  if(!boss||s.status!=='running')return null;
@@ -12,20 +30,45 @@ export function bossPresentation(s){
  return {...boss,hp:a.hp,maxHp:a.maxHp,instruction,warning:warning?.kind??(melee?'melee':null)};
 }
 export function createCombatIdentityHud(document,toggleCast=()=>{}){
+ injectIdleStyles(document);
  const by=id=>document.getElementById(id),root=by('boss-hud'),summary=by('expedition-quick'),detail=by('progression-details'),toggle=by('progression-toggle'),shell=document.querySelector('main');
  const combatMode=by('combat-mode'),cast=by('quick-cast'),counter=by('counter-status');cast.onclick=()=>toggleCast();
- let expanded=false,management=false;const progressionPanel=by('g21-panel');const managementPanel=by('management-panel'),managementToggle=by('management-toggle');
+ let dpsNode=by('g45-dps'),toastNode=by('g45-loot-toast');
+ if(typeof document.createElement==='function'){
+  const resourceLine=summary?.querySelector?.('.resource-line');
+  if(resourceLine&&!dpsNode){dpsNode=document.createElement('span');dpsNode.id='g45-dps';resourceLine.append(dpsNode);}
+  if(shell?.append&&!toastNode){toastNode=document.createElement('div');toastNode.id='g45-loot-toast';toastNode.hidden=true;shell.append(toastNode);}
+ }
+ let expanded=false,management=false,seenRun=null,seenLoot=new Set(),toastUntil=-1,toastText='',toastRarity='';
+ const progressionPanel=by('g21-panel'),managementPanel=by('management-panel'),managementToggle=by('management-toggle');
  function setManagement(value){management=value;managementPanel.hidden=!value;managementToggle.setAttribute('aria-expanded',String(value));text(managementToggle,value?'Close build':'Build');shell.dataset.managementOpen=String(value);}
  managementToggle.onclick=()=>{if(!management)setExpanded(false);setManagement(!management);};by('management-close').onclick=()=>setManagement(false);
  function setExpanded(value){expanded=value;detail.hidden=!value;shell.dataset.progressionExpanded=String(value);toggle.setAttribute('aria-expanded',String(value));text(toggle,value?'Close run':'Run details');}
  toggle.onclick=()=>{if(!expanded)setManagement(false);setExpanded(!expanded);};
  function update(s){
   const enabled=!!s?.idle?.endless&&s.status==='running';shell.dataset.identity=String(enabled);summary.hidden=!enabled;combatMode.hidden=!enabled;toggle.hidden=!enabled;managementToggle.hidden=!enabled;managementPanel.hidden=enabled&&!management;
-  if(!enabled){detail.hidden=false;root.hidden=true;return;}
+  if(!enabled){detail.hidden=false;root.hidden=true;if(toastNode)toastNode.hidden=true;return;}
+  if(s.runId!==seenRun){
+   seenRun=s.runId;seenLoot=new Set((s.idle.loot?.items??[]).map(i=>i.id));toastUntil=-1;
+  }else if(s.idle.loot?.items){
+   for(const item of s.idle.loot.items){
+    if(seenLoot.has(item.id))continue;
+    seenLoot.add(item.id);
+    if(Object.hasOwn(lootRarityColor,item.rarity)){
+     toastRarity=item.rarity;toastText=item.rarity.toUpperCase()+' DROP · '+(item.name??item.slot);toastUntil=s.tick+210;
+    }
+   }
+  }
+  if(toastNode){
+   const showToast=s.tick<toastUntil;toastNode.hidden=!showToast;
+   if(showToast){toastNode.dataset.rarity=toastRarity;text(toastNode,toastText);}
+  }
   detail.hidden=!expanded;
   progressionPanel.dataset.objective=String(!!s.contentProgression?.objective);
   if(!expanded)text(toggle,s.expedition?.merchant?.inRange?'Merchant':'Run details');
-  text(by('hud-run-stats'),'XP '+s.xp+' · Defeated '+s.kills+' · '+Math.floor(s.tick/60)+'s'+(s.weaponChain?' · '+({Impact:'Impact — 3 attacks. Counters count twice.',Flurry:'Flurry — 4 attacks, under 2s apart. Switch targets freely.',Hunt:'Hunt — hit the same target twice.'}[s.weaponChain.style])+' Manual Brace primes a counter.':''));
+  const metrics=readIdleTelemetry(s.runId,s.tick,s.kills);
+  if(dpsNode)text(dpsNode,metrics.dps>0?'DPS '+formatCompactNumber(metrics.dps)+'/s':'DPS —');
+  text(by('hud-run-stats'),'XP '+s.xp+' · Defeated '+s.kills+' · '+Math.floor(s.tick/60)+'s'+(metrics.dps>0?' · DPS '+formatCompactNumber(metrics.dps)+'/s · Peak '+formatCompactNumber(metrics.peakHit):'')+(s.weaponChain?' · '+({Impact:'Impact — 3 attacks. Counters count twice.',Flurry:'Flurry — 4 attacks, under 2s apart. Switch targets freely.',Hunt:'Hunt — hit the same target twice.'}[s.weaponChain.style])+' Manual Brace primes a counter.':''));
   const x=s.idle;
   text(by('quick-stage'),'Stage '+(x.farmStage??x.stage)+(x.farmStage?' / '+x.stage:' / '+x.maxStage));
   text(by('quick-gold'),x.gold.toLocaleString()+' G');text(by('quick-sp'),x.availablePoints+' SP');
@@ -48,27 +91,74 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   text(by('boss-poise-label'),b.dodgeGain?'DODGE +'+b.dodgeGain:b.exposed?'EXPOSED':b.pending?'BREAK READY':b.poise+'/'+b.threshold);
   text(by('boss-instruction'),b.instruction);
  }
- return {update,reset(){setExpanded(false);setManagement(false);root.hidden=summary.hidden=combatMode.hidden=true;detail.hidden=false;managementPanel.hidden=false;}};
+ return {update,reset(){setExpanded(false);setManagement(false);seenRun=null;seenLoot.clear();toastUntil=-1;if(toastNode)toastNode.hidden=true;root.hidden=summary.hidden=combatMode.hidden=true;detail.hidden=false;managementPanel.hidden=false;}};
 }
 export function createCombatIdentityMarkers(T,scene){
  const group=new T.Group();group.name='G37 pooled identity badges';scene.add(group);
- const cone=new T.ConeGeometry(1,1,4),box=new T.BoxGeometry(1,1,1),orb=new T.OctahedronGeometry(1),ring=new T.TorusGeometry(1,.12,6,24),crest=new T.CylinderGeometry(.55,1,1,5);
+ const cone=new T.ConeGeometry(1,1,4),box=new T.BoxGeometry(1,1,1),orb=new T.OctahedronGeometry(1),ring=new T.TorusGeometry(1,.14,8,24),crest=new T.CylinderGeometry(.55,1,1,5);
+ const auraGeo=new T.RingGeometry(.76,1,36),beamGeo=new T.CylinderGeometry(1.1,2.4,48,12,1,true);
+ const auraMat=new T.MeshBasicMaterial({color:0xf2db91,transparent:true,opacity:.68,depthWrite:false,side:T.DoubleSide});
+ const bossAura=new T.Mesh(auraGeo,auraMat);bossAura.name='g44-boss-aura';bossAura.rotation.x=-Math.PI/2;bossAura.visible=false;group.add(bossAura);
+ const beams=Array.from({length:2},(_,idx)=>{
+  const beamMat=new T.MeshBasicMaterial({color:0xffc857,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide});
+  const haloMat=new T.MeshBasicMaterial({color:0xffc857,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide});
+  const beam=new T.Mesh(beamGeo,beamMat);beam.name='g45-loot-beam-'+idx;beam.visible=false;
+  const halo=new T.Mesh(auraGeo,haloMat);halo.rotation.x=-Math.PI/2;halo.visible=false;
+  group.add(beam,halo);
+  return {beam,beamMat,halo,haloMat,until:-1,x:0,z:0,color:0xffc857};
+ });
  const slots=Array.from({length:8},()=>{
-  const node=new T.Group(),mat=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,depthWrite:false});
+  const node=new T.Group(),mat=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.88,depthWrite:false});
   const shapes=[cone,box,orb,ring,crest].map(g=>{const m=new T.Mesh(g,mat);m.visible=false;node.add(m);return m;});
   group.add(node);node.visible=false;return {node,mat,shapes};
  });
+ let beamRun=null,beamCursor=0,seenItems=new Set();
  function update(s){
   group.visible=!!s?.idle?.endless&&s.status==='running';if(!group.visible)return;
+  if(s.runId!==beamRun){
+   beamRun=s.runId;seenItems=new Set((s.idle.loot?.items??[]).map(i=>i.id));
+   for(const slot of beams){slot.until=-1;slot.beam.visible=slot.halo.visible=false;}
+  }else if(s.idle.loot?.items){
+   for(const item of s.idle.loot.items){
+    if(seenItems.has(item.id))continue;
+    seenItems.add(item.id);
+    if(!Object.hasOwn(lootRarityColor,item.rarity))continue;
+    const slot=beams[beamCursor++%beams.length];
+    slot.color=lootRarityColor[item.rarity];
+    slot.x=s.player.position.x+(beamCursor%2?14:-14);slot.z=s.player.position.y;
+    slot.until=(s.tick??0)+210;
+   }
+  }
+  const tick=s.tick??0;
+  for(const slot of beams){
+   const active=tick<slot.until;slot.beam.visible=slot.halo.visible=active;
+   if(!active)continue;
+   const life=Math.max(0,Math.min(1,(slot.until-tick)/210)),pulse=.5+.5*Math.sin(tick*.16);
+   slot.beam.position.set(slot.x,24,slot.z);slot.beam.scale.set(1+.18*pulse,1,1+.18*pulse);
+   slot.beamMat.color.setHex(slot.color);slot.beamMat.opacity=Math.min(.55,life*.75);
+   slot.halo.position.set(slot.x,.42,slot.z);slot.halo.scale.setScalar(8+4*pulse);
+   slot.haloMat.color.setHex(slot.color);slot.haloMat.opacity=Math.min(.82,life);
+  }
   const actors=s.creatures.filter(a=>a.state==='active'&&(a.g21Variant||s.bossMechanics?.some(b=>b.actorId===a.id)));
+  let activeBoss=null,bossActor=null;
   slots.forEach(({node,mat,shapes},i)=>{
    const a=actors[i];node.visible=!!a;if(!a)return;
    const b=s.bossMechanics?.find(b=>b.actorId===a.id),kind=b?.style??a.g21Variant;
-   const index=b?({bulwark:1,ravager:0,hexlord:2,guardian:4}[b.style]??3):kind==='stalker'?0:kind==='ironbound'?1:2;
+   if(b&&!activeBoss){activeBoss=b;bossActor=a;}
+   const index=b?({bulwark:1,ravager:0,hexlord:2,dreadknight:3,guardian:4}[b.style]??3):kind==='stalker'?0:kind==='ironbound'?1:2;
    shapes.forEach((m,j)=>m.visible=j===index);const m=shapes[index],size=b?5:2.8;
    node.position.set(a.position.x,b?32:18,a.position.y);m.scale.setScalar(size);m.rotation.set(index===3?Math.PI/2:0,index===1?Math.PI/4:0,0);if(b?.enraged)m.scale.multiplyScalar(1.18);
    mat.color.setHex(b?.exposed?0x9af1cc:palette[kind]??0xffffff);
   });
+  bossAura.visible=!!activeBoss&&!!bossActor;
+  if(bossAura.visible){
+   const pulse=.5+.5*Math.sin(tick*.12);
+   const radius=(bossActor.radius??14)+9+(activeBoss.enraged?3.5*pulse:1.5*pulse);
+   bossAura.position.set(bossActor.position.x,.36,bossActor.position.y);
+   bossAura.scale.setScalar(radius);
+   auraMat.color.setHex(activeBoss.exposed?0x8effd4:activeBoss.enraged?0xff5a3d:palette[activeBoss.style]??0xf2db91);
+   auraMat.opacity=activeBoss.exposed?.82:activeBoss.enraged?.58+.25*pulse:.48+.15*pulse;
+  }
  }
- return {update,dispose(){scene.remove(group);for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
+ return {update,dispose(){scene.remove(group);auraMat.dispose();auraGeo.dispose();beamGeo.dispose();for(const slot of beams){slot.beamMat.dispose();slot.haloMat.dispose();}for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
 }
