@@ -1,4 +1,4 @@
-// G45–G49 read-only presentation telemetry for Idle RPG HUD (DPS, peak hit, burst share, kill streaks, Fever & camera shake).
+// G45–G51 read-only presentation telemetry for Idle RPG HUD (DPS, peak hit, burst share, kill streaks, Fever, bursts & camera shake).
 // Never mutates simulation state or owns gameplay authority.
 const WINDOW_TICKS=600;
 const STREAK_TICKS=240;
@@ -11,7 +11,9 @@ let streak=0,bestStreak=0,streakUntil=-1;
 let feverCharge=0,feverUntil=-1;
 let shakeTick=-100,shakeStrength=0;
 let flashUntil=-1,flashKind=null;
+let lastArc=null;
 const samples=[];
+const recentKills=[];
 
 export function resetIdleTelemetry(){
  activeRunId=null;lastTick=-1;peakHit=0;bursts=0;totalDamage=0;totalBurstDamage=0;
@@ -19,7 +21,8 @@ export function resetIdleTelemetry(){
  feverCharge=0;feverUntil=-1;
  shakeTick=-100;shakeStrength=0;
  flashUntil=-1;flashKind=null;
- samples.length=0;
+ lastArc=null;
+ samples.length=0;recentKills.length=0;
 }
 
 export function streakTitle(count){
@@ -73,12 +76,17 @@ export function recordIdleContact(snapshot,events){
   const isChain=Number(e.chainBonus)>0;
   const isBurst=e.result==='fatal'||!!e.g21Art||isUltimate||BURST_KEYS.some(k=>Number(e[k])>0);
   if(isBurst){bursts++;totalBurstDamage+=dmg;}
+  const px=e.targetPosition?.x,pz=e.targetPosition?.y;
+  const hasPos=Number.isFinite(px)&&Number.isFinite(pz);
   if(isUltimate){
    triggerShake(tick,1);flashKind='ultimate';flashUntil=tick+FLASH_TICKS;addFever(tick,28);
+   if(hasPos)lastArc={tick,x:px,z:pz,targetId:e.targetId,style:'ultimate'};
   }else if(isBreak||isCounter){
    triggerShake(tick,.72);flashKind=isBreak?'bossBreak':'counter';flashUntil=tick+FLASH_TICKS;addFever(tick,18);
+   if(hasPos)lastArc={tick,x:px,z:pz,targetId:e.targetId,style:isBreak?'bossBreak':'counter'};
   }else if(isChain||e.g21Art){
    triggerShake(tick,.45);addFever(tick,12);
+   if(hasPos)lastArc={tick,x:px,z:pz,targetId:e.targetId,style:tick<feverUntil?'fever':'chain'};
   }
   if(e.result==='fatal'){
    streak=tick<=streakUntil?streak+1:1;
@@ -86,11 +94,18 @@ export function recordIdleContact(snapshot,events){
    if(streak>bestStreak)bestStreak=streak;
    addFever(tick,streak>=5?14:9);
    triggerShake(tick,streak>=5?.55:.32);
+   if(hasPos){
+    const gilded=Number.isSafeInteger(e.targetId)&&e.targetId>0&&e.targetId%10===0;
+    const style=gilded?'gilded':isUltimate?'ultimate':tick<feverUntil?'fever':(isChain||e.g21Art)?'burst':'normal';
+    recentKills.push({id:e.eventId??(tick*100+recentKills.length),tick,x:px,z:pz,style});
+    if(recentKills.length>6)recentKills.shift();
+   }
   }
   samples.push({tick:Number.isSafeInteger(e.tick)?e.tick:lastTick,damage:dmg,burst:isBurst});
  }
  const cutoff=lastTick-WINDOW_TICKS;
  while(samples.length&&samples[0].tick<cutoff)samples.shift();
+ while(recentKills.length&&lastTick-recentKills[0].tick>30)recentKills.shift();
 }
 
 export function formatCompactNumber(value){
@@ -107,6 +122,13 @@ export function readIdleShake(runId,tick){
  const amp=1.6*shakeStrength*(1-age/SHAKE_TICKS);
  const phase=(tick*1.73+shakeTick*.61);
  return [Math.sin(phase)*amp,Math.cos(phase*1.37)*amp*.45,Math.cos(phase*.89)*amp];
+}
+
+export function readIdleEffects(runId,tick){
+ if(!runId||runId!==activeRunId||!Number.isSafeInteger(tick))return {arc:null,kills:[]};
+ const arc=lastArc&&tick-lastArc.tick>=0&&tick-lastArc.tick<12?lastArc:null;
+ const kills=recentKills.filter(k=>tick-k.tick>=0&&tick-k.tick<18);
+ return {arc,kills};
 }
 
 export function readIdleTelemetry(runId,tick,kills=0){
