@@ -15,7 +15,8 @@ const presets=Object.freeze({
  bladeEcho:[.12,825,255,.60,.37],clawInterrupt:[.16,230,54,.66,.47],clawBleed:[.14,470,135,.89,.34],counterStrike:[.22,190,30,.27,.51],
  ultimateBurst:[.34,140,28,.58,.50],timedCounter:[.20,920,310,.18,.44],bossBreak:[.30,640,95,.34,.48],
  chainFinisher:[.18,260,72,.36,.48],lootChime:[.28,880,1320,.08,.36],stageClear:[.32,520,780,.10,.38],
- feverFanfare:[.35,440,880,.12,.42],corpseBurst:[.22,155,34,.62,.46],bossSpawn:[.44,124,78,.24,.46]
+ feverFanfare:[.35,440,880,.12,.42],corpseBurst:[.22,155,34,.62,.46],bossSpawn:[.44,124,78,.24,.46],
+ gearAwaken:[.34,660,1480,.06,.40]
 });
 export function contactSound(e,{feelFirst=false}={}){
  if(e?.kind!=='contact'||!['hit','fatal'].includes(e.result)||!Number.isFinite(e.hpDamage)||e.hpDamage<=0)return null;
@@ -34,7 +35,7 @@ export function synthCombatSound(kind,sampleRate){
  if(!p||!Number.isInteger(sampleRate)||sampleRate<8000||sampleRate>192000)throw RangeError('Invalid audio preset');
  const [duration,start,end,noiseMix,level]=p,count=Math.ceil(duration*sampleRate);
  const metal=kind==='guard'||kind==='guardWard'||kind==='bladeSlash'||kind==='bladeEcho'||kind==='timedCounter'||kind==='bossBreak';
- const chime=kind==='lootChime'||kind==='stageClear'||kind==='feverFanfare';
+ const chime=kind==='lootChime'||kind==='stageClear'||kind==='feverFanfare'||kind==='gearAwaken';
  const horn=kind==='bossSpawn';
  const samples=new Float32Array(count);let phase=0,noiseState=0x6d2b79f5,low=0;
  for(let i=0;i<count;i++){
@@ -156,6 +157,7 @@ export function createCombatAudio({feelFirst=false,sampleBank=null,createContext
      for(const e of fresh){
        if(e.kind==='bossPhase'&&e.phase===1)cues.push('bossSpawn');
        else if(e.kind==='bossExposed')cues.push('bossBreak');
+       else if(e.kind==='lootAwakened')cues.push('gearAwaken');
        else if(e.kind==='idleGilded'||((e.kind==='lootDropped'||e.kind==='lootCrafted')&&e.item?.rarity>=3))cues.push('lootChime');
        else if(e.kind==='idleStage')cues.push('stageClear');
        else if(e.kind==='contact'&&e.sourceId===0&&e.result==='fatal'&&(feverNow||e.chainBonus>0||e.g23Ultimate))cues.push('corpseBurst');
@@ -165,7 +167,7 @@ export function createCombatAudio({feelFirst=false,sampleBank=null,createContext
    cues.sort((a,b)=>(priority(b)-priority(a)));for(const k of cues)play(k);
  }
  function priority(k){
-   if(['bossSpawn','feverFanfare','ultimateBurst','bossBreak','infernoFist','seismicFist','defeat'].includes(k))return 3;
+   if(['bossSpawn','gearAwaken','feverFanfare','ultimateBurst','bossBreak','infernoFist','seismicFist','defeat'].includes(k))return 3;
    if(['corpseBurst','timedCounter','lootChime','stageClear','chainFinisher','ward','guard','guardWard'].includes(k))return 2;
    return 1;
  }
