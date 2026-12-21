@@ -8,20 +8,26 @@ export function createLootView(document,send){
  const by=id=>document.getElementById(id),root=by('loot-panel'),list=by('loot-items'),craft=by('loot-craft-slot'),equip=by('loot-auto-equip'),salvage=by('loot-auto-salvage'),rows=new Map();
  let notice=null,lastLoot=null;const policy=by('loot-gear-policy'),filter=by('loot-filter'),affix=by('loot-reforge-affix');
  const summary=root?.querySelector?.('summary'),craftBtn=by('loot-craft');
- let salvageAllBtn=null,upgradeEquippedBtn=null,fillEmptyBtn=null,alignSetBtn=null;
+ let salvageAllBtn=null,upgradeEquippedBtn=null,fillEmptyBtn=null,craftWeakestBtn=null,awakenAllBtn=null,alignSetBtn=null;
  if(typeof document.createElement==='function'&&craftBtn?.parentNode){
   fillEmptyBtn=document.createElement('button');fillEmptyBtn.type='button';fillEmptyBtn.id='g52-craft-missing';fillEmptyBtn.hidden=true;
   fillEmptyBtn.onclick=()=>send({loot:{craftMissing:true}});
+  craftWeakestBtn=document.createElement('button');craftWeakestBtn.type='button';craftWeakestBtn.id='g55-craft-weakest';craftWeakestBtn.hidden=true;
+  craftWeakestBtn.onclick=()=>send({loot:{craftWeakest:true}});
   upgradeEquippedBtn=document.createElement('button');upgradeEquippedBtn.type='button';upgradeEquippedBtn.id='g50-upgrade-equipped';upgradeEquippedBtn.hidden=true;
   upgradeEquippedBtn.onclick=()=>send({loot:{upgradeEquipped:true}});
+  awakenAllBtn=document.createElement('button');awakenAllBtn.type='button';awakenAllBtn.id='g55-awaken-all';awakenAllBtn.hidden=true;
+  awakenAllBtn.onclick=()=>send({loot:{awakenAll:true}});
   alignSetBtn=document.createElement('button');alignSetBtn.type='button';alignSetBtn.id='g54-align-set';alignSetBtn.hidden=true;
   alignSetBtn.onclick=()=>send({loot:{alignSet:true}});
   salvageAllBtn=document.createElement('button');salvageAllBtn.type='button';salvageAllBtn.id='g48-salvage-all';salvageAllBtn.hidden=true;
   salvageAllBtn.onclick=()=>send({loot:{salvageUnlocked:true}});
   craftBtn.parentNode.insertBefore(salvageAllBtn,craftBtn.nextSibling);
   craftBtn.parentNode.insertBefore(alignSetBtn,salvageAllBtn);
-  craftBtn.parentNode.insertBefore(upgradeEquippedBtn,alignSetBtn);
-  craftBtn.parentNode.insertBefore(fillEmptyBtn,upgradeEquippedBtn);
+  craftBtn.parentNode.insertBefore(awakenAllBtn,alignSetBtn);
+  craftBtn.parentNode.insertBefore(upgradeEquippedBtn,awakenAllBtn);
+  craftBtn.parentNode.insertBefore(craftWeakestBtn,upgradeEquippedBtn);
+  craftBtn.parentNode.insertBefore(fillEmptyBtn,craftWeakestBtn);
  }
  policy.onchange=()=>send({loot:{gearPolicy:policy.value}});
  function applyFilter(){for(const [id,row] of rows){const i=lastLoot?.items.find(x=>x.id===id);row.node.hidden=!!i&&!(filter.value==='all'||filter.value==='equipped'&&i.equipped||filter.value==='locked'&&i.locked||filter.value==='legendary'&&i.rarity>=4);}}
@@ -40,6 +46,7 @@ export function createLootView(document,send){
   const canCraft=x.materials>=x.craftCost;
   const emptySlots=x.slots.filter(sl=>sl.id===null).length;
   const upgradableEquipped=x.items.filter(i=>i.equipped&&i.canUpgrade).length;
+  const awakableEquipped=x.items.filter(i=>i.equipped&&i.canAwaken).length;
   const awakable=x.items.filter(i=>i.canAwaken).length;
   setSummary(canCraft||upgradableEquipped>0||awakable>0);
   text(by('loot-summary'),x.items.length+'/'+x.capacity+' items · '+x.materials+' materials · '+x.drops+' drops');
@@ -56,11 +63,23 @@ export function createLootView(document,send){
    fillEmptyBtn.dataset.affordable=String(canFill);
    text(fillEmptyBtn,'Fill '+emptySlots+' Empty Slots');
   }
+  if(craftWeakestBtn){
+   craftWeakestBtn.hidden=!expanded||emptySlots>0;
+   craftWeakestBtn.disabled=!interactive||!canCraft;
+   craftWeakestBtn.dataset.affordable=String(canCraft);
+   text(craftWeakestBtn,'Craft Weakest Slot ('+x.craftCost+'m)');
+  }
   if(upgradeEquippedBtn){
    upgradeEquippedBtn.hidden=!expanded;
    upgradeEquippedBtn.disabled=!interactive||upgradableEquipped===0;
    upgradeEquippedBtn.dataset.affordable=String(upgradableEquipped>0);
    text(upgradeEquippedBtn,upgradableEquipped>0?'Upgrade Equipped ('+upgradableEquipped+')':'Upgrade Equipped');
+  }
+  if(awakenAllBtn){
+   awakenAllBtn.hidden=!expanded||awakableEquipped===0;
+   awakenAllBtn.disabled=!interactive||awakableEquipped===0;
+   awakenAllBtn.dataset.affordable=String(awakableEquipped>0);
+   text(awakenAllBtn,'Awaken Equipped ('+awakableEquipped+' · '+(x.awakenCost??50)+'m)');
   }
   if(alignSetBtn){
    const favored=policyAffixes[x.gearPolicy]??null;

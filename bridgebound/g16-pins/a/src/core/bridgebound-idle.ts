@@ -1,4 +1,4 @@
-// G23–25/G49/G50/G53 opt-in incremental expedition. All currencies and choices are run-local.
+// G23–25/G49/G50/G53/G55 opt-in incremental expedition. All currencies and choices are run-local.
 import {saveRecord,saveInt,saveBool,saveEnum,saveRanks,ENDLESS_MAX_STAGE} from './bridgebound-checkpoint.ts';
 import {ExpeditionBounties,type BountyChoice,type BountyEvent} from './bridgebound-bounties.ts';
 import {IdleLoot,type LootCommand,type LootEvent} from './bridgebound-loot.ts';
@@ -57,12 +57,13 @@ export type IdleSkillId=keyof typeof IDLE_SKILLS;
 export type IdlePreset='manual'|'balanced'|'attack'|'survival';
 export type IdleSkillPolicy='manual'|'combat'|'survival'|'economy';
 const skillPolicies=['manual','combat','survival','economy'] as const;
-export type IdleInput=Readonly<{runId:string;adaptiveFarm?:boolean;bounty?:BountyChoice;farmStage?:number;skillPolicy?:IdleSkillPolicy;buy?:WorkshopId;spendAll?:boolean;spendSkills?:boolean;challengeBoss?:boolean;skill?:IdleSkillId;preset?:IdlePreset;push?:boolean;autoCast?:boolean;autoDraft?:boolean;loot?:LootCommand}>;
+export type IdleInput=Readonly<{runId:string;adaptiveFarm?:boolean;bounty?:BountyChoice;farmStage?:number;skillPolicy?:IdleSkillPolicy;buy?:WorkshopId;buyCount?:number;spendAll?:boolean;spendSkills?:boolean;challengeBoss?:boolean;skill?:IdleSkillId;preset?:IdlePreset;push?:boolean;autoCast?:boolean;autoDraft?:boolean;loot?:LootCommand}>;
 export type IdleEvent=LootEvent | BountyEvent
  | {kind:'idleAdaptive';state:'farming'|'retrying'|'cancelled';stage:number;until:number}
  | {kind:'idleLevelUp';level:number;maxHp:number;requestedHeal:number;actualHeal:number;skillPoints:number}
  | {kind:'idleGold';amount:number;balance:number;actorId:number}
  | {kind:'idleGilded';actorId:number;gold:number;materials:number}
+ | {kind:'idleBossCache';stage:number;materials:number}
  | {kind:'idleWorkshop';item:WorkshopId;rank:number;cost:number;balance:number}
  | {kind:'idleSkill';skill:IdleSkillId;rank:number;cost:number}
  | {kind:'idleStage';stage:number;cleared:number;boss:boolean;reward:number}
@@ -174,7 +175,10 @@ export class IdleProgression{
   if(typeof input.autoDraft==='boolean')this.autoDraft=input.autoDraft;
   if(input.preset==='manual'||Object.hasOwn(order,input.preset??''))this.preset=input.preset!;
   if(input.loot)this.loot?.command(input.loot,this.currentStage(),emit);
-  if(input.buy)this.buy(input.buy,emit);
+  if(input.buy){
+   const count=this.endless&&Number.isSafeInteger(input.buyCount)?Math.max(1,Math.min(10,input.buyCount!)):1;
+   for(let i=0;i<count;i++)if(!this.buy(input.buy,emit))break;
+  }
   if(this.endless&&input.spendAll)this.spendAll(emit);
   if(input.skill)this.learn(input.skill,points,emit);
   else if(this.endless&&input.spendSkills)this.spendSkills(points,emit);
@@ -209,6 +213,11 @@ export class IdleProgression{
   const cleared=this.stage,firstClear=cleared>this.cleared;this.cleared=Math.max(this.cleared,cleared);this.adaptiveFailures=0;
   if(this.endless&&firstClear)this.bounties.clear(cleared,emit,(g,m)=>this.bountyReward(g,m));const reward=cleared*3+(boss?25:0);
   this.gold=Math.min(1e9,this.gold+reward);if(boss)heal(Math.floor(this.maxHp()*.20));
+  if(this.endless&&boss){
+   const materials=cleared%10===0?10:5;
+   this.loot?.grantMaterials(materials);
+   emit({kind:'idleBossCache',stage:cleared,materials});
+  }
   if(this.stage<this.maxStage())this.stage++;this.progress=0;
   emit({kind:'idleStage',stage:this.stage,cleared,boss,reward});
  }
