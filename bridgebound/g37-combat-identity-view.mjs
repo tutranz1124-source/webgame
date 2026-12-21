@@ -357,6 +357,9 @@ export function createCombatIdentityMarkers(T,scene){
  const heroResonance=new T.Mesh(auraGeo,heroResonanceMat);heroResonance.name='g57-hero-resonance-halo';heroResonance.rotation.x=-Math.PI/2;heroResonance.visible=false;group.add(heroResonance);
  const echoRingMat=new T.MeshBasicMaterial({color:0xffd470,transparent:true,opacity:.35,depthWrite:false,side:T.DoubleSide});
  const echoRing=new T.Mesh(ring,echoRingMat);echoRing.name='g58-ascension-echo-ring';echoRing.rotation.x=Math.PI/2;echoRing.visible=false;group.add(echoRing);
+ // G59 pooled Hero Overdrive Crown Crest above the Knight during Fever or Set Overdrive.
+ const overdriveCrownMat=new T.MeshBasicMaterial({color:0xffe478,transparent:true,opacity:.78,depthWrite:false,side:T.DoubleSide});
+ const overdriveCrown=new T.Mesh(crest,overdriveCrownMat);overdriveCrown.name='g59-overdrive-crown';overdriveCrown.visible=false;group.add(overdriveCrown);
  const heroAuraMat=new T.MeshBasicMaterial({color:0xffb85c,transparent:true,opacity:.55,depthWrite:false,side:T.DoubleSide});
  const heroAura=new T.Mesh(auraGeo,heroAuraMat);heroAura.name='g48-hero-overdrive-aura';heroAura.rotation.x=-Math.PI/2;heroAura.visible=false;group.add(heroAura);
  // G55 pooled Hero Spirit Wings & Boss Phase Transition Shockwave.
@@ -555,6 +558,14 @@ export function createCombatIdentityMarkers(T,scene){
    echoRingMat.color.setHex(inFever?0xff8c42:hasOverdriveSet?0xf26bff:0xffd470);
    echoRingMat.opacity=inFever?.44:.26;
   }
+  overdriveCrown.visible=hasHeroPos&&(inFever||hasOverdriveSet);
+  if(overdriveCrown.visible){
+   const bob=.5+.5*Math.sin(tick*.16);
+   overdriveCrown.position.set(px,24.5+1.4*bob,pz);
+   overdriveCrown.scale.setScalar(2.8+.35*bob);
+   overdriveCrown.rotation.y=tick*.08;
+   overdriveCrownMat.color.setHex(inFever?0xff7b3d:0xf26bff);
+  }
   const showWings=hasHeroPos&&(inFever||hasOverdriveSet||!!s.legend);
   for(let i=0;i<heroWings.length;i++){
    const w=heroWings[i],side=i===0?-1:1;
@@ -668,5 +679,5 @@ export function createCombatIdentityMarkers(T,scene){
    bossHaloMat.opacity=activeBoss.exposed?.42:activeBoss.enraged?.36+.16*pulse:.18+.08*pulse;
   }
  }
- return {update,dispose(){scene.remove(group);auraMat.dispose();bossHaloMat.dispose();heroResonanceMat.dispose();echoRingMat.dispose();heroAuraMat.dispose();wingMat.dispose();bossPhaseRingMat.dispose();bladeOrbitMat.dispose();counterCrestMat.dispose();ultNovaPillarMat.dispose();ultNovaRingMat.dispose();gildedMat.dispose();gildedRingMat.dispose();coinShowerMat.dispose();breakPillarMat.dispose();breakRingMat.dispose();wispMat.dispose();wispHaloMat.dispose();wispBoltMat.dispose();bladeMat.dispose();for(const b of corpseBursts){b.coreMat.dispose();b.ringMat.dispose();}for(const a of chainArcs)a.mat.dispose();auraGeo.dispose();beamGeo.dispose();wispGeo.dispose();bladeGeo.dispose();arcGeo.dispose();wingGeo.dispose();for(const slot of beams){slot.beamMat.dispose();slot.haloMat.dispose();}for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
+ return {update,dispose(){scene.remove(group);auraMat.dispose();bossHaloMat.dispose();heroResonanceMat.dispose();echoRingMat.dispose();overdriveCrownMat.dispose();heroAuraMat.dispose();wingMat.dispose();bossPhaseRingMat.dispose();bladeOrbitMat.dispose();counterCrestMat.dispose();ultNovaPillarMat.dispose();ultNovaRingMat.dispose();gildedMat.dispose();gildedRingMat.dispose();coinShowerMat.dispose();breakPillarMat.dispose();breakRingMat.dispose();wispMat.dispose();wispHaloMat.dispose();wispBoltMat.dispose();bladeMat.dispose();for(const b of corpseBursts){b.coreMat.dispose();b.ringMat.dispose();}for(const a of chainArcs)a.mat.dispose();auraGeo.dispose();beamGeo.dispose();wispGeo.dispose();bladeGeo.dispose();arcGeo.dispose();wingGeo.dispose();for(const slot of beams){slot.beamMat.dispose();slot.haloMat.dispose();}for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
 }
