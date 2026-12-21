@@ -12,15 +12,23 @@ export function createIdleView(document,send){
  const farm=by('idle-farm-stage'),skillPolicy=by('idle-skill-policy'),adaptive=by('idle-adaptive-farm'),bounty=by('idle-bounty');
  adaptive.onchange=()=>send({adaptiveFarm:adaptive.checked});bounty.onchange=()=>send({bounty:bounty.value});let farmMax=0,bountyKeys='';
  farm.onchange=()=>send({farmStage:Number(farm.value)});skillPolicy.onchange=()=>send({skillPolicy:skillPolicy.value});
- let speedFarmBtn=null,bossMeltBtn=null;
+ let speedFarmBtn=null,bossMeltBtn=null,challengeBossBtn=null,spendAllBtn=null;
  if(typeof document.createElement==='function'&&farmControls?.insertBefore){
   const bar=document.createElement('div');bar.className='g46-presets';
   speedFarmBtn=document.createElement('button');speedFarmBtn.type='button';speedFarmBtn.id='g46-preset-farm';speedFarmBtn.textContent='Speed Farm';
   speedFarmBtn.onclick=()=>send({...IDLE_LOADOUT_PRESETS.speedFarm});
   bossMeltBtn=document.createElement('button');bossMeltBtn.type='button';bossMeltBtn.id='g46-preset-boss';bossMeltBtn.textContent='Boss Push';
   bossMeltBtn.onclick=()=>send({...IDLE_LOADOUT_PRESETS.bossMelt});
-  bar.append(speedFarmBtn,bossMeltBtn);
+  challengeBossBtn=document.createElement('button');challengeBossBtn.type='button';challengeBossBtn.id='g49-challenge-boss';challengeBossBtn.textContent='Rush Frontier / Boss';
+  challengeBossBtn.style.gridColumn='1 / -1';
+  challengeBossBtn.onclick=()=>send({challengeBoss:true});
+  bar.append(speedFarmBtn,bossMeltBtn,challengeBossBtn);
   farmControls.insertBefore(bar,farmControls.firstChild);
+ }
+ if(typeof document.createElement==='function'&&workshop?.append){
+  spendAllBtn=document.createElement('button');spendAllBtn.type='button';spendAllBtn.id='g49-spend-all';spendAllBtn.textContent='Smart Spend Gold';
+  spendAllBtn.onclick=()=>send({spendAll:true});
+  workshop.append(spendAllBtn);
  }
  function button(parent,collection,id,key){
   let b=collection.get(id);if(!b){b=document.createElement('button');b.type='button';b.dataset[key]=id;b.onclick=()=>send({[key]:id});parent.append(b);collection.set(id,b);}return b;
@@ -48,6 +56,12 @@ export function createIdleView(document,send){
     speedFarmBtn.dataset.active=String(!x.push&&x.skillPolicy==='economy');
     bossMeltBtn.dataset.active=String(x.push&&x.skillPolicy==='combat');
    }
+   if(challengeBossBtn){
+    const canRush=x.farmStage!=null||!x.push||x.retryTick>s.tick||x.adaptiveUntil>0;
+    challengeBossBtn.disabled=!interactive||!canRush;
+    challengeBossBtn.dataset.affordable=String(canRush);
+    set(challengeBossBtn,x.boss?'Challenge Stage '+x.stage+' Boss Now':'Rush Frontier Stage '+x.stage);
+   }
    set(by('idle-adaptive-status'),x.adaptiveUntil?('Adaptive recovery · Stage '+x.farmStage+' · retry in '+Math.max(0,Math.ceil((x.adaptiveUntil-s.tick)/60))+'s; requires 65% HP'):(x.adaptiveFarm?'Adaptive farming ready':'Manual recovery'));
    const b=x.bounties.options.find(o=>o.id===x.bounties.active);set(by('idle-bounty-status'),b?b.name+' · Tier '+(b.tier+1)+' · '+b.progress+'/'+b.goal+' · '+b.description:'Choose a contract; progress is retained when switching.');
   }
@@ -60,6 +74,12 @@ export function createIdleView(document,send){
    const b=button(workshop,shopButtons,item.id,'buy');b.disabled=!interactive||!item.available;
    b.dataset.affordable=String(!!item.available);if(item.available)shopReady++;
    set(b,item.name+' · R'+item.rank+' · '+item.effect+' · '+item.cost+' G');
+  }
+  if(spendAllBtn){
+   spendAllBtn.hidden=!x.endless;
+   spendAllBtn.disabled=!interactive||shopReady===0;
+   spendAllBtn.dataset.affordable=String(shopReady>0);
+   set(spendAllBtn,shopReady>0?'Smart Spend Gold ('+x.gold.toLocaleString()+' G)':'Smart Spend Gold');
   }
   set(workshopSummary,shopReady>0?'Gold Workshop · '+shopReady+' ready':'Gold Workshop');
   for(const item of x.skills){

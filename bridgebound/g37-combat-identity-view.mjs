@@ -20,16 +20,19 @@ function injectIdleStyles(document){
 #g47-streak-pill{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2;pointer-events:none;padding:5px 13px;border-radius:999px;background:#1a151ce6;border:1px solid #f0b254;color:#ffe4a3;font:800 12px system-ui;letter-spacing:.06em;box-shadow:0 4px 18px #0008}
 #g47-streak-pill[data-tier=rampage]{border-color:#ff7b47;color:#ffd2b3;box-shadow:0 0 18px #ff6b3d66}
 #g47-streak-pill[data-tier=unstoppable]{border-color:#e96bff;color:#ffd9ff;box-shadow:0 0 22px #d95eff88}
+#g47-streak-pill[data-tier=fever]{border-color:#ffdf73;background:#2b1628ee;color:#fff2b3;box-shadow:0 0 26px #ff963899}
 #g47-burst-flash{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity .12s ease}
 #g47-burst-flash[data-kind=ultimate]{opacity:.45;box-shadow:inset 0 0 90px #ffd86b88}
 #g47-burst-flash[data-kind=bossBreak]{opacity:.42;box-shadow:inset 0 0 90px #7ef5c988}
 #g47-burst-flash[data-kind=counter]{opacity:.34;box-shadow:inset 0 0 70px #ffe8a366}
+#g47-burst-flash[data-kind=fever]{opacity:.48;box-shadow:inset 0 0 110px #ff7e3d99}
 @media(prefers-reduced-motion:reduce){#g47-burst-flash{display:none!important}}
 #g46-build-analytics{margin:8px 0;padding:8px 10px;border:1px solid #485966;border-radius:8px;background:#111b24;display:grid;gap:5px;font-size:11px;color:#d8e3ec}
 #g46-build-analytics .g46-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 #g46-build-analytics strong{color:#84e8c4;font-size:12px}
-#g46-burst-bar{height:5px;border-radius:999px;background:#2e4150;overflow:hidden}
+#g46-burst-bar,#g49-fever-bar{height:5px;border-radius:999px;background:#2e4150;overflow:hidden}
 #g46-burst-fill{height:100%;width:0%;background:linear-gradient(90deg,#f5b95b,#ff6b57);transition:width .18s ease}
+#g49-fever-fill{height:100%;width:0%;background:linear-gradient(90deg,#ff9e42,#f26bff);transition:width .18s ease}
 #management-toggle[data-ready=true]{border-color:#e7bd7c!important;color:#f7d598!important;box-shadow:0 0 12px #e7bd7c44}
 #management-panel button[data-affordable=true]{border-color:#e7bd7c!important;box-shadow:inset 0 0 0 1px #e7bd7c44}
 .g46-presets{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}
@@ -60,7 +63,7 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
  const by=id=>document.getElementById(id),root=by('boss-hud'),summary=by('expedition-quick'),detail=by('progression-details'),toggle=by('progression-toggle'),shell=document.querySelector('main');
  const combatMode=by('combat-mode'),cast=by('quick-cast'),counter=by('counter-status');cast.onclick=()=>toggleCast();
  const progressionPanel=by('g21-panel'),managementPanel=by('management-panel'),managementToggle=by('management-toggle');
- let dpsNode=by('g45-dps'),toastNode=by('g45-loot-toast'),streakNode=by('g47-streak-pill'),flashNode=by('g47-burst-flash'),analytics=by('g46-build-analytics'),analyticsDps=null,analyticsStats=null,burstFill=null;
+ let dpsNode=by('g45-dps'),toastNode=by('g45-loot-toast'),streakNode=by('g47-streak-pill'),flashNode=by('g47-burst-flash'),analytics=by('g46-build-analytics'),analyticsDps=null,analyticsStats=null,burstFill=null,feverLabel=null,feverFill=null;
  if(typeof document.createElement==='function'){
   const resourceLine=summary?.querySelector?.('.resource-line');
   if(resourceLine&&!dpsNode){dpsNode=document.createElement('span');dpsNode.id='g45-dps';resourceLine.append(dpsNode);}
@@ -74,7 +77,11 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
    row.append(analyticsDps,analyticsStats);
    const bar=document.createElement('div');bar.id='g46-burst-bar';
    burstFill=document.createElement('div');burstFill.id='g46-burst-fill';bar.append(burstFill);
-   analytics.append(row,bar);
+   const feverRow=document.createElement('div');feverRow.className='g46-row';
+   feverLabel=document.createElement('span');feverRow.append(feverLabel);
+   const fBar=document.createElement('div');fBar.id='g49-fever-bar';
+   feverFill=document.createElement('div');feverFill.id='g49-fever-fill';fBar.append(feverFill);
+   analytics.append(row,bar,feverRow,fBar);
    const header=managementPanel.querySelector?.('.build-header');
    managementPanel.insertBefore(analytics,header?header.nextSibling:managementPanel.firstChild);
   }
@@ -107,6 +114,8 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   progressionPanel.dataset.objective=String(!!s.contentProgression?.objective);
   if(!expanded)text(toggle,s.expedition?.merchant?.inRange?'Merchant':'Run details');
   const metrics=readIdleTelemetry(s.runId,s.tick,s.kills);
+  const inFever=!!s.weaponChain?.fever||metrics.feverActive;
+  const feverSec=Math.max(0,Math.ceil(Math.max(s.weaponChain?.feverRemaining??0,metrics.feverRemaining)/60));
   if(dpsNode){
    text(dpsNode,metrics.dps>0?'DPS '+formatCompactNumber(metrics.dps)+'/s':'DPS —');
    dpsNode.title=metrics.dps>0?'Peak '+formatCompactNumber(metrics.peakHit)+' · Burst '+metrics.burstShare+'% · '+metrics.kpm.toFixed(1)+' kills/min':'Rolling 10s DPS';
@@ -116,8 +125,14 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
    text(analyticsStats,'Peak '+formatCompactNumber(metrics.peakHit)+' · Burst '+metrics.burstShare+'% · Best x'+metrics.bestStreak);
    burstFill.style.width=Math.max(0,Math.min(100,metrics.burstShare))+'%';
   }
+  if(feverLabel&&feverFill){
+   const pct=s.weaponChain?.fever?Math.min(100,Math.round(((s.weaponChain.feverRemaining??0)/720)*100)):metrics.feverPercent;
+   text(feverLabel,inFever?'FEVER RAMPAGE ACTIVE · '+feverSec+'s':'Fever Charge '+pct+'%');
+   feverFill.style.width=Math.max(0,Math.min(100,pct))+'%';
+  }
   if(flashNode){
    if(metrics.flash)flashNode.dataset.kind=metrics.flash;
+   else if(inFever)flashNode.dataset.kind='fever';
    else delete flashNode.dataset.kind;
   }
   text(by('hud-run-stats'),'XP '+s.xp+' · Defeated '+s.kills+' · '+Math.floor(s.tick/60)+'s'+(metrics.dps>0?' · DPS '+formatCompactNumber(metrics.dps)+'/s · Peak '+formatCompactNumber(metrics.peakHit):'')+(s.weaponChain?' · '+({Impact:'Impact — 3 attacks. Counters count twice.',Flurry:'Flurry — 4 attacks, under 2s apart. Switch targets freely.',Hunt:'Hunt — hit the same target twice.'}[s.weaponChain.style])+' Manual Brace primes a counter.':''));
@@ -140,16 +155,17 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   const c=s.timedCounter,remaining=c?.ready?Math.max(0,Math.ceil((c.until-s.tick)/6)/10):0;
   counter.dataset.state=c?.ready?'ready':c?.landed?'landed':c?.guarding?'guarding':'idle';
   const chain=s.weaponChain;
-  const surgeTag=chain?.surge>=2?' · SURGE x'+chain.surge:'';
+  const surgeTag=chain?.fever?' · FEVER':chain?.surge>=2?' · SURGE x'+chain.surge:'';
   const prompt=chain?(chain.bonus?chain.style+' +'+chain.bonus+surgeTag:chain.style+' '+chain.count+'/'+chain.goal+(chain.count?' · '+(Math.ceil((chain.until-s.tick)/6)/10).toFixed(1)+'s':'')+surgeTag):'Brace to counter';
   text(counter,c?.ready?'Counter ready · '+remaining.toFixed(1)+'s':c?.landed?'Counter landed':c?.guarding?'Brace active':prompt);
   const b=bossPresentation(s);root.hidden=!b;
   if(streakNode){
-   const showStreak=!b&&metrics.streak>=2&&!!metrics.streakLabel;
+   const showFever=!b&&inFever;
+   const showStreak=!b&&(showFever||(metrics.streak>=2&&!!metrics.streakLabel));
    streakNode.hidden=!showStreak;
    if(showStreak){
-    streakNode.dataset.tier=metrics.streak>=10?'unstoppable':metrics.streak>=5?'rampage':'double';
-    text(streakNode,metrics.streakLabel);
+    streakNode.dataset.tier=showFever?'fever':metrics.streak>=10?'unstoppable':metrics.streak>=5?'rampage':'double';
+    text(streakNode,showFever?('FEVER RAMPAGE · '+feverSec+'s'+(metrics.streak>=2?' · x'+metrics.streak:'')):metrics.streakLabel);
    }
   }
   if(!b)return;
@@ -165,10 +181,21 @@ export function createCombatIdentityMarkers(T,scene){
  const group=new T.Group();group.name='G37 pooled identity badges';scene.add(group);
  const cone=new T.ConeGeometry(1,1,4),box=new T.BoxGeometry(1,1,1),orb=new T.OctahedronGeometry(1),ring=new T.TorusGeometry(1,.14,8,24),crest=new T.CylinderGeometry(.55,1,1,5);
  const auraGeo=new T.RingGeometry(.76,1,36),beamGeo=new T.CylinderGeometry(1.1,2.4,48,12,1,true);
+ const wispGeo=new T.OctahedronGeometry(1.5,0),bladeGeo=new T.ConeGeometry(1.1,6.2,4);
  const auraMat=new T.MeshBasicMaterial({color:0xf2db91,transparent:true,opacity:.68,depthWrite:false,side:T.DoubleSide});
  const bossAura=new T.Mesh(auraGeo,auraMat);bossAura.name='g44-boss-aura';bossAura.rotation.x=-Math.PI/2;bossAura.visible=false;group.add(bossAura);
  const heroAuraMat=new T.MeshBasicMaterial({color:0xffb85c,transparent:true,opacity:.55,depthWrite:false,side:T.DoubleSide});
  const heroAura=new T.Mesh(auraGeo,heroAuraMat);heroAura.name='g48-hero-overdrive-aura';heroAura.rotation.x=-Math.PI/2;heroAura.visible=false;group.add(heroAura);
+ // G49 pooled Spirit Relics: Ember Wisp + up to 3 Orbital Blades around Knight.
+ const wispMat=new T.MeshStandardMaterial({color:0xffdfa0,emissive:new T.Color(0xff9438),emissiveIntensity:1.15,roughness:.25});
+ const wispHaloMat=new T.MeshBasicMaterial({color:0xffb85c,transparent:true,opacity:.5,depthWrite:false,side:T.DoubleSide});
+ const wisp=new T.Mesh(wispGeo,wispMat);wisp.name='g49-spirit-wisp';wisp.visible=false;
+ const wispHalo=new T.Mesh(auraGeo,wispHaloMat);wispHalo.rotation.x=-Math.PI/2;wispHalo.visible=false;
+ group.add(wisp,wispHalo);
+ const bladeMat=new T.MeshStandardMaterial({color:0xb8ecff,emissive:new T.Color(0x62d6ff),emissiveIntensity:.95,roughness:.22,metalness:.65});
+ const orbitalBlades=Array.from({length:3},(_,idx)=>{
+  const m=new T.Mesh(bladeGeo,bladeMat);m.name='g49-orbital-blade-'+idx;m.visible=false;group.add(m);return m;
+ });
  const beams=Array.from({length:2},(_,idx)=>{
   const beamMat=new T.MeshBasicMaterial({color:0xffc857,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide});
   const haloMat=new T.MeshBasicMaterial({color:0xffc857,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide});
@@ -211,14 +238,45 @@ export function createCombatIdentityMarkers(T,scene){
    slot.haloMat.color.setHex(slot.color);slot.haloMat.opacity=Math.min(.82,life);
   }
   const metrics=readIdleTelemetry(s.runId,tick,s.kills);
-  const overdriveLevel=Math.max(s.weaponChain?.surge??0,metrics.streak>=10?3:metrics.streak>=5?2:0);
+  const inFever=!!s.weaponChain?.fever||metrics.feverActive;
+  const overdriveLevel=inFever?3:Math.max(s.weaponChain?.surge??0,metrics.streak>=10?3:metrics.streak>=5?2:0);
   heroAura.visible=overdriveLevel>=2&&!!s.player?.position;
   if(heroAura.visible){
    const pulse=.5+.5*Math.sin(tick*.18);
    heroAura.position.set(s.player.position.x,.34,s.player.position.y);
-   heroAura.scale.setScalar(14+overdriveLevel*2.2+2.5*pulse);
-   heroAuraMat.color.setHex(overdriveLevel>=3?0xf06bff:0xffb24c);
-   heroAuraMat.opacity=.44+.26*pulse;
+   heroAura.scale.setScalar(14+overdriveLevel*2.4+2.8*pulse);
+   heroAuraMat.color.setHex(inFever?0xff7b3d:overdriveLevel>=3?0xf06bff:0xffb24c);
+   heroAuraMat.opacity=.46+.28*pulse;
+  }
+  // Spirit Relics: Ember Wisp + Orbital Blades scaling with stage, evolution, sets & Fever.
+  const px=s.player?.position?.x,pz=s.player?.position?.y;
+  const stage=s.idle?.stage??1,lvl=s.idle?.level??1;
+  const hasSet=!!s.idle?.loot?.sets?.some(q=>q.active);
+  const hasOverdriveSet=!!s.idle?.loot?.sets?.some(q=>q.overdrive);
+  const hasEvo=!!s.contentProgression?.evolution;
+  const showWisp=Number.isFinite(px)&&Number.isFinite(pz)&&(stage>=2||lvl>=2||inFever);
+  wisp.visible=wispHalo.visible=showWisp;
+  if(showWisp){
+   const wAngle=tick*(inFever?.11:.055),wRad=14.5,wx=px+Math.cos(wAngle)*wRad,wz=pz+Math.sin(wAngle)*wRad,wy=16+2.2*Math.sin(tick*.12);
+   wisp.position.set(wx,wy,wz);wisp.rotation.set(tick*.05,tick*.09,0);
+   wisp.scale.setScalar(inFever?1.35:1);
+   wispMat.emissive.setHex(inFever?0xff5533:s.weaponId==='dualBlades'?0x58d4ff:s.weaponId==='claws'?0xd85cff:0xff9438);
+   wispMat.emissiveIntensity=inFever?1.8:1.1+.35*Math.sin(tick*.14);
+   wispHalo.position.set(wx,.38,wz);wispHalo.scale.setScalar(inFever?4.6:3.2);
+   wispHaloMat.color.setHex(wispMat.emissive.getHex());
+  }
+  const bladeCount=Number.isFinite(px)&&Number.isFinite(pz)?(inFever||stage>=15||hasOverdriveSet||overdriveLevel>=3?3:stage>=5||hasEvo||hasSet?2:0):0;
+  const bladeColor=inFever?0xff8c42:s.weaponId==='dualBlades'?0x73e4ff:s.weaponId==='claws'?0xe66bff:0xffcf6b;
+  bladeMat.color.setHex(bladeColor);bladeMat.emissive.setHex(bladeColor);
+  bladeMat.emissiveIntensity=inFever?1.65:.95;
+  const spinSpeed=inFever?.16:overdriveLevel>=2?.11:.07;
+  for(let i=0;i<orbitalBlades.length;i++){
+   const blade=orbitalBlades[i];
+   blade.visible=i<bladeCount;
+   if(!blade.visible)continue;
+   const a=tick*spinSpeed+(i*Math.PI*2)/Math.max(1,bladeCount),rad=inFever?21:18;
+   blade.position.set(px+Math.cos(a)*rad,9.5+1.4*Math.sin(tick*.15+i),pz+Math.sin(a)*rad);
+   blade.rotation.set(Math.PI/2,0,-a);
   }
   const actors=s.creatures.filter(a=>a.state==='active'&&(a.g21Variant||s.bossMechanics?.some(b=>b.actorId===a.id)));
   let activeBoss=null,bossActor=null;
@@ -241,5 +299,5 @@ export function createCombatIdentityMarkers(T,scene){
    auraMat.opacity=activeBoss.exposed?.82:activeBoss.enraged?.58+.25*pulse:.48+.15*pulse;
   }
  }
- return {update,dispose(){scene.remove(group);auraMat.dispose();heroAuraMat.dispose();auraGeo.dispose();beamGeo.dispose();for(const slot of beams){slot.beamMat.dispose();slot.haloMat.dispose();}for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
+ return {update,dispose(){scene.remove(group);auraMat.dispose();heroAuraMat.dispose();wispMat.dispose();wispHaloMat.dispose();bladeMat.dispose();auraGeo.dispose();beamGeo.dispose();wispGeo.dispose();bladeGeo.dispose();for(const slot of beams){slot.beamMat.dispose();slot.haloMat.dispose();}for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
 }

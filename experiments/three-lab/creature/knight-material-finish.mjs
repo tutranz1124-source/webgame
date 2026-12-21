@@ -9,7 +9,7 @@ export function resolveKnightMaterialFinish(name,source={}) {
   const sourceRoughness=clamp(finite(source.roughness,.58),0,1);
   let family=null;
 
-  if(/\b(metal|iron|steel|armor|armour|plate|blade|shield|bronze|brass|silver|gold|chain|gauntlet|pauldron|cuirass|helm|greave|vambrace|visor|crest|gorget|tasset|sabaton|rivet|pommel|guard|fuller|buckler|hilt)\b/.test(label)) family="metal";
+  if(/\b(metal|iron|steel|armor|armour|plate|blade|shield|bronze|brass|silver|gold|chain|gauntlet|pauldron|pauldrons|cuirass|helm|greave|greaves|vambrace|vambraces|bracer|visor|crest|gorget|tasset|sabaton|rivet|pommel|guard|fuller|buckler|hilt)\b/.test(label)) family="metal";
   else if(/\b(leather|hide|strap|belt)\b/.test(label)) family="leather";
   else if(/\b(cloth|fabric|linen|cape|tunic|hood)\b/.test(label)) family="cloth";
   else if(/\b(skin|flesh|face|body)\b/.test(label)) family="skin";
