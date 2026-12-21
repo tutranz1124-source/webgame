@@ -352,7 +352,7 @@ export function createCombatIdentityMarkers(T,scene){
  // G56 pooled Boss outer shock-halo ring for Phase 2/3 & Enrage telegraphing.
  const bossHaloMat=new T.MeshBasicMaterial({color:0xff6a3d,transparent:true,opacity:.32,depthWrite:false,side:T.DoubleSide});
  const bossHalo=new T.Mesh(auraGeo,bossHaloMat);bossHalo.name='g56-boss-outer-halo';bossHalo.rotation.x=-Math.PI/2;bossHalo.visible=false;group.add(bossHalo);
- // G57–G81 pooled Hero Resonance/Echo/Sanctum/Citadel/Forge/Relic/Crown/Legend/Epic/Mythic/Surge/Frontier/Affix/Overdrive/Paragon/Zenith/Aegis/Sovereign/Chrono/Astral/Apex/Celestial Halos & Fever Beacon.
+ // G57–G82 pooled Hero Resonance/Echo/Sanctum/Citadel/Forge/Relic/Crown/Legend/Epic/Mythic/Surge/Frontier/Affix/Overdrive/Paragon/Zenith/Aegis/Sovereign/Chrono/Astral/Apex/Celestial/Empyrean Halos & Fever Beacon.
  const heroResonanceMat=new T.MeshBasicMaterial({color:0x7ee6c4,transparent:true,opacity:.28,depthWrite:false,side:T.DoubleSide});
  const heroResonance=new T.Mesh(auraGeo,heroResonanceMat);heroResonance.name='g57-hero-resonance-halo';heroResonance.rotation.x=-Math.PI/2;heroResonance.visible=false;group.add(heroResonance);
  const echoRingMat=new T.MeshBasicMaterial({color:0xffd470,transparent:true,opacity:.35,depthWrite:false,side:T.DoubleSide});
@@ -397,6 +397,8 @@ export function createCombatIdentityMarkers(T,scene){
  const apexHalo=new T.Mesh(auraGeo,apexHaloMat);apexHalo.name='g80-apex-halo';apexHalo.rotation.x=-Math.PI/2;apexHalo.visible=false;group.add(apexHalo);
  const celestialHaloMat=new T.MeshBasicMaterial({color:0x7ef5c9,transparent:true,opacity:.3,depthWrite:false,side:T.DoubleSide});
  const celestialHalo=new T.Mesh(ring,celestialHaloMat);celestialHalo.name='g81-celestial-halo';celestialHalo.rotation.x=Math.PI/2;celestialHalo.visible=false;group.add(celestialHalo);
+ const empyreanHaloMat=new T.MeshBasicMaterial({color:0xff9c42,transparent:true,opacity:.32,depthWrite:false,side:T.DoubleSide});
+ const empyreanHalo=new T.Mesh(auraGeo,empyreanHaloMat);empyreanHalo.name='g82-empyrean-halo';empyreanHalo.rotation.x=-Math.PI/2;empyreanHalo.visible=false;group.add(empyreanHalo);
  const feverBeaconMat=new T.MeshBasicMaterial({color:0xff9c42,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide});
  const feverBeacon=new T.Mesh(beamGeo,feverBeaconMat);feverBeacon.name='g64-fever-beacon';feverBeacon.visible=false;group.add(feverBeacon);
  // G59/G60 pooled Hero Overdrive Crown Crest & Vanguard Aura Ring around the Knight.
@@ -789,6 +791,15 @@ export function createCombatIdentityMarkers(T,scene){
    celestialHaloMat.color.setHex(inFever?0xff7b3d:0x7ef5c9);
    celestialHaloMat.opacity=inFever?.48:.32;
   }
+  empyreanHalo.visible=hasHeroPos&&(stage>=120||hasOverdriveSet||inFever);
+  if(empyreanHalo.visible){
+   const pulse=.5+.5*Math.sin(tick*.19);
+   empyreanHalo.position.set(px,40.8+1.3*pulse,pz);
+   empyreanHalo.scale.setScalar(4.0+.7*pulse);
+   empyreanHalo.rotation.z=tick*.14;
+   empyreanHaloMat.color.setHex(inFever?0xff7b3d:0xff9c42);
+   empyreanHaloMat.opacity=inFever?.5:.34;
+  }
   vanguardRing.visible=hasHeroPos&&(hasSet||hasEvo||inFever);
   if(vanguardRing.visible){
    const pulse=.5+.5*Math.sin(tick*.1);
@@ -910,5 +921,5 @@ export function createCombatIdentityMarkers(T,scene){
    bossHaloMat.opacity=activeBoss.exposed?.42:activeBoss.enraged?.36+.16*pulse:.18+.08*pulse;
   }
  }
- return {update,dispose(){scene.remove(group);auraMat.dispose();bossHaloMat.dispose();heroResonanceMat.dispose();echoRingMat.dispose();sanctumRingMat.dispose();citadelRingMat.dispose();forgeRingMat.dispose();relicHaloMat.dispose();crownHaloMat.dispose();legendHaloMat.dispose();epicAuraMat.dispose();mythicHaloMat.dispose();surgeHaloMat.dispose();frontierHaloMat.dispose();affixHaloMat.dispose();overdriveHaloMat.dispose();paragonHaloMat.dispose();zenithHaloMat.dispose();aegisHaloMat.dispose();sovereignHaloMat.dispose();chronoHaloMat.dispose();astralHaloMat.dispose();apexHaloMat.dispose();celestialHaloMat.dispose();feverBeaconMat.dispose();overdriveCrownMat.dispose();vanguardRingMat.dispose();heroAuraMat.dispose();wingMat.dispose();bossPhaseRingMat.dispose();bladeOrbitMat.dispose();counterCrestMat.dispose();ultNovaPillarMat.dispose();ultNovaRingMat.dispose();gildedMat.dispose();gildedRingMat.dispose();coinShowerMat.dispose();breakPillarMat.dispose();breakRingMat.dispose();wispMat.dispose();wispHaloMat.dispose();wispBoltMat.dispose();bladeMat.dispose();for(const b of corpseBursts){b.coreMat.dispose();b.ringMat.dispose();}for(const a of chainArcs)a.mat.dispose();auraGeo.dispose();beamGeo.dispose();wispGeo.dispose();bladeGeo.dispose();arcGeo.dispose();wingGeo.dispose();for(const slot of beams){slot.beamMat.dispose();slot.haloMat.dispose();}for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
+ return {update,dispose(){scene.remove(group);auraMat.dispose();bossHaloMat.dispose();heroResonanceMat.dispose();echoRingMat.dispose();sanctumRingMat.dispose();citadelRingMat.dispose();forgeRingMat.dispose();relicHaloMat.dispose();crownHaloMat.dispose();legendHaloMat.dispose();epicAuraMat.dispose();mythicHaloMat.dispose();surgeHaloMat.dispose();frontierHaloMat.dispose();affixHaloMat.dispose();overdriveHaloMat.dispose();paragonHaloMat.dispose();zenithHaloMat.dispose();aegisHaloMat.dispose();sovereignHaloMat.dispose();chronoHaloMat.dispose();astralHaloMat.dispose();apexHaloMat.dispose();celestialHaloMat.dispose();empyreanHaloMat.dispose();feverBeaconMat.dispose();overdriveCrownMat.dispose();vanguardRingMat.dispose();heroAuraMat.dispose();wingMat.dispose();bossPhaseRingMat.dispose();bladeOrbitMat.dispose();counterCrestMat.dispose();ultNovaPillarMat.dispose();ultNovaRingMat.dispose();gildedMat.dispose();gildedRingMat.dispose();coinShowerMat.dispose();breakPillarMat.dispose();breakRingMat.dispose();wispMat.dispose();wispHaloMat.dispose();wispBoltMat.dispose();bladeMat.dispose();for(const b of corpseBursts){b.coreMat.dispose();b.ringMat.dispose();}for(const a of chainArcs)a.mat.dispose();auraGeo.dispose();beamGeo.dispose();wispGeo.dispose();bladeGeo.dispose();arcGeo.dispose();wingGeo.dispose();for(const slot of beams){slot.beamMat.dispose();slot.haloMat.dispose();}for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
 }
