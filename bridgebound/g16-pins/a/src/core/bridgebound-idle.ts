@@ -1,4 +1,4 @@
-// G23–25/G49 opt-in incremental expedition. All currencies and choices are run-local.
+// G23–25/G49/G50 opt-in incremental expedition. All currencies and choices are run-local.
 import {saveRecord,saveInt,saveBool,saveEnum,saveRanks,ENDLESS_MAX_STAGE} from './bridgebound-checkpoint.ts';
 import {ExpeditionBounties,type BountyChoice,type BountyEvent} from './bridgebound-bounties.ts';
 import {IdleLoot,type LootCommand,type LootEvent} from './bridgebound-loot.ts';
@@ -62,6 +62,7 @@ export type IdleEvent=LootEvent | BountyEvent
  | {kind:'idleAdaptive';state:'farming'|'retrying'|'cancelled';stage:number;until:number}
  | {kind:'idleLevelUp';level:number;maxHp:number;requestedHeal:number;actualHeal:number;skillPoints:number}
  | {kind:'idleGold';amount:number;balance:number;actorId:number}
+ | {kind:'idleGilded';actorId:number;gold:number;materials:number}
  | {kind:'idleWorkshop';item:WorkshopId;rank:number;cost:number;balance:number}
  | {kind:'idleSkill';skill:IdleSkillId;rank:number;cost:number}
  | {kind:'idleStage';stage:number;cleared:number;boss:boolean;reward:number}
@@ -177,8 +178,10 @@ export class IdleProgression{
   if(next)this.learn(next,points,emit);
  }
  onKill(tick:number,actorId:number,actorStage:number,boss:boolean,xp:number,heal:(n:number)=>number,emit:(e:IdleEvent)=>void){
-  const base=(boss?24:6)+Math.min(30,actorStage*2),amount=Math.floor(base*(100+5*this.rank('gold')+this.stat('gold')+5*this.camp.goldRank+(this.loot?.stat('gold')??0))/100);
+  const gilded=this.endless&&!boss&&actorId%10===0;
+  const base=(boss?24:6)+Math.min(30,actorStage*2),amount=Math.floor(base*(gilded?3:1)*(100+5*this.rank('gold')+this.stat('gold')+5*this.camp.goldRank+(this.loot?.stat('gold')??0))/100);
   this.gold=Math.min(1e9,this.gold+amount);emit({kind:'idleGold',amount,balance:this.gold,actorId});
+  if(gilded){const materials=3;this.loot?.grantMaterials(materials);emit({kind:'idleGilded',actorId,gold:amount,materials});}
   this.loot?.onKill(actorId,actorStage,boss,emit);
   if(this.endless)this.bounties.kill(actorStage,boss,emit,(g,m)=>this.bountyReward(g,m));
   this.xp=xp;const next=idleLevel(xp).level;

@@ -7,11 +7,14 @@ export function createLootView(document,send){
  const by=id=>document.getElementById(id),root=by('loot-panel'),list=by('loot-items'),craft=by('loot-craft-slot'),equip=by('loot-auto-equip'),salvage=by('loot-auto-salvage'),rows=new Map();
  let notice=null,lastLoot=null;const policy=by('loot-gear-policy'),filter=by('loot-filter'),affix=by('loot-reforge-affix');
  const summary=root?.querySelector?.('summary'),craftBtn=by('loot-craft');
- let salvageAllBtn=null;
+ let salvageAllBtn=null,upgradeEquippedBtn=null;
  if(typeof document.createElement==='function'&&craftBtn?.parentNode){
+  upgradeEquippedBtn=document.createElement('button');upgradeEquippedBtn.type='button';upgradeEquippedBtn.id='g50-upgrade-equipped';upgradeEquippedBtn.hidden=true;
+  upgradeEquippedBtn.onclick=()=>send({loot:{upgradeEquipped:true}});
   salvageAllBtn=document.createElement('button');salvageAllBtn.type='button';salvageAllBtn.id='g48-salvage-all';salvageAllBtn.hidden=true;
   salvageAllBtn.onclick=()=>send({loot:{salvageUnlocked:true}});
   craftBtn.parentNode.insertBefore(salvageAllBtn,craftBtn.nextSibling);
+  craftBtn.parentNode.insertBefore(upgradeEquippedBtn,salvageAllBtn);
  }
  policy.onchange=()=>send({loot:{gearPolicy:policy.value}});
  function applyFilter(){for(const [id,row] of rows){const i=lastLoot?.items.find(x=>x.id===id);row.node.hidden=!!i&&!(filter.value==='all'||filter.value==='equipped'&&i.equipped||filter.value==='locked'&&i.locked||filter.value==='legendary'&&i.rarity>=4);}}
@@ -28,12 +31,19 @@ export function createLootView(document,send){
    text(by('loot-sets'),x.sets.map(q=>q.name+' '+q.pieces+'/'+(q.active?(q.overdriveRequired??5):q.required)+(q.overdrive?' OVERDRIVE +'+q.value+' '+q.stat:q.active?' ACTIVE +'+q.value+' '+q.stat:'')).join(' · '));
   }
   const canCraft=x.materials>=x.craftCost;
-  setSummary(canCraft);
+  const upgradableEquipped=x.items.filter(i=>i.equipped&&i.canUpgrade).length;
+  setSummary(canCraft||upgradableEquipped>0);
   text(by('loot-summary'),x.items.length+'/'+x.capacity+' items · '+x.materials+' materials · '+x.drops+' drops');
   text(by('loot-notice'),notice&&notice.runId===s.runId&&s.tick<=notice.until?notice.text:'');
   equip.checked=x.autoEquip;salvage.checked=x.autoSalvage;equip.disabled=salvage.disabled=craft.disabled=!interactive;
   craftBtn.disabled=!interactive||!canCraft;craftBtn.dataset.affordable=String(canCraft);
   text(craftBtn,'Craft · '+x.craftCost+' materials');
+  if(upgradeEquippedBtn){
+   upgradeEquippedBtn.hidden=!expanded;
+   upgradeEquippedBtn.disabled=!interactive||upgradableEquipped===0;
+   upgradeEquippedBtn.dataset.affordable=String(upgradableEquipped>0);
+   text(upgradeEquippedBtn,upgradableEquipped>0?'Upgrade Equipped ('+upgradableEquipped+')':'Upgrade Equipped');
+  }
   if(salvageAllBtn){
    const salvageable=x.items.filter(i=>!i.equipped&&!i.locked).length;
    salvageAllBtn.hidden=!expanded;
@@ -60,7 +70,7 @@ export function createLootView(document,send){
   }
   applyFilter();
  }
- function setSummary(canCraft){text(summary,canCraft?'Equipment & Crafting · Craft ready':'Equipment & Crafting');}
+ function setSummary(ready){text(summary,ready?'Equipment & Crafting · Upgrades ready':'Equipment & Crafting');}
  function consume(s,events){if(!s?.idle?.loot)return;for(const e of events)if(e.kind==='lootInventoryFull')notice={runId:s.runId,until:s.tick+240,text:'Inventory full — all remaining items protected'};else if(e.kind==='lootReforged')notice={runId:s.runId,until:s.tick+240,text:'AFFIX REFORGED'};else if(e.kind==='lootDropped'||e.kind==='lootCrafted')notice={runId:s.runId,until:s.tick+240,text:(e.kind==='lootDropped'?'LOOT: ':'CRAFTED: ')+(rarityNames[e.item.rarity]??'Common')+' '+e.item.slot};}
  return {update,consume,reset(){notice=null;lastLoot=null;filter.value='all';root.hidden=true;for(const row of rows.values())row.node.remove();rows.clear();}};
 }

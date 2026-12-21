@@ -1,4 +1,4 @@
-// G26/G36/G48: deterministic run-local gear, crafting, 5-piece Overdrive sets and batch salvage. No storage or UI dependencies.
+// G26/G36/G48/G50: deterministic run-local gear, crafting, 5-piece Overdrive sets, batch salvage and batch upgrade. No storage or UI dependencies.
 import {saveRecord,saveInt,saveBool,saveEnum,ENDLESS_MAX_STAGE} from './bridgebound-checkpoint.ts';
 export const LOOT_SLOTS=['weapon','head','body','hands','feet','ring','amulet'] as const;
 export type LootSlot=typeof LOOT_SLOTS[number];
@@ -16,7 +16,7 @@ const gearPolicies=['balanced','assault','bulwark','fortune'] as const;
 export const LOOT_SETS={assault:{name:'Warborn',affixes:['fierce','arcane'],stat:'attack',value:12},bulwark:{name:'Iron Sentinel',affixes:['stout','resolute','restoring'],stat:'armor',value:5},fortune:{name:'Golden Covenant',affixes:['prosperous'],stat:'gold',value:20}} as const;
 const setIds=Object.keys(LOOT_SETS) as (keyof typeof LOOT_SETS)[];
 export const REFORGE_COST=35;
-export type LootCommand=Readonly<{lock?:number;gearPolicy?:GearPolicy;reforge?:Readonly<{id:number;affix:LootAffix}>;salvageUnlocked?:boolean;equip?:number;salvage?:number;upgrade?:number;craft?:LootSlot;autoEquip?:boolean;autoSalvage?:boolean}>;
+export type LootCommand=Readonly<{lock?:number;gearPolicy?:GearPolicy;reforge?:Readonly<{id:number;affix:LootAffix}>;salvageUnlocked?:boolean;upgradeEquipped?:boolean;equip?:number;salvage?:number;upgrade?:number;craft?:LootSlot;autoEquip?:boolean;autoSalvage?:boolean}>;
 export type LootEvent=
  | {kind:'lootDropped';item:LootItem}
  | {kind:'lootEquipped';itemId:number;slot:LootSlot}
@@ -71,6 +71,11 @@ export class IdleLoot{
   this.items=this.items.filter(x=>x.id!==id);const amount=lootSalvageValue(i);
   this.materials=Math.min(LOOT_CONFIG.materialCap,this.materials+amount);emit({kind:'lootSalvaged',itemId:id,materials:amount});return true;
  }
+ private upgradeOne(id:number,emit:(e:LootEvent)=>void){
+  const i=this.items.find(x=>x.id===id);if(!i||i.rank>=LOOT_CONFIG.rankCap||this.materials<lootUpgradeCost(i))return false;
+  const cost=lootUpgradeCost(i),item=Object.freeze({...i,rank:i.rank+1});this.materials-=cost;this.items=this.items.map(x=>x.id===i.id?item:x);
+  emit({kind:'lootUpgraded',itemId:i.id,rank:item.rank,cost});return true;
+ }
  private makeRoom(emit:(e:LootEvent)=>void){
   if(this.items.length<LOOT_CONFIG.inventoryCap)return true;
   const worst=this.items.filter(i=>this.equipped[i.slot]!==i.id&&!this.locked.has(i.id)).sort((a,b)=>this.score(a)-this.score(b)||a.id-b.id)[0];
@@ -99,6 +104,15 @@ export class IdleLoot{
    for(const item of [...this.items])if(this.equipped[item.slot]!==item.id&&!this.locked.has(item.id))this.salvage(item.id,emit);
    return;
   }
+  if(this.expanded&&c.upgradeEquipped){
+   let done=0;
+   while(done<35){
+    const next=LOOT_SLOTS.map(slot=>this.equippedItem(slot)).filter((i):i is LootItem=>!!i&&i.rank<LOOT_CONFIG.rankCap&&this.materials>=lootUpgradeCost(i)).sort((a,b)=>a.rank-b.rank||b.rarity-a.rarity||LOOT_SLOTS.indexOf(a.slot)-LOOT_SLOTS.indexOf(b.slot))[0];
+    if(!next||!this.upgradeOne(next.id,emit))break;
+    done++;
+   }
+   return;
+  }
   if(this.expanded&&c.lock!==undefined){
    if(this.items.some(i=>i.id===c.lock)){const id=c.lock,locked=!this.locked.has(id);if(locked)this.locked.add(id);else this.locked.delete(id);emit({kind:'lootLocked',itemId:id,locked});}return;
   }
@@ -110,11 +124,8 @@ export class IdleLoot{
   }
   if(c.equip!==undefined)this.equip(c.equip,emit);
   else if(c.salvage!==undefined)this.salvage(c.salvage,emit);
-  else if(c.upgrade!==undefined){
-   const i=this.items.find(x=>x.id===c.upgrade);if(!i||i.rank>=LOOT_CONFIG.rankCap||this.materials<lootUpgradeCost(i))return;
-   const cost=lootUpgradeCost(i),item=Object.freeze({...i,rank:i.rank+1});this.materials-=cost;this.items=this.items.map(x=>x.id===i.id?item:x);
-   emit({kind:'lootUpgraded',itemId:i.id,rank:item.rank,cost});
-  }else if(c.craft&&LOOT_SLOTS.includes(c.craft)&&this.materials>=LOOT_CONFIG.craftCost&&this.makeRoom(emit)){
+  else if(c.upgrade!==undefined)this.upgradeOne(c.upgrade,emit);
+  else if(c.craft&&LOOT_SLOTS.includes(c.craft)&&this.materials>=LOOT_CONFIG.craftCost&&this.makeRoom(emit)){
    this.materials-=LOOT_CONFIG.craftCost;
    const item=Object.freeze({id:this.nextId++,slot:c.craft,stage,rarity:stage>=20?3:stage>=10?2:1,rank:0});
    emit({kind:'lootCrafted',item,cost:LOOT_CONFIG.craftCost});this.insert(item,emit);

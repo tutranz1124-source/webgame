@@ -154,7 +154,7 @@ export function createCombatAudio({feelFirst=false,sampleBank=null,createContext
      wasFever=feverNow;
      for(const e of fresh){
        if(e.kind==='bossExposed')cues.push('bossBreak');
-       else if((e.kind==='lootDropped'||e.kind==='lootCrafted')&&e.item?.rarity>=3)cues.push('lootChime');
+       else if(e.kind==='idleGilded'||((e.kind==='lootDropped'||e.kind==='lootCrafted')&&e.item?.rarity>=3))cues.push('lootChime');
        else if(e.kind==='idleStage')cues.push('stageClear');
      }
    }

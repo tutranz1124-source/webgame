@@ -94,6 +94,7 @@ export function createIdleView(document,send){
   if(!s.idle)return;
   for(const e of events){
    let text=null;
+   if(e.kind==='idleGilded')text='GILDED JACKPOT · +'+e.gold+' Gold · +'+e.materials+' Materials';
    if(e.kind==='idleLevelUp')text='LEVEL UP '+e.level+' · +5 Max HP · +'+e.actualHeal+' HP restored';
    if(e.kind==='idleStage')text='STAGE '+e.cleared+' CLEARED · +'+e.reward+' Gold'+(e.boss?' · Boss defeated':'');
    if(e.kind==='bountyCompleted')text='CONTRACT COMPLETE · +'+e.gold+' Gold · +'+e.materials+' Materials';
