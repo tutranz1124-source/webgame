@@ -1,4 +1,4 @@
-// G23–25/G49/G50 opt-in incremental expedition. All currencies and choices are run-local.
+// G23–25/G49/G50/G53 opt-in incremental expedition. All currencies and choices are run-local.
 import {saveRecord,saveInt,saveBool,saveEnum,saveRanks,ENDLESS_MAX_STAGE} from './bridgebound-checkpoint.ts';
 import {ExpeditionBounties,type BountyChoice,type BountyEvent} from './bridgebound-bounties.ts';
 import {IdleLoot,type LootCommand,type LootEvent} from './bridgebound-loot.ts';
@@ -57,7 +57,7 @@ export type IdleSkillId=keyof typeof IDLE_SKILLS;
 export type IdlePreset='manual'|'balanced'|'attack'|'survival';
 export type IdleSkillPolicy='manual'|'combat'|'survival'|'economy';
 const skillPolicies=['manual','combat','survival','economy'] as const;
-export type IdleInput=Readonly<{runId:string;adaptiveFarm?:boolean;bounty?:BountyChoice;farmStage?:number;skillPolicy?:IdleSkillPolicy;buy?:WorkshopId;spendAll?:boolean;challengeBoss?:boolean;skill?:IdleSkillId;preset?:IdlePreset;push?:boolean;autoCast?:boolean;autoDraft?:boolean;loot?:LootCommand}>;
+export type IdleInput=Readonly<{runId:string;adaptiveFarm?:boolean;bounty?:BountyChoice;farmStage?:number;skillPolicy?:IdleSkillPolicy;buy?:WorkshopId;spendAll?:boolean;spendSkills?:boolean;challengeBoss?:boolean;skill?:IdleSkillId;preset?:IdlePreset;push?:boolean;autoCast?:boolean;autoDraft?:boolean;loot?:LootCommand}>;
 export type IdleEvent=LootEvent | BountyEvent
  | {kind:'idleAdaptive';state:'farming'|'retrying'|'cancelled';stage:number;until:number}
  | {kind:'idleLevelUp';level:number;maxHp:number;requestedHeal:number;actualHeal:number;skillPoints:number}
@@ -140,6 +140,20 @@ export class IdleProgression{
   }
   return bought;
  }
+ spendSkills(points:number,emit:(e:IdleEvent)=>void){
+  const policy=this.skillPolicy==='manual'?'combat':this.skillPolicy;
+  const branches=policy==='combat'?['Combat','Weapon','Economy','Survival','Defense','Utility']:policy==='survival'?['Survival','Defense','Combat','Weapon','Utility','Economy']:['Economy','Utility','Combat','Weapon','Survival','Defense'];
+  let remaining=points,learned=0;
+  while(remaining>0&&learned<20){
+   const eligible=skillIds.filter(id=>this.skillAvailable(id,remaining));
+   const next=eligible.sort((a,b)=>branches.indexOf(IDLE_SKILLS[a].branch)-branches.indexOf(IDLE_SKILLS[b].branch)||Number(this.skillRank(a)>0)-Number(this.skillRank(b)>0)||IDLE_SKILLS[b].level-IDLE_SKILLS[a].level||this.skillRank(a)-this.skillRank(b))[0];
+   if(!next)break;
+   const cost=this.skillCost(next);
+   if(!this.learn(next,remaining,emit))break;
+   remaining-=cost;learned++;
+  }
+  return learned;
+ }
  command(input:IdleInput,points:number,emit:(e:IdleEvent)=>void){
   const prior=this.farmStage,priorPush=this.push,priorPolicy=this.skillPolicy;
   if(this.endless){
@@ -163,6 +177,7 @@ export class IdleProgression{
   if(input.buy)this.buy(input.buy,emit);
   if(this.endless&&input.spendAll)this.spendAll(emit);
   if(input.skill)this.learn(input.skill,points,emit);
+  else if(this.endless&&input.spendSkills)this.spendSkills(points,emit);
  }
  private learn(id:IdleSkillId,points:number,emit:(e:IdleEvent)=>void){
   if(!Object.hasOwn(IDLE_SKILLS,id)||!this.skillAvailable(id,points))return false;

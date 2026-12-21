@@ -28,15 +28,17 @@ function injectIdleStyles(document){
   '#g47-burst-flash[data-kind=counter]{opacity:.34;box-shadow:inset 0 0 70px #ffe8a366}'+
   '#g47-burst-flash[data-kind=fever]{opacity:.48;box-shadow:inset 0 0 110px #ff7e3d99}'+
   '@media(prefers-reduced-motion:reduce){#g47-burst-flash{display:none!important}}'+
-  '#g51-auto-ult{flex-shrink:0;white-space:nowrap;font-size:11px;font-weight:700;margin:0;padding:5px 7px;min-height:30px;border:1px solid #8a6ca8;background:#362848;color:#f4dfff;border-radius:5px}'+
+  '#g51-auto-ult,#g53-hud-rush{flex-shrink:0;white-space:nowrap;font-size:11px;font-weight:700;margin:0;padding:5px 7px;min-height:30px;border-radius:5px}'+
+  '#g51-auto-ult{border:1px solid #8a6ca8;background:#362848;color:#f4dfff}'+
   '#g51-auto-ult[aria-pressed=false]{border-color:#5a6975;background:#202b35;color:#aebdc7}'+
+  '#g53-hud-rush{border:1px solid #e7bd7c;background:#402d1d;color:#ffe6ad;box-shadow:0 0 10px #e7bd7c44}'+
   '#ultimate-panel[data-draft-ready=true]{border:1px solid #f0c36d!important;border-radius:8px;padding:4px!important;box-shadow:0 0 18px #f0c36d44}'+
   '#g46-build-analytics{margin:8px 0;padding:8px 10px;border:1px solid #485966;border-radius:8px;background:#111b24;display:grid;gap:5px;font-size:11px;color:#d8e3ec}'+
   '#g46-build-analytics .g46-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}'+
   '#g46-build-analytics strong{color:#84e8c4;font-size:12px}'+
   '#g51-synergy-line{color:#e7c88a;font-size:10px;font-weight:600}'+
-  '#g51-quick-actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin-top:2px}'+
-  '#g51-quick-actions button{min-height:32px!important;padding:4px 5px;font-size:10px;font-weight:700;border-radius:6px;background:#223240;border:1px solid #5c7282;color:#eef4f8}'+
+  '#g51-quick-actions{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:2px}'+
+  '#g51-quick-actions button{min-height:32px!important;padding:4px 6px;font-size:10px;font-weight:700;border-radius:6px;background:#223240;border:1px solid #5c7282;color:#eef4f8}'+
   '#g51-quick-actions button[data-active=true]{border-color:#81d1ad!important;background:#1d3933;color:#aef7d5}'+
   '#g46-burst-bar,#g49-fever-bar{height:5px;border-radius:999px;background:#2e4150;overflow:hidden}'+
   '#g46-burst-fill{height:100%;width:0%;background:linear-gradient(90deg,#f5b95b,#ff6b57);transition:width .18s ease}'+
@@ -49,7 +51,7 @@ function injectIdleStyles(document){
   '#g46-offline-banner{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:10px;background:#16222ef5;border:1px solid #e7bd7c;color:#f5efe0;font:600 12px system-ui;box-shadow:0 10px 32px #000b}'+
   '#g46-offline-banner button{margin:0;padding:5px 10px;min-height:30px;background:#d8ad72;color:#121820;border:0;border-radius:6px;font-weight:700;cursor:pointer}'+
   '@media(min-width:1024px){main[data-identity=true] #management-panel{top:64px;bottom:14px;right:14px;left:auto;transform:none;width:min(410px,34vw);max-height:none;border-color:#697c88;box-shadow:-8px 0 36px #000a}main[data-identity=true][data-management-open=true] .tray{right:calc(min(410px,34vw) + 24px)}}'+
-  '@media(max-width:780px),(max-height:500px){#g45-dps,#g47-streak-pill{display:none}#g51-auto-ult{font-size:10px;padding:4px}}';
+  '@media(max-width:780px),(max-height:500px){#g45-dps,#g47-streak-pill{display:none}#g51-auto-ult,#g53-hud-rush{font-size:10px;padding:4px}}';
  document.head.append(style);
 }
 export function bossPresentation(s){
@@ -68,9 +70,9 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
  const combatMode=by('combat-mode'),cast=by('quick-cast'),counter=by('counter-status');cast.onclick=()=>toggleCast();
  const progressionPanel=by('g21-panel'),managementPanel=by('management-panel'),managementToggle=by('management-toggle');
  const ultimatePanel=by('ultimate-panel'),ultimateUse=by('ultimate-use');
- let dpsNode=by('g45-dps'),toastNode=by('g45-loot-toast'),streakNode=by('g47-streak-pill'),flashNode=by('g47-burst-flash'),analytics=by('g46-build-analytics'),autoUltBtn=by('g51-auto-ult');
- let analyticsDps=null,analyticsStats=null,burstFill=null,feverLabel=null,feverFill=null,synergyLine=null,quickSpendBtn=null,quickGearBtn=null,autoGearBtn=null;
- let autoUlt=true,autoGear=false,lastAutoUltTick=-100,lastAutoGearTick=-100,gildedKills=0;
+ let dpsNode=by('g45-dps'),toastNode=by('g45-loot-toast'),streakNode=by('g47-streak-pill'),flashNode=by('g47-burst-flash'),analytics=by('g46-build-analytics'),autoUltBtn=by('g51-auto-ult'),hudRushBtn=by('g53-hud-rush');
+ let analyticsDps=null,analyticsStats=null,burstFill=null,feverLabel=null,feverFill=null,synergyLine=null,quickSpendBtn=null,quickSkillBtn=null,quickGearBtn=null,autoGearBtn=null;
+ let autoUlt=true,autoGear=false,lastAutoUltTick=-100,lastAutoGearTick=-100,gildedKills=0,hudActive=false;
  if(typeof document.createElement==='function'){
   const resourceLine=summary?.querySelector?.('.resource-line');
   if(resourceLine&&!dpsNode){dpsNode=document.createElement('span');dpsNode.id='g45-dps';resourceLine.append(dpsNode);}
@@ -80,6 +82,12 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
    autoUltBtn.textContent='Auto Ult';
    autoUltBtn.onclick=()=>{autoUlt=!autoUlt;autoUltBtn.setAttribute('aria-pressed',String(autoUlt));text(autoUltBtn,autoUlt?'Auto Ult':'Hold Ult');};
    combatMode.append(autoUltBtn);
+  }
+  if(combatMode?.append&&!hudRushBtn){
+   hudRushBtn=document.createElement('button');hudRushBtn.type='button';hudRushBtn.id='g53-hud-rush';hudRushBtn.hidden=true;
+   hudRushBtn.textContent='Rush Boss';hudRushBtn.title='Return immediately to frontier stage / Boss Gate';
+   hudRushBtn.onclick=()=>{const b=by('g49-challenge-boss');if(b&&!b.disabled)b.click();};
+   combatMode.append(hudRushBtn);
   }
   if(shell?.append&&!toastNode){toastNode=document.createElement('div');toastNode.id='g45-loot-toast';toastNode.hidden=true;shell.append(toastNode);}
   if(shell?.append&&!streakNode){streakNode=document.createElement('div');streakNode.id='g47-streak-pill';streakNode.hidden=true;shell.append(streakNode);}
@@ -97,15 +105,17 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
    const fBar=document.createElement('div');fBar.id='g49-fever-bar';
    feverFill=document.createElement('div');feverFill.id='g49-fever-fill';fBar.append(feverFill);
    const qa=document.createElement('div');qa.id='g51-quick-actions';
-   quickSpendBtn=document.createElement('button');quickSpendBtn.type='button';quickSpendBtn.textContent='Spend Gold';
+   quickSpendBtn=document.createElement('button');quickSpendBtn.type='button';quickSpendBtn.textContent='Spend Gold (G)';
    quickSpendBtn.onclick=()=>{const b=by('g49-spend-all');if(b&&!b.disabled)b.click();};
-   quickGearBtn=document.createElement('button');quickGearBtn.type='button';quickGearBtn.textContent='Upgrade Gear';
+   quickSkillBtn=document.createElement('button');quickSkillBtn.type='button';quickSkillBtn.textContent='Spend SP (S)';
+   quickSkillBtn.onclick=()=>{const b=by('g53-spend-skills');if(b&&!b.disabled)b.click();};
+   quickGearBtn=document.createElement('button');quickGearBtn.type='button';quickGearBtn.textContent='Gear+ (U)';
    quickGearBtn.onclick=()=>{const b=by('g50-upgrade-equipped');if(b&&!b.disabled)b.click();};
    autoGearBtn=document.createElement('button');autoGearBtn.type='button';autoGearBtn.id='g52-auto-gear';autoGearBtn.textContent='Auto Gear: OFF';
    autoGearBtn.dataset.active='false';
-   autoGearBtn.title='Automatically upgrade equipped gear when excess materials (>20) are banked';
+   autoGearBtn.title='Automatically upgrade equipped gear when excess materials (>32) are banked';
    autoGearBtn.onclick=()=>{autoGear=!autoGear;autoGearBtn.dataset.active=String(autoGear);text(autoGearBtn,autoGear?'Auto Gear: ON':'Auto Gear: OFF');};
-   qa.append(quickSpendBtn,quickGearBtn,autoGearBtn);
+   qa.append(quickSpendBtn,quickSkillBtn,quickGearBtn,autoGearBtn);
    analytics.append(row,bar,feverRow,fBar,qa);
    const header=managementPanel.querySelector?.('.build-header');
    managementPanel.insertBefore(analytics,header?header.nextSibling:managementPanel.firstChild);
@@ -116,9 +126,24 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
  managementToggle.onclick=()=>{if(!management)setExpanded(false);setManagement(!management);};by('management-close').onclick=()=>setManagement(false);
  function setExpanded(value){expanded=value;detail.hidden=!value;shell.dataset.progressionExpanded=String(value);toggle.setAttribute('aria-expanded',String(value));text(toggle,value?'Close run':'Run details');}
  toggle.onclick=()=>{if(!expanded)setManagement(false);setExpanded(!expanded);};
+ // G53 desktop keyboard shortcuts for fast Idle RPG management: B (Build), G (Gold), U (Gear+), S (SP).
+ const docWin=document.defaultView;
+ if(typeof docWin?.addEventListener==='function'&&!document._g53HotkeysBound){
+  document._g53HotkeysBound=true;
+  docWin.addEventListener('keydown',e=>{
+   if(!hudActive||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+   if(['INPUT','SELECT','TEXTAREA'].includes(e.target?.tagName))return;
+   const k=e.key?.toLowerCase?.();
+   if(k==='b'){e.preventDefault();managementToggle.onclick?.();}
+   else if(k==='g'){const b=by('g49-spend-all');if(b&&!b.disabled){e.preventDefault();b.click();}}
+   else if(k==='u'){const b=by('g50-upgrade-equipped');if(b&&!b.disabled){e.preventDefault();b.click();}}
+   else if(k==='s'&&!managementToggle.hidden){const b=by('g53-spend-skills');if(b&&!b.disabled&&management){e.preventDefault();b.click();}}
+  });
+ }
  function update(s){
-  const enabled=!!s?.idle?.endless&&s.status==='running';shell.dataset.identity=String(enabled);summary.hidden=!enabled;combatMode.hidden=!enabled;toggle.hidden=!enabled;managementToggle.hidden=!enabled;managementPanel.hidden=enabled&&!management;
-  if(!enabled){detail.hidden=false;root.hidden=true;if(toastNode)toastNode.hidden=true;if(streakNode)streakNode.hidden=true;if(flashNode)delete flashNode.dataset.kind;return;}
+  const enabled=!!s?.idle?.endless&&s.status==='running';hudActive=enabled&&!s.paused;
+  shell.dataset.identity=String(enabled);summary.hidden=!enabled;combatMode.hidden=!enabled;toggle.hidden=!enabled;managementToggle.hidden=!enabled;managementPanel.hidden=enabled&&!management;
+  if(!enabled){detail.hidden=false;root.hidden=true;if(toastNode)toastNode.hidden=true;if(streakNode)streakNode.hidden=true;if(hudRushBtn)hudRushBtn.hidden=true;if(flashNode)delete flashNode.dataset.kind;return;}
   if(s.runId!==seenRun){
    seenRun=s.runId;seenLoot=new Set((s.idle.loot?.items??[]).map(i=>i.id));seenGilded=new Set();toastUntil=-1;lastAutoUltTick=-100;lastAutoGearTick=-100;gildedKills=0;
   }else{
@@ -158,7 +183,7 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
     lastAutoUltTick=s.tick;ultimateUse.click();
    }
   }
-  // G52 Opt-in Auto Gear+: automatically upgrades equipped gear when excess materials (> craftCost) are banked.
+  // G52 Opt-in Auto Gear+: automatically upgrades equipped gear when excess materials (> craftCost + 12) are banked.
   const upgradableEquipped=x.loot?x.loot.items.filter(i=>i.equipped&&i.canUpgrade).length:0;
   if(autoGear&&!s.paused&&upgradableEquipped>0&&(x.loot?.materials??0)>=((x.loot?.craftCost??20)+12)&&s.tick-lastAutoGearTick>=90){
    const upBtn=by('g50-upgrade-equipped');
@@ -166,12 +191,17 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   }
   if(ultimatePanel?.dataset)ultimatePanel.dataset.draftReady=String(!!s.legendOffer?.length);
   if(autoUltBtn)autoUltBtn.disabled=!!s.paused;
+  if(hudRushBtn){
+   const canRush=x.farmStage!=null||!x.push||x.retryTick>s.tick||x.adaptiveUntil>0;
+   hudRushBtn.hidden=!canRush;hudRushBtn.disabled=!!s.paused;
+   text(hudRushBtn,x.boss?'Boss S'+x.stage:'Push S'+x.stage);
+  }
   if(dpsNode){
    text(dpsNode,metrics.dps>0?'DPS '+formatCompactNumber(metrics.dps)+'/s':'DPS —');
-   dpsNode.title=metrics.dps>0?'Peak '+formatCompactNumber(metrics.peakHit)+' · Burst '+metrics.burstShare+'% · '+metrics.kpm.toFixed(1)+' kills/min':'Rolling 10s DPS';
+   dpsNode.title=metrics.dps>0?'Peak '+formatCompactNumber(metrics.peakHit)+' · Burst '+metrics.burstShare+'% · '+formatCompactNumber(metrics.gpm)+' G/m · '+metrics.kpm.toFixed(1)+' kills/min':'Rolling 10s DPS';
   }
   if(analyticsDps&&analyticsStats&&burstFill){
-   text(analyticsDps,metrics.dps>0?'Live DPS '+formatCompactNumber(metrics.dps)+'/s':'Live DPS —');
+   text(analyticsDps,metrics.dps>0?'DPS '+formatCompactNumber(metrics.dps)+'/s'+(metrics.gpm>0?' · '+formatCompactNumber(metrics.gpm)+' G/m':''):'Live DPS —');
    text(analyticsStats,'Peak '+formatCompactNumber(metrics.peakHit)+' · Burst '+metrics.burstShare+'% · Best x'+metrics.bestStreak);
    burstFill.style.width=Math.max(0,Math.min(100,metrics.burstShare))+'%';
   }
@@ -191,15 +221,21 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
    text(synergyLine,parts.join(' · ')||'Stage '+x.stage+' Vanguard');
   }
   const shopReady=(x.workshop??[]).filter(w=>w.available).length;
+  const skillsReady=(x.skills??[]).filter(sk=>sk.available).length;
   if(quickSpendBtn){
    quickSpendBtn.disabled=!!s.paused||shopReady===0;
    quickSpendBtn.dataset.affordable=String(shopReady>0);
-   text(quickSpendBtn,shopReady>0?'Spend Gold ('+shopReady+')':'Spend Gold');
+   text(quickSpendBtn,shopReady>0?'Spend Gold ('+shopReady+') [G]':'Spend Gold [G]');
+  }
+  if(quickSkillBtn){
+   quickSkillBtn.disabled=!!s.paused||skillsReady===0;
+   quickSkillBtn.dataset.affordable=String(skillsReady>0);
+   text(quickSkillBtn,skillsReady>0?'Spend SP ('+x.availablePoints+') [S]':'Spend SP [S]');
   }
   if(quickGearBtn){
    quickGearBtn.disabled=!!s.paused||upgradableEquipped===0;
    quickGearBtn.dataset.affordable=String(upgradableEquipped>0);
-   text(quickGearBtn,upgradableEquipped>0?'Gear+ ('+upgradableEquipped+')':'Gear+');
+   text(quickGearBtn,upgradableEquipped>0?'Gear+ ('+upgradableEquipped+') [U]':'Gear+ [U]');
   }
   if(autoGearBtn)autoGearBtn.disabled=!!s.paused;
   if(flashNode){
@@ -247,7 +283,7 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   text(by('boss-poise-label'),b.dodgeGain?'DODGE +'+b.dodgeGain:b.exposed?'EXPOSED':b.pending?'BREAK READY':b.poise+'/'+b.threshold);
   text(by('boss-instruction'),b.instruction);
  }
- return {update,reset(){setExpanded(false);setManagement(false);seenRun=null;seenLoot.clear();seenGilded.clear();toastUntil=-1;lastAutoUltTick=-100;lastAutoGearTick=-100;gildedKills=0;if(toastNode)toastNode.hidden=true;if(streakNode)streakNode.hidden=true;if(flashNode)delete flashNode.dataset.kind;root.hidden=summary.hidden=combatMode.hidden=true;detail.hidden=false;managementPanel.hidden=false;}};
+ return {update,reset(){hudActive=false;setExpanded(false);setManagement(false);seenRun=null;seenLoot.clear();seenGilded.clear();toastUntil=-1;lastAutoUltTick=-100;lastAutoGearTick=-100;gildedKills=0;if(toastNode)toastNode.hidden=true;if(streakNode)streakNode.hidden=true;if(hudRushBtn)hudRushBtn.hidden=true;if(flashNode)delete flashNode.dataset.kind;root.hidden=summary.hidden=combatMode.hidden=true;detail.hidden=false;managementPanel.hidden=false;}};
 }
 export function createCombatIdentityMarkers(T,scene){
  const group=new T.Group();group.name='G37 pooled identity badges';scene.add(group);
@@ -258,12 +294,22 @@ export function createCombatIdentityMarkers(T,scene){
  const bossAura=new T.Mesh(auraGeo,auraMat);bossAura.name='g44-boss-aura';bossAura.rotation.x=-Math.PI/2;bossAura.visible=false;group.add(bossAura);
  const heroAuraMat=new T.MeshBasicMaterial({color:0xffb85c,transparent:true,opacity:.55,depthWrite:false,side:T.DoubleSide});
  const heroAura=new T.Mesh(auraGeo,heroAuraMat);heroAura.name='g48-hero-overdrive-aura';heroAura.rotation.x=-Math.PI/2;heroAura.visible=false;group.add(heroAura);
- // G50 pooled Gilded Crawler crown + golden ring indicator.
+ // G50/G53 pooled Gilded Crawler crown, ring & 8-shard Golden Coin Shower burst.
  const gildedMat=new T.MeshStandardMaterial({color:0xffe46b,emissive:new T.Color(0xffb822),emissiveIntensity:1.3,roughness:.2,metalness:.8});
  const gildedRingMat=new T.MeshBasicMaterial({color:0xffd84d,transparent:true,opacity:.75,depthWrite:false,side:T.DoubleSide});
  const gildedCrown=new T.Mesh(orb,gildedMat);gildedCrown.name='g50-gilded-crown';gildedCrown.visible=false;
  const gildedRing=new T.Mesh(auraGeo,gildedRingMat);gildedRing.rotation.x=-Math.PI/2;gildedRing.visible=false;
  group.add(gildedCrown,gildedRing);
+ const coinShowerMat=new T.MeshBasicMaterial({color:0xffe066,transparent:true,opacity:0,depthWrite:false});
+ const coinShards=Array.from({length:8},(_,idx)=>{
+  const m=new T.Mesh(orb,coinShowerMat);m.name='g53-coin-shard-'+idx;m.visible=false;group.add(m);return m;
+ });
+ // G53 pooled Boss Break emerald pillar + shockwave ring.
+ const breakPillarMat=new T.MeshBasicMaterial({color:0x7ef5c9,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide});
+ const breakRingMat=new T.MeshBasicMaterial({color:0x7ef5c9,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide});
+ const breakPillar=new T.Mesh(beamGeo,breakPillarMat);breakPillar.name='g53-boss-break-pillar';breakPillar.visible=false;
+ const breakRing=new T.Mesh(auraGeo,breakRingMat);breakRing.rotation.x=-Math.PI/2;breakRing.visible=false;
+ group.add(breakPillar,breakRing);
  // G49/G51 pooled Spirit Relics: Ember Wisp + attack bolt + up to 3 Orbital Blades around Knight.
  const wispMat=new T.MeshStandardMaterial({color:0xffdfa0,emissive:new T.Color(0xff9438),emissiveIntensity:1.15,roughness:.25});
  const wispHaloMat=new T.MeshBasicMaterial({color:0xffb85c,transparent:true,opacity:.5,depthWrite:false,side:T.DoubleSide});
@@ -360,6 +406,29 @@ export function createCombatIdentityMarkers(T,scene){
    gildedRing.position.set(gildedActor.position.x,.38,gildedActor.position.y);
    gildedRing.scale.setScalar((gildedActor.radius??10)+7+2*pulse);
   }
+  // G53 3D Golden Coin Shower fountain on Gilded Crawler defeat.
+  const gb=effects.gildedBurst;
+  coinShowerMat.opacity=gb?Math.max(0,1-(tick-gb.tick)/36):0;
+  for(let i=0;i<coinShards.length;i++){
+   const shard=coinShards[i];
+   shard.visible=!!gb;
+   if(!gb)continue;
+   const u=Math.max(0,Math.min(1,(tick-gb.tick)/36)),ang=(i*Math.PI*2)/coinShards.length+u*.8,rad=u*(24+(i%3)*7);
+   const y=Math.max(1.2,4+36*u*(1-u)*(1+(i%2)*.25));
+   shard.position.set(gb.x+Math.cos(ang)*rad,y,gb.z+Math.sin(ang)*rad);
+   shard.rotation.set(tick*.2+i,tick*.3+i,0);
+   shard.scale.setScalar(1.9*(1-u*.4));
+  }
+  // G53 3D Boss Break emerald pillar & shock ring.
+  const bb=effects.bossBreak;
+  breakPillar.visible=breakRing.visible=!!bb;
+  if(bb){
+   const u=Math.max(0,Math.min(1,(tick-bb.tick)/30));
+   breakPillar.position.set(bb.x,24,bb.z);breakPillar.scale.set(2.4+2.2*u,1.2,2.4+2.2*u);
+   breakPillarMat.opacity=(1-u)*.62;
+   breakRing.position.set(bb.x,.6,bb.z);breakRing.scale.setScalar(16+44*u);
+   breakRingMat.opacity=(1-u)*(1-u)*.88;
+  }
   // Spirit Relics: Ember Wisp + firing bolt + Orbital Blades.
   const px=s.player?.position?.x,pz=s.player?.position?.y;
   const stage=s.idle?.stage??1,lvl=s.idle?.level??1;
@@ -446,5 +515,5 @@ export function createCombatIdentityMarkers(T,scene){
    auraMat.opacity=activeBoss.exposed?.82:activeBoss.enraged?.58+.25*pulse:.48+.15*pulse;
   }
  }
- return {update,dispose(){scene.remove(group);auraMat.dispose();heroAuraMat.dispose();gildedMat.dispose();gildedRingMat.dispose();wispMat.dispose();wispHaloMat.dispose();wispBoltMat.dispose();bladeMat.dispose();for(const b of corpseBursts){b.coreMat.dispose();b.ringMat.dispose();}for(const a of chainArcs)a.mat.dispose();auraGeo.dispose();beamGeo.dispose();wispGeo.dispose();bladeGeo.dispose();arcGeo.dispose();for(const slot of beams){slot.beamMat.dispose();slot.haloMat.dispose();}for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
+ return {update,dispose(){scene.remove(group);auraMat.dispose();heroAuraMat.dispose();gildedMat.dispose();gildedRingMat.dispose();coinShowerMat.dispose();breakPillarMat.dispose();breakRingMat.dispose();wispMat.dispose();wispHaloMat.dispose();wispBoltMat.dispose();bladeMat.dispose();for(const b of corpseBursts){b.coreMat.dispose();b.ringMat.dispose();}for(const a of chainArcs)a.mat.dispose();auraGeo.dispose();beamGeo.dispose();wispGeo.dispose();bladeGeo.dispose();arcGeo.dispose();for(const slot of beams){slot.beamMat.dispose();slot.haloMat.dispose();}for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
 }

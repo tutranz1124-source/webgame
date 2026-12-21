@@ -1,4 +1,4 @@
-// G22/G44 optional expedition layer. Deterministic, bounded, no UI or storage authority.
+// G22/G44/G53 optional expedition layer. Deterministic, bounded, no UI or storage authority.
 import {saveRecord,saveInt,saveRanks} from './bridgebound-checkpoint.ts';
 import type {Vec,BattlefieldBounds} from './feasibility.ts';
 type Point=Readonly<Vec>;
@@ -15,7 +15,8 @@ export const G22_STOCK=Object.freeze({
  haste:{name:'Swift Boots',cost:5,description:'Dash cooldown reduced by 30 ticks per rank.'},
  art:{name:'Art Focus',cost:7,description:'+3 Weapon Art first-contact damage per rank.'},
  tonic:{name:'Aegis Tonic',cost:5,description:'Restore up to 28 HP immediately.'},
- oil:{name:'Tempered Oil',cost:8,description:'+2 first-contact and +3 Weapon Art damage per rank.'}
+ oil:{name:'Tempered Oil',cost:8,description:'+2 first-contact and +3 Weapon Art damage per rank.'},
+ elixir:{name:'Titan Elixir',cost:9,description:'Restore 24 HP and gain +2 first-contact damage & +2 Brace mitigation per rank.'}
 } as const);
 export type G22StockId=keyof typeof G22_STOCK;
 export type G22Modifier='frenzied'|'armored'|'champion';
@@ -30,7 +31,7 @@ export type G22Event=
  | {kind:'g22VentEnded';id:number;hit:boolean};
 type Merchant=Readonly<{sequence:number;position:Point;expiresTick:number;options:readonly G22StockId[]}>;
 type Vent=Readonly<{id:number;position:Point;releaseTick:number;radius:number}>;
-const merchantTicks=[1800,6600,13200,21000,27600] as const;
+const merchantTicks=[1800,6600,13200,21000,27600,34800,42000,49200,56400,63600] as const;
 const stock=Object.keys(G22_STOCK) as G22StockId[];
 const dist=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const mod=(n:number,m:number)=>((n%m)+m)%m;
@@ -53,7 +54,7 @@ export class G22Expedition{
  private championKills=0;
  constructor(seed:number){this.seed=seed;}
  private owned(id:G22StockId){return this.ranks[id]??0;}
- rank(id:G22StockId){return this.owned(id)+(id==='edge'||id==='art'?this.owned('oil'):0);}
+ rank(id:G22StockId){return this.owned(id)+(id==='edge'||id==='art'?this.owned('oil'):0)+(id==='edge'||id==='ward'?this.owned('elixir'):0);}
  onKill(actorId:number,elite:boolean,champion:boolean,emit:(e:G22Event)=>void){
   const amount=champion?5:elite?3:1;this.coins=Math.min(999,this.coins+amount);
   if(champion)this.championKills++;
@@ -68,6 +69,7 @@ export class G22Expedition{
   emit({kind:'g22Purchase',sequence:m.sequence,item:command.id,cost:item.cost,balance:this.coins,rank:rank+1});
   if(command.id==='mend')heal(18);
   if(command.id==='tonic')heal(28);
+  if(command.id==='elixir')heal(24);
   return true;
  }
  advance(tick:number,p:Point,bounds:BattlefieldBounds,playerRadius:number,emit:(e:G22Event)=>void,hit:(v:Vent)=>boolean,progressTick=tick){

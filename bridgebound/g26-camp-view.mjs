@@ -1,6 +1,7 @@
 import {createCampProfile} from './g26-camp-profile.mjs';
 import {CAMP_PERKS,CAMP_RANK_CAP,campPerkCost} from './g16-pins/a/src/core/bridgebound-camp.ts';
 const text=(n,v)=>{if(n&&n.textContent!==v)n.textContent=v;};
+function rankTitle(ascensions){return ascensions>=10?'Sovereign':ascensions>=5?'Warlord':ascensions>=1?'Vanguard':'Initiate';}
 export function createCampView(document,storage,ascend){
  const profile=createCampProfile(storage),by=id=>document.getElementById(id),buttons=new Map();
  let lastCheckpointTick=-3600,lastRun=null,notice='',activated=false,announcedOffline=0;
@@ -23,15 +24,15 @@ export function createCampView(document,storage,ascend){
  }
  by('camp-ascend').onclick=()=>ascend();
  function draw(){
-  const p=profile.read();text(by('camp-summary'),'Best cleared stage '+p.bestStage+' · '+p.embers+' Embers · '+p.ascensions+' ascensions');
+  const p=profile.read();text(by('camp-summary'),rankTitle(p.ascensions)+' · Best cleared stage '+p.bestStage+' · '+p.embers+' Embers · '+p.ascensions+' ascensions');
   text(by('camp-materials'),p.materials+' banked materials for next expedition'+(p.lastOffline?' · Offline +'+p.lastOffline:''));
   text(by('camp-notice'),notice||p.error||(p.persistent?'Local browser save':'Session only'));
   if(milestoneNode){
    const unlocked=[
-    p.bestStage>=2?'Ember Wisp':'Ember Wisp (Stage 2)',
-    p.bestStage>=5?'Twin Orbital Blades':'Twin Blades (Stage 5)',
-    p.bestStage>=15?'Triple Blades':'Triple Blades (Stage 15)',
-    p.ascensions>=1?'Ascended Veteran':'Ascend I (Stage 10+)'
+    p.bestStage>=2?'Ember Wisp':'Ember Wisp (S2)',
+    p.bestStage>=5?'Twin Blades':'Twin Blades (S5)',
+    p.bestStage>=15?'Triple Blades':'Triple Blades (S15)',
+    p.bestStage>=40?'Legendary Craft':'Legendary Craft (S40)'
    ];
    text(milestoneNode,'Spirit Relics & Milestones: '+unlocked.join(' · '));
   }
@@ -45,7 +46,20 @@ export function createCampView(document,storage,ascend){
  function observe(s,force=false){if(!s?.idle?.loot)return;if(lastRun!==s.runId){lastRun=s.runId;lastCheckpointTick=-3600;}if(force||s.tick-lastCheckpointTick>=3600){profile.checkpoint(s);lastCheckpointTick=s.tick;draw();}}
  function begin(){if(!activated){activated=true;profile.arrive();}if(banner)banner.hidden=true;const loadout=profile.begin();draw();return loadout;}
  function claim(s){const result=profile.ascend(s);if(result.accepted){notice='Ascension banked: +'+result.reward+' Embers.';draw();}return result;}
- function update(s,enabled){if(enabled&&!activated){activated=true;profile.arrive();draw();}root.hidden=!enabled;by('camp-ascend').disabled=!s?.idle?.loot||s.idle.cleared<10;}
+ function update(s,enabled){
+  if(enabled&&!activated){activated=true;profile.arrive();draw();}
+  root.hidden=!enabled;
+  const ascendBtn=by('camp-ascend');
+  const cleared=s?.idle?.cleared??0;
+  const ready=!!s?.idle?.loot&&cleared>=10;
+  ascendBtn.disabled=!ready;
+  if(ready){
+   const stage=Math.min(200,cleared),reward=Math.floor(stage/5)+5*Math.floor(stage/50);
+   text(ascendBtn,'Ascend for +'+reward+' Embers (Cleared S'+stage+')');
+  }else{
+   text(ascendBtn,'Ascend & restart (Stage 10+)');
+  }
+ }
  function arrive(){if(activated){profile.arrive();draw();}}
  draw();return {begin,observe,claim,update,arrive,draw,hasAscended:profile.hasAscended};
 }
