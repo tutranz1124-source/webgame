@@ -10,7 +10,7 @@ export function createIdleView(document,send){
  const shopButtons=new Map(),skillButtons=new Map(),branches=new Map();let notice=null;
  const farmControls=by('idle-farm-controls');
  const farm=by('idle-farm-stage'),skillPolicy=by('idle-skill-policy'),adaptive=by('idle-adaptive-farm'),bounty=by('idle-bounty');
- adaptive.onchange=()=>send({adaptiveFarm:adaptive.checked});bounty.onchange=()=>send({bounty:bounty.value});let farmMax=0;
+ adaptive.onchange=()=>send({adaptiveFarm:adaptive.checked});bounty.onchange=()=>send({bounty:bounty.value});let farmMax=0,bountyKeys='';
  farm.onchange=()=>send({farmStage:Number(farm.value)});skillPolicy.onchange=()=>send({skillPolicy:skillPolicy.value});
  let speedFarmBtn=null,bossMeltBtn=null;
  if(typeof document.createElement==='function'&&farmControls?.insertBefore){
@@ -33,7 +33,15 @@ export function createIdleView(document,send){
   set(by('idle-resources'),'Lv. '+x.level+' · '+s.xp+(x.nextXp===null?' XP':' / '+x.nextXp+' XP')+' · '+x.gold+' Gold · '+x.availablePoints+' SP');
   set(by('idle-notice'),notice&&notice.runId===s.runId&&s.tick<=notice.until?notice.text:'');
   farmControls.hidden=!x.endless;
-  if(x.endless){if(farmMax!==x.stage){farmMax=x.stage;farm.replaceChildren();for(let n=1;n<=x.stage;n++){const o=document.createElement('option');o.value=String(n);o.textContent='Stage '+n+(n===x.stage?' (frontier)':'');farm.append(o);}}farm.value=String(x.farmStage??x.stage);farm.disabled=!interactive;skillPolicy.value=x.skillPolicy;skillPolicy.disabled=!interactive;
+  if(x.endless){
+   if(farmMax!==x.stage){farmMax=x.stage;farm.replaceChildren();for(let n=1;n<=x.stage;n++){const o=document.createElement('option');o.value=String(n);o.textContent='Stage '+n+(n===x.stage?' (frontier)':'');farm.append(o);}}
+   const nextBountyKeys=x.bounties.options.map(o=>o.id).join('|');
+   if(nextBountyKeys!==bountyKeys&&typeof document.createElement==='function'&&bounty?.replaceChildren){
+    bountyKeys=nextBountyKeys;bounty.replaceChildren();
+    const noneOpt=document.createElement('option');noneOpt.value='none';noneOpt.textContent='None';bounty.append(noneOpt);
+    for(const o of x.bounties.options){const el=document.createElement('option');el.value=o.id;el.textContent=o.name;bounty.append(el);}
+   }
+   farm.value=String(x.farmStage??x.stage);farm.disabled=!interactive;skillPolicy.value=x.skillPolicy;skillPolicy.disabled=!interactive;
    adaptive.checked=x.adaptiveFarm;adaptive.disabled=!interactive;bounty.value=x.bounties.active;bounty.disabled=!interactive;
    if(speedFarmBtn&&bossMeltBtn){
     speedFarmBtn.disabled=bossMeltBtn.disabled=!interactive;
@@ -41,7 +49,8 @@ export function createIdleView(document,send){
     bossMeltBtn.dataset.active=String(x.push&&x.skillPolicy==='combat');
    }
    set(by('idle-adaptive-status'),x.adaptiveUntil?('Adaptive recovery · Stage '+x.farmStage+' · retry in '+Math.max(0,Math.ceil((x.adaptiveUntil-s.tick)/60))+'s; requires 65% HP'):(x.adaptiveFarm?'Adaptive farming ready':'Manual recovery'));
-   const b=x.bounties.options.find(o=>o.id===x.bounties.active);set(by('idle-bounty-status'),b?b.name+' · Tier '+(b.tier+1)+' · '+b.progress+'/'+b.goal+' · '+b.description:'Choose a contract; progress is retained when switching.');}
+   const b=x.bounties.options.find(o=>o.id===x.bounties.active);set(by('idle-bounty-status'),b?b.name+' · Tier '+(b.tier+1)+' · '+b.progress+'/'+b.goal+' · '+b.description:'Choose a contract; progress is retained when switching.');
+  }
   const progress=by('idle-progress');progress.max=x.quota;progress.value=x.progress;
   set(by('idle-status'),x.retryTick>s.tick?'Recovering / farming · retry in '+Math.ceil((x.retryTick-s.tick)/60)+'s':x.bossDue?'Boss challenge ready':x.push?'Auto push enabled':'Farming stage '+(x.farmStage??x.stage)+' · frontier '+x.stage);
   preset.value=x.preset;push.checked=x.push;cast.checked=x.autoCast;draft.checked=x.autoDraft;

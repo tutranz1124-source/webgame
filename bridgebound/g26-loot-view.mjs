@@ -7,6 +7,12 @@ export function createLootView(document,send){
  const by=id=>document.getElementById(id),root=by('loot-panel'),list=by('loot-items'),craft=by('loot-craft-slot'),equip=by('loot-auto-equip'),salvage=by('loot-auto-salvage'),rows=new Map();
  let notice=null,lastLoot=null;const policy=by('loot-gear-policy'),filter=by('loot-filter'),affix=by('loot-reforge-affix');
  const summary=root?.querySelector?.('summary'),craftBtn=by('loot-craft');
+ let salvageAllBtn=null;
+ if(typeof document.createElement==='function'&&craftBtn?.parentNode){
+  salvageAllBtn=document.createElement('button');salvageAllBtn.type='button';salvageAllBtn.id='g48-salvage-all';salvageAllBtn.hidden=true;
+  salvageAllBtn.onclick=()=>send({loot:{salvageUnlocked:true}});
+  craftBtn.parentNode.insertBefore(salvageAllBtn,craftBtn.nextSibling);
+ }
  policy.onchange=()=>send({loot:{gearPolicy:policy.value}});
  function applyFilter(){for(const [id,row] of rows){const i=lastLoot?.items.find(x=>x.id===id);row.node.hidden=!!i&&!(filter.value==='all'||filter.value==='equipped'&&i.equipped||filter.value==='locked'&&i.locked||filter.value==='legendary'&&i.rarity>=4);}}
  filter.onchange=applyFilter;
@@ -17,7 +23,10 @@ export function createLootView(document,send){
  function update(s,interactive){
   const x=s?.idle?.loot;lastLoot=x??null;root.hidden=!x;if(!x)return;
   const expanded=!!x.sets;by('loot-build-controls').hidden=!expanded;
-  if(expanded){policy.value=x.gearPolicy;policy.disabled=!interactive;setAffixes(x);affix.disabled=!interactive;text(by('loot-sets'),x.sets.map(q=>q.name+' '+q.pieces+'/'+q.required+(q.active?' ACTIVE +'+q.value+' '+q.stat:'')).join(' · '));}
+  if(expanded){
+   policy.value=x.gearPolicy;policy.disabled=!interactive;setAffixes(x);affix.disabled=!interactive;
+   text(by('loot-sets'),x.sets.map(q=>q.name+' '+q.pieces+'/'+(q.active?(q.overdriveRequired??5):q.required)+(q.overdrive?' OVERDRIVE +'+q.value+' '+q.stat:q.active?' ACTIVE +'+q.value+' '+q.stat:'')).join(' · '));
+  }
   const canCraft=x.materials>=x.craftCost;
   setSummary(canCraft);
   text(by('loot-summary'),x.items.length+'/'+x.capacity+' items · '+x.materials+' materials · '+x.drops+' drops');
@@ -25,6 +34,12 @@ export function createLootView(document,send){
   equip.checked=x.autoEquip;salvage.checked=x.autoSalvage;equip.disabled=salvage.disabled=craft.disabled=!interactive;
   craftBtn.disabled=!interactive||!canCraft;craftBtn.dataset.affordable=String(canCraft);
   text(craftBtn,'Craft · '+x.craftCost+' materials');
+  if(salvageAllBtn){
+   const salvageable=x.items.filter(i=>!i.equipped&&!i.locked).length;
+   salvageAllBtn.hidden=!expanded;
+   salvageAllBtn.disabled=!interactive||salvageable===0;
+   text(salvageAllBtn,'Salvage Unprotected ('+salvageable+')');
+  }
   text(by('loot-equipped'),x.slots.map(slot=>{const item=x.items.find(i=>i.id===slot.id);return slot.slot+': '+(item?item.name+' +'+item.rank+' ('+item.stat+' +'+item.value+(item.affixInfo?' · '+item.affixInfo.name+' '+item.affixInfo.stat+' +'+item.affixInfo.value:'')+')':'—');}).join('\n'));
   for(const [id,row] of rows)if(!x.items.some(i=>i.id===id)){row.node.remove();rows.delete(id);}
   for(const item of x.items){

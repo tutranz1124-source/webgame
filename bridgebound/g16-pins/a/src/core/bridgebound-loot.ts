@@ -1,4 +1,4 @@
-// G26: deterministic run-local gear and crafting. No storage or UI dependencies.
+// G26/G36/G48: deterministic run-local gear, crafting, 5-piece Overdrive sets and batch salvage. No storage or UI dependencies.
 import {saveRecord,saveInt,saveBool,saveEnum,ENDLESS_MAX_STAGE} from './bridgebound-checkpoint.ts';
 export const LOOT_SLOTS=['weapon','head','body','hands','feet','ring','amulet'] as const;
 export type LootSlot=typeof LOOT_SLOTS[number];
@@ -16,7 +16,7 @@ const gearPolicies=['balanced','assault','bulwark','fortune'] as const;
 export const LOOT_SETS={assault:{name:'Warborn',affixes:['fierce','arcane'],stat:'attack',value:12},bulwark:{name:'Iron Sentinel',affixes:['stout','resolute','restoring'],stat:'armor',value:5},fortune:{name:'Golden Covenant',affixes:['prosperous'],stat:'gold',value:20}} as const;
 const setIds=Object.keys(LOOT_SETS) as (keyof typeof LOOT_SETS)[];
 export const REFORGE_COST=35;
-export type LootCommand=Readonly<{lock?:number;gearPolicy?:GearPolicy;reforge?:Readonly<{id:number;affix:LootAffix}>;equip?:number;salvage?:number;upgrade?:number;craft?:LootSlot;autoEquip?:boolean;autoSalvage?:boolean}>;
+export type LootCommand=Readonly<{lock?:number;gearPolicy?:GearPolicy;reforge?:Readonly<{id:number;affix:LootAffix}>;salvageUnlocked?:boolean;equip?:number;salvage?:number;upgrade?:number;craft?:LootSlot;autoEquip?:boolean;autoSalvage?:boolean}>;
 export type LootEvent=
  | {kind:'lootDropped';item:LootItem}
  | {kind:'lootEquipped';itemId:number;slot:LootSlot}
@@ -52,7 +52,7 @@ export class IdleLoot{
  private equippedItem(slot:LootSlot){return this.items.find(i=>i.id===this.equipped[slot]);}
  private setStatus(){
   const equipped=LOOT_SLOTS.map(slot=>this.equippedItem(slot));
-  return setIds.map(id=>{const def=LOOT_SETS[id],pieces=equipped.filter(i=>i?.affix&&(def.affixes as readonly LootAffix[]).includes(i.affix)).length;return {id,name:def.name,pieces,required:3,active:pieces>=3,stat:def.stat,value:def.value};});
+  return setIds.map(id=>{const def=LOOT_SETS[id],pieces=equipped.filter(i=>i?.affix&&(def.affixes as readonly LootAffix[]).includes(i.affix)).length,active=pieces>=3,overdrive=pieces>=5;return {id,name:def.name,pieces,required:3,overdriveRequired:5,active,overdrive,stat:def.stat,value:overdrive?def.value*2:def.value};});
  }
  stat(stat:LootStat){return LOOT_SLOTS.reduce((sum,slot)=>{const i=this.equippedItem(slot);return sum+(i&&stats[slot]===stat?lootValue(i):0)+(i?.affix&&LOOT_AFFIXES[i.affix].stat===stat?LOOT_AFFIXES[i.affix].value:0);},0)+(this.expanded?this.setStatus().reduce((sum,s)=>sum+(s.active&&s.stat===stat?s.value:0),0):0);}
  private score(i:LootItem){
@@ -95,6 +95,10 @@ export class IdleLoot{
   }
   if(typeof c.autoSalvage==='boolean')this.autoSalvage=c.autoSalvage;
   if(this.expanded&&c.gearPolicy&&gearPolicies.includes(c.gearPolicy)&&c.gearPolicy!==this.gearPolicy){this.gearPolicy=c.gearPolicy;emit({kind:'lootPolicy',policy:this.gearPolicy});if(this.autoEquip)this.chooseBest(emit);}
+  if(this.expanded&&c.salvageUnlocked){
+   for(const item of [...this.items])if(this.equipped[item.slot]!==item.id&&!this.locked.has(item.id))this.salvage(item.id,emit);
+   return;
+  }
   if(this.expanded&&c.lock!==undefined){
    if(this.items.some(i=>i.id===c.lock)){const id=c.lock,locked=!this.locked.has(id);if(locked)this.locked.add(id);else this.locked.delete(id);emit({kind:'lootLocked',itemId:id,locked});}return;
   }

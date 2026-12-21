@@ -30,6 +30,7 @@ function injectIdleStyles(document){
 #g46-build-analytics strong{color:#84e8c4;font-size:12px}
 #g46-burst-bar{height:5px;border-radius:999px;background:#2e4150;overflow:hidden}
 #g46-burst-fill{height:100%;width:0%;background:linear-gradient(90deg,#f5b95b,#ff6b57);transition:width .18s ease}
+#management-toggle[data-ready=true]{border-color:#e7bd7c!important;color:#f7d598!important;box-shadow:0 0 12px #e7bd7c44}
 #management-panel button[data-affordable=true]{border-color:#e7bd7c!important;box-shadow:inset 0 0 0 1px #e7bd7c44}
 .g46-presets{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}
 .g46-presets button{border:1px solid #6b7f8d;background:#243442;color:#f0f5f8;font-weight:700;border-radius:6px;padding:6px 8px}
@@ -121,10 +122,16 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   }
   text(by('hud-run-stats'),'XP '+s.xp+' · Defeated '+s.kills+' · '+Math.floor(s.tick/60)+'s'+(metrics.dps>0?' · DPS '+formatCompactNumber(metrics.dps)+'/s · Peak '+formatCompactNumber(metrics.peakHit):'')+(s.weaponChain?' · '+({Impact:'Impact — 3 attacks. Counters count twice.',Flurry:'Flurry — 4 attacks, under 2s apart. Switch targets freely.',Hunt:'Hunt — hit the same target twice.'}[s.weaponChain.style])+' Manual Brace primes a counter.':''));
   const x=s.idle;
+  const canCraft=!!x.loot&&x.loot.materials>=x.loot.craftCost;
+  const upgradesReady=!management&&(x.availablePoints>0||canCraft);
+  if(managementToggle.dataset)managementToggle.dataset.ready=String(upgradesReady);
+  if(!management)text(managementToggle,x.availablePoints>0?'Build · '+x.availablePoints+' SP':canCraft?'Build · Craft':'Build');
   text(by('quick-stage'),'Stage '+(x.farmStage??x.stage)+(x.farmStage?' / '+x.stage:' / '+x.maxStage));
   text(by('quick-gold'),x.gold.toLocaleString()+' G');text(by('quick-sp'),x.availablePoints+' SP');
   text(by('quick-mode'),x.adaptiveUntil?'Recovering':x.push?'Auto-push':'Farming');
-  text(by('quick-level'),'Lv '+x.level);text(by('quick-gear'),(x.loot?.items.filter(i=>i.equipped).length??0)+'/7 gear');
+  text(by('quick-level'),'Lv '+x.level);
+  const activeSet=x.loot?.sets?.find(q=>q.overdrive)||x.loot?.sets?.find(q=>q.active);
+  text(by('quick-gear'),(x.loot?.items.filter(i=>i.equipped).length??0)+'/7 gear'+(activeSet?(activeSet.overdrive?' · '+activeSet.name+' OD':' · '+activeSet.name):''));
   const gauge=by('stage-gauge'),stageProgress=by('stage-progress');gauge.hidden=x.farmStage!=null;
   stageProgress.max=Math.max(1,x.quota??1);stageProgress.value=Math.min(stageProgress.max,x.progress??0);
   text(by('stage-progress-label'),x.bossDue?'Boss gate':stageProgress.value+'/'+stageProgress.max+' kills');
@@ -133,7 +140,8 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   const c=s.timedCounter,remaining=c?.ready?Math.max(0,Math.ceil((c.until-s.tick)/6)/10):0;
   counter.dataset.state=c?.ready?'ready':c?.landed?'landed':c?.guarding?'guarding':'idle';
   const chain=s.weaponChain;
-  const prompt=chain?(chain.bonus?chain.style+' +'+chain.bonus:chain.style+' '+chain.count+'/'+chain.goal+(chain.count?' · '+(Math.ceil((chain.until-s.tick)/6)/10).toFixed(1)+'s':'')):'Brace to counter';
+  const surgeTag=chain?.surge>=2?' · SURGE x'+chain.surge:'';
+  const prompt=chain?(chain.bonus?chain.style+' +'+chain.bonus+surgeTag:chain.style+' '+chain.count+'/'+chain.goal+(chain.count?' · '+(Math.ceil((chain.until-s.tick)/6)/10).toFixed(1)+'s':'')+surgeTag):'Brace to counter';
   text(counter,c?.ready?'Counter ready · '+remaining.toFixed(1)+'s':c?.landed?'Counter landed':c?.guarding?'Brace active':prompt);
   const b=bossPresentation(s);root.hidden=!b;
   if(streakNode){
@@ -159,6 +167,8 @@ export function createCombatIdentityMarkers(T,scene){
  const auraGeo=new T.RingGeometry(.76,1,36),beamGeo=new T.CylinderGeometry(1.1,2.4,48,12,1,true);
  const auraMat=new T.MeshBasicMaterial({color:0xf2db91,transparent:true,opacity:.68,depthWrite:false,side:T.DoubleSide});
  const bossAura=new T.Mesh(auraGeo,auraMat);bossAura.name='g44-boss-aura';bossAura.rotation.x=-Math.PI/2;bossAura.visible=false;group.add(bossAura);
+ const heroAuraMat=new T.MeshBasicMaterial({color:0xffb85c,transparent:true,opacity:.55,depthWrite:false,side:T.DoubleSide});
+ const heroAura=new T.Mesh(auraGeo,heroAuraMat);heroAura.name='g48-hero-overdrive-aura';heroAura.rotation.x=-Math.PI/2;heroAura.visible=false;group.add(heroAura);
  const beams=Array.from({length:2},(_,idx)=>{
   const beamMat=new T.MeshBasicMaterial({color:0xffc857,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide});
   const haloMat=new T.MeshBasicMaterial({color:0xffc857,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide});
@@ -200,6 +210,16 @@ export function createCombatIdentityMarkers(T,scene){
    slot.halo.position.set(slot.x,.42,slot.z);slot.halo.scale.setScalar(8+4*pulse);
    slot.haloMat.color.setHex(slot.color);slot.haloMat.opacity=Math.min(.82,life);
   }
+  const metrics=readIdleTelemetry(s.runId,tick,s.kills);
+  const overdriveLevel=Math.max(s.weaponChain?.surge??0,metrics.streak>=10?3:metrics.streak>=5?2:0);
+  heroAura.visible=overdriveLevel>=2&&!!s.player?.position;
+  if(heroAura.visible){
+   const pulse=.5+.5*Math.sin(tick*.18);
+   heroAura.position.set(s.player.position.x,.34,s.player.position.y);
+   heroAura.scale.setScalar(14+overdriveLevel*2.2+2.5*pulse);
+   heroAuraMat.color.setHex(overdriveLevel>=3?0xf06bff:0xffb24c);
+   heroAuraMat.opacity=.44+.26*pulse;
+  }
   const actors=s.creatures.filter(a=>a.state==='active'&&(a.g21Variant||s.bossMechanics?.some(b=>b.actorId===a.id)));
   let activeBoss=null,bossActor=null;
   slots.forEach(({node,mat,shapes},i)=>{
@@ -221,5 +241,5 @@ export function createCombatIdentityMarkers(T,scene){
    auraMat.opacity=activeBoss.exposed?.82:activeBoss.enraged?.58+.25*pulse:.48+.15*pulse;
   }
  }
- return {update,dispose(){scene.remove(group);auraMat.dispose();auraGeo.dispose();beamGeo.dispose();for(const slot of beams){slot.beamMat.dispose();slot.haloMat.dispose();}for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
+ return {update,dispose(){scene.remove(group);auraMat.dispose();heroAuraMat.dispose();auraGeo.dispose();beamGeo.dispose();for(const slot of beams){slot.beamMat.dispose();slot.haloMat.dispose();}for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
 }
