@@ -1,4 +1,4 @@
-// G23 optional route, earned ultimate and legendary draft. Simulation only.
+// G23/G53 optional route, earned ultimate and expanded legendary draft. Simulation only.
 import {saveRecord,saveInt,saveBool,saveEnum} from './bridgebound-checkpoint.ts';
 import type {Vec,BattlefieldBounds} from './feasibility.ts';
 import type {WeaponId} from './bridgebound-weapon-roster.ts';
@@ -10,7 +10,9 @@ export const G23_ROUTES=Object.freeze({
 export const G23_LEGENDS=Object.freeze({
  sundering:{name:'Sundering Star',description:'Ultimate gains 10 first-contact damage.'},
  renewal:{name:'Heart of Dawn',description:'Ultimate direct kill restores up to 12 HP once per attack.'},
- echo:{name:'Echo Crown',description:'Ultimate costs 70 charge instead of 100.'}
+ echo:{name:'Echo Crown',description:'Ultimate costs 70 charge instead of 100.'},
+ tempest:{name:'Tempest Surge',description:'Ultimate gains +14 first-contact damage and +6 follow-up damage.'},
+ vanguard:{name:'Aegis Sovereign',description:'Ultimate costs 80 charge, gains +6 damage, and restores 8 HP on direct kill.'}
 } as const);
 export type G23Route=keyof typeof G23_ROUTES;
 export type G23Legend=keyof typeof G23_LEGENDS;
@@ -53,7 +55,7 @@ export class G23Identity{
   if(!ultimate)this.charge=Math.min(100,this.charge+7);
   if(ultimate&&heal>0&&attackId!==this.healedAttack){this.healedAttack=attackId;restore(heal);}
  }
- cost(){return this.legend==='echo'?70:100;}
+ cost(){return this.legend==='echo'?70:this.legend==='vanguard'?80:100;}
  prime(tick:number,emit:(e:G23Event)=>void){
   if(tick<this.primedUntil||this.charge<this.cost())return false;
   this.charge-=this.cost();this.primedUntil=tick+300;
@@ -62,9 +64,12 @@ export class G23Identity{
  commit(tick:number,attackId:number,emit:(e:G23Event)=>void):G23Commit|undefined{
   if(tick>=this.primedUntil)return;
   this.primedUntil=0;
-  const bonus=(this.weapon==='warGauntlets'?28:this.weapon==='dualBlades'?18:22)+(this.legend==='sundering'?10:0);
+  const legendBonus=this.legend==='sundering'?10:this.legend==='tempest'?14:this.legend==='vanguard'?6:0;
+  const bonus=(this.weapon==='warGauntlets'?28:this.weapon==='dualBlades'?18:22)+legendBonus;
+  const second=(this.weapon==='dualBlades'?10:0)+(this.legend==='tempest'?6:0);
+  const heal=this.legend==='renewal'?12:this.legend==='vanguard'?8:0;
   emit({kind:'g23UltimateCommitted',attackId,bonus});
-  return Object.freeze({ultimate:true,bonus,second:this.weapon==='dualBlades'?10:0,heal:this.legend==='renewal'?12:0});
+  return Object.freeze({ultimate:true,bonus,second,heal});
  }
  advance(xp:number,emit:(e:G23Event)=>void){if(!this.offered&&xp>=legendXp){this.offered=true;emit({kind:'g23LegendOffered',xp:legendXp});}}
  choose(id:G23Legend,emit:(e:G23Event)=>void){

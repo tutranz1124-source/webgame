@@ -12,7 +12,7 @@ export function createIdleView(document,send){
  const farm=by('idle-farm-stage'),skillPolicy=by('idle-skill-policy'),adaptive=by('idle-adaptive-farm'),bounty=by('idle-bounty');
  adaptive.onchange=()=>send({adaptiveFarm:adaptive.checked});bounty.onchange=()=>send({bounty:bounty.value});let farmMax=0,bountyKeys='';
  farm.onchange=()=>send({farmStage:Number(farm.value)});skillPolicy.onchange=()=>send({skillPolicy:skillPolicy.value});
- let speedFarmBtn=null,bossMeltBtn=null,challengeBossBtn=null,spendAllBtn=null;
+ let speedFarmBtn=null,bossMeltBtn=null,challengeBossBtn=null,spendAllBtn=null,spendSkillsBtn=null;
  if(typeof document.createElement==='function'&&farmControls?.insertBefore){
   const bar=document.createElement('div');bar.className='g46-presets';
   speedFarmBtn=document.createElement('button');speedFarmBtn.type='button';speedFarmBtn.id='g46-preset-farm';speedFarmBtn.textContent='Speed Farm';
@@ -29,6 +29,11 @@ export function createIdleView(document,send){
   spendAllBtn=document.createElement('button');spendAllBtn.type='button';spendAllBtn.id='g49-spend-all';spendAllBtn.textContent='Smart Spend Gold';
   spendAllBtn.onclick=()=>send({spendAll:true});
   workshop.append(spendAllBtn);
+ }
+ if(typeof document.createElement==='function'&&skills?.append){
+  spendSkillsBtn=document.createElement('button');spendSkillsBtn.type='button';spendSkillsBtn.id='g53-spend-skills';spendSkillsBtn.textContent='Smart Spend SP';
+  spendSkillsBtn.onclick=()=>send({spendSkills:true});
+  skills.append(spendSkillsBtn);
  }
  function button(parent,collection,id,key){
   let b=collection.get(id);if(!b){b=document.createElement('button');b.type='button';b.dataset[key]=id;b.onclick=()=>send({[key]:id});parent.append(b);collection.set(id,b);}return b;
@@ -82,11 +87,18 @@ export function createIdleView(document,send){
    set(spendAllBtn,shopReady>0?'Smart Spend Gold ('+x.gold.toLocaleString()+' G)':'Smart Spend Gold');
   }
   set(workshopSummary,shopReady>0?'Gold Workshop · '+shopReady+' ready':'Gold Workshop');
+  let skillsReady=0;
   for(const item of x.skills){
    let group=branches.get(item.branch);if(!group){group=document.createElement('details');const title=document.createElement('summary');title.textContent=item.branch;group.append(title);skills.append(group);branches.set(item.branch,group);}
    const b=button(group,skillButtons,item.id,'skill');b.disabled=!interactive||!item.available;
-   b.dataset.affordable=String(!!item.available);
+   b.dataset.affordable=String(!!item.available);if(item.available)skillsReady++;
    set(b,item.name+' · R'+item.rank+'/3 · +'+item.value+' '+stats[item.stat]+' · '+item.nextCost+' SP · Lv'+item.level+(item.requires?' · requires '+item.requires:'')+(x.endless?({step:' · +0.25s combo time per rank',focus:' · Weapon Art counts twice from rank 1',guard:' · Counters count twice from rank 1 (innate for Impact)'}[item.id]??''):''));
+  }
+  if(spendSkillsBtn){
+   spendSkillsBtn.hidden=!x.endless;
+   spendSkillsBtn.disabled=!interactive||skillsReady===0;
+   spendSkillsBtn.dataset.affordable=String(skillsReady>0);
+   set(spendSkillsBtn,skillsReady>0?'Smart Spend SP ('+x.availablePoints+' SP)':'Smart Spend SP');
   }
   set(skillsSummary,x.availablePoints>0?'Skill Tree · 36 nodes · '+x.availablePoints+' SP':'Skill Tree · 36 nodes');
  }

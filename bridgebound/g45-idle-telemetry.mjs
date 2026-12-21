@@ -1,4 +1,4 @@
-// G45–G51 read-only presentation telemetry for Idle RPG HUD (DPS, peak hit, burst share, kill streaks, Fever, bursts & camera shake).
+// G45–G53 read-only presentation telemetry for Idle RPG HUD (DPS, GPM, peak hit, burst share, kill streaks, Fever, bursts, coin showers & camera shake).
 // Never mutates simulation state or owns gameplay authority.
 const WINDOW_TICKS=600;
 const STREAK_TICKS=240;
@@ -11,8 +11,9 @@ let streak=0,bestStreak=0,streakUntil=-1;
 let feverCharge=0,feverUntil=-1;
 let shakeTick=-100,shakeStrength=0;
 let flashUntil=-1,flashKind=null;
-let lastArc=null;
+let lastArc=null,lastBreak=null,lastGildedBurst=null;
 const samples=[];
+const goldSamples=[];
 const recentKills=[];
 
 export function resetIdleTelemetry(){
@@ -21,8 +22,8 @@ export function resetIdleTelemetry(){
  feverCharge=0;feverUntil=-1;
  shakeTick=-100;shakeStrength=0;
  flashUntil=-1;flashKind=null;
- lastArc=null;
- samples.length=0;recentKills.length=0;
+ lastArc=null;lastBreak=null;lastGildedBurst=null;
+ samples.length=0;goldSamples.length=0;recentKills.length=0;
 }
 
 export function streakTitle(count){
@@ -60,9 +61,22 @@ export function recordIdleContact(snapshot,events){
  if(tick<=lastTick&&events.length===0)return;
  lastTick=Math.max(lastTick,tick);
  for(const e of events){
+  if(e?.kind==='idleGold'&&Number.isFinite(e.amount)&&e.amount>0){
+   goldSamples.push({tick,amount:e.amount});continue;
+  }
+  if(e?.kind==='idleStage'&&Number.isFinite(e.reward)&&e.reward>0){
+   goldSamples.push({tick,amount:e.reward});continue;
+  }
+  if(e?.kind==='bountyCompleted'&&Number.isFinite(e.gold)&&e.gold>0){
+   goldSamples.push({tick,amount:e.gold});continue;
+  }
   if(e?.kind==='bossExposed'){
    triggerShake(tick,.85);flashKind='bossBreak';flashUntil=tick+FLASH_TICKS;
    addFever(tick,25);
+   const bossActor=snapshot.creatures?.find?.(a=>a.id===e.actorId);
+   if(bossActor&&Number.isFinite(bossActor.position?.x)&&Number.isFinite(bossActor.position?.y)){
+    lastBreak={tick,x:bossActor.position.x,z:bossActor.position.y};
+   }
    continue;
   }
   if(e?.kind!=='contact'||e.sourceId!==0||!Number.isFinite(e.hpDamage)||e.hpDamage<=0)continue;
@@ -96,6 +110,7 @@ export function recordIdleContact(snapshot,events){
    triggerShake(tick,streak>=5?.55:.32);
    if(hasPos){
     const gilded=Number.isSafeInteger(e.targetId)&&e.targetId>0&&e.targetId%10===0;
+    if(gilded)lastGildedBurst={tick,x:px,z:pz};
     const style=gilded?'gilded':isUltimate?'ultimate':tick<feverUntil?'fever':(isChain||e.g21Art)?'burst':'normal';
     recentKills.push({id:e.eventId??(tick*100+recentKills.length),tick,x:px,z:pz,style});
     if(recentKills.length>6)recentKills.shift();
@@ -105,6 +120,7 @@ export function recordIdleContact(snapshot,events){
  }
  const cutoff=lastTick-WINDOW_TICKS;
  while(samples.length&&samples[0].tick<cutoff)samples.shift();
+ while(goldSamples.length&&goldSamples[0].tick<lastTick-3600)goldSamples.shift();
  while(recentKills.length&&lastTick-recentKills[0].tick>30)recentKills.shift();
 }
 
@@ -125,28 +141,34 @@ export function readIdleShake(runId,tick){
 }
 
 export function readIdleEffects(runId,tick){
- if(!runId||runId!==activeRunId||!Number.isSafeInteger(tick))return {arc:null,kills:[]};
+ if(!runId||runId!==activeRunId||!Number.isSafeInteger(tick))return {arc:null,kills:[],bossBreak:null,gildedBurst:null};
  const arc=lastArc&&tick-lastArc.tick>=0&&tick-lastArc.tick<12?lastArc:null;
  const kills=recentKills.filter(k=>tick-k.tick>=0&&tick-k.tick<18);
- return {arc,kills};
+ const bossBreak=lastBreak&&tick-lastBreak.tick>=0&&tick-lastBreak.tick<30?lastBreak:null;
+ const gildedBurst=lastGildedBurst&&tick-lastGildedBurst.tick>=0&&tick-lastGildedBurst.tick<36?lastGildedBurst:null;
+ return {arc,kills,bossBreak,gildedBurst};
 }
 
 export function readIdleTelemetry(runId,tick,kills=0){
  if(!runId||runId!==activeRunId){
-  return {dps:0,peakHit:0,bursts:0,totalDamage:0,totalBurstDamage:0,normalDamage:0,burstDamage:0,burstShare:0,kpm:0,streak:0,bestStreak:0,streakLabel:'',flash:null,feverActive:false,feverPercent:0,feverRemaining:0};
+  return {dps:0,gpm:0,peakHit:0,bursts:0,totalDamage:0,totalBurstDamage:0,normalDamage:0,burstDamage:0,burstShare:0,kpm:0,streak:0,bestStreak:0,streakLabel:'',flash:null,feverActive:false,feverPercent:0,feverRemaining:0};
  }
  const now=Number.isSafeInteger(tick)?tick:lastTick;
  const cutoff=now-WINDOW_TICKS;
  while(samples.length&&samples[0].tick<cutoff)samples.shift();
- let windowDamage=0,burstDamage=0;
+ while(goldSamples.length&&goldSamples[0].tick<now-3600)goldSamples.shift();
+ let windowDamage=0,burstDamage=0,windowGold=0;
  for(const row of samples){
   windowDamage+=row.damage;
   if(row.burst)burstDamage+=row.damage;
  }
+ for(const row of goldSamples)windowGold+=row.amount;
  const normalDamage=Math.max(0,windowDamage-burstDamage);
  const burstShare=windowDamage>0?Math.round((burstDamage/windowDamage)*100):0;
  const elapsedSeconds=Math.max(1,Math.min(WINDOW_TICKS,Math.max(1,now))/60);
  const dps=windowDamage/elapsedSeconds;
+ const goldMinutes=Math.max(1/6,Math.min(3600,Math.max(1,now))/3600);
+ const gpm=windowGold>0?windowGold/goldMinutes:0;
  const totalMinutes=Math.max(1/60,(Number.isSafeInteger(tick)?tick:0)/3600);
  const kpm=kills>0?kills/totalMinutes:0;
  const activeStreak=now<=streakUntil?streak:0;
@@ -154,5 +176,5 @@ export function readIdleTelemetry(runId,tick,kills=0){
  const feverActive=now<feverUntil;
  const feverRemaining=feverActive?feverUntil-now:0;
  const feverPercent=feverActive?Math.round((feverRemaining/FEVER_DURATION)*100):Math.round(feverCharge);
- return {dps,peakHit,bursts,totalDamage,totalBurstDamage,normalDamage,burstDamage,burstShare,kpm,streak:activeStreak,bestStreak,streakLabel:streakTitle(activeStreak),flash,feverActive,feverPercent,feverRemaining};
+ return {dps,gpm,peakHit,bursts,totalDamage,totalBurstDamage,normalDamage,burstDamage,burstShare,kpm,streak:activeStreak,bestStreak,streakLabel:streakTitle(activeStreak),flash,feverActive,feverPercent,feverRemaining};
 }
