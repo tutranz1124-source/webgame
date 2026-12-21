@@ -12,40 +12,36 @@ const text=(n,v)=>{if(n&&n.textContent!==v)n.textContent=v;};
 function injectIdleStyles(document){
  if(typeof document.createElement!=='function'||!document.head||document.getElementById('g45-idle-ux'))return;
  const style=document.createElement('style');style.id='g45-idle-ux';
- style.textContent=`
-#g45-dps{color:#7ee6c4;font-weight:700}
-#g45-loot-toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:3;pointer-events:none;padding:7px 14px;border-radius:999px;background:#141d29eb;border:1px solid #e7bd7c;color:#f9e7be;font:700 12px system-ui;box-shadow:0 6px 24px #0009;letter-spacing:.02em}
-#g45-loot-toast[data-rarity=mythic]{border-color:#f26bff;color:#ffd4ff}
-#g45-loot-toast[data-rarity=epic]{border-color:#9e82ff;color:#e0d6ff}
-#g47-streak-pill{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2;pointer-events:none;padding:5px 13px;border-radius:999px;background:#1a151ce6;border:1px solid #f0b254;color:#ffe4a3;font:800 12px system-ui;letter-spacing:.06em;box-shadow:0 4px 18px #0008}
-#g47-streak-pill[data-tier=rampage]{border-color:#ff7b47;color:#ffd2b3;box-shadow:0 0 18px #ff6b3d66}
-#g47-streak-pill[data-tier=unstoppable]{border-color:#e96bff;color:#ffd9ff;box-shadow:0 0 22px #d95eff88}
-#g47-streak-pill[data-tier=fever]{border-color:#ffdf73;background:#2b1628ee;color:#fff2b3;box-shadow:0 0 26px #ff963899}
-#g47-burst-flash{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity .12s ease}
-#g47-burst-flash[data-kind=ultimate]{opacity:.45;box-shadow:inset 0 0 90px #ffd86b88}
-#g47-burst-flash[data-kind=bossBreak]{opacity:.42;box-shadow:inset 0 0 90px #7ef5c988}
-#g47-burst-flash[data-kind=counter]{opacity:.34;box-shadow:inset 0 0 70px #ffe8a366}
-#g47-burst-flash[data-kind=fever]{opacity:.48;box-shadow:inset 0 0 110px #ff7e3d99}
-@media(prefers-reduced-motion:reduce){#g47-burst-flash{display:none!important}}
-#g46-build-analytics{margin:8px 0;padding:8px 10px;border:1px solid #485966;border-radius:8px;background:#111b24;display:grid;gap:5px;font-size:11px;color:#d8e3ec}
-#g46-build-analytics .g46-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-#g46-build-analytics strong{color:#84e8c4;font-size:12px}
-#g46-burst-bar,#g49-fever-bar{height:5px;border-radius:999px;background:#2e4150;overflow:hidden}
-#g46-burst-fill{height:100%;width:0%;background:linear-gradient(90deg,#f5b95b,#ff6b57);transition:width .18s ease}
-#g49-fever-fill{height:100%;width:0%;background:linear-gradient(90deg,#ff9e42,#f26bff);transition:width .18s ease}
-#management-toggle[data-ready=true]{border-color:#e7bd7c!important;color:#f7d598!important;box-shadow:0 0 12px #e7bd7c44}
-#management-panel button[data-affordable=true]{border-color:#e7bd7c!important;box-shadow:inset 0 0 0 1px #e7bd7c44}
-.g46-presets{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}
-.g46-presets button{border:1px solid #6b7f8d;background:#243442;color:#f0f5f8;font-weight:700;border-radius:6px;padding:6px 8px}
-.g46-presets button[data-active=true]{border-color:#e7bd7c;color:#f7d598;background:#3a3226}
-#g46-offline-banner{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:10px;background:#16222ef5;border:1px solid #e7bd7c;color:#f5efe0;font:600 12px system-ui;box-shadow:0 10px 32px #000b}
-#g46-offline-banner button{margin:0;padding:5px 10px;min-height:30px;background:#d8ad72;color:#121820;border:0;border-radius:6px;font-weight:700;cursor:pointer}
-@media(min-width:1024px){
- main[data-identity=true] #management-panel{top:64px;bottom:14px;right:14px;left:auto;transform:none;width:min(410px,34vw);max-height:none;border-color:#697c88;box-shadow:-8px 0 36px #000a}
- main[data-identity=true][data-management-open=true] .tray{right:calc(min(410px,34vw) + 24px)}
-}
-@media(max-width:780px),(max-height:500px){#g45-dps,#g47-streak-pill{display:none}}
-`;
+ style.textContent='#g45-dps{color:#7ee6c4;font-weight:700}'+
+  '#g45-loot-toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:3;pointer-events:none;padding:7px 14px;border-radius:999px;background:#141d29eb;border:1px solid #e7bd7c;color:#f9e7be;font:700 12px system-ui;box-shadow:0 6px 24px #0009;letter-spacing:.02em}'+
+  '#g45-loot-toast[data-rarity=mythic]{border-color:#f26bff;color:#ffd4ff}'+
+  '#g45-loot-toast[data-rarity=epic]{border-color:#9e82ff;color:#e0d6ff}'+
+  '#g45-loot-toast[data-rarity=gilded]{border-color:#ffd84d;background:#261f0ef2;color:#fff0a8;box-shadow:0 0 22px #ffcc3366}'+
+  '#g47-streak-pill{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2;pointer-events:none;padding:5px 13px;border-radius:999px;background:#1a151ce6;border:1px solid #f0b254;color:#ffe4a3;font:800 12px system-ui;letter-spacing:.06em;box-shadow:0 4px 18px #0008}'+
+  '#g47-streak-pill[data-tier=rampage]{border-color:#ff7b47;color:#ffd2b3;box-shadow:0 0 18px #ff6b3d66}'+
+  '#g47-streak-pill[data-tier=unstoppable]{border-color:#e96bff;color:#ffd9ff;box-shadow:0 0 22px #d95eff88}'+
+  '#g47-streak-pill[data-tier=fever]{border-color:#ffdf73;background:#2b1628ee;color:#fff2b3;box-shadow:0 0 26px #ff963899}'+
+  '#g47-burst-flash{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity .12s ease}'+
+  '#g47-burst-flash[data-kind=ultimate]{opacity:.45;box-shadow:inset 0 0 90px #ffd86b88}'+
+  '#g47-burst-flash[data-kind=bossBreak]{opacity:.42;box-shadow:inset 0 0 90px #7ef5c988}'+
+  '#g47-burst-flash[data-kind=counter]{opacity:.34;box-shadow:inset 0 0 70px #ffe8a366}'+
+  '#g47-burst-flash[data-kind=fever]{opacity:.48;box-shadow:inset 0 0 110px #ff7e3d99}'+
+  '@media(prefers-reduced-motion:reduce){#g47-burst-flash{display:none!important}}'+
+  '#g46-build-analytics{margin:8px 0;padding:8px 10px;border:1px solid #485966;border-radius:8px;background:#111b24;display:grid;gap:5px;font-size:11px;color:#d8e3ec}'+
+  '#g46-build-analytics .g46-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}'+
+  '#g46-build-analytics strong{color:#84e8c4;font-size:12px}'+
+  '#g46-burst-bar,#g49-fever-bar{height:5px;border-radius:999px;background:#2e4150;overflow:hidden}'+
+  '#g46-burst-fill{height:100%;width:0%;background:linear-gradient(90deg,#f5b95b,#ff6b57);transition:width .18s ease}'+
+  '#g49-fever-fill{height:100%;width:0%;background:linear-gradient(90deg,#ff9e42,#f26bff);transition:width .18s ease}'+
+  '#management-toggle[data-ready=true]{border-color:#e7bd7c!important;color:#f7d598!important;box-shadow:0 0 12px #e7bd7c44}'+
+  '#management-panel button[data-affordable=true]{border-color:#e7bd7c!important;box-shadow:inset 0 0 0 1px #e7bd7c44}'+
+  '.g46-presets{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}'+
+  '.g46-presets button{border:1px solid #6b7f8d;background:#243442;color:#f0f5f8;font-weight:700;border-radius:6px;padding:6px 8px}'+
+  '.g46-presets button[data-active=true]{border-color:#e7bd7c;color:#f7d598;background:#3a3226}'+
+  '#g46-offline-banner{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:10px;background:#16222ef5;border:1px solid #e7bd7c;color:#f5efe0;font:600 12px system-ui;box-shadow:0 10px 32px #000b}'+
+  '#g46-offline-banner button{margin:0;padding:5px 10px;min-height:30px;background:#d8ad72;color:#121820;border:0;border-radius:6px;font-weight:700;cursor:pointer}'+
+  '@media(min-width:1024px){main[data-identity=true] #management-panel{top:64px;bottom:14px;right:14px;left:auto;transform:none;width:min(410px,34vw);max-height:none;border-color:#697c88;box-shadow:-8px 0 36px #000a}main[data-identity=true][data-management-open=true] .tray{right:calc(min(410px,34vw) + 24px)}}'+
+  '@media(max-width:780px),(max-height:500px){#g45-dps,#g47-streak-pill{display:none}}';
  document.head.append(style);
 }
 export function bossPresentation(s){
@@ -86,7 +82,7 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
    managementPanel.insertBefore(analytics,header?header.nextSibling:managementPanel.firstChild);
   }
  }
- let expanded=false,management=false,seenRun=null,seenLoot=new Set(),toastUntil=-1,toastText='',toastRarity='';
+ let expanded=false,management=false,seenRun=null,seenLoot=new Set(),seenGilded=new Set(),toastUntil=-1,toastText='',toastRarity='';
  function setManagement(value){management=value;managementPanel.hidden=!value;managementToggle.setAttribute('aria-expanded',String(value));text(managementToggle,value?'Close build':'Build');shell.dataset.managementOpen=String(value);}
  managementToggle.onclick=()=>{if(!management)setExpanded(false);setManagement(!management);};by('management-close').onclick=()=>setManagement(false);
  function setExpanded(value){expanded=value;detail.hidden=!value;shell.dataset.progressionExpanded=String(value);toggle.setAttribute('aria-expanded',String(value));text(toggle,value?'Close run':'Run details');}
@@ -95,14 +91,24 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   const enabled=!!s?.idle?.endless&&s.status==='running';shell.dataset.identity=String(enabled);summary.hidden=!enabled;combatMode.hidden=!enabled;toggle.hidden=!enabled;managementToggle.hidden=!enabled;managementPanel.hidden=enabled&&!management;
   if(!enabled){detail.hidden=false;root.hidden=true;if(toastNode)toastNode.hidden=true;if(streakNode)streakNode.hidden=true;if(flashNode)delete flashNode.dataset.kind;return;}
   if(s.runId!==seenRun){
-   seenRun=s.runId;seenLoot=new Set((s.idle.loot?.items??[]).map(i=>i.id));toastUntil=-1;
-  }else if(s.idle.loot?.items){
-   for(const item of s.idle.loot.items){
-    if(seenLoot.has(item.id))continue;
-    seenLoot.add(item.id);
-    const rarityKey=normalizeLootRarity(item.rarity);
-    if(rarityKey&&Object.hasOwn(lootRarityColor,rarityKey)){
-     toastRarity=rarityKey;toastText=rarityKey.toUpperCase()+' DROP · '+(item.name??item.slot);toastUntil=s.tick+210;
+   seenRun=s.runId;seenLoot=new Set((s.idle.loot?.items??[]).map(i=>i.id));seenGilded=new Set();toastUntil=-1;
+  }else{
+   const liveIds=new Set((s.creatures??[]).filter(a=>a.state==='active'&&!a.idleBoss&&a.id%10===0).map(a=>a.id));
+   for(const id of [...seenGilded]){
+    if(!liveIds.has(id)){
+     seenGilded.delete(id);
+     toastRarity='gilded';toastText='GILDED JACKPOT · 3x Gold + 3 Materials';toastUntil=s.tick+180;
+    }
+   }
+   for(const id of liveIds)seenGilded.add(id);
+   if(s.idle.loot?.items){
+    for(const item of s.idle.loot.items){
+     if(seenLoot.has(item.id))continue;
+     seenLoot.add(item.id);
+     const rarityKey=normalizeLootRarity(item.rarity);
+     if(rarityKey&&Object.hasOwn(lootRarityColor,rarityKey)){
+      toastRarity=rarityKey;toastText=rarityKey.toUpperCase()+' DROP · '+(item.name??item.slot);toastUntil=s.tick+210;
+     }
     }
    }
   }
@@ -138,9 +144,10 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   text(by('hud-run-stats'),'XP '+s.xp+' · Defeated '+s.kills+' · '+Math.floor(s.tick/60)+'s'+(metrics.dps>0?' · DPS '+formatCompactNumber(metrics.dps)+'/s · Peak '+formatCompactNumber(metrics.peakHit):'')+(s.weaponChain?' · '+({Impact:'Impact — 3 attacks. Counters count twice.',Flurry:'Flurry — 4 attacks, under 2s apart. Switch targets freely.',Hunt:'Hunt — hit the same target twice.'}[s.weaponChain.style])+' Manual Brace primes a counter.':''));
   const x=s.idle;
   const canCraft=!!x.loot&&x.loot.materials>=x.loot.craftCost;
-  const upgradesReady=!management&&(x.availablePoints>0||canCraft);
+  const canUpgradeEquipped=!!x.loot&&x.loot.items.some(i=>i.equipped&&i.canUpgrade);
+  const upgradesReady=!management&&(x.availablePoints>0||canCraft||canUpgradeEquipped);
   if(managementToggle.dataset)managementToggle.dataset.ready=String(upgradesReady);
-  if(!management)text(managementToggle,x.availablePoints>0?'Build · '+x.availablePoints+' SP':canCraft?'Build · Craft':'Build');
+  if(!management)text(managementToggle,x.availablePoints>0?'Build · '+x.availablePoints+' SP':canUpgradeEquipped?'Build · Gear+':canCraft?'Build · Craft':'Build');
   text(by('quick-stage'),'Stage '+(x.farmStage??x.stage)+(x.farmStage?' / '+x.stage:' / '+x.maxStage));
   text(by('quick-gold'),x.gold.toLocaleString()+' G');text(by('quick-sp'),x.availablePoints+' SP');
   text(by('quick-mode'),x.adaptiveUntil?'Recovering':x.push?'Auto-push':'Farming');
@@ -175,7 +182,7 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   text(by('boss-poise-label'),b.dodgeGain?'DODGE +'+b.dodgeGain:b.exposed?'EXPOSED':b.pending?'BREAK READY':b.poise+'/'+b.threshold);
   text(by('boss-instruction'),b.instruction);
  }
- return {update,reset(){setExpanded(false);setManagement(false);seenRun=null;seenLoot.clear();toastUntil=-1;if(toastNode)toastNode.hidden=true;if(streakNode)streakNode.hidden=true;if(flashNode)delete flashNode.dataset.kind;root.hidden=summary.hidden=combatMode.hidden=true;detail.hidden=false;managementPanel.hidden=false;}};
+ return {update,reset(){setExpanded(false);setManagement(false);seenRun=null;seenLoot.clear();seenGilded.clear();toastUntil=-1;if(toastNode)toastNode.hidden=true;if(streakNode)streakNode.hidden=true;if(flashNode)delete flashNode.dataset.kind;root.hidden=summary.hidden=combatMode.hidden=true;detail.hidden=false;managementPanel.hidden=false;}};
 }
 export function createCombatIdentityMarkers(T,scene){
  const group=new T.Group();group.name='G37 pooled identity badges';scene.add(group);
@@ -186,6 +193,12 @@ export function createCombatIdentityMarkers(T,scene){
  const bossAura=new T.Mesh(auraGeo,auraMat);bossAura.name='g44-boss-aura';bossAura.rotation.x=-Math.PI/2;bossAura.visible=false;group.add(bossAura);
  const heroAuraMat=new T.MeshBasicMaterial({color:0xffb85c,transparent:true,opacity:.55,depthWrite:false,side:T.DoubleSide});
  const heroAura=new T.Mesh(auraGeo,heroAuraMat);heroAura.name='g48-hero-overdrive-aura';heroAura.rotation.x=-Math.PI/2;heroAura.visible=false;group.add(heroAura);
+ // G50 pooled Gilded Crawler crown + golden ring indicator.
+ const gildedMat=new T.MeshStandardMaterial({color:0xffe46b,emissive:new T.Color(0xffb822),emissiveIntensity:1.3,roughness:.2,metalness:.8});
+ const gildedRingMat=new T.MeshBasicMaterial({color:0xffd84d,transparent:true,opacity:.75,depthWrite:false,side:T.DoubleSide});
+ const gildedCrown=new T.Mesh(orb,gildedMat);gildedCrown.name='g50-gilded-crown';gildedCrown.visible=false;
+ const gildedRing=new T.Mesh(auraGeo,gildedRingMat);gildedRing.rotation.x=-Math.PI/2;gildedRing.visible=false;
+ group.add(gildedCrown,gildedRing);
  // G49 pooled Spirit Relics: Ember Wisp + up to 3 Orbital Blades around Knight.
  const wispMat=new T.MeshStandardMaterial({color:0xffdfa0,emissive:new T.Color(0xff9438),emissiveIntensity:1.15,roughness:.25});
  const wispHaloMat=new T.MeshBasicMaterial({color:0xffb85c,transparent:true,opacity:.5,depthWrite:false,side:T.DoubleSide});
@@ -248,6 +261,15 @@ export function createCombatIdentityMarkers(T,scene){
    heroAuraMat.color.setHex(inFever?0xff7b3d:overdriveLevel>=3?0xf06bff:0xffb24c);
    heroAuraMat.opacity=.46+.28*pulse;
   }
+  const gildedActor=s.creatures.find(a=>a.state==='active'&&!a.idleBoss&&a.id%10===0);
+  gildedCrown.visible=gildedRing.visible=!!gildedActor;
+  if(gildedActor){
+   const pulse=.5+.5*Math.sin(tick*.2);
+   gildedCrown.position.set(gildedActor.position.x,22+1.8*pulse,gildedActor.position.y);
+   gildedCrown.scale.setScalar(3.4+.5*pulse);gildedCrown.rotation.set(0,tick*.1,0);
+   gildedRing.position.set(gildedActor.position.x,.38,gildedActor.position.y);
+   gildedRing.scale.setScalar((gildedActor.radius??10)+7+2*pulse);
+  }
   // Spirit Relics: Ember Wisp + Orbital Blades scaling with stage, evolution, sets & Fever.
   const px=s.player?.position?.x,pz=s.player?.position?.y;
   const stage=s.idle?.stage??1,lvl=s.idle?.level??1;
@@ -299,5 +321,5 @@ export function createCombatIdentityMarkers(T,scene){
    auraMat.opacity=activeBoss.exposed?.82:activeBoss.enraged?.58+.25*pulse:.48+.15*pulse;
   }
  }
- return {update,dispose(){scene.remove(group);auraMat.dispose();heroAuraMat.dispose();wispMat.dispose();wispHaloMat.dispose();bladeMat.dispose();auraGeo.dispose();beamGeo.dispose();wispGeo.dispose();bladeGeo.dispose();for(const slot of beams){slot.beamMat.dispose();slot.haloMat.dispose();}for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
+ return {update,dispose(){scene.remove(group);auraMat.dispose();heroAuraMat.dispose();gildedMat.dispose();gildedRingMat.dispose();wispMat.dispose();wispHaloMat.dispose();bladeMat.dispose();auraGeo.dispose();beamGeo.dispose();wispGeo.dispose();bladeGeo.dispose();for(const slot of beams){slot.beamMat.dispose();slot.haloMat.dispose();}for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
 }
