@@ -365,6 +365,8 @@ export function createCombatIdentityMarkers(T,scene){
  const forgeRing=new T.Mesh(ring,forgeRingMat);forgeRing.name='g63-forge-ring';forgeRing.rotation.x=Math.PI/2;forgeRing.visible=false;group.add(forgeRing);
  const relicHaloMat=new T.MeshBasicMaterial({color:0xffd875,transparent:true,opacity:.24,depthWrite:false,side:T.DoubleSide});
  const relicHalo=new T.Mesh(ring,relicHaloMat);relicHalo.name='g65-relic-halo';relicHalo.rotation.x=Math.PI/2;relicHalo.visible=false;group.add(relicHalo);
+ const crownHaloMat=new T.MeshBasicMaterial({color:0xf26bff,transparent:true,opacity:.28,depthWrite:false,side:T.DoubleSide});
+ const crownHalo=new T.Mesh(auraGeo,crownHaloMat);crownHalo.name='g66-crown-halo';crownHalo.rotation.x=-Math.PI/2;crownHalo.visible=false;group.add(crownHalo);
  const feverBeaconMat=new T.MeshBasicMaterial({color:0xff9c42,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide});
  const feverBeacon=new T.Mesh(beamGeo,feverBeaconMat);feverBeacon.name='g64-fever-beacon';feverBeacon.visible=false;group.add(feverBeacon);
  // G59/G60 pooled Hero Overdrive Crown Crest & Vanguard Aura Ring around the Knight.
@@ -619,6 +621,14 @@ export function createCombatIdentityMarkers(T,scene){
    overdriveCrown.rotation.y=tick*.08;
    overdriveCrownMat.color.setHex(inFever?0xff7b3d:0xf26bff);
   }
+  crownHalo.visible=hasHeroPos&&(inFever||hasOverdriveSet);
+  if(crownHalo.visible){
+   const pulse=.5+.5*Math.sin(tick*.18);
+   crownHalo.position.set(px,21.5+1.1*pulse,pz);
+   crownHalo.scale.setScalar(9.5+1.2*pulse);
+   crownHaloMat.color.setHex(inFever?0xff7b3d:0xf26bff);
+   crownHaloMat.opacity=inFever?.42:.26;
+  }
   vanguardRing.visible=hasHeroPos&&(hasSet||hasEvo||inFever);
   if(vanguardRing.visible){
    const pulse=.5+.5*Math.sin(tick*.1);
@@ -740,5 +750,5 @@ export function createCombatIdentityMarkers(T,scene){
    bossHaloMat.opacity=activeBoss.exposed?.42:activeBoss.enraged?.36+.16*pulse:.18+.08*pulse;
   }
  }
- return {update,dispose(){scene.remove(group);auraMat.dispose();bossHaloMat.dispose();heroResonanceMat.dispose();echoRingMat.dispose();sanctumRingMat.dispose();citadelRingMat.dispose();forgeRingMat.dispose();relicHaloMat.dispose();feverBeaconMat.dispose();overdriveCrownMat.dispose();vanguardRingMat.dispose();heroAuraMat.dispose();wingMat.dispose();bossPhaseRingMat.dispose();bladeOrbitMat.dispose();counterCrestMat.dispose();ultNovaPillarMat.dispose();ultNovaRingMat.dispose();gildedMat.dispose();gildedRingMat.dispose();coinShowerMat.dispose();breakPillarMat.dispose();breakRingMat.dispose();wispMat.dispose();wispHaloMat.dispose();wispBoltMat.dispose();bladeMat.dispose();for(const b of corpseBursts){b.coreMat.dispose();b.ringMat.dispose();}for(const a of chainArcs)a.mat.dispose();auraGeo.dispose();beamGeo.dispose();wispGeo.dispose();bladeGeo.dispose();arcGeo.dispose();wingGeo.dispose();for(const slot of beams){slot.beamMat.dispose();slot.haloMat.dispose();}for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
+ return {update,dispose(){scene.remove(group);auraMat.dispose();bossHaloMat.dispose();heroResonanceMat.dispose();echoRingMat.dispose();sanctumRingMat.dispose();citadelRingMat.dispose();forgeRingMat.dispose();relicHaloMat.dispose();crownHaloMat.dispose();feverBeaconMat.dispose();overdriveCrownMat.dispose();vanguardRingMat.dispose();heroAuraMat.dispose();wingMat.dispose();bossPhaseRingMat.dispose();bladeOrbitMat.dispose();counterCrestMat.dispose();ultNovaPillarMat.dispose();ultNovaRingMat.dispose();gildedMat.dispose();gildedRingMat.dispose();coinShowerMat.dispose();breakPillarMat.dispose();breakRingMat.dispose();wispMat.dispose();wispHaloMat.dispose();wispBoltMat.dispose();bladeMat.dispose();for(const b of corpseBursts){b.coreMat.dispose();b.ringMat.dispose();}for(const a of chainArcs)a.mat.dispose();auraGeo.dispose();beamGeo.dispose();wispGeo.dispose();bladeGeo.dispose();arcGeo.dispose();wingGeo.dispose();for(const slot of beams){slot.beamMat.dispose();slot.haloMat.dispose();}for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
 }
