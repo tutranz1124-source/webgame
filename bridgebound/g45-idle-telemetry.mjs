@@ -1,4 +1,4 @@
-// G45–G53 read-only presentation telemetry for Idle RPG HUD (DPS, GPM, peak hit, burst share, kill streaks, Fever, bursts, coin showers & camera shake).
+// G45–G54 read-only presentation telemetry for Idle RPG HUD (DPS, GPM, peak hit, burst share, kill streaks, Fever, bursts, coin showers, ult novas & camera shake).
 // Never mutates simulation state or owns gameplay authority.
 const WINDOW_TICKS=600;
 const STREAK_TICKS=240;
@@ -11,7 +11,7 @@ let streak=0,bestStreak=0,streakUntil=-1;
 let feverCharge=0,feverUntil=-1;
 let shakeTick=-100,shakeStrength=0;
 let flashUntil=-1,flashKind=null;
-let lastArc=null,lastBreak=null,lastGildedBurst=null;
+let lastArc=null,lastBreak=null,lastGildedBurst=null,lastUltNova=null;
 const samples=[];
 const goldSamples=[];
 const recentKills=[];
@@ -22,7 +22,7 @@ export function resetIdleTelemetry(){
  feverCharge=0;feverUntil=-1;
  shakeTick=-100;shakeStrength=0;
  flashUntil=-1;flashKind=null;
- lastArc=null;lastBreak=null;lastGildedBurst=null;
+ lastArc=null;lastBreak=null;lastGildedBurst=null;lastUltNova=null;
  samples.length=0;goldSamples.length=0;recentKills.length=0;
 }
 
@@ -94,7 +94,10 @@ export function recordIdleContact(snapshot,events){
   const hasPos=Number.isFinite(px)&&Number.isFinite(pz);
   if(isUltimate){
    triggerShake(tick,1);flashKind='ultimate';flashUntil=tick+FLASH_TICKS;addFever(tick,28);
-   if(hasPos)lastArc={tick,x:px,z:pz,targetId:e.targetId,style:'ultimate'};
+   if(hasPos){
+    lastArc={tick,x:px,z:pz,targetId:e.targetId,style:'ultimate'};
+    lastUltNova={tick,x:px,z:pz};
+   }
   }else if(isBreak||isCounter){
    triggerShake(tick,.72);flashKind=isBreak?'bossBreak':'counter';flashUntil=tick+FLASH_TICKS;addFever(tick,18);
    if(hasPos)lastArc={tick,x:px,z:pz,targetId:e.targetId,style:isBreak?'bossBreak':'counter'};
@@ -141,12 +144,13 @@ export function readIdleShake(runId,tick){
 }
 
 export function readIdleEffects(runId,tick){
- if(!runId||runId!==activeRunId||!Number.isSafeInteger(tick))return {arc:null,kills:[],bossBreak:null,gildedBurst:null};
+ if(!runId||runId!==activeRunId||!Number.isSafeInteger(tick))return {arc:null,kills:[],bossBreak:null,gildedBurst:null,ultimateNova:null};
  const arc=lastArc&&tick-lastArc.tick>=0&&tick-lastArc.tick<12?lastArc:null;
  const kills=recentKills.filter(k=>tick-k.tick>=0&&tick-k.tick<18);
  const bossBreak=lastBreak&&tick-lastBreak.tick>=0&&tick-lastBreak.tick<30?lastBreak:null;
  const gildedBurst=lastGildedBurst&&tick-lastGildedBurst.tick>=0&&tick-lastGildedBurst.tick<36?lastGildedBurst:null;
- return {arc,kills,bossBreak,gildedBurst};
+ const ultimateNova=lastUltNova&&tick-lastUltNova.tick>=0&&tick-lastUltNova.tick<24?lastUltNova:null;
+ return {arc,kills,bossBreak,gildedBurst,ultimateNova};
 }
 
 export function readIdleTelemetry(runId,tick,kills=0){

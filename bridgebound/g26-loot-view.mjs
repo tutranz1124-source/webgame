@@ -2,21 +2,25 @@
 const slots=['weapon','head','body','hands','feet','ring','amulet'];
 const colors=['#d4d4d4','#80cc91','#80b8ff','#c59aee','#f2c66e','#ff9292'];
 const rarityNames=['Common','Uncommon','Rare','Epic','Legendary','Mythic'];
+const policyAffixes={assault:['fierce','arcane'],bulwark:['stout','resolute','restoring'],fortune:['prosperous']};
 const text=(n,v)=>{if(n&&n.textContent!==v)n.textContent=v;};
 export function createLootView(document,send){
  const by=id=>document.getElementById(id),root=by('loot-panel'),list=by('loot-items'),craft=by('loot-craft-slot'),equip=by('loot-auto-equip'),salvage=by('loot-auto-salvage'),rows=new Map();
  let notice=null,lastLoot=null;const policy=by('loot-gear-policy'),filter=by('loot-filter'),affix=by('loot-reforge-affix');
  const summary=root?.querySelector?.('summary'),craftBtn=by('loot-craft');
- let salvageAllBtn=null,upgradeEquippedBtn=null,fillEmptyBtn=null;
+ let salvageAllBtn=null,upgradeEquippedBtn=null,fillEmptyBtn=null,alignSetBtn=null;
  if(typeof document.createElement==='function'&&craftBtn?.parentNode){
   fillEmptyBtn=document.createElement('button');fillEmptyBtn.type='button';fillEmptyBtn.id='g52-craft-missing';fillEmptyBtn.hidden=true;
   fillEmptyBtn.onclick=()=>send({loot:{craftMissing:true}});
   upgradeEquippedBtn=document.createElement('button');upgradeEquippedBtn.type='button';upgradeEquippedBtn.id='g50-upgrade-equipped';upgradeEquippedBtn.hidden=true;
   upgradeEquippedBtn.onclick=()=>send({loot:{upgradeEquipped:true}});
+  alignSetBtn=document.createElement('button');alignSetBtn.type='button';alignSetBtn.id='g54-align-set';alignSetBtn.hidden=true;
+  alignSetBtn.onclick=()=>send({loot:{alignSet:true}});
   salvageAllBtn=document.createElement('button');salvageAllBtn.type='button';salvageAllBtn.id='g48-salvage-all';salvageAllBtn.hidden=true;
   salvageAllBtn.onclick=()=>send({loot:{salvageUnlocked:true}});
   craftBtn.parentNode.insertBefore(salvageAllBtn,craftBtn.nextSibling);
-  craftBtn.parentNode.insertBefore(upgradeEquippedBtn,salvageAllBtn);
+  craftBtn.parentNode.insertBefore(alignSetBtn,salvageAllBtn);
+  craftBtn.parentNode.insertBefore(upgradeEquippedBtn,alignSetBtn);
   craftBtn.parentNode.insertBefore(fillEmptyBtn,upgradeEquippedBtn);
  }
  policy.onchange=()=>send({loot:{gearPolicy:policy.value}});
@@ -36,13 +40,15 @@ export function createLootView(document,send){
   const canCraft=x.materials>=x.craftCost;
   const emptySlots=x.slots.filter(sl=>sl.id===null).length;
   const upgradableEquipped=x.items.filter(i=>i.equipped&&i.canUpgrade).length;
-  setSummary(canCraft||upgradableEquipped>0);
+  const awakable=x.items.filter(i=>i.canAwaken).length;
+  setSummary(canCraft||upgradableEquipped>0||awakable>0);
   text(by('loot-summary'),x.items.length+'/'+x.capacity+' items · '+x.materials+' materials · '+x.drops+' drops');
   text(by('loot-notice'),notice&&notice.runId===s.runId&&s.tick<=notice.until?notice.text:'');
   equip.checked=x.autoEquip;salvage.checked=x.autoSalvage;equip.disabled=salvage.disabled=craft.disabled=!interactive;
   craftBtn.disabled=!interactive||!canCraft;craftBtn.dataset.affordable=String(canCraft);
-  const legCraft=expanded&&(s.idle?.farmStage??s.idle?.stage??1)>=40;
-  text(craftBtn,(legCraft?'Craft Legendary · ':'Craft · ')+x.craftCost+' materials');
+  const activeStage=s.idle?.farmStage??s.idle?.stage??1;
+  const craftTier=expanded&&activeStage>=75?'Craft Mythic · ':expanded&&activeStage>=40?'Craft Legendary · ':'Craft · ';
+  text(craftBtn,craftTier+x.craftCost+' materials');
   if(fillEmptyBtn){
    const canFill=emptySlots>0&&canCraft;
    fillEmptyBtn.hidden=!expanded||emptySlots===0;
@@ -55,6 +61,15 @@ export function createLootView(document,send){
    upgradeEquippedBtn.disabled=!interactive||upgradableEquipped===0;
    upgradeEquippedBtn.dataset.affordable=String(upgradableEquipped>0);
    text(upgradeEquippedBtn,upgradableEquipped>0?'Upgrade Equipped ('+upgradableEquipped+')':'Upgrade Equipped');
+  }
+  if(alignSetBtn){
+   const favored=policyAffixes[x.gearPolicy]??null;
+   const misaligned=favored?x.items.filter(i=>i.equipped&&i.rarity>=4&&(!i.affix||!favored.includes(i.affix))).length:0;
+   const canAlign=misaligned>0&&x.materials>=(x.reforgeCost??35);
+   alignSetBtn.hidden=!expanded||!favored;
+   alignSetBtn.disabled=!interactive||!canAlign;
+   alignSetBtn.dataset.affordable=String(canAlign);
+   text(alignSetBtn,misaligned>0?'Align Set ('+misaligned+' · '+(x.reforgeCost??35)+'m)':'Set Aligned');
   }
   if(salvageAllBtn){
    const salvageable=x.items.filter(i=>!i.equipped&&!i.locked).length;
@@ -69,7 +84,7 @@ export function createLootView(document,send){
    if(!row){
     const node=document.createElement('div'),label=document.createElement('strong'),actions=document.createElement('div');
     node.className='loot-row';node.append(label,actions);list.append(node);
-    const buttons={};for(const key of ['equip','upgrade','salvage','lock','reforge']){const b=document.createElement('button');b.type='button';b.dataset.lootAction=key;b.dataset.itemId=String(item.id);b.onclick=()=>send({loot:key==='reforge'?{reforge:{id:item.id,affix:affix.value}}:{[key]:item.id}});actions.append(b);buttons[key]=b;}
+    const buttons={};for(const key of ['equip','upgrade','awaken','salvage','lock','reforge']){const b=document.createElement('button');b.type='button';b.dataset.lootAction=key;b.dataset.itemId=String(item.id);b.onclick=()=>send({loot:key==='reforge'?{reforge:{id:item.id,affix:affix.value}}:{[key]:item.id}});actions.append(b);buttons[key]=b;}
     row={node,label,...buttons};rows.set(item.id,row);
    }
    const rarityTag=rarityNames[item.rarity]??'Common';
@@ -77,12 +92,15 @@ export function createLootView(document,send){
    text(row.label,'['+rarityTag+'] '+item.name+' +'+item.rank+' · '+item.stat+' +'+item.value+' · S'+item.stage+(item.affixInfo?' · '+item.affixInfo.name+' '+item.affixInfo.stat+' +'+item.affixInfo.value:''));
    text(row.equip,item.equipped?'Equipped':'Equip');text(row.upgrade,'Upgrade '+item.upgradeCost);text(row.salvage,'Salvage +'+item.salvageValue);
    row.equip.disabled=!interactive||item.equipped;row.upgrade.disabled=!interactive||!item.canUpgrade;row.upgrade.dataset.affordable=String(!!item.canUpgrade);row.salvage.disabled=!interactive||item.equipped||item.locked;
+   const showAwaken=expanded&&item.rank>=5&&item.rarity>=3&&item.rarity<5;
+   row.awaken.hidden=!showAwaken;row.awaken.disabled=!interactive||!item.canAwaken;row.awaken.dataset.affordable=String(!!item.canAwaken);
+   text(row.awaken,'Awaken '+(x.awakenCost??50));
    row.lock.hidden=!expanded;row.reforge.hidden=!expanded||item.rarity<4;row.lock.disabled=!interactive;row.reforge.disabled=!interactive||!item.canReforge;
    text(row.lock,item.locked?'Unlock':'Protect');text(row.reforge,'Reforge '+(x.reforgeCost??0));
   }
   applyFilter();
  }
  function setSummary(ready){text(summary,ready?'Equipment & Crafting · Upgrades ready':'Equipment & Crafting');}
- function consume(s,events){if(!s?.idle?.loot)return;for(const e of events)if(e.kind==='lootInventoryFull')notice={runId:s.runId,until:s.tick+240,text:'Inventory full — all remaining items protected'};else if(e.kind==='lootReforged')notice={runId:s.runId,until:s.tick+240,text:'AFFIX REFORGED'};else if(e.kind==='lootDropped'||e.kind==='lootCrafted')notice={runId:s.runId,until:s.tick+240,text:(e.kind==='lootDropped'?'LOOT: ':'CRAFTED: ')+(rarityNames[e.item.rarity]??'Common')+' '+e.item.slot};}
+ function consume(s,events){if(!s?.idle?.loot)return;for(const e of events)if(e.kind==='lootInventoryFull')notice={runId:s.runId,until:s.tick+240,text:'Inventory full — all remaining items protected'};else if(e.kind==='lootAwakened')notice={runId:s.runId,until:s.tick+240,text:'GEAR AWAKENED → '+(rarityNames[e.rarity]??'Mythic')};else if(e.kind==='lootReforged')notice={runId:s.runId,until:s.tick+240,text:'AFFIX REFORGED'};else if(e.kind==='lootDropped'||e.kind==='lootCrafted')notice={runId:s.runId,until:s.tick+240,text:(e.kind==='lootDropped'?'LOOT: ':'CRAFTED: ')+(rarityNames[e.item.rarity]??'Common')+' '+e.item.slot};}
  return {update,consume,reset(){notice=null;lastLoot=null;filter.value='all';root.hidden=true;for(const row of rows.values())row.node.remove();rows.clear();}};
 }
