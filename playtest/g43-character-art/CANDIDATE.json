@@ -1,12 +1,12 @@
 {
   "release": "G43 + G21 Knight art",
-  "sourceCommit": "d732907aa7b03a4e452c82d9c8bd6bf4b3b2cc7bf5877fa4449e13f1f04f52a2",
-  "workflowRun": "50717722706",
+  "sourceCommit": "e4d138b53ac1eae8f79f0e25bf470a29386a890af27d479a2e750940a0215f7a",
+  "workflowRun": "50718587202",
   "validation": "typecheck, G21 Knight geometry/material tests, G43 progression tests, production build and G20 browser lifecycle/combat PASS",
   "files": {
     "assets/Knight-CPV_ZDt6.glb": "e05a82fa20652d8bf0cc5606fbe9387c52e54ecd9e69af838288b4ca99011f6a",
-    "assets/g21ContentView.js": "1dc08fee584f0e689a3f135fe99cf066302ea33f0f8b0fe7fe60dc8110ebbd3d",
-    "assets/reforged.js": "af033c1fd7dec91648e71643ca6574e0635cc2d8f0c007dbfcccaed411c95547",
+    "assets/g21ContentView.js": "487a561763e2264a0f804a9d2e6da1c2bb2cfc139290f3c5c28217ed014f17d6",
+    "assets/reforged.js": "f37c2fde8ab646a99983f8b963a35c11b2d93f68090160e6cec13bd8c634d25f",
     "bridgebound/g18-reforged-review.html": "7eae64d1ebd38e1ef31f222285ab0be613f343fdc1f437637c24adbebde26055"
   }
 }
