@@ -1,4 +1,4 @@
-// Transient expedition combos with G48 Chain Surge and G49 Fever Rampage escalation.
+// Transient expedition combos with G48 Chain Surge and G49/G51 Fever Rampage turbo escalation.
 // One step per landed attack, even on multi-hit skills.
 export class WeaponChain {
  private count=0;
@@ -25,12 +25,12 @@ export class WeaponChain {
    if(tick>=this.surgeUntil||(this.style==='Hunt'&&target!==this.victim)){this.surge=0;this.surgeUntil=0;}
   }
   this.victim=target;
-  this.until=tick+(this.style==='Flurry'?120:210)+15*step;
-  const extra=(counter&&(this.style==='Impact'||guard>0))||(art&&focus>0);
+  const inFever=tick<this.feverUntil;
+  this.until=tick+(this.style==='Flurry'?120:210)+15*step+(inFever?45:0);
+  const extra=inFever||(counter&&(this.style==='Impact'||guard>0))||(art&&focus>0);
   this.count+=extra?2:1;
   if(this.count<this.goal)return 0;
   const activeSurge=tick<this.surgeUntil?this.surge:0;
-  const inFever=tick<this.feverUntil;
   this.count=0;this.flash=tick+45;
   const base=Math.floor(raw*(this.style==='Impact'?.28:this.style==='Flurry'?.42:.16));
   const scaled=inFever?Math.floor(base*(1.5+.15*activeSurge)):activeSurge>0?Math.floor(base*(1+.2*activeSurge)):base;

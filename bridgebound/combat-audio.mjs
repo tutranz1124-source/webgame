@@ -15,7 +15,7 @@ const presets=Object.freeze({
  bladeEcho:[.12,825,255,.60,.37],clawInterrupt:[.16,230,54,.66,.47],clawBleed:[.14,470,135,.89,.34],counterStrike:[.22,190,30,.27,.51],
  ultimateBurst:[.34,140,28,.58,.50],timedCounter:[.20,920,310,.18,.44],bossBreak:[.30,640,95,.34,.48],
  chainFinisher:[.18,260,72,.36,.48],lootChime:[.28,880,1320,.08,.36],stageClear:[.32,520,780,.10,.38],
- feverFanfare:[.35,440,880,.12,.42]
+ feverFanfare:[.35,440,880,.12,.42],corpseBurst:[.22,155,34,.62,.46]
 });
 export function contactSound(e,{feelFirst=false}={}){
  if(e?.kind!=='contact'||!['hit','fatal'].includes(e.result)||!Number.isFinite(e.hpDamage)||e.hpDamage<=0)return null;
@@ -156,6 +156,7 @@ export function createCombatAudio({feelFirst=false,sampleBank=null,createContext
        if(e.kind==='bossExposed')cues.push('bossBreak');
        else if(e.kind==='idleGilded'||((e.kind==='lootDropped'||e.kind==='lootCrafted')&&e.item?.rarity>=3))cues.push('lootChime');
        else if(e.kind==='idleStage')cues.push('stageClear');
+       else if(e.kind==='contact'&&e.sourceId===0&&e.result==='fatal'&&(feverNow||e.chainBonus>0||e.g23Ultimate))cues.push('corpseBurst');
      }
    }
    // Priority for distinct signature/defense cues if a multi-step frame exhausts voices.
@@ -163,7 +164,7 @@ export function createCombatAudio({feelFirst=false,sampleBank=null,createContext
  }
  function priority(k){
    if(['feverFanfare','ultimateBurst','bossBreak','infernoFist','seismicFist','defeat'].includes(k))return 3;
-   if(['timedCounter','lootChime','stageClear','chainFinisher','ward','guard','guardWard'].includes(k))return 2;
+   if(['corpseBurst','timedCounter','lootChime','stageClear','chainFinisher','ward','guard','guardWard'].includes(k))return 2;
    return 1;
  }
  function dispose(){if(disposed)return;disposed=true;enabled=false;stop();buffers.clear();try{sampleBank?.dispose();}catch{}try{master?.disconnect();}catch{}try{context?.close()?.catch(()=>{});}catch{}}
