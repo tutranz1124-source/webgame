@@ -1,4 +1,4 @@
-// G26/G36/G48/G50/G52/G54/G55/G56/G57/G58/G59/G60/G61/G62/G63/G64/G65/G66/G67/G68/G69/G70/G71/G72: deterministic run-local gear, Legendary/Mythic crafting, Gear Awakening, Align Set, Craft Weakest, Batch Awaken, Salvage tiers & dual-stat Overdrive sets.
+// G26/G36/G48/G50/G52/G54/G55/G56/G57/G58/G59/G60/G61/G62/G63/G64/G65/G66/G67/G68/G69/G70/G71/G72/G73: deterministic run-local gear, Legendary/Mythic crafting, Gear Awakening, Align Set, Craft Weakest, Batch Awaken, Salvage tiers & dual-stat Overdrive sets.
 import {saveRecord,saveInt,saveBool,saveEnum,ENDLESS_MAX_STAGE} from './bridgebound-checkpoint.ts';
 export const LOOT_SLOTS=['weapon','head','body','hands','feet','ring','amulet'] as const;
 export type LootSlot=typeof LOOT_SLOTS[number];
@@ -21,7 +21,7 @@ export const LOOT_SETS={
 const setIds=Object.keys(LOOT_SETS) as (keyof typeof LOOT_SETS)[];
 export const REFORGE_COST=35;
 export const AWAKEN_COST=50;
-export type LootCommand=Readonly<{lock?:number;gearPolicy?:GearPolicy;reforge?:Readonly<{id:number;affix:LootAffix}>;awaken?:number;awakenAll?:boolean;alignSet?:boolean;craftWeakest?:boolean;salvageUnlocked?:boolean;salvageBelowEpic?:boolean;salvageBelowLegendary?:boolean;salvageBelowMythic?:boolean;salvageOffSet?:boolean;salvageUnaffixed?:boolean;salvageDuplicates?:boolean;salvageWeakAffix?:boolean;salvageLowRank?:boolean;salvageLowStage?:boolean;salvageUnfavored?:boolean;salvageUnawakened?:boolean;salvageUnfavoredLegendary?:boolean;salvageUnfavoredEpic?:boolean;salvageUnalignedMythic?:boolean;salvageUnfavoredLowRank?:boolean;salvageUnfavoredLowStage?:boolean;salvageUnfavoredWeakAffix?:boolean;upgradeEquipped?:boolean;craftMissing?:boolean;equip?:number;salvage?:number;upgrade?:number;craft?:LootSlot;autoEquip?:boolean;autoSalvage?:boolean}>;
+export type LootCommand=Readonly<{lock?:number;gearPolicy?:GearPolicy;reforge?:Readonly<{id:number;affix:LootAffix}>;awaken?:number;awakenAll?:boolean;alignSet?:boolean;craftWeakest?:boolean;salvageUnlocked?:boolean;salvageBelowEpic?:boolean;salvageBelowLegendary?:boolean;salvageBelowMythic?:boolean;salvageOffSet?:boolean;salvageUnaffixed?:boolean;salvageDuplicates?:boolean;salvageWeakAffix?:boolean;salvageLowRank?:boolean;salvageLowStage?:boolean;salvageUnfavored?:boolean;salvageUnawakened?:boolean;salvageUnfavoredLegendary?:boolean;salvageUnfavoredEpic?:boolean;salvageUnalignedMythic?:boolean;salvageUnfavoredLowRank?:boolean;salvageUnfavoredLowStage?:boolean;salvageUnfavoredWeakAffix?:boolean;salvageUnfavoredBelowEpic?:boolean;upgradeEquipped?:boolean;craftMissing?:boolean;equip?:number;salvage?:number;upgrade?:number;craft?:LootSlot;autoEquip?:boolean;autoSalvage?:boolean}>;
 export type LootEvent=
  | {kind:'lootDropped';item:LootItem}
  | {kind:'lootEquipped';itemId:number;slot:LootSlot}
@@ -215,6 +215,11 @@ export class IdleLoot{
   if(this.expanded&&c.salvageUnfavoredWeakAffix&&this.gearPolicy!=='balanced'){
    const favored=LOOT_SETS[this.gearPolicy].affixes as readonly LootAffix[];
    for(const item of [...this.items])if(item.rarity<5&&item.affix&&LOOT_AFFIXES[item.affix].value<=8&&this.equipped[item.slot]!==item.id&&!this.locked.has(item.id)&&!favored.includes(item.affix))this.salvage(item.id,emit);
+   return;
+  }
+  if(this.expanded&&c.salvageUnfavoredBelowEpic&&this.gearPolicy!=='balanced'){
+   const favored=LOOT_SETS[this.gearPolicy].affixes as readonly LootAffix[];
+   for(const item of [...this.items])if(item.rarity<3&&this.equipped[item.slot]!==item.id&&!this.locked.has(item.id)&&(!item.affix||!favored.includes(item.affix)))this.salvage(item.id,emit);
    return;
   }
   if(this.expanded&&c.upgradeEquipped){
