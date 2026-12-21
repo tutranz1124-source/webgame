@@ -8,7 +8,7 @@ export function createLootView(document,send){
  const by=id=>document.getElementById(id),root=by('loot-panel'),list=by('loot-items'),craft=by('loot-craft-slot'),equip=by('loot-auto-equip'),salvage=by('loot-auto-salvage'),rows=new Map();
  let notice=null,lastLoot=null;const policy=by('loot-gear-policy'),filter=by('loot-filter'),affix=by('loot-reforge-affix');
  const summary=root?.querySelector?.('summary'),craftBtn=by('loot-craft');
- let salvageAllBtn=null,salvageLowBtn=null,upgradeEquippedBtn=null,fillEmptyBtn=null,craftWeakestBtn=null,awakenAllBtn=null,alignSetBtn=null;
+ let salvageAllBtn=null,salvageLowBtn=null,salvageEpicBtn=null,upgradeEquippedBtn=null,fillEmptyBtn=null,craftWeakestBtn=null,awakenAllBtn=null,alignSetBtn=null;
  if(typeof document.createElement==='function'&&craftBtn?.parentNode){
   fillEmptyBtn=document.createElement('button');fillEmptyBtn.type='button';fillEmptyBtn.id='g52-craft-missing';fillEmptyBtn.hidden=true;
   fillEmptyBtn.onclick=()=>send({loot:{craftMissing:true}});
@@ -20,12 +20,15 @@ export function createLootView(document,send){
   awakenAllBtn.onclick=()=>send({loot:{awakenAll:true}});
   alignSetBtn=document.createElement('button');alignSetBtn.type='button';alignSetBtn.id='g54-align-set';alignSetBtn.hidden=true;
   alignSetBtn.onclick=()=>send({loot:{alignSet:true}});
+  salvageEpicBtn=document.createElement('button');salvageEpicBtn.type='button';salvageEpicBtn.id='g57-salvage-epic';salvageEpicBtn.hidden=true;
+  salvageEpicBtn.onclick=()=>send({loot:{salvageBelowLegendary:true}});
   salvageLowBtn=document.createElement('button');salvageLowBtn.type='button';salvageLowBtn.id='g56-salvage-low';salvageLowBtn.hidden=true;
   salvageLowBtn.onclick=()=>send({loot:{salvageBelowEpic:true}});
   salvageAllBtn=document.createElement('button');salvageAllBtn.type='button';salvageAllBtn.id='g48-salvage-all';salvageAllBtn.hidden=true;
   salvageAllBtn.onclick=()=>send({loot:{salvageUnlocked:true}});
   craftBtn.parentNode.insertBefore(salvageAllBtn,craftBtn.nextSibling);
-  craftBtn.parentNode.insertBefore(salvageLowBtn,salvageAllBtn);
+  craftBtn.parentNode.insertBefore(salvageEpicBtn,salvageAllBtn);
+  craftBtn.parentNode.insertBefore(salvageLowBtn,salvageEpicBtn);
   craftBtn.parentNode.insertBefore(alignSetBtn,salvageLowBtn);
   craftBtn.parentNode.insertBefore(awakenAllBtn,alignSetBtn);
   craftBtn.parentNode.insertBefore(upgradeEquippedBtn,awakenAllBtn);
@@ -98,6 +101,12 @@ export function createLootView(document,send){
    salvageLowBtn.hidden=!expanded;
    salvageLowBtn.disabled=!interactive||lowCount===0;
    text(salvageLowBtn,'Salvage <Epic ('+lowCount+')');
+  }
+  if(salvageEpicBtn){
+   const epicCount=x.items.filter(i=>!i.equipped&&!i.locked&&i.rarity<4).length;
+   salvageEpicBtn.hidden=!expanded;
+   salvageEpicBtn.disabled=!interactive||epicCount===0;
+   text(salvageEpicBtn,'Salvage <Legendary ('+epicCount+')');
   }
   if(salvageAllBtn){
    const salvageable=x.items.filter(i=>!i.equipped&&!i.locked).length;
