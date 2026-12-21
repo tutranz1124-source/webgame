@@ -1,5 +1,5 @@
-// G38/G44: transient boss identity and break windows. Never changes a committed attack.
-export type BossStyle='bulwark'|'ravager'|'hexlord'|'dreadknight'|'guardian';
+// G38/G44/G52: transient boss identity and break windows. Never changes a committed attack.
+export type BossStyle='bulwark'|'ravager'|'hexlord'|'dreadknight'|'sovereign'|'guardian';
 export type BossEvent=
  | {kind:'bossPhase';actorId:number;style:BossStyle;phase:1|2|3}
  | {kind:'bossExposed';actorId:number;untilTick:number};
@@ -8,12 +8,13 @@ export const BOSS_STYLES={
  ravager:{name:'Ember Ravager',description:'Enrages below 30% HP; dodge its late pulse.'},
  hexlord:{name:'Hollow Hexlord',description:'Telegraphed pulse and ring attacks.'},
  dreadknight:{name:'Obsidian Dreadknight',description:'Armored vanguard that alternates pulse and ring volleys.'},
+ sovereign:{name:'Storm Sovereign',description:'Tempest colossus with relentless ring barrages and lethal Phase 3 strikes.'},
  guardian:{name:'Ancient Guardian',description:'Three phases, pulse and ring attacks.'}
 } as const;
-export function bossStyle(stage:number,guardian:boolean):BossStyle{return guardian?'guardian':stage%25===0?'dreadknight':stage%15===0?'hexlord':stage%10===0?'ravager':'bulwark';}
+export function bossStyle(stage:number,guardian:boolean):BossStyle{return guardian?'guardian':stage%25===0?'dreadknight':stage%35===0?'sovereign':stage%15===0?'hexlord':stage%10===0?'ravager':'bulwark';}
 export function bossPhase(hp:number,maxHp:number):1|2|3{return hp*10<=maxHp*3?3:hp*10<=maxHp*6?2:1;}
 type BossState={style:BossStyle;phase:1|2|3;poise:number;lastAttack:number;exposedUntil:number;pending:boolean;casts:number;threat:number|null;dodgeTick:number;gain:number};
-const thresholds:Record<BossStyle,number>={bulwark:4,ravager:5,hexlord:6,dreadknight:7,guardian:8};
+const thresholds:Record<BossStyle,number>={bulwark:4,ravager:5,hexlord:6,dreadknight:7,sovereign:7,guardian:8};
 export class BossMechanics{
  private readonly states=new Map<number,BossState>();
  enter(id:number,stage:number,guardian:boolean,hp:number,maxHp:number,emit:(e:BossEvent)=>void){
@@ -30,16 +31,17 @@ export class BossMechanics{
  // Called only after an attack has ended and no hazard warning is active.
  ready(id:number,tick:number,emit:(e:BossEvent)=>void){
   const s=this.states.get(id);if(!s)return false;
-  if(s.pending){s.pending=false;s.poise=0;s.exposedUntil=tick+(s.style==='bulwark'?150:s.style==='guardian'?90:s.style==='dreadknight'?105:120);emit({kind:'bossExposed',actorId:id,untilTick:s.exposedUntil});}
+  if(s.pending){s.pending=false;s.poise=0;s.exposedUntil=tick+(s.style==='bulwark'?150:s.style==='guardian'?90:s.style==='dreadknight'||s.style==='sovereign'?105:120);emit({kind:'bossExposed',actorId:id,untilTick:s.exposedUntil});}
   return tick<s.exposedUntil;
  }
  exposedBonus(id:number,tick:number,raw:number){const s=this.states.get(id);return s&&tick<s.exposedUntil?Math.min(35,Math.floor(raw*.20)):0;}
  armor(id:number,tick:number,raw:number){const s=this.states.get(id);return (s?.style==='bulwark'||s?.style==='dreadknight')&&s.phase===1&&tick>=s.exposedUntil?Math.min(6,Math.floor(raw*.15)):0;}
- attackBonus(id:number){const s=this.states.get(id);return s?.phase===3?(s.style==='ravager'?8:s.style==='dreadknight'?7:s.style==='guardian'?6:3):0;}
+ attackBonus(id:number){const s=this.states.get(id);return s?.phase===3?(s.style==='sovereign'?9:s.style==='ravager'?8:s.style==='dreadknight'?7:s.style==='guardian'?6:3):0;}
  hazard(id:number):'guardianPulse'|'guardianRing'|null{
   const s=this.states.get(id);if(!s||s.phase===1)return null;
   if(s.style==='ravager')return s.phase===3?'guardianPulse':null;
   if(s.style==='bulwark')return null;
+  if(s.style==='sovereign')return s.casts%2===0?'guardianRing':'guardianPulse';
   return (s.style==='hexlord'||s.style==='dreadknight'||s.phase===3)&&s.casts%2===1?'guardianRing':'guardianPulse';
  }
  cast(id:number,threat:number|null=null){

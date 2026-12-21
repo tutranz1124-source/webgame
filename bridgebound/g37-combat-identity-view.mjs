@@ -1,6 +1,6 @@
 // Bounded presentation only. Snapshot coordinates and warning receipts remain authoritative.
 import {readIdleTelemetry,readIdleEffects,formatCompactNumber} from './g45-idle-telemetry.mjs';
-const palette={bulwark:0xd6b475,ravager:0xf07949,hexlord:0xc59aff,dreadknight:0xe65c7a,guardian:0xf2db91,stalker:0x6ddbe8,ironbound:0xd4ae66,hexcaster:0xbd86ff};
+const palette={bulwark:0xd6b475,ravager:0xf07949,hexlord:0xc59aff,dreadknight:0xe65c7a,sovereign:0x5ee8ff,guardian:0xf2db91,stalker:0x6ddbe8,ironbound:0xd4ae66,hexcaster:0xbd86ff};
 const lootRarityColor={epic:0x9e82ff,legendary:0xffc857,mythic:0xf26bff};
 const burstColors={gilded:0xffdc52,ultimate:0xfff0a8,fever:0xff7b3d,bossBreak:0x7ef5c9,counter:0xffe494,chain:0x79e2ff,burst:0xffa352,normal:0xffc07a};
 const numericRarityNames=['common','uncommon','rare','epic','legendary','mythic'];
@@ -35,8 +35,9 @@ function injectIdleStyles(document){
   '#g46-build-analytics .g46-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}'+
   '#g46-build-analytics strong{color:#84e8c4;font-size:12px}'+
   '#g51-synergy-line{color:#e7c88a;font-size:10px;font-weight:600}'+
-  '#g51-quick-actions{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:2px}'+
-  '#g51-quick-actions button{min-height:32px!important;padding:4px 6px;font-size:11px;font-weight:700;border-radius:6px;background:#223240;border:1px solid #5c7282;color:#eef4f8}'+
+  '#g51-quick-actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin-top:2px}'+
+  '#g51-quick-actions button{min-height:32px!important;padding:4px 5px;font-size:10px;font-weight:700;border-radius:6px;background:#223240;border:1px solid #5c7282;color:#eef4f8}'+
+  '#g51-quick-actions button[data-active=true]{border-color:#81d1ad!important;background:#1d3933;color:#aef7d5}'+
   '#g46-burst-bar,#g49-fever-bar{height:5px;border-radius:999px;background:#2e4150;overflow:hidden}'+
   '#g46-burst-fill{height:100%;width:0%;background:linear-gradient(90deg,#f5b95b,#ff6b57);transition:width .18s ease}'+
   '#g49-fever-fill{height:100%;width:0%;background:linear-gradient(90deg,#ff9e42,#f26bff);transition:width .18s ease}'+
@@ -68,8 +69,8 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
  const progressionPanel=by('g21-panel'),managementPanel=by('management-panel'),managementToggle=by('management-toggle');
  const ultimatePanel=by('ultimate-panel'),ultimateUse=by('ultimate-use');
  let dpsNode=by('g45-dps'),toastNode=by('g45-loot-toast'),streakNode=by('g47-streak-pill'),flashNode=by('g47-burst-flash'),analytics=by('g46-build-analytics'),autoUltBtn=by('g51-auto-ult');
- let analyticsDps=null,analyticsStats=null,burstFill=null,feverLabel=null,feverFill=null,synergyLine=null,quickSpendBtn=null,quickGearBtn=null;
- let autoUlt=true,lastAutoUltTick=-100;
+ let analyticsDps=null,analyticsStats=null,burstFill=null,feverLabel=null,feverFill=null,synergyLine=null,quickSpendBtn=null,quickGearBtn=null,autoGearBtn=null;
+ let autoUlt=true,autoGear=false,lastAutoUltTick=-100,lastAutoGearTick=-100,gildedKills=0;
  if(typeof document.createElement==='function'){
   const resourceLine=summary?.querySelector?.('.resource-line');
   if(resourceLine&&!dpsNode){dpsNode=document.createElement('span');dpsNode.id='g45-dps';resourceLine.append(dpsNode);}
@@ -100,7 +101,11 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
    quickSpendBtn.onclick=()=>{const b=by('g49-spend-all');if(b&&!b.disabled)b.click();};
    quickGearBtn=document.createElement('button');quickGearBtn.type='button';quickGearBtn.textContent='Upgrade Gear';
    quickGearBtn.onclick=()=>{const b=by('g50-upgrade-equipped');if(b&&!b.disabled)b.click();};
-   qa.append(quickSpendBtn,quickGearBtn);
+   autoGearBtn=document.createElement('button');autoGearBtn.type='button';autoGearBtn.id='g52-auto-gear';autoGearBtn.textContent='Auto Gear: OFF';
+   autoGearBtn.dataset.active='false';
+   autoGearBtn.title='Automatically upgrade equipped gear when excess materials (>20) are banked';
+   autoGearBtn.onclick=()=>{autoGear=!autoGear;autoGearBtn.dataset.active=String(autoGear);text(autoGearBtn,autoGear?'Auto Gear: ON':'Auto Gear: OFF');};
+   qa.append(quickSpendBtn,quickGearBtn,autoGearBtn);
    analytics.append(row,bar,feverRow,fBar,qa);
    const header=managementPanel.querySelector?.('.build-header');
    managementPanel.insertBefore(analytics,header?header.nextSibling:managementPanel.firstChild);
@@ -115,12 +120,12 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   const enabled=!!s?.idle?.endless&&s.status==='running';shell.dataset.identity=String(enabled);summary.hidden=!enabled;combatMode.hidden=!enabled;toggle.hidden=!enabled;managementToggle.hidden=!enabled;managementPanel.hidden=enabled&&!management;
   if(!enabled){detail.hidden=false;root.hidden=true;if(toastNode)toastNode.hidden=true;if(streakNode)streakNode.hidden=true;if(flashNode)delete flashNode.dataset.kind;return;}
   if(s.runId!==seenRun){
-   seenRun=s.runId;seenLoot=new Set((s.idle.loot?.items??[]).map(i=>i.id));seenGilded=new Set();toastUntil=-1;lastAutoUltTick=-100;
+   seenRun=s.runId;seenLoot=new Set((s.idle.loot?.items??[]).map(i=>i.id));seenGilded=new Set();toastUntil=-1;lastAutoUltTick=-100;lastAutoGearTick=-100;gildedKills=0;
   }else{
    const liveIds=new Set((s.creatures??[]).filter(a=>a.state==='active'&&!a.idleBoss&&a.id%10===0).map(a=>a.id));
    for(const id of [...seenGilded]){
     if(!liveIds.has(id)){
-     seenGilded.delete(id);
+     seenGilded.delete(id);gildedKills++;
      toastRarity='gilded';toastText='GILDED JACKPOT · 3x Gold + 3 Materials';toastUntil=s.tick+180;
     }
    }
@@ -153,6 +158,12 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
     lastAutoUltTick=s.tick;ultimateUse.click();
    }
   }
+  // G52 Opt-in Auto Gear+: automatically upgrades equipped gear when excess materials (> craftCost) are banked.
+  const upgradableEquipped=x.loot?x.loot.items.filter(i=>i.equipped&&i.canUpgrade).length:0;
+  if(autoGear&&!s.paused&&upgradableEquipped>0&&(x.loot?.materials??0)>=((x.loot?.craftCost??20)+12)&&s.tick-lastAutoGearTick>=90){
+   const upBtn=by('g50-upgrade-equipped');
+   if(upBtn&&!upBtn.disabled&&typeof upBtn.click==='function'){lastAutoGearTick=s.tick;upBtn.click();}
+  }
   if(ultimatePanel?.dataset)ultimatePanel.dataset.draftReady=String(!!s.legendOffer?.length);
   if(autoUltBtn)autoUltBtn.disabled=!!s.paused;
   if(dpsNode){
@@ -180,7 +191,6 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
    text(synergyLine,parts.join(' · ')||'Stage '+x.stage+' Vanguard');
   }
   const shopReady=(x.workshop??[]).filter(w=>w.available).length;
-  const upgradableEquipped=x.loot?x.loot.items.filter(i=>i.equipped&&i.canUpgrade).length:0;
   if(quickSpendBtn){
    quickSpendBtn.disabled=!!s.paused||shopReady===0;
    quickSpendBtn.dataset.affordable=String(shopReady>0);
@@ -189,14 +199,16 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   if(quickGearBtn){
    quickGearBtn.disabled=!!s.paused||upgradableEquipped===0;
    quickGearBtn.dataset.affordable=String(upgradableEquipped>0);
-   text(quickGearBtn,upgradableEquipped>0?'Upgrade Gear ('+upgradableEquipped+')':'Upgrade Gear');
+   text(quickGearBtn,upgradableEquipped>0?'Gear+ ('+upgradableEquipped+')':'Gear+');
   }
+  if(autoGearBtn)autoGearBtn.disabled=!!s.paused;
   if(flashNode){
    if(metrics.flash)flashNode.dataset.kind=metrics.flash;
    else if(inFever)flashNode.dataset.kind='fever';
    else delete flashNode.dataset.kind;
   }
-  text(by('hud-run-stats'),'XP '+s.xp+' · Defeated '+s.kills+' · '+Math.floor(s.tick/60)+'s'+(metrics.dps>0?' · DPS '+formatCompactNumber(metrics.dps)+'/s · Peak '+formatCompactNumber(metrics.peakHit):'')+(s.weaponChain?' · '+({Impact:'Impact — 3 attacks. Counters count twice.',Flurry:'Flurry — 4 attacks, under 2s apart. Switch targets freely.',Hunt:'Hunt — hit the same target twice.'}[s.weaponChain.style])+' Manual Brace primes a counter.':''));
+  const nextBossStage=Math.ceil(x.stage/5)*5;
+  text(by('hud-run-stats'),'XP '+s.xp+' · Defeated '+s.kills+(gildedKills?' ('+gildedKills+' Gilded)':'')+' · '+Math.floor(s.tick/60)+'s'+(metrics.dps>0?' · DPS '+formatCompactNumber(metrics.dps)+'/s · Peak '+formatCompactNumber(metrics.peakHit):'')+(s.weaponChain?' · '+({Impact:'Impact — 3 attacks. Counters count twice.',Flurry:'Flurry — 4 attacks, under 2s apart. Switch targets freely.',Hunt:'Hunt — hit the same target twice.'}[s.weaponChain.style])+' Manual Brace primes a counter.':''));
   const canCraft=!!x.loot&&x.loot.materials>=x.loot.craftCost;
   const canUpgradeEquipped=upgradableEquipped>0;
   const upgradesReady=!management&&(x.availablePoints>0||canCraft||canUpgradeEquipped);
@@ -204,7 +216,7 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   if(!management)text(managementToggle,x.availablePoints>0?'Build · '+x.availablePoints+' SP':canUpgradeEquipped?'Build · Gear+':canCraft?'Build · Craft':'Build');
   text(by('quick-stage'),'Stage '+(x.farmStage??x.stage)+(x.farmStage?' / '+x.stage:' / '+x.maxStage));
   text(by('quick-gold'),x.gold.toLocaleString()+' G');text(by('quick-sp'),x.availablePoints+' SP');
-  text(by('quick-mode'),x.adaptiveUntil?'Recovering':x.push?'Auto-push':'Farming');
+  text(by('quick-mode'),x.adaptiveUntil?'Recovering':x.push?(x.boss?'Boss Stage':'Push · Boss S'+nextBossStage):'Farming');
   text(by('quick-level'),'Lv '+x.level);
   text(by('quick-gear'),(x.loot?.items.filter(i=>i.equipped).length??0)+'/7 gear'+(activeSet?(activeSet.overdrive?' · '+activeSet.name+' OD':' · '+activeSet.name):''));
   const gauge=by('stage-gauge'),stageProgress=by('stage-progress');gauge.hidden=x.farmStage!=null;
@@ -235,7 +247,7 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   text(by('boss-poise-label'),b.dodgeGain?'DODGE +'+b.dodgeGain:b.exposed?'EXPOSED':b.pending?'BREAK READY':b.poise+'/'+b.threshold);
   text(by('boss-instruction'),b.instruction);
  }
- return {update,reset(){setExpanded(false);setManagement(false);seenRun=null;seenLoot.clear();seenGilded.clear();toastUntil=-1;lastAutoUltTick=-100;if(toastNode)toastNode.hidden=true;if(streakNode)streakNode.hidden=true;if(flashNode)delete flashNode.dataset.kind;root.hidden=summary.hidden=combatMode.hidden=true;detail.hidden=false;managementPanel.hidden=false;}};
+ return {update,reset(){setExpanded(false);setManagement(false);seenRun=null;seenLoot.clear();seenGilded.clear();toastUntil=-1;lastAutoUltTick=-100;lastAutoGearTick=-100;gildedKills=0;if(toastNode)toastNode.hidden=true;if(streakNode)streakNode.hidden=true;if(flashNode)delete flashNode.dataset.kind;root.hidden=summary.hidden=combatMode.hidden=true;detail.hidden=false;managementPanel.hidden=false;}};
 }
 export function createCombatIdentityMarkers(T,scene){
  const group=new T.Group();group.name='G37 pooled identity badges';scene.add(group);
@@ -419,7 +431,7 @@ export function createCombatIdentityMarkers(T,scene){
    const a=actors[i];node.visible=!!a;if(!a)return;
    const b=s.bossMechanics?.find(b=>b.actorId===a.id),kind=b?.style??a.g21Variant;
    if(b&&!activeBoss){activeBoss=b;bossActor=a;}
-   const index=b?({bulwark:1,ravager:0,hexlord:2,dreadknight:3,guardian:4}[b.style]??3):kind==='stalker'?0:kind==='ironbound'?1:2;
+   const index=b?({bulwark:1,ravager:0,hexlord:2,dreadknight:3,sovereign:2,guardian:4}[b.style]??3):kind==='stalker'?0:kind==='ironbound'?1:2;
    shapes.forEach((m,j)=>m.visible=j===index);const m=shapes[index],size=b?5:2.8;
    node.position.set(a.position.x,b?32:18,a.position.y);m.scale.setScalar(size);m.rotation.set(index===3?Math.PI/2:0,index===1?Math.PI/4:0,0);if(b?.enraged)m.scale.multiplyScalar(1.18);
    mat.color.setHex(b?.exposed?0x9af1cc:palette[kind]??0xffffff);
