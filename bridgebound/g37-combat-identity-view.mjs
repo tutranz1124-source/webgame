@@ -349,6 +349,9 @@ export function createCombatIdentityMarkers(T,scene){
  const wispGeo=new T.OctahedronGeometry(1.5,0),bladeGeo=new T.ConeGeometry(1.1,6.2,4),arcGeo=new T.CylinderGeometry(.42,.42,1,6),wingGeo=new T.ConeGeometry(2.6,12,3);
  const auraMat=new T.MeshBasicMaterial({color:0xf2db91,transparent:true,opacity:.68,depthWrite:false,side:T.DoubleSide});
  const bossAura=new T.Mesh(auraGeo,auraMat);bossAura.name='g44-boss-aura';bossAura.rotation.x=-Math.PI/2;bossAura.visible=false;group.add(bossAura);
+ // G56 pooled Boss outer shock-halo ring for Phase 2/3 & Enrage telegraphing.
+ const bossHaloMat=new T.MeshBasicMaterial({color:0xff6a3d,transparent:true,opacity:.32,depthWrite:false,side:T.DoubleSide});
+ const bossHalo=new T.Mesh(auraGeo,bossHaloMat);bossHalo.name='g56-boss-outer-halo';bossHalo.rotation.x=-Math.PI/2;bossHalo.visible=false;group.add(bossHalo);
  const heroAuraMat=new T.MeshBasicMaterial({color:0xffb85c,transparent:true,opacity:.55,depthWrite:false,side:T.DoubleSide});
  const heroAura=new T.Mesh(auraGeo,heroAuraMat);heroAura.name='g48-hero-overdrive-aura';heroAura.rotation.x=-Math.PI/2;heroAura.visible=false;group.add(heroAura);
  // G55 pooled Hero Spirit Wings & Boss Phase Transition Shockwave.
@@ -628,15 +631,20 @@ export function createCombatIdentityMarkers(T,scene){
    node.position.set(a.position.x,b?32:18,a.position.y);m.scale.setScalar(size);m.rotation.set(index===3?Math.PI/2:0,index===1?Math.PI/4:0,0);if(b?.enraged)m.scale.multiplyScalar(1.18);
    mat.color.setHex(b?.exposed?0x9af1cc:palette[kind]??0xffffff);
   });
-  bossAura.visible=!!activeBoss&&!!bossActor;
+  bossAura.visible=bossHalo.visible=!!activeBoss&&!!bossActor;
   if(bossAura.visible){
    const pulse=.5+.5*Math.sin(tick*.12);
    const radius=(bossActor.radius??14)+9+(activeBoss.enraged?3.5*pulse:1.5*pulse);
    bossAura.position.set(bossActor.position.x,.36,bossActor.position.y);
    bossAura.scale.setScalar(radius);
-   auraMat.color.setHex(activeBoss.exposed?0x8effd4:activeBoss.enraged?0xff5a3d:palette[activeBoss.style]??0xf2db91);
+   const bColor=activeBoss.exposed?0x8effd4:activeBoss.enraged?0xff5a3d:palette[activeBoss.style]??0xf2db91;
+   auraMat.color.setHex(bColor);
    auraMat.opacity=activeBoss.exposed?.82:activeBoss.enraged?.58+.25*pulse:.48+.15*pulse;
+   bossHalo.position.set(bossActor.position.x,.32,bossActor.position.y);
+   bossHalo.scale.setScalar(radius*(activeBoss.exposed?1.18:1.34+.14*Math.sin(tick*.18)));
+   bossHaloMat.color.setHex(bColor);
+   bossHaloMat.opacity=activeBoss.exposed?.42:activeBoss.enraged?.36+.16*pulse:.18+.08*pulse;
   }
  }
- return {update,dispose(){scene.remove(group);auraMat.dispose();heroAuraMat.dispose();wingMat.dispose();bossPhaseRingMat.dispose();bladeOrbitMat.dispose();counterCrestMat.dispose();ultNovaPillarMat.dispose();ultNovaRingMat.dispose();gildedMat.dispose();gildedRingMat.dispose();coinShowerMat.dispose();breakPillarMat.dispose();breakRingMat.dispose();wispMat.dispose();wispHaloMat.dispose();wispBoltMat.dispose();bladeMat.dispose();for(const b of corpseBursts){b.coreMat.dispose();b.ringMat.dispose();}for(const a of chainArcs)a.mat.dispose();auraGeo.dispose();beamGeo.dispose();wispGeo.dispose();bladeGeo.dispose();arcGeo.dispose();wingGeo.dispose();for(const slot of beams){slot.beamMat.dispose();slot.haloMat.dispose();}for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
+ return {update,dispose(){scene.remove(group);auraMat.dispose();bossHaloMat.dispose();heroAuraMat.dispose();wingMat.dispose();bossPhaseRingMat.dispose();bladeOrbitMat.dispose();counterCrestMat.dispose();ultNovaPillarMat.dispose();ultNovaRingMat.dispose();gildedMat.dispose();gildedRingMat.dispose();coinShowerMat.dispose();breakPillarMat.dispose();breakRingMat.dispose();wispMat.dispose();wispHaloMat.dispose();wispBoltMat.dispose();bladeMat.dispose();for(const b of corpseBursts){b.coreMat.dispose();b.ringMat.dispose();}for(const a of chainArcs)a.mat.dispose();auraGeo.dispose();beamGeo.dispose();wispGeo.dispose();bladeGeo.dispose();arcGeo.dispose();wingGeo.dispose();for(const slot of beams){slot.beamMat.dispose();slot.haloMat.dispose();}for(const {mat} of slots)mat.dispose();for(const g of [cone,box,orb,ring,crest])g.dispose();}};
 }
