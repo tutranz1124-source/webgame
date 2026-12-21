@@ -5,7 +5,7 @@ export function createCampView(document,storage,ascend){
  const profile=createCampProfile(storage),by=id=>document.getElementById(id),buttons=new Map();
  let lastCheckpointTick=-3600,lastRun=null,notice='',activated=false,announcedOffline=0;
  const root=by('camp-panel');
- let banner=null,bannerText=null;
+ let banner=null,bannerText=null,milestoneNode=null;
  const shell=document.querySelector?.('main');
  if(typeof document.createElement==='function'&&shell?.append){
   banner=document.createElement('div');banner.id='g46-offline-banner';banner.hidden=true;
@@ -13,6 +13,10 @@ export function createCampView(document,storage,ascend){
   const claimBtn=document.createElement('button');claimBtn.type='button';claimBtn.textContent='Claim';
   claimBtn.onclick=()=>{banner.hidden=true;};
   banner.append(bannerText,claimBtn);shell.append(banner);
+ }
+ if(typeof document.createElement==='function'&&root?.append){
+  milestoneNode=document.createElement('p');milestoneNode.id='g49-camp-milestones';milestoneNode.className='muted-note';
+  root.append(milestoneNode);
  }
  for(const [id,p] of Object.entries(CAMP_PERKS)){
   const b=document.createElement('button');b.type='button';b.onclick=()=>{profile.purchase(id);draw();};by('camp-perks').append(b);buttons.set(id,b);
@@ -22,6 +26,15 @@ export function createCampView(document,storage,ascend){
   const p=profile.read();text(by('camp-summary'),'Best cleared stage '+p.bestStage+' · '+p.embers+' Embers · '+p.ascensions+' ascensions');
   text(by('camp-materials'),p.materials+' banked materials for next expedition'+(p.lastOffline?' · Offline +'+p.lastOffline:''));
   text(by('camp-notice'),notice||p.error||(p.persistent?'Local browser save':'Session only'));
+  if(milestoneNode){
+   const unlocked=[
+    p.bestStage>=2?'Ember Wisp':'Ember Wisp (Stage 2)',
+    p.bestStage>=5?'Twin Orbital Blades':'Twin Blades (Stage 5)',
+    p.bestStage>=15?'Triple Blades':'Triple Blades (Stage 15)',
+    p.ascensions>=1?'Ascended Veteran':'Ascend I (Stage 10+)'
+   ];
+   text(milestoneNode,'Spirit Relics & Milestones: '+unlocked.join(' · '));
+  }
   if(banner&&bannerText&&p.lastOffline>0&&p.lastOffline!==announcedOffline){
    announcedOffline=p.lastOffline;
    text(bannerText,'Welcome back! +'+p.lastOffline+' Offline Materials banked for your next expedition.');

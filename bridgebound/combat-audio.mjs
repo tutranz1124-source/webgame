@@ -14,7 +14,8 @@ const presets=Object.freeze({
  bladeSlash:[.16,680,155,.68,.33],clawRake:[.12,410,92,.82,.36],clawFollowup:[.14,510,115,.86,.40],heavyThud:[.20,105,34,.36,.53],
  bladeEcho:[.12,825,255,.60,.37],clawInterrupt:[.16,230,54,.66,.47],clawBleed:[.14,470,135,.89,.34],counterStrike:[.22,190,30,.27,.51],
  ultimateBurst:[.34,140,28,.58,.50],timedCounter:[.20,920,310,.18,.44],bossBreak:[.30,640,95,.34,.48],
- chainFinisher:[.18,260,72,.36,.48],lootChime:[.28,880,1320,.08,.36],stageClear:[.32,520,780,.10,.38]
+ chainFinisher:[.18,260,72,.36,.48],lootChime:[.28,880,1320,.08,.36],stageClear:[.32,520,780,.10,.38],
+ feverFanfare:[.35,440,880,.12,.42]
 });
 export function contactSound(e,{feelFirst=false}={}){
  if(e?.kind!=='contact'||!['hit','fatal'].includes(e.result)||!Number.isFinite(e.hpDamage)||e.hpDamage<=0)return null;
@@ -33,7 +34,7 @@ export function synthCombatSound(kind,sampleRate){
  if(!p||!Number.isInteger(sampleRate)||sampleRate<8000||sampleRate>192000)throw RangeError('Invalid audio preset');
  const [duration,start,end,noiseMix,level]=p,count=Math.ceil(duration*sampleRate);
  const metal=kind==='guard'||kind==='guardWard'||kind==='bladeSlash'||kind==='bladeEcho'||kind==='timedCounter'||kind==='bossBreak';
- const chime=kind==='lootChime'||kind==='stageClear';
+ const chime=kind==='lootChime'||kind==='stageClear'||kind==='feverFanfare';
  const samples=new Float32Array(count);let phase=0,noiseState=0x6d2b79f5,low=0;
  for(let i=0;i<count;i++){
    const t=i/sampleRate,u=t/duration;
@@ -52,11 +53,11 @@ export function synthCombatSound(kind,sampleRate){
  return samples;
 }
 export function createCombatAudio({feelFirst=false,sampleBank=null,createContext=()=>new (globalThis.AudioContext??globalThis.webkitAudioContext)()}={}){
- let context=null,master=null,enabled=false,volume=.5,disposed=false,unavailable=false,runId=null,signature=null,cursor=0,played=0,dropped=0,muted=0,paused=false;
+ let context=null,master=null,enabled=false,volume=.5,disposed=false,unavailable=false,runId=null,signature=null,cursor=0,played=0,dropped=0,muted=0,paused=false,wasFever=false;
  const buffers=new Map(),voices=new Set(),counts={};let bankLoad=null,unlockRequest=0;
  function stop(){for(const v of voices){v.onended=null;try{v.stop();}catch{}try{v.disconnect();}catch{}}voices.clear();}
  function setGain(){if(master&&context)master.gain.setValueAtTime(enabled&&!paused?volume*.35:0,context.currentTime);}
- function reset(id=null){stop();runId=id;signature=null;cursor=played=dropped=muted=0;for(const k of Object.keys(counts))delete counts[k];}
+ function reset(id=null){stop();runId=id;signature=null;cursor=played=dropped=muted=0;wasFever=false;for(const k of Object.keys(counts))delete counts[k];}
  function failure(){enabled=false;unavailable=true;stop();try{setGain();}catch{}}
  function setVolume(v){if(!Number.isFinite(v))return;volume=Math.max(0,Math.min(1,v));if(volume===0)stop();try{setGain();}catch{failure();}}
  // Call only from explicit user gesture. No promise rejection escapes into gameplay.
@@ -148,6 +149,9 @@ export function createCombatAudio({feelFirst=false,sampleBank=null,createContext
    }
    for(const r of n.released)cues.push(r.signature);
    if(s.idle||s.bossMechanics){
+     const feverNow=!!s.weaponChain?.fever;
+     if(feverNow&&!wasFever)cues.push('feverFanfare');
+     wasFever=feverNow;
      for(const e of fresh){
        if(e.kind==='bossExposed')cues.push('bossBreak');
        else if((e.kind==='lootDropped'||e.kind==='lootCrafted')&&e.item?.rarity>=3)cues.push('lootChime');
@@ -158,7 +162,7 @@ export function createCombatAudio({feelFirst=false,sampleBank=null,createContext
    cues.sort((a,b)=>(priority(b)-priority(a)));for(const k of cues)play(k);
  }
  function priority(k){
-   if(['ultimateBurst','bossBreak','infernoFist','seismicFist','defeat'].includes(k))return 3;
+   if(['feverFanfare','ultimateBurst','bossBreak','infernoFist','seismicFist','defeat'].includes(k))return 3;
    if(['timedCounter','lootChime','stageClear','chainFinisher','ward','guard','guardWard'].includes(k))return 2;
    return 1;
  }
