@@ -8,7 +8,7 @@ export function createLootView(document,send){
  const by=id=>document.getElementById(id),root=by('loot-panel'),list=by('loot-items'),craft=by('loot-craft-slot'),equip=by('loot-auto-equip'),salvage=by('loot-auto-salvage'),rows=new Map();
  let notice=null,lastLoot=null;const policy=by('loot-gear-policy'),filter=by('loot-filter'),affix=by('loot-reforge-affix');
  const summary=root?.querySelector?.('summary'),craftBtn=by('loot-craft');
- let salvageAllBtn=null,salvageLowBtn=null,salvageEpicBtn=null,salvageMythicBtn=null,salvageOffSetBtn=null,salvageUnaffixedBtn=null,salvageDupBtn=null,salvageWeakAffixBtn=null,salvageLowRankBtn=null,salvageLowStageBtn=null,salvageUnfavoredBtn=null,salvageUnawakenedBtn=null,salvageUnfavoredLegBtn=null,salvageUnfavoredEpicBtn=null,salvageUnalignedMythicBtn=null,salvageUnfavoredLowRankBtn=null,salvageUnfavoredLowStageBtn=null,salvageUnfavoredWeakAffixBtn=null,salvageUnfavoredBelowEpicBtn=null,salvageUnfavoredBelowLegBtn=null,salvageUnfavoredBelowMythicBtn=null,salvageUnalignedEpicLegBtn=null,salvageUnfavoredHighRankBtn=null,salvageUnfavoredLowStageRankBtn=null,salvageUnfavoredLowStageWeakBtn=null,salvageUnfavoredHighStageBtn=null,salvageUnfavoredLowRankWeakBtn=null,salvageUnfavoredHighRankWeakBtn=null,salvageUnfavoredLowStageHighRankBtn=null,salvageUnfavoredLowStageStrongBtn=null,salvageUnfavoredHighStageHighRankBtn=null,salvageUnfavoredHighStageWeakBtn=null,salvageUnfavoredHighStageStrongBtn=null,salvageUnfavoredHighStageLowRankBtn=null,salvageUnfavoredHighRankStrongBtn=null,salvageUnfavoredLowRankStrongBtn=null,salvageUnfavoredBelowEpicLowRankBtn=null,salvageUnfavoredBelowEpicHighRankBtn=null,salvageUnfavoredBelowLegLowRankBtn=null,upgradeEquippedBtn=null,fillEmptyBtn=null,craftWeakestBtn=null,awakenAllBtn=null,alignSetBtn=null;
+ let salvageAllBtn=null,salvageLowBtn=null,salvageEpicBtn=null,salvageMythicBtn=null,salvageOffSetBtn=null,salvageUnaffixedBtn=null,salvageDupBtn=null,salvageWeakAffixBtn=null,salvageLowRankBtn=null,salvageLowStageBtn=null,salvageUnfavoredBtn=null,salvageUnawakenedBtn=null,salvageUnfavoredLegBtn=null,salvageUnfavoredEpicBtn=null,salvageUnalignedMythicBtn=null,salvageUnfavoredLowRankBtn=null,salvageUnfavoredLowStageBtn=null,salvageUnfavoredWeakAffixBtn=null,salvageUnfavoredBelowEpicBtn=null,salvageUnfavoredBelowLegBtn=null,salvageUnfavoredBelowMythicBtn=null,salvageUnalignedEpicLegBtn=null,salvageUnfavoredHighRankBtn=null,salvageUnfavoredLowStageRankBtn=null,salvageUnfavoredLowStageWeakBtn=null,salvageUnfavoredHighStageBtn=null,salvageUnfavoredLowRankWeakBtn=null,salvageUnfavoredHighRankWeakBtn=null,salvageUnfavoredLowStageHighRankBtn=null,salvageUnfavoredLowStageStrongBtn=null,salvageUnfavoredHighStageHighRankBtn=null,salvageUnfavoredHighStageWeakBtn=null,salvageUnfavoredHighStageStrongBtn=null,salvageUnfavoredHighStageLowRankBtn=null,salvageUnfavoredHighRankStrongBtn=null,salvageUnfavoredLowRankStrongBtn=null,salvageUnfavoredBelowEpicLowRankBtn=null,salvageUnfavoredBelowEpicHighRankBtn=null,salvageUnfavoredBelowLegLowRankBtn=null,salvageUnfavoredBelowLegHighRankBtn=null,upgradeEquippedBtn=null,fillEmptyBtn=null,craftWeakestBtn=null,awakenAllBtn=null,alignSetBtn=null;
  if(typeof document.createElement==='function'&&craftBtn?.parentNode){
   fillEmptyBtn=document.createElement('button');fillEmptyBtn.type='button';fillEmptyBtn.id='g52-craft-missing';fillEmptyBtn.hidden=true;
   fillEmptyBtn.onclick=()=>send({loot:{craftMissing:true}});
@@ -20,6 +20,8 @@ export function createLootView(document,send){
   awakenAllBtn.onclick=()=>send({loot:{awakenAll:true}});
   alignSetBtn=document.createElement('button');alignSetBtn.type='button';alignSetBtn.id='g54-align-set';alignSetBtn.hidden=true;
   alignSetBtn.onclick=()=>send({loot:{alignSet:true}});
+  salvageUnfavoredBelowLegHighRankBtn=document.createElement('button');salvageUnfavoredBelowLegHighRankBtn.type='button';salvageUnfavoredBelowLegHighRankBtn.id='g94-salvage-unfavored-below-leg-high-rank';salvageUnfavoredBelowLegHighRankBtn.hidden=true;
+  salvageUnfavoredBelowLegHighRankBtn.onclick=()=>send({loot:{salvageUnfavoredBelowLegendaryHighRank:true}});
   salvageUnfavoredBelowLegLowRankBtn=document.createElement('button');salvageUnfavoredBelowLegLowRankBtn.type='button';salvageUnfavoredBelowLegLowRankBtn.id='g93-salvage-unfavored-below-leg-low-rank';salvageUnfavoredBelowLegLowRankBtn.hidden=true;
   salvageUnfavoredBelowLegLowRankBtn.onclick=()=>send({loot:{salvageUnfavoredBelowLegendaryLowRank:true}});
   salvageUnfavoredBelowEpicHighRankBtn=document.createElement('button');salvageUnfavoredBelowEpicHighRankBtn.type='button';salvageUnfavoredBelowEpicHighRankBtn.id='g92-salvage-unfavored-below-epic-high-rank';salvageUnfavoredBelowEpicHighRankBtn.hidden=true;
@@ -99,7 +101,8 @@ export function createLootView(document,send){
   salvageAllBtn=document.createElement('button');salvageAllBtn.type='button';salvageAllBtn.id='g48-salvage-all';salvageAllBtn.hidden=true;
   salvageAllBtn.onclick=()=>send({loot:{salvageUnlocked:true}});
   craftBtn.parentNode.insertBefore(salvageAllBtn,craftBtn.nextSibling);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredBelowLegLowRankBtn,salvageAllBtn);
+  craftBtn.parentNode.insertBefore(salvageUnfavoredBelowLegHighRankBtn,salvageAllBtn);
+  craftBtn.parentNode.insertBefore(salvageUnfavoredBelowLegLowRankBtn,salvageUnfavoredBelowLegHighRankBtn);
   craftBtn.parentNode.insertBefore(salvageUnfavoredBelowEpicHighRankBtn,salvageUnfavoredBelowLegLowRankBtn);
   craftBtn.parentNode.insertBefore(salvageUnfavoredBelowEpicLowRankBtn,salvageUnfavoredBelowEpicHighRankBtn);
   craftBtn.parentNode.insertBefore(salvageUnfavoredLowRankStrongBtn,salvageUnfavoredBelowEpicLowRankBtn);
@@ -203,6 +206,13 @@ export function createLootView(document,send){
    alignSetBtn.disabled=!interactive||!canAlign;
    alignSetBtn.dataset.affordable=String(canAlign);
    text(alignSetBtn,misaligned>0?'Align Set ('+misaligned+' · '+(x.reforgeCost??35)+'m)':'Set Aligned');
+  }
+  if(salvageUnfavoredBelowLegHighRankBtn){
+   const favored=policyAffixes[x.gearPolicy]??null;
+   const unfavBelowLegHighRankCount=favored?x.items.filter(i=>!i.equipped&&!i.locked&&i.rarity<4&&i.rank>=3&&(!i.affix||!favored.includes(i.affix))).length:0;
+   salvageUnfavoredBelowLegHighRankBtn.hidden=!expanded||!favored;
+   salvageUnfavoredBelowLegHighRankBtn.disabled=!interactive||unfavBelowLegHighRankCount===0;
+   text(salvageUnfavoredBelowLegHighRankBtn,'Salvage Unfavored <Leg R>=3 ('+unfavBelowLegHighRankCount+')');
   }
   if(salvageUnfavoredBelowLegLowRankBtn){
    const favored=policyAffixes[x.gearPolicy]??null;
