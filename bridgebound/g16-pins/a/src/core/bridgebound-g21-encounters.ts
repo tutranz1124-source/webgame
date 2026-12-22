@@ -35,12 +35,12 @@ export class G21Encounters{
   this.hazards=this.hazards.filter(x=>x.id!==h.id);
   emit({kind:'g21HazardEnded',hazardId:h.id,sourceId:h.sourceId,hazardKind:h.kind,reason});
  }
- cast(tick:number,sourceId:number,kind:G21HazardKind,origin:Point,player:Point,bounds:BattlefieldBounds,damagePercent:number,emit:(e:G21HazardEvent)=>void,bonusDamage=0):boolean{
+ cast(tick:number,sourceId:number,kind:G21HazardKind,origin:Point,player:Point,bounds:BattlefieldBounds,damagePercent:number,emit:(e:G21HazardEvent)=>void,bonusDamage=0,dual=false):boolean{
   const c=G21_ENCOUNTER_CONFIG;
-  if(this.hazards.length>=c.maxHazards||tick<this.nextCastTick||tick<(this.cooldown.get(sourceId)??0)||this.hazards.some(h=>h.sourceId===sourceId))return false;
+  if(this.hazards.length>=c.maxHazards||(!dual&&(tick<this.nextCastTick||tick<(this.cooldown.get(sourceId)??0)||this.hazards.some(h=>h.sourceId===sourceId))))return false;
   const d=distance(origin,player);
   if(kind==='hexBolt'&&(d>c.hexRange||d<c.hexMinRange))return false;
-  const releaseTick=tick+(kind==='hexBolt'?c.hexWindup:kind==='guardianRing'?84:c.pulseWindup);
+  const releaseTick=tick+(kind==='hexBolt'?c.hexWindup:kind==='guardianRing'?84:c.pulseWindup)+(dual?12:0);
   // Fixed ray extends beyond the original aim point; collision is swept each tick.
   let target=point(player);
   if(kind==='hexBolt'){
@@ -53,8 +53,8 @@ export class G21Encounters{
   if(kind==='guardianRing')target=point(origin);
   const raw=(kind==='hexBolt'?c.hexDamage:kind==='guardianRing'?22:c.pulseDamage)+bonusDamage;
   const h:G21Hazard={id:this.nextId++,sourceId,kind,origin:point(origin),target,position:point(origin),startTick:tick,releaseTick,expiresTick:releaseTick+(kind==='hexBolt'?c.hexFlight:0),radius:kind==='hexBolt'?c.hexRadius:kind==='guardianRing'?68:c.pulseRadius,...(kind==='guardianRing'?{innerRadius:30}:{}),damage:raw+Math.floor(raw*damagePercent/100),phase:'warning'};
-  this.cooldown.set(sourceId,tick+(kind==='hexBolt'?c.hexCooldown:c.pulseCooldown));
-  this.nextCastTick=tick+60;this.hazards.push(h);emit({kind:'g21HazardStarted',hazard:h});return true;
+  if(!dual){this.cooldown.set(sourceId,tick+(kind==='hexBolt'?c.hexCooldown:c.pulseCooldown));this.nextCastTick=tick+60;}
+  this.hazards.push(h);emit({kind:'g21HazardStarted',hazard:h});return true;
  }
  advance(tick:number,player:Point,playerRadius:number,alive:(id:number)=>boolean,hit:(h:G21Hazard)=>boolean,emit:(e:G21HazardEvent)=>void){
   for(const old of [...this.hazards]){

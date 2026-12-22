@@ -118,6 +118,7 @@ export class G21Progression {
   if(amount>0&&this.evolution==='counterGuardian')this.cooldown.weaponArt=Math.max(tick,this.cooldown.weaponArt-180);
   return amount;
  }
+ resetBraceCooldown(){this.cooldown.brace=0;}
  commit(tick:number):G21Attack{
   const art=tick<this.artUntil;if(art)this.artUntil=0;
   const first=art?(this.weapon==='warGauntlets'?10:this.weapon==='dualBlades'?5:6)+2*this.relics.hunt:0;

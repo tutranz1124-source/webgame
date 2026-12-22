@@ -55,6 +55,7 @@ export class G23Identity{
   if(!ultimate)this.charge=Math.min(100,this.charge+7);
   if(ultimate&&heal>0&&attackId!==this.healedAttack){this.healedAttack=attackId;restore(heal);}
  }
+ addCharge(amount:number){if(amount>0)this.charge=Math.min(100,this.charge+Math.floor(amount));}
  cost(){return this.legend==='echo'?70:this.legend==='vanguard'?80:100;}
  prime(tick:number,emit:(e:G23Event)=>void){
   if(tick<this.primedUntil||this.charge<this.cost())return false;
