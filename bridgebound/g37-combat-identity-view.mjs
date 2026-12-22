@@ -352,7 +352,7 @@ export function createCombatIdentityMarkers(T,scene){
  // G56 pooled Boss outer shock-halo ring for Phase 2/3 & Enrage telegraphing.
  const bossHaloMat=new T.MeshBasicMaterial({color:0xff6a3d,transparent:true,opacity:.32,depthWrite:false,side:T.DoubleSide});
  const bossHalo=new T.Mesh(auraGeo,bossHaloMat);bossHalo.name='g56-boss-outer-halo';bossHalo.rotation.x=-Math.PI/2;bossHalo.visible=false;group.add(bossHalo);
- // G57–G95 pooled Hero Resonance/Echo/Sanctum/Citadel/Forge/Relic/Crown/Legend/Epic/Mythic/Surge/Frontier/Affix/Overdrive/Paragon/Zenith/Aegis/Sovereign/Chrono/Astral/Apex/Celestial/Empyrean/Nova/Solstice/Eternity/Infinity/Radiant/Primordial/Transcendent/Genesis/Eclipse/Horizon/Vortex/Singularity/Abyss Halos & Fever Beacon.
+ // G57–G96 pooled Hero Resonance/Echo/Sanctum/Citadel/Forge/Relic/Crown/Legend/Epic/Mythic/Surge/Frontier/Affix/Overdrive/Paragon/Zenith/Aegis/Sovereign/Chrono/Astral/Apex/Celestial/Empyrean/Nova/Solstice/Eternity/Infinity/Radiant/Primordial/Transcendent/Genesis/Eclipse/Horizon/Vortex/Singularity/Abyss/AstralFlare Halos & Fever Beacon.
  const heroResonanceMat=new T.MeshBasicMaterial({color:0x7ee6c4,transparent:true,opacity:.28,depthWrite:false,side:T.DoubleSide});
  const heroResonance=new T.Mesh(auraGeo,heroResonanceMat);heroResonance.name='g57-hero-resonance-halo';heroResonance.rotation.x=-Math.PI/2;heroResonance.visible=false;group.add(heroResonance);
  const echoRingMat=new T.MeshBasicMaterial({color:0xffd470,transparent:true,opacity:.35,depthWrite:false,side:T.DoubleSide});
@@ -425,6 +425,8 @@ export function createCombatIdentityMarkers(T,scene){
  const singularityHalo=new T.Mesh(auraGeo,singularityHaloMat);singularityHalo.name='g94-singularity-halo';singularityHalo.rotation.x=-Math.PI/2;singularityHalo.visible=false;group.add(singularityHalo);
  const abyssHaloMat=new T.MeshBasicMaterial({color:0x79e2ff,transparent:true,opacity:.44,depthWrite:false,side:T.DoubleSide});
  const abyssHalo=new T.Mesh(ring,abyssHaloMat);abyssHalo.name='g95-abyss-halo';abyssHalo.rotation.x=Math.PI/2;abyssHalo.visible=false;group.add(abyssHalo);
+ const astralFlareHaloMat=new T.MeshBasicMaterial({color:0xf26bff,transparent:true,opacity:.46,depthWrite:false,side:T.DoubleSide});
+ const astralFlareHalo=new T.Mesh(auraGeo,astralFlareHaloMat);astralFlareHalo.name='g96-astral-flare-halo';astralFlareHalo.rotation.x=-Math.PI/2;astralFlareHalo.visible=false;group.add(astralFlareHalo);
  const feverBeaconMat=new T.MeshBasicMaterial({color:0xff9c42,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide});
  const feverBeacon=new T.Mesh(beamGeo,feverBeaconMat);feverBeacon.name='g64-fever-beacon';feverBeacon.visible=false;group.add(feverBeacon);
  // G59/G60 pooled Hero Overdrive Crown Crest & Vanguard Aura Ring around the Knight.
@@ -942,6 +944,15 @@ export function createCombatIdentityMarkers(T,scene){
    abyssHalo.rotation.z=-tick*.27;
    abyssHaloMat.color.setHex(inFever?0xff7b3d:0x79e2ff);
    abyssHaloMat.opacity=inFever?.76:.6;
+  }
+  astralFlareHalo.visible=hasHeroPos&&(stage>=290||!!s.legend||inFever);
+  if(astralFlareHalo.visible){
+   const pulse=.5+.5*Math.sin(tick*.33);
+   astralFlareHalo.position.set(px,71.6+1.9*pulse,pz);
+   astralFlareHalo.scale.setScalar(1.0+.7*pulse);
+   astralFlareHalo.rotation.z=tick*.28;
+   astralFlareHaloMat.color.setHex(inFever?0xff7b3d:0xf26bff);
+   astralFlareHaloMat.opacity=inFever?.78:.62;
   }
   vanguardRing.visible=hasHeroPos&&(hasSet||hasEvo||inFever);
   if(vanguardRing.visible){
