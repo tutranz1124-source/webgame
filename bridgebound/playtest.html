@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bridgebound — Playtest Host (G105–G238 Wired)</title>
+  <link rel="stylesheet" href="./shell.css" />
+  <link rel="stylesheet" href="./run-hud.css" />
+</head>
+<body data-bridgebound-playtest="g238">
+  <main id="bridgebound-playtest-root" data-realm="citadel">
+    <header class="bb-wire-bar" aria-label="Bridgebound G238 status strip">
+      <span id="bb-wire-affix" class="g105-pill">No active affixes</span>
+      <span id="bb-wire-stagger" class="g105-pill">POISE 0%</span>
+      <span id="bb-wire-combo" class="g105-pill">● CHAIN 0/4</span>
+      <button id="bb-wire-cta" type="button" class="g105c-cat-btn">Enter Bridge</button>
+      <div id="bb-wire-banner" class="g105d-banner" hidden></div>
+    </header>
+    <div id="g105-live-polite" aria-live="polite" class="sr-only"></div>
+    <div id="g105-live-alert" role="alert" class="sr-only"></div>
+    <section id="bb-wire-stage" aria-label="Bridgebound 3D playtest stage">
+      <canvas id="bb-wire-canvas" width="1280" height="720"></canvas>
+    </section>
+  </main>
+  <script type="module" src="./g239-playtest-entry.mjs"></script>
+</body>
+</html>
