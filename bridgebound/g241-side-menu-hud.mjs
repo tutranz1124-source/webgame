@@ -1,9 +1,10 @@
 // bridgebound/g241-side-menu-hud.mjs
-// G241: Collapsible Side Menu HUD & Minimal Top Strip for Bridgebound.
-// Keeps the main combat screen clean (1 minimal top strip when collapsed)
-// while organizing Combat, Loadout & Sets, Rewards & Rifts, Offline & Sync,
-// and Display & A11y into scannable sections with non-color-only symbols.
-// Preserves legacy DOM IDs, >=44px touch targets, focus trap, and full dispose().
+// G241: Collapsible Side Menu HUD & Minimal Top Strip (GUI Standard v1).
+// Enforces single-owner mounting, keeps only #bb-top-strip over the 3D canvas
+// when collapsed (<=8% desktop / <=12% mobile coverage), defers legacy 4-tab
+// drawer & #g46-combat-log until explicitly opened, preserves all legacy DOM IDs,
+// >=44px touch targets, Escape focus restore, reducedMotion, offline catch-up
+// (>15000ms card + dt clamp), multi-tab sync, and full idempotent dispose().
 
 import { createModalFocusTrap } from './g141-a11y-focus-trap.mjs';
 import { createTabSyncChannel } from './g127-tab-sync-channel.mjs';
@@ -14,6 +15,7 @@ import { auditCssSafety } from './g185-css-token-sheet.mjs';
 
 const OFFLINE_STORAGE_KEY = 'bridgebound_offline_state_v1';
 const DEFAULT_OFFLINE_THRESHOLD_MS = 15000;
+const ACTIVE_HUD_BY_DOC = new WeakMap();
 
 const DEFAULT_PRESETS = Object.freeze({
   warden: {
@@ -55,23 +57,65 @@ const DEFAULT_PRESETS = Object.freeze({
 });
 
 const HUD_CSS = `
+#bridgebound-playtest-root {
+  position: relative;
+  width: 100vw;
+  height: 100dvh;
+  margin: 0;
+  overflow: hidden;
+  background: #12151b;
+}
+#bb-wire-stage, #bb-wire-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.bb-top-strip, .bb-top-strip *, .bb-side-menu, .bb-side-menu *, .bb-offline-card, .bb-offline-card * {
+  box-sizing: border-box;
+}
 .bb-top-strip {
   position: fixed;
-  top: 10px;
-  left: 10px;
+  top: 8px;
+  left: 8px;
   z-index: 20;
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
-  max-width: calc(100vw - 20px);
-  padding: 6px 10px;
+  width: max-content;
+  max-width: min(520px, calc(100vw - 16px));
+  max-height: 54px;
+  padding: 4px 8px;
+  overflow: hidden;
   border-radius: 10px;
   border: 1px solid #53636e;
-  background: rgba(16, 23, 30, 0.9);
+  background: rgba(16, 23, 30, 0.92);
   color: #f5f2e9;
-  font: 600 12px/1.3 system-ui, -apple-system, sans-serif;
+  font: 600 12px/1.25 system-ui, -apple-system, sans-serif;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+.bb-top-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+.bb-top-status, .bb-top-cue {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .bb-touch-btn, .bb-side-menu select, .bb-side-menu summary {
   min-height: 44px;
@@ -84,13 +128,18 @@ const HUD_CSS = `
   font: 600 13px/1.2 system-ui, -apple-system, sans-serif;
   cursor: pointer;
 }
+.bb-top-strip .bb-touch-btn {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
 .bb-touch-btn:focus-visible, .bb-side-menu select:focus-visible, .bb-side-menu summary:focus-visible {
   outline: 2px solid #f0e442;
   outline-offset: 2px;
 }
 .bb-top-status {
   color: #e7bd7c;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
 }
 .bb-top-cue {
   color: #7ef5c9;
@@ -175,6 +224,92 @@ const HUD_CSS = `
 .bb-offline-card[hidden] {
   display: none !important;
 }
+@media (max-width: 640px) {
+  .bb-top-strip {
+    max-width: calc(100vw - 16px);
+    max-height: 54px;
+    gap: 6px;
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+  .bb-top-meta {
+    display: grid;
+    gap: 1px;
+    line-height: 1.15;
+  }
+}
+@media (max-height: 450px) {
+  .bb-top-strip {
+    max-width: min(440px, calc(100vw - 16px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bb-top-strip, .bb-side-menu, .bb-offline-card, .bb-touch-btn {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+[data-bb-reduced-motion="true"] .bb-top-strip,
+[data-bb-reduced-motion="true"] .bb-side-menu,
+[data-bb-reduced-motion="true"] .bb-offline-card,
+[data-bb-reduced-motion="true"] .bb-touch-btn {
+  transition: none !important;
+  animation: none !important;
+}
+[data-bb-gui-standard="v1"] > h1,
+[data-bb-gui-standard="v1"] > .controls,
+[data-bb-gui-standard="v1"] .combat-hud,
+[data-bb-gui-standard="v1"] #boss-hud,
+[data-bb-gui-standard="v1"] #g20-curse,
+[data-bb-gui-standard="v1"] #g21-panel,
+[data-bb-gui-standard="v1"] .movement,
+[data-bb-gui-standard="v1"] .tactical,
+[data-bb-gui-standard="v1"] #setup:not([open]),
+[data-bb-gui-standard="v1"] #g45-loot-toast,
+[data-bb-gui-standard="v1"] #g47-streak-pill,
+[data-bb-gui-standard="v1"] #g54-stage-banner,
+[data-bb-gui-standard="v1"] #g46-offline-banner {
+  display: none !important;
+}
+[data-bb-gui-standard="v1"] .tray {
+  position: static !important;
+  width: 0 !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+  pointer-events: none !important;
+}
+[data-bb-gui-standard="v1"] .tray > :not(#management-panel) {
+  display: none !important;
+}
+[data-bb-gui-standard="v1"][data-bb-legacy-drawer-open="true"] .tray {
+  display: block !important;
+}
+[data-bb-gui-standard="v1"]:not([data-bb-legacy-drawer-open="true"]) #management-panel {
+  display: none !important;
+}
+[data-bb-gui-standard="v1"][data-bb-legacy-drawer-open="true"] #management-panel {
+  display: block !important;
+  pointer-events: auto !important;
+  position: fixed !important;
+  top: 64px !important;
+  bottom: 12px !important;
+  right: 12px !important;
+  left: auto !important;
+  transform: none !important;
+  width: min(420px, calc(100vw - 24px)) !important;
+  max-height: calc(100dvh - 76px) !important;
+  z-index: 35 !important;
+  visibility: visible !important;
+}
+[data-bb-gui-standard="v1"]:not([data-bb-combat-log-open="true"]) #g46-combat-log {
+  display: none !important;
+}
 `;
 
 function formatElapsed(ms) {
@@ -211,18 +346,44 @@ export function mountSideMenuHud({
   const doc = mountEl?.ownerDocument || (typeof document !== 'undefined' ? document : null);
   if (!doc || !mountEl) {
     return {
+      get disposed() {
+        return true;
+      },
       update() {},
+      openMenu() {},
+      closeMenu() {},
       isOpen: () => false,
       getPaletteMode: () => initialPaletteMode,
       getReducedMotion: () => initialReducedMotion,
+      getOverlayCoverageMetrics: () => ({
+        viewportArea: 0,
+        overlayArea: 0,
+        coveragePct: 0,
+        menuOpen: false,
+        legacyDrawerOpen: false,
+        combatLogOpen: false,
+      }),
       dispose() {},
     };
+  }
+
+  if (ACTIVE_HUD_BY_DOC.has(doc)) {
+    return ACTIVE_HUD_BY_DOC.get(doc);
+  }
+
+  // Deduplicate any stale HUD elements left behind by an earlier unguarded mount
+  for (const staleSel of ['#bb-top-strip', '#bb-side-menu', '#bb-offline-card']) {
+    const stale = doc.querySelectorAll?.(staleSel) || [];
+    for (const node of stale) node?.remove?.();
   }
 
   let paletteMode = PALETTE_MODES[initialPaletteMode] ? initialPaletteMode : 'standard';
   let reducedMotion = Boolean(initialReducedMotion);
   let paused = Boolean(initialPaused);
   let menuOpen = false;
+  let legacyDrawerOpen = false;
+  let combatLogOpen = false;
+  let syncingDrawerAttr = false;
   let activePresetKey = 'warden';
   let comparePresetKey = 'reaver';
   let offlineSealsTotal = 0;
@@ -247,12 +408,46 @@ export function mountSideMenuHud({
     // Ignore storage read errors
   }
 
+  // Apply GUI Standard v1 default-collapsed dataset state
+  if (mountEl.dataset) {
+    mountEl.dataset.bbGuiStandard = 'v1';
+    mountEl.dataset.bbMenuOpen = 'false';
+    mountEl.dataset.bbLegacyDrawerOpen = 'false';
+    mountEl.dataset.bbCombatLogOpen = 'false';
+    mountEl.dataset.bbPalette = paletteMode;
+    mountEl.dataset.bbReducedMotion = String(reducedMotion);
+  }
+
+  const setupEl = doc.getElementById('setup');
+  const managementPanel = doc.getElementById('management-panel');
+  const managementClose = doc.getElementById('management-close');
+  const legacyPauseBtn = doc.getElementById('pause');
+  const legacyStartBtn = doc.getElementById('start');
+
+  // Ensure legacy setup and drawer start collapsed/deferred in default state
+  if (setupEl && setupEl.open) {
+    setupEl.open = false;
+  }
+  if (managementPanel) {
+    managementPanel.hidden = true;
+  }
+  if (mountEl.dataset) {
+    mountEl.dataset.managementOpen = 'false';
+  }
+
   let styleEl = null;
+  let ownsStyleEl = false;
   if (auditCssSafety(HUD_CSS).ok) {
-    styleEl = doc.createElement('style');
-    styleEl.setAttribute('data-g241-hud', 'true');
-    styleEl.textContent = HUD_CSS;
-    mountEl.appendChild(styleEl);
+    styleEl = doc.querySelector?.('style[data-g241-hud="true"]') || null;
+    if (!styleEl) {
+      styleEl = doc.createElement('style');
+      styleEl.setAttribute('data-g241-hud', 'true');
+      styleEl.textContent = HUD_CSS;
+      mountEl.appendChild(styleEl);
+      ownsStyleEl = true;
+    } else if (styleEl.textContent !== HUD_CSS) {
+      styleEl.textContent = HUD_CSS;
+    }
   }
 
   // 1. Minimal Top Strip (only visible HUD when menu is collapsed)
@@ -269,6 +464,9 @@ export function mountSideMenuHud({
   toggleBtn.setAttribute('aria-controls', 'bb-side-menu');
   toggleBtn.textContent = '☰ Menu';
 
+  const topMeta = doc.createElement('div');
+  topMeta.className = 'bb-top-meta';
+
   const topStatusEl = doc.createElement('span');
   topStatusEl.id = 'bb-top-status';
   topStatusEl.className = 'bb-top-status';
@@ -279,7 +477,8 @@ export function mountSideMenuHud({
   topCueEl.className = 'bb-top-cue';
   topCueEl.textContent = '⛨ WARD 0% · ◎ POISE 0%';
 
-  topStrip.append(toggleBtn, topStatusEl, topCueEl);
+  topMeta.append(topStatusEl, topCueEl);
+  topStrip.append(toggleBtn, topMeta);
   mountEl.appendChild(topStrip);
 
   // 2. Collapsible Side Menu (default collapsed)
@@ -318,7 +517,19 @@ export function mountSideMenuHud({
   const secAffix = doc.createElement('p');
   secAffix.id = 'bb-sec-affix';
   secAffix.className = 'bb-sec-row';
-  combatSec.append(combatH, secStagger, secCombo, secAffix);
+  const openCombatLogBtn = doc.createElement('button');
+  openCombatLogBtn.id = 'bb-open-combat-log';
+  openCombatLogBtn.type = 'button';
+  openCombatLogBtn.className = 'bb-touch-btn';
+  openCombatLogBtn.setAttribute('aria-expanded', 'false');
+  openCombatLogBtn.setAttribute('aria-controls', 'g46-combat-log');
+  openCombatLogBtn.textContent = '⚔ Show Combat Log';
+  const inlineCombatLog = doc.createElement('p');
+  inlineCombatLog.id = 'bb-inline-combat-log';
+  inlineCombatLog.className = 'bb-sec-row';
+  inlineCombatLog.hidden = true;
+  inlineCombatLog.textContent = 'No boss or counter events recorded yet.';
+  combatSec.append(combatH, secStagger, secCombo, secAffix, openCombatLogBtn, inlineCombatLog);
 
   // Section 2: ◈ Loadout & Sets (hidden until opened)
   const loadoutSec = doc.createElement('section');
@@ -363,7 +574,22 @@ export function mountSideMenuHud({
   const presetCompareOut = doc.createElement('p');
   presetCompareOut.id = 'bb-preset-compare-out';
   presetCompareOut.className = 'bb-sec-row';
-  loadoutDetails.append(loadoutSummary, secCatalysts, secResonance, presetRow, presetCompareOut);
+  const openLegacyDrawerBtn = doc.createElement('button');
+  openLegacyDrawerBtn.id = 'bb-open-legacy-drawer';
+  openLegacyDrawerBtn.type = 'button';
+  openLegacyDrawerBtn.className = 'bb-touch-btn';
+  openLegacyDrawerBtn.setAttribute('aria-expanded', 'false');
+  openLegacyDrawerBtn.setAttribute('aria-controls', 'management-panel');
+  openLegacyDrawerBtn.textContent = '◈ Open 4-Tab Drawer';
+  openLegacyDrawerBtn.hidden = !managementPanel;
+  loadoutDetails.append(
+    loadoutSummary,
+    secCatalysts,
+    secResonance,
+    presetRow,
+    presetCompareOut,
+    openLegacyDrawerBtn
+  );
   loadoutSec.appendChild(loadoutDetails);
 
   // Section 3: ◆ Rewards & Rifts
@@ -397,13 +623,22 @@ export function mountSideMenuHud({
   secTabSync.id = 'bb-sec-tabsync';
   secTabSync.className = 'bb-sec-row';
   secTabSync.textContent = `⇄ Tab sync: ${lastTabSyncStatus}`;
+  const offlineActions = doc.createElement('div');
+  offlineActions.className = 'bb-sec-actions';
   const pauseBtn = doc.createElement('button');
   pauseBtn.id = 'bb-pause-toggle';
   pauseBtn.type = 'button';
   pauseBtn.className = 'bb-touch-btn';
   pauseBtn.setAttribute('aria-pressed', String(paused));
   pauseBtn.textContent = paused ? '▶ Resume Run' : '⏸ Pause Run';
-  offlineSec.append(offlineH, secOffline, secTabSync, pauseBtn);
+  const openSetupBtn = doc.createElement('button');
+  openSetupBtn.id = 'bb-open-setup';
+  openSetupBtn.type = 'button';
+  openSetupBtn.className = 'bb-touch-btn';
+  openSetupBtn.textContent = '⚙ Run Setup';
+  openSetupBtn.hidden = !setupEl;
+  offlineActions.append(pauseBtn, openSetupBtn);
+  offlineSec.append(offlineH, secOffline, secTabSync, offlineActions);
 
   // Section 5: ⚙ Display & A11y
   const a11ySec = doc.createElement('section');
@@ -479,21 +714,66 @@ export function mountSideMenuHud({
   offlineCard.append(offlineCardText, offlineDismissBtn);
   mountEl.appendChild(offlineCard);
 
+  function syncPauseBtnLabel() {
+    if (legacyPauseBtn && legacyPauseBtn.disabled && legacyStartBtn) {
+      pauseBtn.setAttribute('aria-pressed', 'false');
+      pauseBtn.textContent = '▶ Start Run';
+    } else {
+      pauseBtn.setAttribute('aria-pressed', String(paused));
+      pauseBtn.textContent = paused ? '▶ Resume Run' : '⏸ Pause Run';
+    }
+  }
+
   function closeMenu() {
     if (!menuOpen) return;
     menuOpen = false;
     sideMenu.hidden = true;
     sideMenu.setAttribute('aria-hidden', 'true');
     toggleBtn.setAttribute('aria-expanded', 'false');
+    if (mountEl.dataset) mountEl.dataset.bbMenuOpen = 'false';
     focusTrap.close();
+  }
+
+  function setLegacyDrawerOpen(next, { showCombatLog = false, restoreFocus = true } = {}) {
+    const wantOpen = Boolean(next);
+    if (wantOpen) {
+      if (menuOpen) closeMenu();
+      if (setupEl && setupEl.open) setupEl.open = false;
+    }
+    legacyDrawerOpen = wantOpen;
+    combatLogOpen = wantOpen && Boolean(showCombatLog);
+    syncingDrawerAttr = true;
+    try {
+      if (mountEl.dataset) {
+        mountEl.dataset.bbLegacyDrawerOpen = String(legacyDrawerOpen);
+        mountEl.dataset.bbCombatLogOpen = String(combatLogOpen);
+        mountEl.dataset.managementOpen = String(legacyDrawerOpen);
+      }
+      if (managementPanel) {
+        managementPanel.hidden = !legacyDrawerOpen;
+      }
+    } finally {
+      syncingDrawerAttr = false;
+    }
+    openLegacyDrawerBtn.setAttribute('aria-expanded', String(legacyDrawerOpen));
+    openCombatLogBtn.setAttribute('aria-expanded', String(combatLogOpen));
+    if (legacyDrawerOpen) {
+      (managementClose || managementPanel)?.focus?.();
+    } else if (restoreFocus) {
+      toggleBtn.focus?.();
+    }
   }
 
   function openMenu() {
     if (menuOpen) return;
+    setLegacyDrawerOpen(false, { restoreFocus: false });
+    if (setupEl && setupEl.open) setupEl.open = false;
     menuOpen = true;
     sideMenu.hidden = false;
     sideMenu.setAttribute('aria-hidden', 'false');
     toggleBtn.setAttribute('aria-expanded', 'true');
+    if (mountEl.dataset) mountEl.dataset.bbMenuOpen = 'true';
+    syncPauseBtnLabel();
     focusTrap.open();
   }
 
@@ -504,6 +784,7 @@ export function mountSideMenuHud({
       sideMenu.hidden = true;
       sideMenu.setAttribute('aria-hidden', 'true');
       toggleBtn.setAttribute('aria-expanded', 'false');
+      if (mountEl.dataset) mountEl.dataset.bbMenuOpen = 'false';
     },
   });
 
@@ -553,15 +834,41 @@ export function mountSideMenuHud({
   const onOfflineDismiss = () => {
     offlineCard.hidden = true;
   };
+  const onOpenCombatLogClick = () => {
+    const legacyLog = doc.getElementById('g46-combat-log');
+    if (legacyLog) {
+      closeMenu();
+      setLegacyDrawerOpen(true, { showCombatLog: true, restoreFocus: false });
+      const summaryTab = doc.querySelector?.('#g103-drawer-tabs [data-tab="summary"]');
+      summaryTab?.click?.();
+      return;
+    }
+    inlineCombatLog.hidden = !inlineCombatLog.hidden;
+    openCombatLogBtn.setAttribute('aria-expanded', String(!inlineCombatLog.hidden));
+  };
+  const onOpenLegacyDrawerClick = () => {
+    closeMenu();
+    setLegacyDrawerOpen(true, { showCombatLog: false, restoreFocus: false });
+  };
+  const onOpenSetupClick = () => {
+    closeMenu();
+    setLegacyDrawerOpen(false, { restoreFocus: false });
+    if (setupEl) setupEl.open = true;
+  };
   const onPauseClick = () => {
+    if (legacyPauseBtn && legacyPauseBtn.disabled && legacyStartBtn) {
+      legacyStartBtn.click?.();
+      closeMenu();
+      return;
+    }
     paused = !paused;
-    pauseBtn.setAttribute('aria-pressed', String(paused));
-    pauseBtn.textContent = paused ? '▶ Resume Run' : '⏸ Pause Run';
+    syncPauseBtnLabel();
     tabSync.publish('pause_state', { paused });
     onPauseToggle?.(paused);
   };
   const onPaletteSelect = () => {
     paletteMode = PALETTE_MODES[paletteSelect.value] ? paletteSelect.value : 'standard';
+    if (mountEl.dataset) mountEl.dataset.bbPalette = paletteMode;
     onPaletteChange?.(paletteMode);
     tabSync.publish('palette_mode', { paletteMode });
   };
@@ -569,6 +876,7 @@ export function mountSideMenuHud({
     reducedMotion = !reducedMotion;
     reducedBtn.setAttribute('aria-pressed', String(reducedMotion));
     reducedBtn.textContent = reducedMotion ? '◎ Reduced Motion: ON' : '◎ Reduced Motion: OFF';
+    if (mountEl.dataset) mountEl.dataset.bbReducedMotion = String(reducedMotion);
     onReducedMotionChange?.(reducedMotion);
   };
   const onAudioClick = () => {
@@ -596,6 +904,23 @@ export function mountSideMenuHud({
     presetBSelect.value = comparePresetKey;
     renderPresetComparison();
     onPresetSwap?.(DEFAULT_PRESETS[activePresetKey]);
+  };
+  const onDocKeyDownCapture = (event) => {
+    if (!event || disposed) return;
+    if (event.key === 'Escape' && legacyDrawerOpen) {
+      event.preventDefault();
+      event.stopPropagation();
+      setLegacyDrawerOpen(false, { restoreFocus: true });
+    }
+  };
+  const onManagementCloseClick = () => {
+    setLegacyDrawerOpen(false, { restoreFocus: true });
+  };
+  const onSetupToggle = () => {
+    if (setupEl?.open) {
+      closeMenu();
+      setLegacyDrawerOpen(false, { restoreFocus: false });
+    }
   };
   const onVisibilityChange = () => {
     if (disposed) return;
@@ -627,9 +952,26 @@ export function mountSideMenuHud({
     }
   };
 
+  let drawerObserver = null;
+  if (typeof MutationObserver === 'function') {
+    drawerObserver = new MutationObserver(() => {
+      if (disposed || syncingDrawerAttr) return;
+      const attrOpen = mountEl.dataset?.managementOpen === 'true';
+      if (attrOpen && !legacyDrawerOpen) {
+        setLegacyDrawerOpen(true, { showCombatLog: false, restoreFocus: false });
+      } else if (!attrOpen && legacyDrawerOpen) {
+        setLegacyDrawerOpen(false, { restoreFocus: false });
+      }
+    });
+    drawerObserver.observe(mountEl, { attributes: true, attributeFilter: ['data-management-open'] });
+  }
+
   toggleBtn.addEventListener('click', onToggleClick);
   closeBtn.addEventListener('click', onCloseClick);
   offlineDismissBtn.addEventListener('click', onOfflineDismiss);
+  openCombatLogBtn.addEventListener('click', onOpenCombatLogClick);
+  openLegacyDrawerBtn.addEventListener('click', onOpenLegacyDrawerClick);
+  openSetupBtn.addEventListener('click', onOpenSetupClick);
   pauseBtn.addEventListener('click', onPauseClick);
   paletteSelect.addEventListener('change', onPaletteSelect);
   reducedBtn.addEventListener('click', onReducedClick);
@@ -638,15 +980,43 @@ export function mountSideMenuHud({
   presetASelect.addEventListener('change', onPresetSelectChange);
   presetBSelect.addEventListener('change', onPresetSelectChange);
   presetSwapBtn.addEventListener('click', onPresetSwapClick);
+  doc.addEventListener('keydown', onDocKeyDownCapture, true);
   doc.addEventListener('visibilitychange', onVisibilityChange);
+  managementClose?.addEventListener?.('click', onManagementCloseClick);
+  setupEl?.addEventListener?.('toggle', onSetupToggle);
+
+  function getOverlayCoverageMetrics() {
+    const win = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+    const vw = Number(win?.innerWidth) || 0;
+    const vh = Number(win?.innerHeight) || 0;
+    const viewportArea = vw > 0 && vh > 0 ? vw * vh : 0;
+    const rectArea = (el) => {
+      if (!el || el.hidden || typeof el.getBoundingClientRect !== 'function') return 0;
+      const r = el.getBoundingClientRect();
+      return Math.max(0, r.width) * Math.max(0, r.height);
+    };
+    let overlayArea = rectArea(topStrip);
+    if (!sideMenu.hidden) overlayArea += rectArea(sideMenu);
+    if (!offlineCard.hidden) overlayArea += rectArea(offlineCard);
+    if (legacyDrawerOpen && managementPanel) overlayArea += rectArea(managementPanel);
+    if (setupEl?.open) overlayArea += rectArea(setupEl);
+    const coveragePct = viewportArea > 0 ? Number(((overlayArea / viewportArea) * 100).toFixed(2)) : 0;
+    return {
+      viewportArea,
+      overlayArea: Math.round(overlayArea),
+      coveragePct,
+      menuOpen,
+      legacyDrawerOpen,
+      combatLogOpen,
+    };
+  }
 
   function update(wireOut = {}, ctx = {}) {
     if (disposed) return;
     if (typeof ctx.paused === 'boolean' && ctx.paused !== paused) {
       paused = ctx.paused;
-      pauseBtn.setAttribute('aria-pressed', String(paused));
-      pauseBtn.textContent = paused ? '▶ Resume Run' : '⏸ Pause Run';
     }
+    syncPauseBtnLabel();
     const pal = resolveCombatPalette(paletteMode);
     const realmLabel = String(wireOut.realm || ctx.realm || initialRealm).toUpperCase();
     const stageNum = Math.max(1, Math.floor(Number(ctx.stage) || 1));
@@ -690,9 +1060,17 @@ export function mountSideMenuHud({
   function dispose() {
     if (disposed) return;
     disposed = true;
+    if (ACTIVE_HUD_BY_DOC.get(doc) === api) {
+      ACTIVE_HUD_BY_DOC.delete(doc);
+    }
+    drawerObserver?.disconnect?.();
+    drawerObserver = null;
     toggleBtn.removeEventListener('click', onToggleClick);
     closeBtn.removeEventListener('click', onCloseClick);
     offlineDismissBtn.removeEventListener('click', onOfflineDismiss);
+    openCombatLogBtn.removeEventListener('click', onOpenCombatLogClick);
+    openLegacyDrawerBtn.removeEventListener('click', onOpenLegacyDrawerClick);
+    openSetupBtn.removeEventListener('click', onOpenSetupClick);
     pauseBtn.removeEventListener('click', onPauseClick);
     paletteSelect.removeEventListener('change', onPaletteSelect);
     reducedBtn.removeEventListener('click', onReducedClick);
@@ -701,22 +1079,41 @@ export function mountSideMenuHud({
     presetASelect.removeEventListener('change', onPresetSelectChange);
     presetBSelect.removeEventListener('change', onPresetSelectChange);
     presetSwapBtn.removeEventListener('click', onPresetSwapClick);
+    doc.removeEventListener('keydown', onDocKeyDownCapture, true);
     doc.removeEventListener('visibilitychange', onVisibilityChange);
+    managementClose?.removeEventListener?.('click', onManagementCloseClick);
+    setupEl?.removeEventListener?.('toggle', onSetupToggle);
+    if (mountEl.dataset) {
+      delete mountEl.dataset.bbGuiStandard;
+      delete mountEl.dataset.bbMenuOpen;
+      delete mountEl.dataset.bbLegacyDrawerOpen;
+      delete mountEl.dataset.bbCombatLogOpen;
+      delete mountEl.dataset.bbPalette;
+      delete mountEl.dataset.bbReducedMotion;
+    }
     focusTrap.dispose();
     tabSync.dispose();
     topStrip.remove();
     sideMenu.remove();
     offlineCard.remove();
-    styleEl?.remove();
+    if (ownsStyleEl) styleEl?.remove();
   }
 
-  return {
+  const api = {
+    get disposed() {
+      return disposed;
+    },
     update,
     openMenu,
     closeMenu,
+    setLegacyDrawerOpen,
     isOpen: () => menuOpen,
     getPaletteMode: () => paletteMode,
     getReducedMotion: () => reducedMotion,
+    getOverlayCoverageMetrics,
     dispose,
   };
+
+  ACTIVE_HUD_BY_DOC.set(doc, api);
+  return api;
 }
