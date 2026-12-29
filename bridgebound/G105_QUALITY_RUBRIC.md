@@ -1,39 +1,38 @@
 # Bridgebound G105+ Quality Rubric, Design Standards & Reference Backlog
 
-Every new feature proposed for Bridgebound should generally clear **at least 46/49 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must hold without exception.
+Every new feature proposed for Bridgebound should generally clear **at least 49/52 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must hold without exception.
 
 ---
 
-## 1. Forty-Nine-Gate Quality Rubric
+## 1. Fifty-Two-Gate Quality Rubric
 
 | # | Gate | Falsifiable Pass Criterion |
 |---|---|---|
-| 1–46 | **Prior G105–G201 Gates** | All prior combat, synergy, shader, telegraph, persistence, GPU/voice, accessibility, CSP/SVG, and merge-hygiene gates remain active as documented in earlier revisions of this rubric. |
-| 47 | **Meta-Ascension Legacy Perk Isolation** | Cross-run legacy perk trees enforce sector prerequisites & spend bounds independently of the G104 `seals.upgrades.length === seals.spent` invariant. |
-| 48 | **Pooled Ribbon Arc Lifecycle** | Multi-target reaction ribbons reuse fixed `Mesh` pools with `reducedMotion` suppression and full `dispose()`. |
-| 49 | **Sightline-Safe Arena Parallax** | Flanking realm obelisks stay outside combat sightlines, scale with G130 quality tiers, and dispose cleanly. |
+| 1–49 | **Prior G105–G203 Gates** | All prior combat, synergy, shader, telegraph, persistence, GPU/voice, accessibility, CSP/SVG, and merge-hygiene gates remain active as documented in earlier revisions of this rubric. |
+| 50 | **Loadout Cap & Invariant Gate** | Pure validation catches over-cap catalysts/drafts, locked sockets, invalid heat masks, mismatched seals, and legacy overspend before save/apply. |
+| 51 | **Synergy Recap Clarity** | Post-run synergy cards pair Okabe-Ito badges, active combo names, legacy modifiers, and share codes without mutating simulation state. |
+| 52 | **Non-Overlapping Boss Banners** | Boss phase and ground-telegraph banners enforce priority ordering, deduping, and pause-safe `dtMs` cooldown gaps. |
 
 ---
 
 ## 2. Verified Open-Source & Industry References
 
-- **Three.js Disposal & Pooled Geometry**: [Discourse — *Dispose things correctly in three.js*](https://discourse.threejs.org/t/dispose-things-correctly-in-three-js/6534) & [npaka — *Three.js Disposing of Objects*](https://note.com/npaka/n/nfa945cfe0e17?hl=en).
-- **Idle Prestige & Legacy Perk Trees**: [Anti-Idle Wiki — *Permanent Ascension Perk*](https://aitg.fandom.com/wiki/Permanent_Ascension_Perk) & [Idle RPGs Explained — *Offline Progress, Rebirth and Ascension*](https://click2.app/blog/what-is-an-idle-rpg-offline-progression/).
-- **InstancedMesh & Parallax Framing**: [anime.js — *Three.js Instanced Meshes*](https://animejs.com/documentation/adapters/threejs-adapter/threejs-instanced-and-batched-meshes) & [Three.js `InstancedMesh` Docs](https://threejs.org/docs/index.html?q=instancedMesh).
-- **Prior Verified References (G105–G201)** — preserved verbatim in branch history.
+- **Roguelite Synergy & Drafting Design (G204)**: [r/gamedesign — *Roguelike deck-builder synergies*](https://www.reddit.com/r/gamedesign/comments/z5hsqb/so_you_want_to_make_a_roguelike_deckbuilder_part_1/), [r/gamedesign — *Creating synergies*](https://www.reddit.com/r/gamedesign/comments/1j8iy3e/how_do_i_go_about_creating_synergies_in_my/), [Ezra Szanton — *Building Synergy Networks*](https://www.youtube.com/watch?v=JfNeYtH7xI4).
+- **Boss Phase Banners & Telegraphs (G205)**: [Boss Phase Timeline Designer](https://mtw1man2.itch.io/boss-phase-timeline-designer-telegraphs-rage-adds-warnings-tool), [Xae Game Systems — *Modular Boss Telegraph*](https://forums.unrealengine.com/t/xae-game-systems-modular-boss-telegraph-aoe-attack-indicators/2848770).
+- **Save Schema & Invariant Validation (G206)**: [Adam Djellouli — *Save and Load System*](https://adamdjellouli.com/articles/standard_of_iron/save_load_system), [ai-game.dev — *Game Save System*](https://ai-game.dev/blog/game-save-system), [GameDev StackExchange — *Idle Game Data*](https://gamedev.stackexchange.com/questions/167665/manage-massive-items-game-data-in-an-android-idle-game).
+- **Prior Verified References (G105–G203)** — preserved verbatim in branch history.
 
 ---
 
 ## 3. Delivery Ledger & Next Backlog
 
 ### Shipped on `feat/g105-affixes-stagger` (PR #83)
-- **G105A–G201** — 48 core `.ts` modules + 51 `.mjs` helpers + 8 engineering docs.
-- **G202 Core** (`bridgebound-legacy-perks.ts`) — 9-node sector legacy perk tree & transcendence awards (`legacyPerks`, `<= 240 B`, `LEGACY_PERK_SAVE_EVENTS`).
-- **G202 VFX** (`g202-combo-ribbons.mjs`) — Pooled 3D arc-ribbon VFX for chained reactions (`dispose()`).
-- **G203** (`g203-arena-landmarks.mjs`) — Deterministic flanking obelisk layer with parallax & quality-tier trimming (`dispose()`).
-- **Schema Sync** (`bridgebound-telemetry-schema.ts`) — Updated to `18` optional sibling checkpoint fields & `30` canonical save events.
+- **G105A–G203** — 49 core `.ts` modules + 53 `.mjs` helpers + 8 engineering docs.
+- **G206** (`bridgebound-loadout-check.ts`) — Pure validator for catalyst caps/locks, draft caps, heat masks, seal invariants & legacy perks (`0 B`).
+- **G204** (`g204-synergy-summary.mjs`) — Concise post-run synergy highlight card & plain-text export.
+- **G205** (`g205-boss-banners.mjs`) — Priority-sorted, deduplicated boss phase & telegraph banner queue.
 
-### Next High-Standard Brainstorm Queue (G204–G206, Unimplemented)
-1. **G204 — Run Recap Synergy Highlight Card (`g204-synergy-summary.mjs`)** *(Score: 48/49)*: Concise post-run summary combining active `RELIC_SYNERGIES`, legacy perks, best stagger break, and Okabe-Ito badges.
-2. **G205 — Boss Phase Banner & Telegraph Queue (`g205-boss-banners.mjs`)** *(Score: 47.5/49)*: Throttled non-overlapping boss-phase and `safe_donut` callouts synced with G194 cue dispatch.
-3. **G206 — Deterministic Relic Loadout Validator (`bridgebound-loadout-check.ts`)** *(Score: 47/49)*: Pure check confirming equipped catalysts, draft cards, and legacy perks stay within caps before saving.
+### Next High-Standard Brainstorm Queue (G207–G209, Unimplemented)
+1. **G207 — Boss Enrage Timer & Telegraph Pace Gauge (`g207-enrage-gauge.mjs`)** *(Score: 51/52)*: Compact pause-safe DPS-check readout paired with G197 pacing advice.
+2. **G208 — Catalyst Slot Preset Diff Badges (`g208-preset-badges.mjs`)** *(Score: 50.5/52)*: Non-color badge chips showing exact unlocked vs. locked swaps before applying G140 presets.
+3. **G209 — Static Merge-Conflict Pre-Check Notes (`G209_MERGE_NOTES.md`)** *(Score: 50/52)*: Final reference for reconciling `bridgebound-telemetry-schema.ts` during rebase onto `feat/content-juice-endgame`.
