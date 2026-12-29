@@ -1,38 +1,38 @@
 # Bridgebound G105+ Quality Rubric, Design Standards & Reference Backlog
 
-Every new feature proposed for Bridgebound should generally clear **at least 52/55 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must hold without exception.
+Every new feature proposed for Bridgebound should generally clear **at least 55/58 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must hold without exception.
 
 ---
 
-## 1. Fifty-Five-Gate Quality Rubric
+## 1. Fifty-Eight-Gate Quality Rubric
 
 | # | Gate | Falsifiable Pass Criterion |
 |---|---|---|
-| 1–52 | **Prior G105–G206 Gates** | All prior combat, synergy, shader, telegraph, persistence, GPU/voice, accessibility, CSP/SVG, and merge-hygiene gates remain active as documented in earlier revisions of this rubric. |
-| 53 | **Soft Boss Enrage & Stagger Pause** | Enrage timers scale smoothly with `rushTier`/`heat`, pause accumulation during poise breaks, and expose `calm`/`warning`/`enraged` states. |
-| 54 | **Preset Readiness & Biome Vignette** | Loadout preset previews surface locked/changed chips clearly; radial vignettes honor OKLab/danger tints, `traumaShake`, and `reducedMotion`. |
-| 55 | **Merge Notes & Zero-Byte Overhead** | Rebase notes explicitly map schema counts and keep transient combat/view layers at `0 B` save overhead. |
+| 1–55 | **Prior G105–G210 Gates** | All prior combat, synergy, shader, telegraph, persistence, GPU/voice, accessibility, CSP/SVG, and merge-hygiene gates remain active as documented in earlier revisions of this rubric. |
+| 56 | **Spoiler-Gated Relic Lore** | Lore dossiers stay sealed until unlocked by G199 synergies or G202 perks, adding `0 B` to checkpoint saves. |
+| 57 | **Tabular Combo & Fever HUD** | Combo/Fever HUD models use `tabular-nums`, shape/symbol cues, ARIA labels, and `reducedMotion` pulse suppression. |
+| 58 | **Actionable Spike Attribution** | Frame-time diagnostics separate pauses, WebGL loss, and cold warm-up from actionable sustained hitches. |
 
 ---
 
 ## 2. Verified Open-Source & Industry References
 
-- **Boss Enrage & Soft-Lock Prevention**: [Raid Mechanics — *Soft Enrage vs Hard Enrage*](https://wowpedia.fandom.com/wiki/Enrage) & [Game Design StackExchange — *Boss DPS Check Tuning*](https://gamedev.stackexchange.com/questions/88342/how-to-design-boss-enrage-timers).
-- **CSS Radial Vignettes & Accessibility**: [MDN — *`radial-gradient()`*](https://developer.mozilla.org/en-US/docs/Web/CSS/reference/values/gradient/radial-gradient) & [WCAG 2.3.1 Flashing Thresholds](https://www.w3.org/WAI/WCAG21/Understanding/three-flashes-or-below-threshold.html).
-- **Prior Verified References (G105–G206)** — preserved verbatim in branch history.
+- **HUD Legibility & Fever Readability (G211)**: [JungleLanternDoodl — *HUD Readability and Subtitles*](https://junglelanterndoodl.rest/hud-readability.html) & [Game-Ace — *Effective game UI*](https://game-ace.com/blog/effective-game-ui/).
+- **Codex & Lore Progression (G212)**: [TV Tropes — *Lore Codex*](https://tvtropes.org/pmwiki/pmwiki.php/Main/LoreCodex) & [MEKAI Games — *Roguelite meta progression design guide*](https://mekaigames.com/devlog/roguelite-meta-progression-design).
+- **Frame-Time Bottleneck Classification (G213)**: [MDPI — *Diagnosing Frame-Time Bottlenecks*](https://www.mdpi.com/2073-431x/15/12/967), [Microsoft PIX — *Diagnose spikes in CPU frame time*](https://developer.microsoft.com/en-us/games/articles/2024/02/tutorial-using-pix-to-diagnose-spikes-in-cpu-frame-time/) & [FPSHeaven — *Game Stuttering Diagnosis*](https://fpsheaven.com/pages/fix-game-stuttering).
+- **Prior Verified References (G105–G210)** — preserved verbatim in branch history.
 
 ---
 
 ## 3. Delivery Ledger & Next Backlog
 
 ### Shipped on `feat/g105-affixes-stagger` (PR #83)
-- **G105A–G206** — 50 core `.ts` modules + 55 `.mjs` helpers + 8 engineering docs.
-- **G207** (`bridgebound-boss-phases.ts`) — Pause-safe boss enrage timer & stagger-break pause hook (`0 B`).
-- **G208** (`g208-preset-badges.mjs`) — Okabe-Ito locked/changed preset diff chips (`0 B`).
-- **G209** (`g209-biome-vignette.mjs`) — Radial vignette style builder with trauma & `reducedMotion` gating (`0 B`).
-- **G210** (`G210_MERGE_NOTES.md`) — Pre-rebase schema & adapter checklist.
+- **G105A–G210** — 51 core `.ts` modules + 57 `.mjs` helpers + 9 engineering docs.
+- **G212** (`bridgebound-relic-lore.ts`) — Spoiler-gated synergy & legacy lore dossiers (`0 B`).
+- **G211** (`g211-combo-hud.mjs`) — Tabular-nums combo/Fever/BPM HUD formatter with `reducedMotion` pulse guard.
+- **G213** (`g213-spike-classifier.mjs`) — Frame-time spike classifier separating pauses, WebGL loss, warm-up, and hitches.
 
-### Next High-Standard Brainstorm Queue (G211–G213, Unimplemented)
-1. **G211 — Weapon Mastery Combo Counter HUD (`g211-combo-hud.mjs`)** *(Score: 54.5/55)*: Tabular-nums chain/fever readout with `reducedMotion` fade clamping.
-2. **G212 — Realm Relic Lore Index (`bridgebound-relic-lore.ts`)** *(Score: 54/55)*: Compact worldbuilding entries unlocked alongside G199 relic synergies (`0 B` save overhead).
-3. **G213 — Frame-Time Spike Classifier (`g213-spike-classifier.mjs`)** *(Score: 53.5/55)*: Categorizes pauses, WebGL loss, and shader stalls inside G136 diagnostics.
+### Next High-Standard Brainstorm Queue (G214–G216, Unimplemented)
+1. **G214 — Enemy Intent Telegraph Strip (`g214-intent-strip.mjs`)** *(Score: 57.5/58)*: Compact multi-enemy intent badges showing incoming `melee`/`ring`/`pulse` shapes before strike frames.
+2. **G215 — Prestige Milestone Tracker (`bridgebound-milestones.ts`)** *(Score: 57/58)*: Read-only completion ratio across catalysts, codex, titles, bestiary, and relic lore (`0 B`).
+3. **G216 — Shader Uniform Clamp Audit (`g216-shader-audit.mjs`)** *(Score: 56.5/58)*: Static helper checking Fresnel/lighting uniforms for finite values and `reducedMotion` bounds.

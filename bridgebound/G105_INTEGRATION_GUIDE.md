@@ -1,16 +1,16 @@
-# G105A–G210 Integration Guide
+# G105A–G213 Integration Guide
 
-This branch (`feat/g105-affixes-stagger`) adds the **G105A–G210** standalone modules on top of `feat/deep-gameplay-expansion` (`d702e6fc`), while `feat/content-juice-endgame` remains unpushed (`404`).
+This branch (`feat/g105-affixes-stagger`) adds the **G105A–G213** standalone modules on top of `feat/deep-gameplay-expansion` (`d702e6fc`), while `feat/content-juice-endgame` remains unpushed (`404`).
 
 ## Module Counts
-- **Core `.ts` modules (`bridgebound/g16-pins/a/src/core/`, Node 22 `--experimental-strip-types` safe):** `51` (adds `bridgebound-boss-phases.ts` G207)
-- **Browser/runtime/audio/3D/UI `.mjs` helpers (`bridgebound/`):** `57` (adds `g208-preset-badges.mjs` G208 and `g209-biome-vignette.mjs` G209)
-- **Engineering docs & playbooks (`bridgebound/`):** `9` (adds `G210_MERGE_NOTES.md`; rubric upgraded to **55 gates**)
+- **Core `.ts` modules (`bridgebound/g16-pins/a/src/core/`, Node 22 `--experimental-strip-types` safe):** `52` (adds `bridgebound-relic-lore.ts` G212)
+- **Browser/runtime/audio/3D/UI `.mjs` helpers (`bridgebound/`):** `59` (adds `g211-combo-hud.mjs` G211 and `g213-spike-classifier.mjs` G213)
+- **Engineering docs & playbooks (`bridgebound/`):** `9` (rubric upgraded to **58 gates**)
 - **Persistence schema (`bridgebound-telemetry-schema.ts`):** `18` optional sibling checkpoint fields · `30` canonical save events
 
 ## Fast-Path Wiring
-- Tick boss enrage pressure via `tickBossEnrage()` (`bridgebound-boss-phases.ts`), pausing accumulation during stagger breaks.
-- Render preset preview chips with `buildPresetDiffBadges()` (`g208-preset-badges.mjs`) and apply radial vignette styles via `computeBiomeVignetteStyle()` (`g209-biome-vignette.mjs`).
+- Surface spoiler-gated lore via `resolveRelicLoreDossiers()` (`bridgebound-relic-lore.ts`).
+- Format combo/Fever HUD models with `buildComboHudModel()` (`g211-combo-hud.mjs`) and classify frame hitches with `classifyFrameSpike()` (`g213-spike-classifier.mjs`).
 
 ## Protected Files & Verification Policy
 - Protected files (`bridgebound-loot.ts`, `g30-checkpoint-store.mjs`, `bridgebound-g23.ts`, top-level `src/core/*`, `package*.json`, `*.test.*`, `*.spec.*`) are untouched.
