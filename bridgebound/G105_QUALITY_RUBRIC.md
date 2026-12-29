@@ -1,10 +1,10 @@
 # Bridgebound G105+ Quality Rubric, Design Standards & Reference Backlog
 
-Every new feature proposed for Bridgebound should clear **at least 19/22 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must hold without exception.
+Every new feature proposed for Bridgebound should clear **at least 21/24 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must hold without exception.
 
 ---
 
-## 1. Twenty-Two-Gate Quality Rubric
+## 1. Twenty-Four-Gate Quality Rubric
 
 | # | Gate | Falsifiable Pass Criterion |
 |---|---|---|
@@ -14,7 +14,7 @@ Every new feature proposed for Bridgebound should clear **at least 19/22 gates**
 | 4 | **Bounded Proc Math** | Chained/secondary procs declare an explicit `procCoefficient`, `maxChainDepth`, and `seen*` proc mask to limit recursive cascades. |
 | 5 | **Determinism & Replay** | Gameplay randomness routes through seeded PRNG (`SplitMix32` / `Mulberry32` / FNV-1a), not bare `Math.random()`. |
 | 6 | **Pause-Safe Time Accounting** | All timers decay via explicit `dtMs` inside `!paused` simulation ticks, not wall-clock `Date.now()` / `setTimeout()`. |
-| 7 | **Checkpoint Hygiene** | Optional sibling fields only, strict `hydrate*()` validation/clamping, safe legacy defaults, `< 300 B` typical delta per system, preserving `seals.upgrades.length === seals.spent`. |
+| 7 | **Checkpoint Hygiene** | Optional sibling fields only, strict `hydrate*()` validation/clamping, safe legacy defaults, bounded per-field byte budgets, preserving `seals.upgrades.length === seals.spent`. |
 | 8 | **GPU & Voice Hygiene** | Pooled geometry/materials with explicit `dispose()` (not just `scene.remove()`), `MAX_HERO_HALO_LAYERS = 3`, `MAX_VOICES = 6` with priority stealing + master `DynamicsCompressorNode`, zero-GC typed arrays on high-frequency rings. |
 | 9 | **Accessibility & Motion** | `prefers-reduced-motion: reduce`, `#setup` shake/hit-stop toggles, WCAG 2.3.1 flash ceiling (`<= 3 Hz`), editable-target `keydown` guard, ARIA roles/pressed states. |
 | 10 | **Zero-Dependency Discipline** | Zero external audio/image assets, zero new npm packages, Node 22 `--experimental-strip-types` safe `.ts` (no `enum`, `namespace`, or parameter properties). |
@@ -30,6 +30,8 @@ Every new feature proposed for Bridgebound should clear **at least 19/22 gates**
 | 20 | **Storage Resilience, Choreography & Diagnostic Observability** | Persistence wrappers handle `QuotaExceededError`/`SecurityError` with CRC32 backup rotation & in-memory fallback; boss attack cycles expose declarative `dtMs` beats aligned to Perfect-Dodge (`140ms`) & interrupt windows; high-frequency combat telemetry uses fixed-capacity typed-array flight recorders for factual post-defeat recaps; build synergies surface via a declarative non-mutating graph. |
 | 21 | **Perceptual Color Transitions & WebGL Context Recovery** | Realm/phase lighting transitions blend in **OKLab** (Ottosson 2021 matrices, avoiding muddy RGB midpoints) and snap cleanly under `reducedMotion`; WebGL hosts trap `webglcontextlost` (`preventDefault()`), bump a monotonic generation counter so stale async loads drop cleanly, and rebuild resources on `webglcontextrestored`. |
 | 22 | **Transactional Presets & WAI-ARIA Focus Integrity** | Loadout presets show pure diffs and safely skip locked references without corrupting state; tablists use **WAI-ARIA APG** roving `tabindex` (`Left/Right/Home/End`, leaving orthogonal arrows for scroll) and modals trap `Tab`/`Shift+Tab`, handle capture-phase `Escape`, and restore focus to their opener. |
+| 23 | **Multi-Modal Haptics, Edge Spatial Awareness & SC 2.1.4 Shortcuts** | Haptics (`vibrationActuator` / `navigator.vibrate`) use priority preemption, `>= 120ms` cooldowns, clamped durations (`<= 260ms`), `#setup` toggle, and `reducedMotion`/pause gating; off-screen threats/POIs project onto inset viewport edges with angular decluttering and Okabe-Ito shapes; single-character hotkeys comply with **WCAG 2.1 SC 2.1.4** (remappable, editable-guarded) and drive `aria-keyshortcuts` + cheat-sheet labels from one source. |
+| 24 | **Replay Desync Detection, Scaling Bounds & Schema Contract Registry** | Periodic quantized **FNV-1a** replay digests locate the exact tick of any playback divergence; endless scaling curves clamp against overflow (`<= 1e12`) and audit TTK/TTD cliffs; all optional checkpoint sibling fields and save-event whitelists reconcile through one canonical registry with per-field byte-budget and finite-number checks. |
 
 ---
 
@@ -39,11 +41,14 @@ Every new feature proposed for Bridgebound should clear **at least 19/22 gates**
   - [Björn Ottosson — *A perceptual color space for image processing*](https://bottosson.github.io/posts/oklab/) (Dec 2020, matrices updated Jan 2021) & [Wikipedia — *Oklab color space*](https://en.wikipedia.org/wiki/Oklab_color_space).
   - [MDN — *CSS Color format converter*](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Colors/Color_format_converter) (Nov 2025).
 - **WebGL Context Loss & Restoration (G139)**:
-  - [Khronos WebGL Public Wiki — *HandlingContextLost*](https://wikis.khronos.org/webgl/HandlingContextLost) (`event.preventDefault()`, canceling rAF, invalidating stale async completions, rebuilding GPU resources on restore).
-  - [Three.js Issue #11435 — *GL Context Lost / preventDefault*](https://github.com/mrdoob/three.js/issues/11435).
+  - [Khronos WebGL Public Wiki — *HandlingContextLost*](https://wikis.khronos.org/webgl/HandlingContextLost) & [Three.js Issue #11435](https://github.com/mrdoob/three.js/issues/11435).
 - **WAI-ARIA APG Roving Tabindex & Modal Dialogs (G141)**:
   - [W3C WAI-ARIA APG — *Tabs Pattern*](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/) & [*Dialog (Modal) Pattern*](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).
-  - [Orange Accessibility Guidelines — *Modal dialogs: best practices in 2026*](https://a11y-guidelines.orange.com/en/articles/modal-dialogs/) (Oct 2026) & [Phoca A11y Component Lab — *Modal Dialog*](https://www.phoca.cz/a11y-component-lab/modal-dialog).
+  - [Orange Accessibility Guidelines — *Modal dialogs*](https://a11y-guidelines.orange.com/en/articles/modal-dialogs/) (Oct 2026) & [Phoca A11y Component Lab](https://www.phoca.cz/a11y-component-lab/modal-dialog).
+- **Haptics, Deterministic Desync Digests & WCAG SC 2.1.4 (G142–G147)**:
+  - W3C Gamepad Extensions (`vibrationActuator` `"dual-rumble"`) & W3C Vibration API (`navigator.vibrate`) standard contracts.
+  - Lockstep/rollback rolling state-checksum verification (FNV-1a quantized snapshots inspired by GGPO desync detection).
+  - W3C WCAG 2.1 SC 2.1.4 (Character Key Shortcuts) & WAI-ARIA `aria-keyshortcuts` formatting spec.
 - **Prior Verified References (G105–G135)**:
   - Squirrel Eiserloh (GDC 2016) *Trauma²* shake; Jan Willem Nijman *The Art of Screenshake*; [Daniel Holden — *Spring-It-On*](https://theorangeduck.com/page/spring-roll-call).
   - [MDN Gamepad API](https://developer.mozilla.org/en-US/docs/Games/Techniques/Controls_Gamepad_API), [ensemblejs/gamepad-api-mappings](https://github.com/ensemblejs/gamepad-api-mappings), [dev.to *3 Missing Physics* (Dec 2026)](https://dev.to/kajian_du_5c58aead7d2bc8e/why-ai-coded-games-still-feel-broken-3-missing-physics-combat-rules-with-live-60fps-labs-3hke), [dpopstudio.co *BroadcastChannel Sync* (Oct 2026)](https://dpopstudio.co/blog/architecting-multi-tab-state-synchronization-nextjs-broadcastchannel-web-workers).
@@ -63,14 +68,15 @@ Every new feature proposed for Bridgebound should clear **at least 19/22 gates**
 - **G118–G123** — FSM Determinism Auditor, Pooled Spatial Hazard Grid, XSS-Hardened SVG Build Card, Anti-Flicker HUD Smoothing, Physical `code` Keybind Remapper, EHP & Economy Invariant Analyzer.
 - **G124–G129** — Critically Damped Spring Camera, Gamepad Deadzone Layer, Token/Phase-Gate Combat Director, Lamport Multi-Tab Sync, Instanced FX Pool, `en`/`vi` i18n Micro-Registry.
 - **G130–G135** — Adaptive P95 Quality Governor, 7-Boss Choreography Sequencer, Flight Recorder Death Recap, Trauma² Feel Sequencer, Declarative Synergy Graph, Quota-Aware Storage Guard.
-- **G136** (`g136-runtime-facade.mjs`) — Unified zero-dependency facade composing G115, G117, G121, G130, G132, G133, G135, G137, and G139 behind `createBridgeboundG105Facade()`.
-- **G137** (`g137-realm-lighting.mjs`) — Perceptual OKLab lighting ramp (Ottosson 2021-01-25 matrices) across `citadel`/`frost`/`hollow` and Boss Phase 1–3 with Okabe-Ito phase rims.
-- **G138** (`bridgebound-titles.ts`) — Compact 10-title milestone bitmask (`~25–45 B` optional sibling field `titles`) across G105–G135.
-- **G139** (`g139-webgl-lifecycle.mjs`) — Khronos-spec `webglcontextlost`/`webglcontextrestored` coordinator with monotonic `generation` async-load invalidation.
-- **G140** (`bridgebound-loadout-presets.ts`) — 3-slot transactional loadout preset manager with pure diff preview and locked-catalyst filtering (`~100–240 B`).
-- **G141** (`g141-a11y-focus-trap.mjs`) — WAI-ARIA APG roving `tabindex` tablist controller + modal focus trap with capture-phase `Escape` and opener restoration.
+- **G136–G141** — Unified Runtime Facade, OKLab Realm Lighting Ramp, Milestone Title Bitmask, WebGL Lifecycle Guard, Transactional Loadout Presets, WAI-ARIA APG Roving Tabs & Modal Focus Trap.
+- **G142** (`g142-haptics.mjs`) — Priority-arbitrated procedural haptic pulse sequencer (`dual-rumble` + `navigator.vibrate`, `>= 120ms` cooldown, `<= 260ms` clamp, `reducedMotion`/pause safe).
+- **G143** (`bridgebound-replay-verify.ts`) — Periodic quantized FNV-1a replay digest recorder & divergent-tick verifier.
+- **G144** (`g144-edge-indicators.mjs`) — Off-screen threat/POI ray-AABB edge-indicator projector with angular-sector decluttering & Okabe-Ito shape/symbol redundancy.
+- **G145** (`bridgebound-scaling.ts`) — Piecewise endless scaling curve (`<= 1e12` ceiling), Paragon cost progression, and TTK/TTD cliff auditor.
+- **G146** (`g146-aria-shortcuts.mjs`) — W3C `aria-keyshortcuts` formatter, platform-aware labels, WCAG 2.1 SC 2.1.4 auditor, and single-source cheat-sheet builder.
+- **G147** (`bridgebound-telemetry-schema.ts`) — Canonical 22-event save whitelist & 12-field optional checkpoint byte-budget registry.
 
-### Next High-Standard Brainstorm Queue (G142–G144, Unimplemented)
-1. **G142 — Procedural Haptic Pulse Sequencer (`g142-haptics.mjs`)** *(Score: 19.5/22)*: Dual-channel `Gamepad.vibrationActuator` / `navigator.vibrate` micro-patterns (subtle thump on Stagger-Break, crisp tap on Perfect-Dodge Echo) strictly gated by `#setup` haptics toggle, `prefers-reduced-motion`, and cooldown throttling (`>= 120ms`).
-2. **G143 — Replay Ghost Divergent-Tick Checksum Verifier (`bridgebound-replay-verify.ts`)** *(Score: 19/22)*: Computes rolling FNV-1a state digests every N ticks during replay tape playback (`G114`) to detect the exact tick where a balance patch or version drift causes a replay to diverge from its recorded result.
-3. **G144 — Off-Screen Threat Edge-Indicator Projector (`g144-edge-indicators.mjs`)** *(Score: 19/22)*: Projects active elites/boss hazards/shrines outside the camera frustum onto a clamped rounded-rect viewport perimeter using Okabe-Ito shapes (`▲`/`◆`/`■`) and distance-scaled opacity so high-resolution/mobile aspect ratios don't hide incoming threats.
+### Next High-Standard Brainstorm Queue (G148–G150, Unimplemented)
+1. **G148 — Adaptive Audio Ducking & Sidechain Mixer (`g148-audio-mixer.mjs`)** *(Score: 21/24)*: Dynamically ducks the G109 ambient drone `-6 dB` during Stagger-Break, Boss Phase shifts, and critical alerts with smooth attack/release gain ramps so high-priority SFX cut through clearly without raising peak loudness.
+2. **G149 — Safe-Area Responsive Viewport & DPR Layout Solver (`g149-viewport-layout.mjs`)** *(Score: 20.5/24)*: Computes safe inset rectangles across desktop ultrawide, split-screen, and mobile notched viewports, driving `#g104-top-stack`, G144 edge margins, and touch-action button clusters without clipping or overlapping the playable bridge.
+3. **G150 — End-to-End Integration Patch Plan & Merge Checklist (`G150_MERGE_PLAYBOOK.md`)** *(Score: 20/24)*: Exact line-level rebase and verification playbook aligning `feat/g105-affixes-stagger` (PR #83) cleanly onto `feat/content-juice-endgame` (G104) once pushed, including exact reconciliation matrix with `bridgebound-g38-boss.ts` (`BossMechanics`).
