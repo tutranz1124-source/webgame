@@ -86,6 +86,7 @@ export function mountBridgeboundGameWire({
   const wardAura = can3d ? createWardAuraMesh(THREE, scene, { paletteMode }) : null;
 
   let currentRealm = initialRealm;
+  let currentPaletteMode = paletteMode;
   let clockSec = 0;
 
   function setRealm(nextRealm) {
@@ -93,6 +94,10 @@ export function mountBridgeboundGameWire({
     bridgeProps?.setRealm?.(nextRealm);
     landmarks?.setRealm?.(nextRealm);
     skyDome?.setRealm?.(nextRealm);
+  }
+
+  function setPaletteMode(nextMode) {
+    currentPaletteMode = nextMode || 'standard';
   }
 
   function stepFrame(rawDtMs, ctx = {}) {
@@ -144,13 +149,13 @@ export function mountBridgeboundGameWire({
       affixes: ctx.affixes || [],
       combo: ctx.activeCombo || null,
       suppressedMs: Number(ctx.comboSuppressedMs) || 0,
-      paletteMode,
+      paletteMode: currentPaletteMode,
     });
     const staggerPill = buildStaggerWindowPill({
       staggered: Boolean(ctx.bossStaggered),
       remainingMs: Number(ctx.staggerRemainingMs) || 0,
       poiseRatio: Number(ctx.bossPoiseRatio) || 0,
-      paletteMode,
+      paletteMode: currentPaletteMode,
     });
     const comboHud = buildComboHudModel({
       chainCount: Number(ctx.chainCount) || 0,
@@ -158,7 +163,7 @@ export function mountBridgeboundGameWire({
       feverActive: Boolean(ctx.feverActive),
       feverRemainingMs: Number(ctx.feverRemainingMs) || 0,
       bpm: Number(ctx.bpm) || 116,
-      paletteMode,
+      paletteMode: currentPaletteMode,
       reducedMotion,
     });
     const preRun = buildPreRunReadiness({
@@ -166,7 +171,7 @@ export function mountBridgeboundGameWire({
       hasCleanseFlask: Boolean(ctx.hasCleanseFlask),
       heatMask: Number(ctx.heatMask) || 0,
       realm: currentRealm,
-      paletteMode,
+      paletteMode: currentPaletteMode,
     });
     const bossTooltip = ctx.bossStyle
       ? buildBossLootTooltip({
@@ -176,7 +181,7 @@ export function mountBridgeboundGameWire({
           heat: Number(ctx.heat) || 0,
           zoneMutator: ctx.zoneMutator || null,
           pityState: ctx.pityState || null,
-          paletteMode,
+          paletteMode: currentPaletteMode,
         })
       : null;
 
@@ -205,7 +210,7 @@ export function mountBridgeboundGameWire({
       bossTooltip,
       wardSvg: buildWardRingSvg({
         remainingMs: Number(ctx.wardRemainingMs) || 0,
-        paletteMode,
+        paletteMode: currentPaletteMode,
       }),
       cssAuditOk: cssAudit.ok,
     };
@@ -217,6 +222,7 @@ export function mountBridgeboundGameWire({
     phaseCues,
     bannerQueue,
     setRealm,
+    setPaletteMode,
     stepFrame,
     spawnComboRibbon: (start, end, opts) => ribbons?.spawnArc?.(start, end, opts) ?? false,
     stampGroundDecal: (pos, opts) => decals?.stamp?.(pos, opts) ?? null,

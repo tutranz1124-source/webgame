@@ -1,25 +1,32 @@
 // bridgebound/g239-playtest-entry.mjs
-// G239: Zero-Dependency Browser Playtest Entrypoint for PR #83.
-// Mounts the G238 unified game-wire controller onto `playtest.html` (or any host
-// container), wires keyboard/pointer pause-safe stepping, and exposes a clean
-// debug handle on `window.__BRIDGEBOUND_WIRE__` for quick manual testing.
+// G239/G241: Zero-Dependency Browser Playtest Entrypoint.
+// Mounts the G238 unified game-wire controller and G241 collapsible side-menu HUD
+// onto `playtest.html`, wires pause-safe dtMs clamping, offline/tab-sync,
+// Okabe-Ito & reducedMotion controls, and `window.__BRIDGEBOUND_WIRE__`.
 
 import { mountBridgeboundGameWire } from './g238-game-wire.mjs';
+import { mountSideMenuHud } from './g241-side-menu-hud.mjs';
 
 const rootEl = typeof document !== 'undefined' ? document.getElementById('bridgebound-playtest-root') : null;
 const canvasEl = typeof document !== 'undefined' ? document.getElementById('bb-wire-canvas') : null;
 const politeEl = typeof document !== 'undefined' ? document.getElementById('g105-live-polite') : null;
 const alertEl = typeof document !== 'undefined' ? document.getElementById('g105-live-alert') : null;
 
-const hudTargets = typeof document !== 'undefined'
-  ? {
-      affixEl: document.getElementById('bb-wire-affix'),
-      staggerEl: document.getElementById('bb-wire-stagger'),
-      comboEl: document.getElementById('bb-wire-combo'),
-      ctaEl: document.getElementById('bb-wire-cta'),
-      bannerEl: document.getElementById('bb-wire-banner'),
-    }
-  : null;
+let paused = false;
+let lastPerfMs = null;
+let rafId = 0;
+let disposed = false;
+let reducedOverride = null;
+let activeCatalysts = ['brittle_edge', 'ward_prism'];
+
+function getSystemReducedMotion() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return Boolean(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+
+function getReducedMotion() {
+  return reducedOverride === null ? getSystemReducedMotion() : Boolean(reducedOverride);
+}
 
 const wire = mountBridgeboundGameWire({
   canvas: canvasEl,
@@ -31,44 +38,80 @@ const wire = mountBridgeboundGameWire({
   locale: 'en',
 });
 
-let paused = false;
-let lastPerfMs = null;
-let rafId = 0;
-
-function getReducedMotion() {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-  return Boolean(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-}
+const sideMenu = mountSideMenuHud({
+  mountEl: rootEl,
+  initialRealm: 'citadel',
+  initialPaletteMode: 'standard',
+  initialPaused: paused,
+  initialReducedMotion: getReducedMotion(),
+  onPauseToggle(nextPaused) {
+    paused = Boolean(nextPaused);
+    lastPerfMs = null;
+    if (!paused && !rafId && !disposed && typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      rafId = window.requestAnimationFrame(tick);
+    }
+  },
+  onPaletteChange(nextMode) {
+    wire.setPaletteMode?.(nextMode);
+  },
+  onReducedMotionChange(nextReduced) {
+    reducedOverride = Boolean(nextReduced);
+  },
+  onClampDt() {
+    lastPerfMs = null;
+  },
+  onPresetSwap(preset) {
+    if (Array.isArray(preset?.snapshot?.catalystIds)) {
+      activeCatalysts = preset.snapshot.catalystIds;
+    }
+  },
+});
 
 function tick(nowMs) {
+  rafId = 0;
+  if (disposed) return;
   if (lastPerfMs === null) lastPerfMs = nowMs;
-  const rawDtMs = Math.min(100, Math.max(0, nowMs - lastPerfMs));
+  const rawDtMs = paused ? 0 : Math.min(100, Math.max(0, nowMs - lastPerfMs));
   lastPerfMs = nowMs;
 
-  wire.stepFrame(rawDtMs, {
+  const ctx = {
     paused,
     reducedMotion: getReducedMotion(),
-    hudTargets,
-    equippedCatalysts: ['brittle_edge'],
+    equippedCatalysts: activeCatalysts,
     hasCleanseFlask: true,
     bossStyle: 'bulwark',
     stage: 1,
     rushTier: 0,
     heat: 0,
-  });
+  };
+
+  const wireOut = wire.stepFrame(rawDtMs, ctx);
+  sideMenu.update(wireOut, ctx);
 
   if (!paused && typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
     rafId = window.requestAnimationFrame(tick);
   }
 }
 
+function disposeAll() {
+  if (disposed) return;
+  disposed = true;
+  if (rafId && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+    window.cancelAnimationFrame(rafId);
+    rafId = 0;
+  }
+  sideMenu.dispose();
+  wire.dispose();
+}
+
 if (typeof window !== 'undefined') {
   window.__BRIDGEBOUND_WIRE__ = Object.freeze({
     wire,
+    sideMenu,
     setPaused(next) {
       paused = Boolean(next);
       lastPerfMs = null;
-      if (!paused && typeof window.requestAnimationFrame === 'function') {
+      if (!paused && !rafId && !disposed && typeof window.requestAnimationFrame === 'function') {
         rafId = window.requestAnimationFrame(tick);
       }
     },
@@ -76,13 +119,12 @@ if (typeof window !== 'undefined') {
       wire.setRealm(realm);
       if (rootEl) rootEl.dataset.realm = String(realm);
     },
-    dispose() {
-      if (rafId && typeof window.cancelAnimationFrame === 'function') {
-        window.cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
-      wire.dispose();
-    },
+    dispose: disposeAll,
+  });
+
+  window.addEventListener('pagehide', (e) => {
+    lastPerfMs = null;
+    if (!e.persisted) disposeAll();
   });
 
   if (typeof window.requestAnimationFrame === 'function') {
