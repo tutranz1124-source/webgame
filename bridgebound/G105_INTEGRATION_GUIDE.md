@@ -1,6 +1,6 @@
-# G105A–G147 Integration Guide
+# G105A–G156 Integration Guide
 
-This branch (`feat/g105-affixes-stagger`) adds the complete **G105A–G147** standalone core modules, audio/performance/accessibility/security/camera/gamepad/haptics/multi-tab/storage/WebGL/facade helpers, and the **24-Gate Quality Rubric** on top of `feat/deep-gameplay-expansion` (`d702e6fc`), because `feat/content-juice-endgame` (`d90a6d4` + uncommitted G104 working tree) has not been pushed to GitHub yet.
+This branch (`feat/g105-affixes-stagger`) adds the complete **G105A–G156** standalone core modules, audio/foley/performance/accessibility/security/camera/gamepad/haptics/multi-tab/storage/WebGL/diagnostics/facade helpers, and the **26-Gate Quality Rubric** on top of `feat/deep-gameplay-expansion` (`d702e6fc`), because `feat/content-juice-endgame` (`d90a6d4` + uncommitted G104 working tree) has not been pushed to GitHub yet.
 
 ## Fast-Path Wiring (Recommended: via `g136-runtime-facade.mjs`)
 Once `feat/content-juice-endgame` is pushed and this branch is cherry-picked onto it, mount **one** orchestrator (`createBridgeboundG105Facade`) in `g18-reforged-review.mjs` instead of wiring 9 separate helpers manually:
@@ -27,39 +27,30 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, frameInfo.qualityT
 - `bridgebound-director.ts` (**G126**), `bridgebound-tab-sync.ts` (**G127**), `bridgebound-i18n.ts` (**G129**)
 - `bridgebound-choreography.ts` (**G131**), `bridgebound-synergy-graph.ts` (**G134**)
 - `bridgebound-titles.ts` (**G138**), `bridgebound-loadout-presets.ts` (**G140**)
-- `bridgebound-replay-verify.ts` (**G143**) — Rolling quantized FNV-1a replay state digests & exact divergent-tick locator.
-- `bridgebound-scaling.ts` (**G145**) — Piecewise endless scaling curve (`<= 1e12` clamp), Paragon cost progression & TTK/TTD cliff auditor.
-- `bridgebound-telemetry-schema.ts` (**G147**) — Canonical 22-event save whitelist (`CANONICAL_G105_SAVE_EVENTS`) & 12-field checkpoint byte-budget auditor.
+- `bridgebound-replay-verify.ts` (**G143**), `bridgebound-scaling.ts` (**G145**), `bridgebound-telemetry-schema.ts` (**G147** — 14 fields, 23 events)
+- `bridgebound-pity.ts` (**G151**) — Binary-search-solved Dota 2 PRD + soft/hard pity escalation (`pity`, `~70–120 B`).
+- `bridgebound-steering.ts` (**G152**) — Zero-GC Context Steering solver (interest/danger max-merge, ally separation, token orbiting, hysteresis, parabolic sub-slot interpolation).
+- `bridgebound-offline.ts` (**G153**) — Deterministic bounded offline catch-up simulator (`4h/8h/12h` diminishing yield, clock-skew guard, boss-gate pause, Well-Rested Vigor buff, `offlineMeta`, `~60 B`). `OFFLINE_SAVE_EVENTS`.
+- `bridgebound-collision.ts` (**G154**) — Continuous swept circle-vs-circle CCD, tangent slide response, segment-circle & melee arc tests.
 
-### Audio, Performance, Feel, Haptics, Diagnostics, Accessibility, Camera, Input, Storage, Sync, WebGL & UI Helpers (`bridgebound/`)
+### Audio, Foley, Performance, Feel, Haptics, Diagnostics, Accessibility, Camera, Input, Storage, Sync, WebGL & UI Helpers (`bridgebound/`)
 - `g105-audio-bus.mjs`, `g109-ambient-drone.mjs` (**G109**), `g110-soa-ring.mjs` (**G110**), `g111-accessibility-tokens.mjs` (**G111**)
 - `g115-timestep.mjs` (**G115**), `g117-telemetry-aria.mjs` (**G117**), `g118-determinism-audit.mjs` (**G118**), `g120-build-card-svg.mjs` (**G120**), `g121-hud-smoothing.mjs` (**G121**)
 - `g124-spring-camera.mjs` (**G124**), `g125-gamepad.mjs` (**G125**), `g127-tab-sync-channel.mjs` (**G127**), `g128-instanced-fx.mjs` (**G128**)
 - `g130-quality-governor.mjs` (**G130**), `g132-flight-recorder.mjs` (**G132**), `g133-feel-sequencer.mjs` (**G133**), `g135-storage-guard.mjs` (**G135**)
 - `g136-runtime-facade.mjs` (**G136**), `g137-realm-lighting.mjs` (**G137**), `g139-webgl-lifecycle.mjs` (**G139**), `g141-a11y-focus-trap.mjs` (**G141**)
-- `g142-haptics.mjs` (**G142**) — Priority-arbitrated haptic pulse sequencer (`dual-rumble` + `navigator.vibrate`, `>= 120ms` cooldown, `<= 260ms` clamp).
-- `g144-edge-indicators.mjs` (**G144**) — Off-screen ray-AABB edge-indicator projector with angular-sector decluttering & Okabe-Ito shapes.
-- `g146-aria-shortcuts.mjs` (**G146**) — W3C `aria-keyshortcuts` formatter, platform key labels, SC 2.1.4 auditor & cheat-sheet row builder.
+- `g142-haptics.mjs` (**G142**), `g144-edge-indicators.mjs` (**G144**), `g146-aria-shortcuts.mjs` (**G146**)
+- `g148-audio-mixer.mjs` (**G148**), `g149-viewport-layout.mjs` (**G149**)
+- `g155-diagnostics.mjs` (**G155**) — Zero-network privacy-safe self-diagnostic bundle builder (JSON + clipboard text).
+- `g156-foley-synth.mjs` (**G156**) — Pooled Paul Kellet pink/white noise procedural foley synthesizer (`slash_whoosh`, `ice_shatter`, `burn_sizzle`, `shield_parry`, `stone_step`).
 - `g105-adapters.mjs`, `g105-hud-extensions.mjs`
 
-### Standards & Backlog
-- `G105_QUALITY_RUBRIC.md` — **24-Gate Quality Rubric**, references, delivery ledger, and G148–G150 queue.
+### Standards & Merge Playbook
+- `G105_QUALITY_RUBRIC.md` — **26-Gate Quality Rubric**, verified references, delivery ledger, and G157–G159 queue.
+- `G150_MERGE_PLAYBOOK.md` — Exact rebase sequence, protected-file checks, and `BossMechanics` reconciliation matrix.
 
 ## Protected Files
 Untouched: `bridgebound-loot.ts`, `g30-checkpoint-store.mjs`, `bridgebound-g23.ts`, top-level `src/core/*`, `package*.json`, and all `*.test.*` / `*.spec.*` files.
-
-## Remaining Wiring Steps Once G104 Is Pushed
-1. **Rebase/cherry-pick** `feat/g105-affixes-stagger` onto `feat/content-juice-endgame`.
-2. **`bridgebound-flasks.ts` / `bridgebound-reactions.ts`:** wire `cleanseHeroDebuffs`, `refillAllFlasksByRatio`, `applyCatalystModifiers`, and `unlockCodexEntry`.
-3. **`bridgebound-idle.ts` & auto-save whitelist:**
-   - Hydrate/serialize the 12 optional sibling fields in `OPTIONAL_CHECKPOINT_FIELDS` (`bridgebound-telemetry-schema.ts`).
-   - Spread `CANONICAL_G105_SAVE_EVENTS` (22 events) into the auto-save whitelist and verify via `verifyEventWhitelist()` + `auditCheckpointFieldBudgets()`.
-4. **Reconcile `bridgebound-stagger.ts` / `bridgebound-choreography.ts`** with PR #82's tick-based `BossMechanics` in `bridgebound-g38-boss.ts`.
-5. **UI / Controls / Haptics / Edge Indicators / Review fixes:**
-   - `g37-combat-identity-view.mjs`: fix `(br.total ?? 5)` fallback -> `Number.isFinite(br.total) ? br.total : 7`; attach `createRovingTablist` (`g141-a11y-focus-trap.mjs`) to the 4-tab drawer and mount `computeEdgeIndicators` (`g144-edge-indicators.mjs`) on an SVG overlay.
-   - `g18-reforged-review.mjs`: guard WASD `keydown` (~line 352) with `isEditableEventTarget(event.target)` + `matchKeyEventAction`; generate `?` cheat-sheet rows via `buildCheatSheetRows` (`g146-aria-shortcuts.mjs`) inside `createModalFocusTrap`; trigger `createHapticsSequencer` (`g142-haptics.mjs`) alongside feel/audio cues; call `g105.dispose()` on teardown (`MAX_HERO_HALO_LAYERS = 3` untouched).
-   - `g22-expedition-view.mjs`: pair `encodeReplayTape` (G114) with `createDigestRecorder` / `createPlaybackVerifier` (`bridgebound-replay-verify.ts`).
-   - Balance check: call `auditScalingWindow` (`bridgebound-scaling.ts`) during manual review whenever adjusting stage multipliers.
 
 ## Verification Policy
 Per the project no-test directive, zero unit tests, Playwright suites, linters, typecheckers, builds, `node`, `tsc`, or CI workflows were executed.
