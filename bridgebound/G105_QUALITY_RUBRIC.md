@@ -1,10 +1,10 @@
 # Bridgebound G105+ Quality Rubric, Design Standards & Reference Backlog
 
-Every new feature proposed for Bridgebound should clear **at least 17/20 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must hold without exception.
+Every new feature proposed for Bridgebound should clear **at least 19/22 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must hold without exception.
 
 ---
 
-## 1. Twenty-Gate Quality Rubric
+## 1. Twenty-Two-Gate Quality Rubric
 
 | # | Gate | Falsifiable Pass Criterion |
 |---|---|---|
@@ -28,35 +28,29 @@ Every new feature proposed for Bridgebound should clear **at least 17/20 gates**
 | 18 | **Cross-Tab Conflict Safety, Draw-Call Budget & i18n Readiness** | Multi-tab sync rejects echoes via `senderTabId` + monotonic **Lamport clock** over `BroadcastChannel` IPC (with `storage` fallback); repeated 3D particles batch through a single `InstancedMesh` (`matrixAutoUpdate = false`, DPR capped at `<= 2`, full `dispose()`); player-facing strings route through a zero-dep `Intl.PluralRules` registry (`en` / `vi` ready). |
 | 19 | **Adaptive Performance Governance & Impact Budget** | Dynamic quality scaling uses warmed-up **P² P95** frame times gated by hysteresis (avoiding cold-start thrashing); impact hitstop uses non-stacking max-wins caps (`<= 90ms`); camera shake uses decaying **trauma²** with deterministic noise (no `Math.random()`) honoring `Full`/`Subtle`/`Off` + `reducedMotion`. |
 | 20 | **Storage Resilience, Choreography & Diagnostic Observability** | Persistence wrappers handle `QuotaExceededError`/`SecurityError` with CRC32 backup rotation & in-memory fallback; boss attack cycles expose declarative `dtMs` beats aligned to Perfect-Dodge (`140ms`) & interrupt windows; high-frequency combat telemetry uses fixed-capacity typed-array flight recorders for factual post-defeat recaps; build synergies surface via a declarative non-mutating graph. |
+| 21 | **Perceptual Color Transitions & WebGL Context Recovery** | Realm/phase lighting transitions blend in **OKLab** (Ottosson 2021 matrices, avoiding muddy RGB midpoints) and snap cleanly under `reducedMotion`; WebGL hosts trap `webglcontextlost` (`preventDefault()`), bump a monotonic generation counter so stale async loads drop cleanly, and rebuild resources on `webglcontextrestored`. |
+| 22 | **Transactional Presets & WAI-ARIA Focus Integrity** | Loadout presets show pure diffs and safely skip locked references without corrupting state; tablists use **WAI-ARIA APG** roving `tabindex` (`Left/Right/Home/End`, leaving orthogonal arrows for scroll) and modals trap `Tab`/`Shift+Tab`, handle capture-phase `Escape`, and restore focus to their opener. |
 
 ---
 
 ## 2. Verified Open-Source & Industry References
 
-- **Camera Shake, Trauma² & Hit-Stop (G133)**:
-  - Squirrel Eiserloh (GDC 2016) — *"Math for Game Programmers: Juicing Your Cameras with Math"* (trauma `[0, 1]`, `shake = trauma^2`, linear decay).
-  - Jan Willem Nijman — *"The Art of Screenshake"* (Vlambeer talk) & Steve Swink — *"Game Feel"* (non-stacking impact freeze principles).
-- **Resilient Browser Storage & Quotas (G135)**:
-  - W3C Web Storage API / MDN `Storage` & `QuotaExceededError` handling patterns (backup rotation, private-mode `SecurityError` trapping, UTF-8 byte sizing).
-- **Analytical Critically Damped Springs (G124)**:
-  - [Daniel Holden — *Spring-It-On: The Game Developer's Spring-Roll-Call*](https://theorangeduck.com/page/spring-roll-call) (Apr 2021) & [`orangeduck/Motion-Matching/controller.cpp`](https://github.com/orangeduck/Motion-Matching/blob/main/controller.cpp).
-- **W3C Gamepad API & Radial Deadzones (G125)**:
-  - [MDN — *Implementing controls using the Gamepad API*](https://developer.mozilla.org/en-US/docs/Games/Techniques/Controls_Gamepad_API) & [`Gamepad.mapping`](https://developer.mozilla.org/en-US/docs/Web/API/Gamepad/mapping).
-  - [ensemblejs/gamepad-api-mappings](https://github.com/ensemblejs/gamepad-api-mappings) & [Adam Jones — *W3C Standard Gamepad Mapping*](https://adamjones.me/blog/gamepad-mapping/).
-- **Attack Token Queues, Phase Gates & Credit Spawners (G126)**:
-  - [Why AI-Coded Games Still Feel Broken: 3 Missing Physics (dev.to, Dec 2026)](https://dev.to/kajian_du_5c58aead7d2bc8e/why-ai-coded-games-still-feel-broken-3-missing-physics-combat-rules-with-live-60fps-labs-3hke).
-  - [Designing Melee Enemies — Attack Tokens (citing DOOM GDC 2018)](https://gamedevsuperpowers.com/lessons/melee-enemy-behaviour/).
-  - *Risk of Rain 2* Combat Director credit-budget model ([RiskyMod Thunderstore notes](https://old.thunderstore.io/c/riskofrain2/p/Risky_Lives/RiskyMod/v/0.7.0/)).
-- **Multi-Tab Sync & BroadcastChannel IPC (G127)**:
-  - [Real-time React: Syncing State Across Browser Tabs (dev.to, Mar 2026)](https://dev.to/childrentime/real-time-react-syncing-state-across-browser-tabs-hn5).
-  - [Multi-Tab State Synchronization with BroadcastChannel (dpopstudio.co, Oct 2026)](https://dpopstudio.co/blog/architecting-multi-tab-state-synchronization-nextjs-broadcastchannel-web-workers).
-- **Three.js Instancing, Draw Calls & DPR Capping (G128)**:
-  - [Utsubo — *100 Three.js Tips That Actually Improve Performance* (Sep 2026)](https://www.utsubo.com/blog/threejs-best-practices-100-tips).
-  - [Hon Tran — *Three.js Performance Optimization* (Jun 2026)](https://www.hontran.dev/blog/three-js-performance-optimization) & [MetaDesign Solutions — *Three.js Performance Optimization* (Oct 2026)](https://metadesignsolutions.com/blog/threejs-performance-optimization-best-practices).
-- **Prior Core References (G105–G123)**:
-  - [Altanis/spatial-hashgrid](https://github.com/Altanis/spatial-hashgrid), [grumpypixel/SpatialHash-js](https://github.com/grumpypixel/SpatialHash-js), [MDN SVG in HTML](https://developer.mozilla.org/en-US/docs/Web/SVG/Guides/SVG_in_HTML), [OWASP XSS Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html), [WCAG 2.2 SC 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html), [MDN `KeyboardEvent.code`](https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent/code).
+- **OKLab Perceptual Color Space (G137)**:
+  - [Björn Ottosson — *A perceptual color space for image processing*](https://bottosson.github.io/posts/oklab/) (Dec 2020, matrices updated Jan 2021) & [Wikipedia — *Oklab color space*](https://en.wikipedia.org/wiki/Oklab_color_space).
+  - [MDN — *CSS Color format converter*](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Colors/Color_format_converter) (Nov 2025).
+- **WebGL Context Loss & Restoration (G139)**:
+  - [Khronos WebGL Public Wiki — *HandlingContextLost*](https://wikis.khronos.org/webgl/HandlingContextLost) (`event.preventDefault()`, canceling rAF, invalidating stale async completions, rebuilding GPU resources on restore).
+  - [Three.js Issue #11435 — *GL Context Lost / preventDefault*](https://github.com/mrdoob/three.js/issues/11435).
+- **WAI-ARIA APG Roving Tabindex & Modal Dialogs (G141)**:
+  - [W3C WAI-ARIA APG — *Tabs Pattern*](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/) & [*Dialog (Modal) Pattern*](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).
+  - [Orange Accessibility Guidelines — *Modal dialogs: best practices in 2026*](https://a11y-guidelines.orange.com/en/articles/modal-dialogs/) (Oct 2026) & [Phoca A11y Component Lab — *Modal Dialog*](https://www.phoca.cz/a11y-component-lab/modal-dialog).
+- **Prior Verified References (G105–G135)**:
+  - Squirrel Eiserloh (GDC 2016) *Trauma²* shake; Jan Willem Nijman *The Art of Screenshake*; [Daniel Holden — *Spring-It-On*](https://theorangeduck.com/page/spring-roll-call).
+  - [MDN Gamepad API](https://developer.mozilla.org/en-US/docs/Games/Techniques/Controls_Gamepad_API), [ensemblejs/gamepad-api-mappings](https://github.com/ensemblejs/gamepad-api-mappings), [dev.to *3 Missing Physics* (Dec 2026)](https://dev.to/kajian_du_5c58aead7d2bc8e/why-ai-coded-games-still-feel-broken-3-missing-physics-combat-rules-with-live-60fps-labs-3hke), [dpopstudio.co *BroadcastChannel Sync* (Oct 2026)](https://dpopstudio.co/blog/architecting-multi-tab-state-synchronization-nextjs-broadcastchannel-web-workers).
+  - [Utsubo — *100 Three.js Tips* (Sep 2026)](https://www.utsubo.com/blog/threejs-best-practices-100-tips), [Hon Tran — *Three.js Performance* (Jun 2026)](https://www.hontran.dev/blog/three-js-performance-optimization), [MetaDesign Solutions (Oct 2026)](https://metadesignsolutions.com/blog/threejs-performance-optimization-best-practices).
   - [LiveSplit/LiveSplit](https://github.com/LiveSplit/LiveSplit/blob/master/src/LiveSplit.Core/Model/LiveSplitStateHelper.cs), [sx4im/chronos](https://github.com/sx4im/chronos), [minhducsun2002/leb128](https://github.com/minhducsun2002/leb128), [mrrasmussendk/UtilityAi](https://github.com/mrrasmussendk/UtilityAi), [Glenn Fiedler — *Fix Your Timestep!*](https://gafferongames.com/post/fix_your_timestep/), [React Text Game — *Save Migrations*](https://reacttextgame.dev/migrations/), [rfrenoy/psquare](https://github.com/rfrenoy/psquare), [MDN ARIA Live Regions](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Guides/Live_regions).
-  - [Maddy Thorson — *Celeste & Forgiveness*](https://www.maddymakesgames.com/articles/celeste_and_forgiveness/index.html), [madeyellow/InputBuffer](https://github.com/madeyellow/InputBuffer), [Anthony Giovannetti — *Slay the Spire* (GDC Vault)](https://www.gdcvault.com/play/1025731/-Slay-the-Spire-Metrics), [Robert Nystrom — *Object Pool*](https://gameprogrammingpatterns.com/object-pool.html), [padenot/ringbuf.js](https://github.com/padenot/ringbuf.js/), [NateTheGreatt/bitECS](https://github.com/NateTheGreatt/bitECS), [KilledByAPixel/ZzFX](https://github.com/KilledByAPixel/ZzFX), [MDN `DynamicsCompressorNode`](https://developer.mozilla.org/en-US/docs/Web/API/DynamicsCompressorNode), [Okabe-Ito CUD Palette](https://www.labcanvas.com/tools/palettes/okabe-ito).
+  - [Altanis/spatial-hashgrid](https://github.com/Altanis/spatial-hashgrid), [grumpypixel/SpatialHash-js](https://github.com/grumpypixel/SpatialHash-js), [OWASP XSS Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html), [WCAG 2.2 SC 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html), [MDN `KeyboardEvent.code`](https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent/code).
+  - [Maddy Thorson — *Celeste & Forgiveness*](https://www.maddymakesgames.com/articles/celeste_and_forgiveness/index.html), [madeyellow/InputBuffer](https://github.com/madeyellow/InputBuffer), [Anthony Giovannetti — *Slay the Spire* (GDC Vault)](https://www.gdcvault.com/play/1025731/-Slay-the-Spire-Metrics), [Robert Nystrom — *Object Pool*](https://gameprogrammingpatterns.com/object-pool.html), [padenot/ringbuf.js](https://github.com/padenot/ringbuf.js/), [NateTheGreatt/bitECS](https://github.com/NateTheGreatt/bitECS), [KilledByAPixel/ZzFX](https://github.com/KilledByAPixel/ZzFX), [Okabe-Ito CUD Palette](https://www.labcanvas.com/tools/palettes/okabe-ito).
 
 ---
 
@@ -68,14 +62,15 @@ Every new feature proposed for Bridgebound should clear **at least 17/20 gates**
 - **G112–G117** — LiveSplit-style Rush Deltas, IAUS Utility AI Assist, LEB128/CRC32 Replay Tape, Fixed-Timestep Accumulator, Versioned CRC32 Save Envelope, P² Quantiles + Throttled ARIA Announcer.
 - **G118–G123** — FSM Determinism Auditor, Pooled Spatial Hazard Grid, XSS-Hardened SVG Build Card, Anti-Flicker HUD Smoothing, Physical `code` Keybind Remapper, EHP & Economy Invariant Analyzer.
 - **G124–G129** — Critically Damped Spring Camera, Gamepad Deadzone Layer, Token/Phase-Gate Combat Director, Lamport Multi-Tab Sync, Instanced FX Pool, `en`/`vi` i18n Micro-Registry.
-- **G130** (`g130-quality-governor.mjs`) — Adaptive P² P95 frame-budget quality governor (`ultra` / `balanced` / `saver`) reusing G117 + G121 hysteresis with warmup guard.
-- **G131** (`bridgebound-choreography.ts`) — Declarative 7-boss attack pattern sequencer (`windup -> feint -> strike -> recover`) aligned to `140ms` Perfect-Dodge, `260ms` windup floor, and dual-channel audio cues.
-- **G132** (`g132-flight-recorder.mjs`) — Fixed-capacity typed-array flight recorder & factual post-defeat death recap builder.
-- **G133** (`g133-feel-sequencer.mjs`) — Max-wins non-stacking hitstop (`<= 90ms`) + deterministic trauma² directional camera shake sequencer.
-- **G134** (`bridgebound-synergy-graph.ts`) — Declarative build synergy graph scoring active reactions, catalysts, realm cleanse counters, and Heat-pact matchups.
-- **G135** (`g135-storage-guard.mjs`) — Quota-aware `localStorage` wrapper with CRC32 verification, `:bak` rotation, read-back check, and in-memory fallback.
+- **G130–G135** — Adaptive P95 Quality Governor, 7-Boss Choreography Sequencer, Flight Recorder Death Recap, Trauma² Feel Sequencer, Declarative Synergy Graph, Quota-Aware Storage Guard.
+- **G136** (`g136-runtime-facade.mjs`) — Unified zero-dependency facade composing G115, G117, G121, G130, G132, G133, G135, G137, and G139 behind `createBridgeboundG105Facade()`.
+- **G137** (`g137-realm-lighting.mjs`) — Perceptual OKLab lighting ramp (Ottosson 2021-01-25 matrices) across `citadel`/`frost`/`hollow` and Boss Phase 1–3 with Okabe-Ito phase rims.
+- **G138** (`bridgebound-titles.ts`) — Compact 10-title milestone bitmask (`~25–45 B` optional sibling field `titles`) across G105–G135.
+- **G139** (`g139-webgl-lifecycle.mjs`) — Khronos-spec `webglcontextlost`/`webglcontextrestored` coordinator with monotonic `generation` async-load invalidation.
+- **G140** (`bridgebound-loadout-presets.ts`) — 3-slot transactional loadout preset manager with pure diff preview and locked-catalyst filtering (`~100–240 B`).
+- **G141** (`g141-a11y-focus-trap.mjs`) — WAI-ARIA APG roving `tabindex` tablist controller + modal focus trap with capture-phase `Escape` and opener restoration.
 
-### Next High-Standard Brainstorm Queue (G136–G138, Unimplemented)
-1. **G136 — Headless Integration Smoke Spec & Unified Facade (`g136-runtime-facade.mjs`)** *(Score: 18/20)*: A single zero-dependency orchestrator wiring `createFixedTimestep`, `createDirectorState`, `createBossChoreography`, `createFeelSequencer`, `createFlightRecorder`, and `createQualityGovernor` behind one cohesive `createBridgeboundG105Facade()` API so merging into `feat/content-juice-endgame` becomes a ~20-line adapter change instead of 15 separate imports.
-2. **G137 — Procedural Palette & Arena Lighting Ramp (`g137-realm-lighting.mjs`)** *(Score: 16.5/20)*: Interpolates key/rim/fog colors and ambient drone cutoff smoothly across realm transitions (`citadel` / `frost` / `hollow`) and boss phase escalations using perceptual OKLab/linear-RGB lerping while respecting `prefers-reduced-motion` and Okabe-Ito CVD contrast floors.
-3. **G138 — Compact Milestone Achievement & Title Registry (`bridgebound-titles.ts`)** *(Score: 16/20)*: Pure bitmask progression titles earned organically across the entire expansion (e.g., *Guard Breaker*, *Pact Ascendant*, *Gold Split Runner*, *Hex Breaker*), surfaced in the G120 SVG Build Card and G105E Chronicle summary (`~20 B` checkpoint delta).
+### Next High-Standard Brainstorm Queue (G142–G144, Unimplemented)
+1. **G142 — Procedural Haptic Pulse Sequencer (`g142-haptics.mjs`)** *(Score: 19.5/22)*: Dual-channel `Gamepad.vibrationActuator` / `navigator.vibrate` micro-patterns (subtle thump on Stagger-Break, crisp tap on Perfect-Dodge Echo) strictly gated by `#setup` haptics toggle, `prefers-reduced-motion`, and cooldown throttling (`>= 120ms`).
+2. **G143 — Replay Ghost Divergent-Tick Checksum Verifier (`bridgebound-replay-verify.ts`)** *(Score: 19/22)*: Computes rolling FNV-1a state digests every N ticks during replay tape playback (`G114`) to detect the exact tick where a balance patch or version drift causes a replay to diverge from its recorded result.
+3. **G144 — Off-Screen Threat Edge-Indicator Projector (`g144-edge-indicators.mjs`)** *(Score: 19/22)*: Projects active elites/boss hazards/shrines outside the camera frustum onto a clamped rounded-rect viewport perimeter using Okabe-Ito shapes (`▲`/`◆`/`■`) and distance-scaled opacity so high-resolution/mobile aspect ratios don't hide incoming threats.
