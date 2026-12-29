@@ -1,38 +1,38 @@
 # Bridgebound G105+ Quality Rubric, Design Standards & Reference Backlog
 
-Every new feature proposed for Bridgebound should generally clear **at least 70/73 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must hold without exception.
+Every new feature proposed for Bridgebound should generally clear **at least 73/76 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must hold without exception.
 
 ---
 
-## 1. Seventy-Three-Gate Quality Rubric
+## 1. Seventy-Six-Gate Quality Rubric
 
 | # | Gate | Falsifiable Pass Criterion |
 |---|---|---|
-| 1–70 | **Prior G105–G225 Gates** | All prior combat, synergy, shader, telegraph, persistence, GPU/voice, accessibility, CSP/SVG, and merge-hygiene gates remain active as documented in earlier revisions of this rubric. |
-| 71 | **Stagger Countdown Clarity** | Exposed boss timers use tabular numerals, Okabe-Ito symbols (`◈`/`▲`), and ARIA labels without color-only cues. |
-| 72 | **Quality-Gated Weather Curves** | Weather scaling maps G130 tiers and G159 caps into bounded particle counts, suppressing drift under `reducedMotion`. |
-| 73 | **Side-by-Side Preset Diffing** | Preset comparators highlight catalyst, heat, cleanse, assist, and auto-flask differences cleanly with `0 B` overhead. |
+| 1–73 | **Prior G105–G228 Gates** | All prior combat, synergy, shader, telegraph, persistence, GPU/voice, accessibility, CSP/SVG, and merge-hygiene gates remain active as documented in earlier revisions of this rubric. |
+| 74 | **Pre-Encounter Reward Forecast** | Reward strips combine G187 drop projections and G180 Seal bonuses with starvation warnings and ARIA text. |
+| 75 | **Cleanse-Ward Aura & Arc Clarity** | Ward rings display remaining immunity via SVG arcs and pooled 3D meshes with `reducedMotion` and `dispose()`. |
+| 76 | **Rebase Dry-Run Governance** | Dry-run notes verify exact module counts, integration points, and protected-file zero-diff rules. |
 
 ---
 
 ## 2. Verified Open-Source & Industry References
 
-- **Stagger & Vulnerability UI (G226)**: [Soulslike Stagger & Posture Systems](https://www.gamedeveloper.com/design/designing-stagger-and-posture-meters) & [Game UI Database — *Boss Posture Bars*](https://www.gameuidatabase.com/).
-- **Adaptive Weather & Frame Budgets (G227)**: [Three.js Performance Tuning](https://www.utsubo.com/blog/threejs-best-practices-100-tips) & [WCAG 2.3.1 Three Flashes](https://www.w3.org/WAI/WCAG21/Understanding/three-flashes-or-below-threshold.html).
-- **Loadout Comparison UX (G228)**: [Nielsen Norman Group — *Comparison Tables & Diff UI*](https://www.nngroup.com/articles/comparison-tables/).
-- **Prior Verified References (G105–G225)** — preserved verbatim in branch history.
+- **Reward Forecasts & Player Decisions (G229)**: [r/gamedesign — *How to tweak probabilities from player decisions*](https://www.reddit.com/r/gamedesign/comments/1j3apm6/how_to_tweak_probabilities_from_player_decisions/) & [Chaos Zero CBT Review — *Roguelike progression & clarity*](https://note.com/kamioai/n/n1a103c4ad007?hl=en).
+- **Shield Auras & Accessible Radial HUD (G230)**: [insthync/awesome-unity3d](https://gitcode.com/gh_mirrors/aw/awesome-unity3d/?utm_source=gitcode_aigc_v1_t0&index=top&type=card&) & [r/ffxiv — *HUD/UI shield visibility*](https://www.reddit.com/r/ffxiv/comments/ulqiy6/i_wonder_what_hudui_enhancements_theyre/).
+- **Rebase & PR Handoff Workflow (G231)**: [Rob Allen — *The beginner's guide to rebasing your PR*](https://akrabat.com/the-beginners-guide-to-rebasing-your-pr/) & [Efficiently Managing Branches and PRs with Rebasing](https://mayurdeorebytes.medium.com/git-workflow-efficiently-managing-branches-and-pull-requests-with-rebasing-96f31a8533f6).
+- **Prior Verified References (G105–G228)** — preserved verbatim in branch history.
 
 ---
 
 ## 3. Delivery Ledger & Next Backlog
 
 ### Shipped on `feat/g105-affixes-stagger` (PR #83)
-- **G105A–G225** — 55 core `.ts` modules + 66 `.mjs` helpers + 11 engineering docs.
-- **G226** (`g226-stagger-pill.mjs`) — Tabular-nums boss stagger & exposure window pill.
-- **G227** (`bridgebound-weather-curve.ts`) — Pure weather density/drift curve honoring G130 tiers & `reducedMotion` (`0 B`).
-- **G228** (`g228-preset-compare.mjs`) — Side-by-side G140 preset comparator (`0 B`).
+- **G105A–G228** — 56 core `.ts` modules + 68 `.mjs` helpers + 11 engineering docs.
+- **G229** (`g229-reward-forecast.mjs`) — Pre-encounter Seal/material/Epic+ forecast strip (`0 B`).
+- **G230** (`g230-ward-ring.mjs`) — Accessible SVG ward arc & pooled 3D shield aura (`dispose()`).
+- **G231** (`G231_REBASE_DRYRUN.md`) — Dry-run rebase & protected-file handoff checklist.
 
-### Next High-Standard Brainstorm Queue (G229–G231, Unimplemented)
-1. **G229 — Encounter Reward Forecast Strip (`g229-reward-forecast.mjs`)** *(Score: 72/73)*: Combines G187 drop-curve projections with G180 zone mutator Seal bonuses before entering a block.
-2. **G230 — Hero Ward Shield Ring Spec (`g230-ward-ring.mjs`)** *(Score: 71.5/73)*: Pooled 2.5s cleanse-ward indicator synced with G105A immunity timers.
-3. **G231 — Final Rebase Conflict Dry-Run Notes (`G231_REBASE_DRYRUN.md`)** *(Score: 71/73)*: Concise pre-PR-review checklist once `feat/content-juice-endgame` lands.
+### Next High-Standard Brainstorm Queue (G232–G234, Unimplemented)
+1. **G232 — Encounter Affix Summary Line (`g232-affix-line.mjs`)** *(Score: 75.5/76)*: Concise one-line elite/boss threat readout for compact mobile HUDs.
+2. **G233 — Boss Loot Preview Tooltip (`g233-boss-loot-tip.mjs`)** *(Score: 75/76)*: Pairs G223 resistance pills with G229 forecast badges.
+3. **G234 — Release Artifact Manifest (`G234_ARTIFACTS.md`)** *(Score: 74.5/76)*: Final module & doc index before requesting PR #83 merge approval.
