@@ -1,10 +1,10 @@
 # Bridgebound G105+ Quality Rubric, Design Standards & Reference Backlog
 
-Every new feature proposed for Bridgebound must clear **at least 10/12 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must pass without exception.
+Every new feature proposed for Bridgebound must clear **at least 11/14 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must pass without exception.
 
 ---
 
-## 1. Twelve-Gate Quality Rubric
+## 1. Fourteen-Gate Quality Rubric
 
 | # | Gate | Falsifiable Pass Criterion |
 |---|---|---|
@@ -20,53 +20,62 @@ Every new feature proposed for Bridgebound must clear **at least 10/12 gates** b
 | 10 | **Zero-Dependency Discipline** | Zero external audio/image assets, zero new npm packages, Node 22 `--experimental-strip-types` safe `.ts` (no `enum`, `namespace`, or parameter properties). |
 | 11 | **Color-Blind & Shape Redundancy** | Essential combat/telegraph cues pair **Okabe-Ito CUD** hex options with distinct shape/dash/symbol/text labels (never fixed color alone). |
 | 12 | **Forgiveness & Control Fairness** | Dedicated per-action input buffers (`100–150ms`), explicit fairness floors (`>= 260ms` windup), and mandatory buffer clearing on death, respawn, pause, and menu transitions. |
+| 13 | **Integrity, Versioning & Safe Decode** | Importable tokens/tapes enforce magic headers, version checks, bounded sizes, and **CRC32 (`0xEDB88320`)** corruption rejection; save envelopes run pure BFS-validated sequential migrations without silent data wipes. |
+| 14 | **Fixed-Step Stability & Screen-Reader Pacing** | Simulation loops clamp raw `dtMs` (`<= 100ms`) with bounded substeps against spiral-of-death; streaming telemetry uses $O(1)$ space (**P² quantile**); ARIA live announcements throttle polite updates and never double-pair `role="alert"` + `aria-live="assertive"`. |
 
 ---
 
 ## 2. Verified Open-Source & Industry References
 
+- **Speedrun Split Pacing & Deltas**:
+  - [LiveSplit/LiveSplit (`LiveSplitStateHelper.cs`)](https://github.com/LiveSplit/LiveSplit/blob/master/src/LiveSplit.Core/Model/LiveSplitStateHelper.cs) — cumulative split delta, segment delta, best segment ("Gold"), and Sum of Best model.
+- **Deterministic Simulation & Replay Tapes**:
+  - [sx4im/chronos](https://github.com/sx4im/chronos) — deterministic replay capsules and non-deterministic global hygiene for TypeScript/Node.js.
+  - [minhducsun2002/leb128](https://github.com/minhducsun2002/leb128) — LEB128 unsigned varint delta encoding pattern.
+  - [IEEE CRC32 in TypeScript (0xEDB88320 / TextEncoder)](https://medium.com/@vbabak/implementing-crc32-in-typescript-ff3453a1a9e7).
+- **Utility AI & Target Threat Scoring**:
+  - [mrrasmussendk/UtilityAi](https://github.com/mrrasmussendk/UtilityAi) — Dave Mark's Infinite Axis Utility System (IAUS): normalized `[0, 1]` considerations, response curves, geometric mean composition, and multiplicative zero veto.
+- **Fixed-Timestep Simulation Stability**:
+  - [Glenn Fiedler — *Fix Your Timestep!* (Gaffer On Games)](https://gafferongames.com/post/fix_your_timestep/) — clamped frame delta accumulator against spiral-of-death + visual interpolation alpha.
+- **Save Schema Migration & Integrity**:
+  - [Saleae — *Versioning TypeScript Types*](https://blog.saleae.com/versioning-typescript-types/) — sequential version upgrade chains for backward compatibility.
+  - [React Text Game — *Save Migrations*](https://reacttextgame.dev/migrations/) — BFS shortest-path migration chain execution with pure single-change functions.
+- **Online Streaming Quantiles & Screen-Reader Accessibility**:
+  - [rfrenoy/psquare](https://github.com/rfrenoy/psquare) & [Andrey Akinshin — *P² quantile estimator*](https://aakinshin.net/posts/p2-quantile-estimator-intro/) — constant-memory $O(1)$ P50/P95/P99 estimation.
+  - [MDN — *ARIA Live Regions*](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Guides/Live_regions) & [QualiBooth (2026) — *ARIA Roles, Landmarks, and Live Regions*](https://www.qualibooth.com/resources/what-is-aria/) — polite-first announcements and avoiding VoiceOver double-speaking when pairing `role="alert"` with redundant `aria-live="assertive"`.
 - **Control Fairness & Input Buffering**:
-  - [Maddy Thorson — *Celeste & Forgiveness*](https://www.maddymakesgames.com/articles/celeste_and_forgiveness/index.html) — coyote time, buffering, and generous timing windows in the player's favor.
-  - [SpriteCook — *Coyote time, jump buffering and corner correction*](https://www.spritecook.ai/blog/coyote-time-jump-buffering-corner-correction) — `0.1s` tick-based buffer pitfalls & death/pause buffer clearing.
-  - [madeyellow/InputBuffer](https://github.com/madeyellow/InputBuffer) — dedicated per-action buffers so unrelated button presses never clobber one another.
-  - [raduacg/game-mechanics-optimizations (`72_input_buffering.md`)](https://github.com/raduacg/game-mechanics-optimizations/blob/main/72_input_buffering.md) — `150–200ms` buffer ceiling.
-- **Modular Difficulty Scaling**:
-  - [*Hades* Pact of Punishment vs *Slay the Spire* Ascension discussion](https://www.reddit.com/r/HadesTheGame/comments/t9l0d3/an_appreciation_of_hades_difficulty_scaling/) — player-chosen modular pacts with tied rewards vs linear-only progression.
-  - [*Slay the Spire*: Metrics Driven Design and Balance (Anthony Giovannetti, GDC Vault)](https://www.gdcvault.com/play/1025731/-Slay-the-Spire-Metrics) — sequential difficulty stratification & daily seeded modes.
-- **Architecture, Object Pooling & Zero-GC Buffers**:
-  - [Robert Nystrom — *Object Pool*](https://gameprogrammingpatterns.com/object-pool.html) & [*State Pattern*](https://gameprogrammingpatterns.com/state.html) — voice stealing & orthogonal FSMs.
-  - [padenot/ringbuf.js](https://github.com/padenot/ringbuf.js/) (MPL-2.0) — preallocated typed-array ring buffers minimizing allocations/copies.
-  - [NateTheGreatt/bitECS](https://github.com/NateTheGreatt/bitECS) — lean SoA typed-array layout reference.
-  - [ondras/rot.js](https://github.com/ondras/rot.js/) (BSD-3) — zero-dependency JS roguelike algorithms.
-- **Deterministic PRNGs & Proc Safety**:
-  - [jurerotar/ts-seedrandom](https://github.com/jurerotar/ts-seedrandom) & [philihp/pcg](https://github.com/philihp/pcg).
-  - [GAS Framework inspired by *Risk of Rain 2*](https://www.vitorcantao.com/post/gas-gameplay-framework/) — proc coefficients & proc masks preventing recursive loops.
-- **Zero-Asset Web Audio & Ambient Drones**:
-  - [KilledByAPixel/ZzFX](https://github.com/KilledByAPixel/ZzFX) (MIT) & [chr15m/jsfxr](https://github.com/chr15m/jsfxr).
-  - [MDN `DynamicsCompressorNode`](https://developer.mozilla.org/en-US/docs/Web/API/DynamicsCompressorNode) — master bus limiting.
-  - [web.dev — *How to add effects to audio*](https://web.dev/articles/media/audio-effects) & [CSS-Tricks — *Introduction to Web Audio API*](https://css-tricks.com/introduction-web-audio-api/) (`BiquadFilterNode` modulation, stopped oscillator rebuild rule).
-  - [Abhiroop1122/drone-machine](https://github.com/Abhiroop1122/drone-machine) & [GnarlyGnarGusta/gilbertizer_v1](https://github.com/GnarlyGnarGusta/gilbertizer_v1) — ambient drone layering references.
-- **Accessibility & Color Universal Design**:
-  - [Okabe & Ito (2008) / Wong (2011) Color Universal Design Palette](https://www.labcanvas.com/tools/palettes/okabe-ito) (`#E69F00`, `#56B4E9`, `#009E73`, `#F0E442`, `#0072B2`, `#D55E00`, `#CC79A7`, `#000000`) & [FigCanvas Okabe-Ito WCAG breakdown](https://figcanvas.com/blog/okabe-ito-palette-hex-rgb-wong-prism).
-  - [Game Accessibility Guidelines — *Full list*](https://gameaccessibilityguidelines.com/full-list/) & [*Ensure no essential information is conveyed by a fixed colour alone*](https://gameaccessibilityguidelines.com/ensure-no-essential-information-is-conveyed-by-a-fixed-colour-alone/).
-- **Three.js Performance & Game Feel**:
-  - [Three.js `InstancedMesh` Docs](https://threejs.org/docs/#api/en/objects/InstancedMesh.count), [Three.js Memory Management (`dispose()`)](https://threejsdemos.com/demos/performance/memory), [majidmanzarpour/threejs-game-skills](https://github.com/majidmanzarpour/threejs-game-skills/blob/main/skills/threejs-gameplay-systems/SKILL.md).
-  - [20 Game Feel Principles](https://www.manuelsanchezdev.com/blog/game-feel-principles-animated-godot) & [Egmatic — *Game Feel & Juice*](https://egmatic.com/blog/how-to-make-your-game-feel-good).
+  - [Maddy Thorson — *Celeste & Forgiveness*](https://www.maddymakesgames.com/articles/celeste_and_forgiveness/index.html)
+  - [madeyellow/InputBuffer](https://github.com/madeyellow/InputBuffer) & [raduacg/game-mechanics-optimizations (`72_input_buffering.md`)](https://github.com/raduacg/game-mechanics-optimizations/blob/main/72_input_buffering.md).
+- **Modular Difficulty Scaling, Pooling & Zero-GC Buffers**:
+  - [Anthony Giovannetti — *Slay the Spire*: Metrics Driven Design (GDC Vault)](https://www.gdcvault.com/play/1025731/-Slay-the-Spire-Metrics).
+  - [Robert Nystrom — *Object Pool*](https://gameprogrammingpatterns.com/object-pool.html) & [*State Pattern*](https://gameprogrammingpatterns.com/state.html).
+  - [padenot/ringbuf.js](https://github.com/padenot/ringbuf.js/), [NateTheGreatt/bitECS](https://github.com/NateTheGreatt/bitECS), [ondras/rot.js](https://github.com/ondras/rot.js/).
+- **Deterministic PRNGs, Proc Safety, Audio & Color Universal Design**:
+  - [jurerotar/ts-seedrandom](https://github.com/jurerotar/ts-seedrandom), [philihp/pcg](https://github.com/philihp/pcg), [GAS Framework (*Risk of Rain 2* proc masks)](https://www.vitorcantao.com/post/gas-gameplay-framework/).
+  - [KilledByAPixel/ZzFX](https://github.com/KilledByAPixel/ZzFX), [chr15m/jsfxr](https://github.com/chr15m/jsfxr), [MDN `DynamicsCompressorNode`](https://developer.mozilla.org/en-US/docs/Web/API/DynamicsCompressorNode), [Abhiroop1122/drone-machine](https://github.com/Abhiroop1122/drone-machine).
+  - [Okabe & Ito (2008) / Wong (2011) CUD Palette](https://www.labcanvas.com/tools/palettes/okabe-ito) & [Game Accessibility Guidelines](https://gameaccessibilityguidelines.com/ensure-no-essential-information-is-conveyed-by-a-fixed-colour-alone/).
+  - [Three.js `InstancedMesh` Docs](https://threejs.org/docs/#api/en/objects/InstancedMesh.count) & [Three.js Memory Management](https://threejsdemos.com/demos/performance/memory).
 
 ---
 
-## 3. Delivery Status & Next Backlog
+## 3. Delivery Ledger & Next Backlog
 
 ### Shipped on `feat/g105-affixes-stagger` (PR #83)
 - **G105A–E** — Elite Affixes & Cleanse, Boss Poise/Stagger, Reaction Catalysts, Mid-Bridge Encounter FSM, Daily Seeded Contracts & Chronicle, Shared Audio Bus, HUD/3D Extensions.
-- **G106** (`bridgebound-input-buffer.ts`) — Per-action `120ms` input buffer + Perfect-Dodge Echo (`0 B` save delta).
-- **G107** (`bridgebound-heat.ts`) — Modular 5-pact Heat Dial (`enabledMask` + `bestHeatCleared`, `~55 B`).
-- **G108** (`bridgebound-codex.ts`) — Organic bitmask Discovery Codex + `?seed=YYYY-MM-DD-T2-H6` URL token codec (`~50 B`).
-- **G109** (`g109-ambient-drone.mjs`) — Adaptive dual-oscillator realm ambient drone (`visibilitychange`/mute/pause safe, `0 B`).
-- **G110** (`g110-soa-ring.mjs`) — Zero-GC SoA typed-array ring buffer for popups/cues (`0 B`).
-- **G111** (`g111-accessibility-tokens.mjs`) — Okabe-Ito CUD + High-Contrast palette modes and shape/dash/symbol/label telegraph redundancy (`0 B`).
+- **G106** (`bridgebound-input-buffer.ts`) — Per-action `120ms` input buffer + Perfect-Dodge Echo (`0 B`).
+- **G107** (`bridgebound-heat.ts`) — Modular 5-pact Heat Dial (`~55 B`).
+- **G108** (`bridgebound-codex.ts`) — Organic bitmask Discovery Codex + `?seed=` token codec (`~50 B`).
+- **G109** (`g109-ambient-drone.mjs`) — Adaptive dual-oscillator realm ambient drone (`0 B`).
+- **G110** (`g110-soa-ring.mjs`) — Zero-GC SoA typed-array ring buffer (`0 B`).
+- **G111** (`g111-accessibility-tokens.mjs`) — Okabe-Ito CUD + High-Contrast palette & shape redundancy (`0 B`).
+- **G112** (`bridgebound-splits.ts`) — LiveSplit-style 7-Boss Rush deltas, Gold Segments & Sum of Best (`~45–100 B`).
+- **G113** (`bridgebound-assist.ts`) — IAUS Utility AI target threat-priority & smart cleanse auto-assist (`~50 B`).
+- **G114** (`bridgebound-replay-tape.ts`) — Unsigned LEB128 delta-encoded Base64url replay tape + IEEE CRC32 (`0 B` saved).
+- **G115** (`g115-timestep.mjs`) — Fixed-timestep accumulator with `100ms` clamp & spiral-of-death guard (`0 B`).
+- **G116** (`bridgebound-save-envelope.ts`) — Versioned CRC32 save envelope & BFS-validated sequential migration chain (`0 B` runtime overhead).
+- **G117** (`g117-telemetry-aria.mjs`) — $O(1)$ P² streaming quantile estimator + throttled ARIA live region announcer (`0 B`).
 
-### Next High-Standard Ideas (G112–G114, Unimplemented)
-1. **G112 — Ghost Run Delta Splits & Pacing Marker** *(Score: 11/12)*: Compact checkpoint array of 7 boss-clear split timestamps (`Uint16Array` deciseconds, `~40 B`) compared live against personal-best split deltas (`-1.4s` green / `+0.8s` vermilion with `▲/▼` icons). Zero external libs, deterministic PB chase loop.
-2. **G113 — Contextual Threat-Priority Auto-Assist Toggle** *(Score: 10.5/12)*: Accessibility/idle toggle allowing `autoFlask` or target focus to prioritize the highest-threat affixed target (e.g., `hexveil` before `bulwark`) or cleanse at `>= 1` `brittle` stack during Boss Rush, with clear player override priority.
-3. **G114 — Compact Replay Input Tape Exporter** *(Score: 10/12)*: Records discrete player actions (`tick`, `actionId`) into a tiny delta-encoded base64 tape alongside the G108 `?seed=` token so players can share deterministic challenge clears with zero backend infrastructure.
+### Next High-Standard Brainstorm Queue (G118–G120, Unimplemented)
+1. **G118 — Deterministic Non-Determinism Static Auditor CLI Spec** *(Score: 13/14)*: Inspired by `sx4im/chronos check`, a zero-dep regex/AST static scanner spec verifying that `bridgebound/g16-pins/a/src/core/*.ts` contains zero bare `Math.random()`, `Date.now()`, `performance.now()`, or `setTimeout()` calls—keeping replays bit-reproducible without running tests or external tools.
+2. **G119 — Spatial Threat Grid & Telegraph Overlap Resolver** *(Score: 12.5/14)*: Lightweight uniform grid bucketing active hazards (`guardianPulse`, `guardianRing`, `shrine`, `caravan`) to highlight guaranteed safe pockets and prevent overlapping unreadable ring clusters inside the 3D bridge viewport.
+3. **G120 — End-of-Run Build Card SVG Generator (Zero-Asset Shareable Snapshot)** *(Score: 12/14)*: Pure-string sanitized inline SVG generator rendering realm theme, 7-Boss split bar, active Catalysts, Heat pacts, PB badge, and `?seed=` QR-free token into a downloadable/copyable card (respecting Okabe-Ito palettes and zero external fonts/images).
