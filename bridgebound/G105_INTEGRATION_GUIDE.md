@@ -1,6 +1,6 @@
-# G105A–G174 Integration Guide
+# G105A–G180 Integration Guide
 
-This branch (`feat/g105-affixes-stagger`) adds the complete **G105A–G174** standalone core modules, audio/foley/weather/textures/animation/contrast/radial-HUD/minimap/GPU-budget/diagnostics/accessibility/camera/gamepad/haptics/multi-tab/storage/WebGL/facade helpers, the **32-Gate Quality Rubric**, and the **G163 Integration Matrix** on top of `feat/deep-gameplay-expansion` (`d702e6fc`), because `feat/content-juice-endgame` (`d90a6d4` + uncommitted G104 working tree) has not been pushed to GitHub yet.
+This branch (`feat/g105-affixes-stagger`) adds the complete **G105A–G180** standalone core modules, audio/foley/beat-grid/weather/textures/number-roll/animation/contrast/radial-HUD/minimap/GPU-budget/diagnostics/accessibility/camera/gamepad/haptics/multi-tab/storage/WebGL/facade helpers, the **34-Gate Quality Rubric**, the **G163 Integration Matrix**, and the **G177 Integrity Manifest** on top of `feat/deep-gameplay-expansion` (`d702e6fc`), because `feat/content-juice-endgame` (`d90a6d4` + uncommitted G104 working tree) has not been pushed to GitHub yet.
 
 ## Fast-Path Wiring (Recommended: via `g136-runtime-facade.mjs`)
 Once `feat/content-juice-endgame` is pushed and this branch is cherry-picked onto it, mount **one** orchestrator (`createBridgeboundG105Facade`) in `g18-reforged-review.mjs` instead of wiring 9 separate helpers manually:
@@ -31,12 +31,12 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, frameInfo.qualityT
 - `bridgebound-pity.ts` (**G151**), `bridgebound-steering.ts` (**G152**), `bridgebound-offline.ts` (**G153**), `bridgebound-collision.ts` (**G154**)
 - `bridgebound-hints.ts` (**G157**), `bridgebound-enc-memory.ts` (**G160**)
 - `bridgebound-save-diff.ts` (**G164**), `bridgebound-damage-pipeline.ts` (**G166**), `bridgebound-cooldowns.ts` (**G167**)
-- `bridgebound-draft-deck.ts` (**G169**) — Deterministic 1-of-3 mid-run perk draft deck reusing G151 PRD pity (`draftDeck`, `<= 340 B`, `DRAFT_SAVE_EVENTS`).
-- `bridgebound-event-bus.ts` (**G170**) — Priority-ordered deterministic event bus with re-entrancy cap (`<= 4`) & deferred end-of-tick flush queue (`0 B`).
-- `bridgebound-dr-tracker.ts` (**G172**) — Category-based CC diminishing returns tracker (`100% → 50% → 25% → Immune`, pause-safe `dtMs` reset, `0 B`).
-- `bridgebound-build-code.ts` (**G174**) — Compact `BB1-<base64url>` build share-code codec with CRC32 integrity check & human-readable diffs (`0 B`).
+- `bridgebound-draft-deck.ts` (**G169**), `bridgebound-event-bus.ts` (**G170**), `bridgebound-dr-tracker.ts` (**G172**), `bridgebound-build-code.ts` (**G174**)
+- `bridgebound-filter-dsl.ts` (**G176**) — Safe non-`eval` salvage filter lexer/recursive-descent AST compiler & preview evaluator (`0 B`).
+- `bridgebound-run-metrics.ts` (**G178**) — Zero-log expedition telemetry & efficiency summary ledger (`0 B`).
+- `bridgebound-zone-mutators.ts` (**G180**) — Realm-weighted paired Consecrated Zone rulesets derived deterministically from `(seed, zoneBlock, realm)` (`0 B`).
 
-### Audio, Foley, Weather, Procedural Textures, Minimap, GPU Budget, Feel, Haptics, Callouts, Radial HUD, Animation, Contrast, Diagnostics & Facade Helpers (`bridgebound/`)
+### Audio, Foley, Beat Grid, Weather, Textures, Number Roll, Minimap, GPU Budget, Radial HUD, Diagnostics & Facade Helpers (`bridgebound/`)
 - `g105-audio-bus.mjs`, `g109-ambient-drone.mjs` (**G109**), `g110-soa-ring.mjs` (**G110**), `g111-accessibility-tokens.mjs` (**G111**)
 - `g115-timestep.mjs` (**G115**), `g117-telemetry-aria.mjs` (**G117**), `g118-determinism-audit.mjs` (**G118**), `g120-build-card-svg.mjs` (**G120**), `g121-hud-smoothing.mjs` (**G121**)
 - `g124-spring-camera.mjs` (**G124**), `g125-gamepad.mjs` (**G125**), `g127-tab-sync-channel.mjs` (**G127**), `g128-instanced-fx.mjs` (**G128**)
@@ -46,14 +46,16 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, frameInfo.qualityT
 - `g148-audio-mixer.mjs` (**G148**), `g149-viewport-layout.mjs` (**G149**)
 - `g155-diagnostics.mjs` (**G155**), `g156-foley-synth.mjs` (**G156**), `g158-callout-packer.mjs` (**G158**), `g159-realm-weather.mjs` (**G159**)
 - `g161-contrast-audit.mjs` (**G161**), `g162-anim-curves.mjs` (**G162**), `g165-proc-textures.mjs` (**G165**), `g168-radial-hud.mjs` (**G168**)
-- `g171-minimap-svg.mjs` (**G171**) — Escaped inline SVG minimap projecting player, boss, elites, annulus hazards, POIs & G119 safe pocket with Okabe-Ito shapes.
-- `g173-gpu-budget.mjs` (**G173**) — Typed-array GPU draw-call/triangle/geometry/texture budget monitor & monotonic leak streak detector.
+- `g171-minimap-svg.mjs` (**G171**), `g173-gpu-budget.mjs` (**G173**)
+- `g175-beat-quantizer.mjs` (**G175**) — Pause-safe BPM/sub-beat grid with smooth glide, `>= 260ms` windup snap & `reducedMotion` pulse suppression.
+- `g179-number-roll.mjs` (**G179**) — Framerate-independent rolling HUD counter with magnitude-scaled pop envelope & compact K/M/B/T/Qa formatter.
 - `g105-adapters.mjs`, `g105-hud-extensions.mjs`
 
-### Standards, Matrix & Merge Playbook
-- `G105_QUALITY_RUBRIC.md` — **32-Gate Quality Rubric**, references, delivery ledger, and G175–G177 queue.
+### Standards, Matrix, Security & Merge Playbook
+- `G105_QUALITY_RUBRIC.md` — **34-Gate Quality Rubric**, references, delivery ledger, and G181–G183 queue.
 - `G150_MERGE_PLAYBOOK.md` — Exact rebase sequence, protected-file checks, and `BossMechanics` reconciliation matrix.
 - `G163_INTEGRATION_MATRIX.md` — 12-scenario cross-module seam verification reference.
+- `G177_INTEGRITY_MANIFEST.md` (**G177**) — GitHub Pages CSP baseline, zero-external-asset grep patterns & cache isolation checklist.
 
 ## Protected Files
 Untouched: `bridgebound-loot.ts`, `g30-checkpoint-store.mjs`, `bridgebound-g23.ts`, top-level `src/core/*`, `package*.json`, and all `*.test.*` / `*.spec.*` files.
