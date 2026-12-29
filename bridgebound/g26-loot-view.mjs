@@ -1,13 +1,78 @@
-// Bounded inventory UI. All mutations are run-scoped simulation commands.
+// Bounded inventory UI with 4-tab drawer (Summary/Gear/Salvage/Growth), Rune Forge, Mastery, Seals & Contracts. All mutations are run-scoped simulation commands.
 const slots=['weapon','head','body','hands','feet','ring','amulet'];
+const slotShort={weapon:'WPN',head:'HD',body:'BDY',hands:'HND',feet:'FT',ring:'RNG',amulet:'AMU'};
 const colors=['#d4d4d4','#80cc91','#80b8ff','#c59aee','#f2c66e','#ff9292'];
 const rarityNames=['Common','Uncommon','Rare','Epic','Legendary','Mythic'];
+const runeCodes={ember:'E',bastion:'B',avarice:'A'};
+const runeColors={ember:'#ff7b47',bastion:'#69d9ff',avarice:'#ffd85c'};
 const policyAffixes={assault:['fierce','arcane'],bulwark:['stout','resolute','restoring'],fortune:['prosperous']};
 const text=(n,v)=>{if(n&&n.textContent!==v)n.textContent=v;};
+function injectDrawerStyles(document){
+ if(!document?.head?.append||document.getElementById?.('g103-drawer-styles')||typeof document.createElement!=='function')return;
+ const style=document.createElement('style');style.id='g103-drawer-styles';
+ style.textContent=
+  '#g103-drawer-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:8px 0;position:sticky;top:52px;z-index:2;background:#16212c;padding:4px 0;border-bottom:1px solid #445562}'+
+  '#g103-drawer-tabs button{min-height:32px!important;padding:4px 6px;font-size:11px;font-weight:700;border-radius:6px;border:1px solid #536574;background:#1d2a36;color:#c9d6e0;cursor:pointer}'+
+  '#g103-drawer-tabs button[aria-selected=true]{border-color:#e7bd7c;background:#3a3226;color:#f7d598}'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=summary] #loot-panel,'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=summary] #idle-workshop,'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=summary] #idle-skills,'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=summary] #g103-tab-salvage,'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=summary] #g103-tab-growth{display:none!important}'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=gear] #g46-build-analytics,'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=gear] #g46-combat-log,'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=gear] #ultimate-legend,'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=gear] #idle-panel,'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=gear] #g103-tab-salvage,'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=gear] #g103-tab-growth{display:none!important}'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=salvage] #g46-build-analytics,'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=salvage] #g46-combat-log,'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=salvage] #ultimate-legend,'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=salvage] #idle-panel,'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=salvage] #loot-panel,'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=salvage] #g103-tab-growth{display:none!important}'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=growth] #g46-build-analytics,'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=growth] #g46-combat-log,'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=growth] #ultimate-legend,'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=growth] #loot-panel,'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=growth] #g103-tab-salvage,'+
+  'main[data-identity=true] #management-panel[data-drawer-tab=growth] #idle-panel>*:not(#idle-workshop):not(#idle-skills){display:none!important}'+
+  '#g103-slot-strip{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:6px 0}'+
+  '.g103-slot-chip{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:5px 2px;border:1px solid #4d6070;border-radius:6px;background:#131d27;font-size:10px;color:#cbd6df;cursor:pointer;min-height:42px}'+
+  '.g103-slot-chip .g103-slot-rank{font-weight:700;font-size:10px}'+
+  '.g103-rune-dot{position:absolute;top:2px;right:2px;width:13px;height:13px;border-radius:999px;font-size:9px;font-weight:800;line-height:13px;text-align:center;color:#0e151d}'+
+  '#g103-salvage-dock{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:6px}'+
+  '#g103-salvage-dock button{min-height:30px!important;font-size:10px!important;padding:3px 5px}'+
+  '#g103-tab-salvage,#g103-tab-growth{display:grid;gap:8px;margin:8px 0}'+
+  '.g103-card{border:1px solid #485966;border-radius:8px;background:#111b24;padding:8px 10px;font-size:11px;color:#d8e3ec;display:grid;gap:5px}'+
+  '.g103-card h3{margin:0;font-size:12px;color:#e7bd7c;display:flex;justify-content:space-between;align-items:center;gap:6px}'+
+  '.g103-forge-row{display:flex;gap:5px;flex-wrap:wrap;align-items:center}'+
+  '.g103-forge-row select,.g103-forge-row button{min-height:32px!important;font-size:11px!important;padding:3px 6px}'+
+  '.g103-tier-row{display:flex;justify-content:space-between;gap:6px;padding:3px 5px;border-radius:4px;background:#182430;font-size:10px}'+
+  '.g103-tier-row[data-unlocked=true]{border-left:3px solid #84e8c4;color:#d8fcef}'+
+  '.g103-seal-btn{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;padding:5px 7px!important;min-height:38px!important;border-radius:6px;border:1px solid #586c7d;background:#1c2935;color:#eef4f8;font-size:10px!important}'+
+  '.g103-seal-btn[data-unlocked=true]{border-color:#84e8c4;background:#1b3630;color:#aef7d5}'+
+  '.g103-seal-btn[data-affordable=true]{border-color:#e7bd7c;color:#f9dea8}'+
+  '.g103-contract-row{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 6px;border-radius:6px;background:#182430;font-size:10px}'+
+  '.g103-contract-row button{min-height:28px!important;padding:3px 8px!important;font-size:10px!important}';
+ document.head.append(style);
+}
 export function createLootView(document,send){
+ injectDrawerStyles(document);
  const by=id=>document.getElementById(id),root=by('loot-panel'),list=by('loot-items'),craft=by('loot-craft-slot'),equip=by('loot-auto-equip'),salvage=by('loot-auto-salvage'),rows=new Map();
+ const managementPanel=by('management-panel');
  let notice=null,lastLoot=null;const policy=by('loot-gear-policy'),filter=by('loot-filter'),affix=by('loot-reforge-affix');
  const summary=root?.querySelector?.('summary'),craftBtn=by('loot-craft');
+ let activeTab='summary',tabBar=null,salvageSection=null,salvageDock=null,salvageMats=null,growthSection=null,slotStrip=null;
+ let masteryBadgeEl=null,masteryRows=[],runeSlotSel=null,runeKindSel=null,runeImbueBtn=null,runewordStatusEl=null;
+ let sealsHeaderEl=null,sealBtns=new Map(),contractRows=[];
+ const tabBtns=new Map(),slotChips=new Map();
+ function setTab(tab){
+  activeTab=tab;
+  if(managementPanel?.dataset)managementPanel.dataset.drawerTab=tab;
+  for(const [k,b] of tabBtns)b.setAttribute?.('aria-selected',String(k===tab));
+  if(tab==='gear'&&root)root.open=true;
+ }
  let salvageAllBtn=null,salvageLowBtn=null,salvageEpicBtn=null,salvageMythicBtn=null,salvageOffSetBtn=null,salvageUnaffixedBtn=null,salvageDupBtn=null,salvageWeakAffixBtn=null,salvageLowRankBtn=null,salvageLowStageBtn=null,salvageUnfavoredBtn=null,salvageUnawakenedBtn=null,salvageUnfavoredLegBtn=null,salvageUnfavoredEpicBtn=null,salvageUnalignedMythicBtn=null,salvageUnfavoredLowRankBtn=null,salvageUnfavoredLowStageBtn=null,salvageUnfavoredWeakAffixBtn=null,salvageUnfavoredBelowEpicBtn=null,salvageUnfavoredBelowLegBtn=null,salvageUnfavoredBelowMythicBtn=null,salvageUnalignedEpicLegBtn=null,salvageUnfavoredHighRankBtn=null,salvageUnfavoredLowStageRankBtn=null,salvageUnfavoredLowStageWeakBtn=null,salvageUnfavoredHighStageBtn=null,salvageUnfavoredLowRankWeakBtn=null,salvageUnfavoredHighRankWeakBtn=null,salvageUnfavoredLowStageHighRankBtn=null,salvageUnfavoredLowStageStrongBtn=null,salvageUnfavoredHighStageHighRankBtn=null,salvageUnfavoredHighStageWeakBtn=null,salvageUnfavoredHighStageStrongBtn=null,salvageUnfavoredHighStageLowRankBtn=null,salvageUnfavoredHighRankStrongBtn=null,salvageUnfavoredLowRankStrongBtn=null,salvageUnfavoredBelowEpicLowRankBtn=null,salvageUnfavoredBelowEpicHighRankBtn=null,salvageUnfavoredBelowLegLowRankBtn=null,salvageUnfavoredBelowLegHighRankBtn=null,salvageUnfavoredBelowMythicLowRankBtn=null,salvageUnfavoredBelowMythicHighRankBtn=null,salvageUnfavoredBelowEpicUnaffixedBtn=null,salvageUnfavoredBelowLegUnaffixedBtn=null,salvageUnfavoredBelowMythicUnaffixedBtn=null,salvageUnfavoredBelowEpicWeakBtn=null,salvageUnfavoredBelowLegWeakBtn=null,salvageUnfavoredBelowMythicWeakBtn=null,upgradeEquippedBtn=null,fillEmptyBtn=null,craftWeakestBtn=null,awakenAllBtn=null,alignSetBtn=null;
  if(typeof document.createElement==='function'&&craftBtn?.parentNode){
   fillEmptyBtn=document.createElement('button');fillEmptyBtn.type='button';fillEmptyBtn.id='g52-craft-missing';fillEmptyBtn.hidden=true;
@@ -116,55 +181,101 @@ export function createLootView(document,send){
   salvageLowBtn.onclick=()=>send({loot:{salvageBelowEpic:true}});
   salvageAllBtn=document.createElement('button');salvageAllBtn.type='button';salvageAllBtn.id='g48-salvage-all';salvageAllBtn.hidden=true;
   salvageAllBtn.onclick=()=>send({loot:{salvageUnlocked:true}});
-  craftBtn.parentNode.insertBefore(salvageAllBtn,craftBtn.nextSibling);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredBelowMythicWeakBtn,salvageAllBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredBelowLegWeakBtn,salvageUnfavoredBelowMythicWeakBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredBelowEpicWeakBtn,salvageUnfavoredBelowLegWeakBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredBelowMythicUnaffixedBtn,salvageUnfavoredBelowEpicWeakBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredBelowLegUnaffixedBtn,salvageUnfavoredBelowMythicUnaffixedBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredBelowEpicUnaffixedBtn,salvageUnfavoredBelowLegUnaffixedBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredBelowMythicHighRankBtn,salvageUnfavoredBelowEpicUnaffixedBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredBelowMythicLowRankBtn,salvageUnfavoredBelowMythicHighRankBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredBelowLegHighRankBtn,salvageUnfavoredBelowMythicLowRankBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredBelowLegLowRankBtn,salvageUnfavoredBelowLegHighRankBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredBelowEpicHighRankBtn,salvageUnfavoredBelowLegLowRankBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredBelowEpicLowRankBtn,salvageUnfavoredBelowEpicHighRankBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredLowRankStrongBtn,salvageUnfavoredBelowEpicLowRankBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredHighRankStrongBtn,salvageUnfavoredLowRankStrongBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredHighStageLowRankBtn,salvageUnfavoredHighRankStrongBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredHighStageStrongBtn,salvageUnfavoredHighStageLowRankBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredHighStageWeakBtn,salvageUnfavoredHighStageStrongBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredHighStageHighRankBtn,salvageUnfavoredHighStageWeakBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredLowStageStrongBtn,salvageUnfavoredHighStageHighRankBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredLowStageHighRankBtn,salvageUnfavoredLowStageStrongBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredHighRankWeakBtn,salvageUnfavoredLowStageHighRankBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredLowRankWeakBtn,salvageUnfavoredHighRankWeakBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredHighStageBtn,salvageUnfavoredLowRankWeakBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredLowStageWeakBtn,salvageUnfavoredHighStageBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredLowStageRankBtn,salvageUnfavoredLowStageWeakBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredHighRankBtn,salvageUnfavoredLowStageRankBtn);
-  craftBtn.parentNode.insertBefore(salvageUnalignedEpicLegBtn,salvageUnfavoredHighRankBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredBelowMythicBtn,salvageUnalignedEpicLegBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredBelowLegBtn,salvageUnfavoredBelowMythicBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredBelowEpicBtn,salvageUnfavoredBelowLegBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredWeakAffixBtn,salvageUnfavoredBelowEpicBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredLowStageBtn,salvageUnfavoredWeakAffixBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredLowRankBtn,salvageUnfavoredLowStageBtn);
-  craftBtn.parentNode.insertBefore(salvageUnalignedMythicBtn,salvageUnfavoredLowRankBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredEpicBtn,salvageUnalignedMythicBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredLegBtn,salvageUnfavoredEpicBtn);
-  craftBtn.parentNode.insertBefore(salvageUnawakenedBtn,salvageUnfavoredLegBtn);
-  craftBtn.parentNode.insertBefore(salvageUnfavoredBtn,salvageUnawakenedBtn);
-  craftBtn.parentNode.insertBefore(salvageLowStageBtn,salvageUnfavoredBtn);
-  craftBtn.parentNode.insertBefore(salvageLowRankBtn,salvageLowStageBtn);
-  craftBtn.parentNode.insertBefore(salvageWeakAffixBtn,salvageLowRankBtn);
-  craftBtn.parentNode.insertBefore(salvageDupBtn,salvageWeakAffixBtn);
-  craftBtn.parentNode.insertBefore(salvageUnaffixedBtn,salvageDupBtn);
-  craftBtn.parentNode.insertBefore(salvageOffSetBtn,salvageUnaffixedBtn);
-  craftBtn.parentNode.insertBefore(salvageMythicBtn,salvageOffSetBtn);
-  craftBtn.parentNode.insertBefore(salvageEpicBtn,salvageMythicBtn);
-  craftBtn.parentNode.insertBefore(salvageLowBtn,salvageEpicBtn);
-  craftBtn.parentNode.insertBefore(alignSetBtn,salvageLowBtn);
+  const legacySalvageBtns=[
+   salvageAllBtn,salvageUnfavoredBelowMythicWeakBtn,salvageUnfavoredBelowLegWeakBtn,salvageUnfavoredBelowEpicWeakBtn,
+   salvageUnfavoredBelowMythicUnaffixedBtn,salvageUnfavoredBelowLegUnaffixedBtn,salvageUnfavoredBelowEpicUnaffixedBtn,
+   salvageUnfavoredBelowMythicHighRankBtn,salvageUnfavoredBelowMythicLowRankBtn,salvageUnfavoredBelowLegHighRankBtn,salvageUnfavoredBelowLegLowRankBtn,
+   salvageUnfavoredBelowEpicHighRankBtn,salvageUnfavoredBelowEpicLowRankBtn,salvageUnfavoredLowRankStrongBtn,salvageUnfavoredHighRankStrongBtn,
+   salvageUnfavoredHighStageLowRankBtn,salvageUnfavoredHighStageStrongBtn,salvageUnfavoredHighStageWeakBtn,salvageUnfavoredHighStageHighRankBtn,
+   salvageUnfavoredLowStageStrongBtn,salvageUnfavoredLowStageHighRankBtn,salvageUnfavoredHighRankWeakBtn,salvageUnfavoredLowRankWeakBtn,
+   salvageUnfavoredHighStageBtn,salvageUnfavoredLowStageWeakBtn,salvageUnfavoredLowStageRankBtn,salvageUnfavoredHighRankBtn,
+   salvageUnalignedEpicLegBtn,salvageUnfavoredBelowMythicBtn,salvageUnfavoredBelowLegBtn,salvageUnfavoredBelowEpicBtn,
+   salvageUnfavoredWeakAffixBtn,salvageUnfavoredLowStageBtn,salvageUnfavoredLowRankBtn,salvageUnalignedMythicBtn,
+   salvageUnfavoredEpicBtn,salvageUnfavoredLegBtn,salvageUnawakenedBtn,salvageUnfavoredBtn,salvageLowStageBtn,
+   salvageLowRankBtn,salvageWeakAffixBtn,salvageDupBtn,salvageUnaffixedBtn,salvageOffSetBtn,salvageMythicBtn,salvageEpicBtn,salvageLowBtn
+  ];
+  if(managementPanel?.append&&managementPanel?.insertBefore){
+   tabBar=document.createElement('div');tabBar.id='g103-drawer-tabs';tabBar.setAttribute?.('role','tablist');
+   for(const [k,label] of [['summary','Summary'],['gear','Gear'],['salvage','Salvage'],['growth','Growth']]){
+    const tb=document.createElement('button');tb.type='button';tb.dataset.tab=k;tb.setAttribute?.('role','tab');tb.textContent=label;
+    tb.onclick=()=>setTab(k);
+    tabBar.append(tb);tabBtns.set(k,tb);
+   }
+   const hdr=managementPanel.querySelector?.('.build-header');
+   managementPanel.insertBefore(tabBar,hdr?hdr.nextSibling:managementPanel.firstChild);
+   salvageSection=document.createElement('section');salvageSection.id='g103-tab-salvage';salvageSection.dataset.g103Section='salvage';
+   const sCard=document.createElement('div');sCard.className='g103-card';
+   const sTitle=document.createElement('h3');sTitle.textContent='Batch Salvage Filters';
+   salvageMats=document.createElement('span');sTitle.append(salvageMats);
+   salvageDock=document.createElement('div');salvageDock.id='g103-salvage-dock';
+   for(const btn of legacySalvageBtns)salvageDock.append(btn);
+   sCard.append(sTitle,salvageDock);salvageSection.append(sCard);
+   growthSection=document.createElement('section');growthSection.id='g103-tab-growth';growthSection.dataset.g103Section='growth';
+   // Weapon Mastery panel
+   const mCard=document.createElement('div');mCard.id='g103-mastery-panel';mCard.className='g103-card';
+   const mTitle=document.createElement('h3');mTitle.textContent='Weapon Mastery';
+   masteryBadgeEl=document.createElement('span');mTitle.append(masteryBadgeEl);
+   mCard.append(mTitle);
+   for(let i=0;i<3;i++){const mr=document.createElement('div');mr.className='g103-tier-row';mCard.append(mr);masteryRows.push(mr);}
+   // Rune Forge panel
+   const rCard=document.createElement('div');rCard.id='g103-rune-forge';rCard.className='g103-card';
+   const rTitle=document.createElement('h3');rTitle.textContent='Rune Forge (40m)';
+   const rRow=document.createElement('div');rRow.className='g103-forge-row';
+   runeSlotSel=document.createElement('select');runeSlotSel.id='g103-rune-slot';
+   for(const sl of slots){const o=document.createElement('option');o.value=sl;o.textContent=sl;runeSlotSel.append(o);}
+   runeKindSel=document.createElement('select');runeKindSel.id='g103-rune-kind';
+   for(const [rk,rl] of [['ember','Ember (+12% Atk/Art)'],['bastion','Bastion (+15% Def/Poise)'],['avarice','Avarice (+18% Gold/Dash)']]){
+    const o=document.createElement('option');o.value=rk;o.textContent=rl;runeKindSel.append(o);
+   }
+   runeImbueBtn=document.createElement('button');runeImbueBtn.type='button';runeImbueBtn.id='g103-rune-imbue';runeImbueBtn.textContent='Imbue (40m)';
+   runeImbueBtn.onclick=()=>send({loot:{imbue:{slot:runeSlotSel.value,rune:runeKindSel.value}}});
+   rRow.append(runeSlotSel,runeKindSel,runeImbueBtn);
+   runewordStatusEl=document.createElement('div');runewordStatusEl.id='g103-runeword-status';
+   rCard.append(rTitle,rRow,runewordStatusEl);
+   // Bridgebound Seals panel
+   const slCard=document.createElement('div');slCard.id='g103-seals-panel';slCard.className='g103-card';
+   const slTitle=document.createElement('h3');slTitle.textContent='Bridgebound Seals';
+   sealsHeaderEl=document.createElement('span');slTitle.append(sealsHeaderEl);
+   slCard.append(slTitle);
+   for(const sid of ['overdrive_4pc','contract_double','gilded_magnet','fever_overclock']){
+    const sb=document.createElement('button');sb.type='button';sb.id='g103-seal-'+sid;sb.className='g103-seal-btn';
+    sb.onclick=()=>send({sealUpgrade:sid});
+    slCard.append(sb);sealBtns.set(sid,sb);
+   }
+   // Expedition Contracts panel
+   const cCard=document.createElement('div');cCard.id='g103-contracts-panel';cCard.className='g103-card';
+   const cTitle=document.createElement('h3');cTitle.textContent='Live Expedition Contracts';
+   cCard.append(cTitle);
+   for(let i=0;i<3;i++){
+    const cr=document.createElement('div');cr.className='g103-contract-row';
+    const info=document.createElement('span');
+    const cb=document.createElement('button');cb.type='button';cb.id='g103-contract-claim-'+i;cb.textContent='Claim';
+    cb.onclick=()=>send({claimContract:i});
+    cr.append(info,cb);cCard.append(cr);contractRows.push({row:cr,info,btn:cb});
+   }
+   growthSection.append(mCard,rCard,slCard,cCard);
+   managementPanel.append(salvageSection,growthSection);
+   setTab('summary');
+   // 7-slot strip in Gear tab
+   const eqPre=by('loot-equipped');
+   if(root?.insertBefore&&eqPre){
+    slotStrip=document.createElement('div');slotStrip.id='g103-slot-strip';
+    for(const sl of slots){
+     const chip=document.createElement('button');chip.type='button';chip.className='g103-slot-chip';chip.dataset.slot=sl;
+     const nm=document.createElement('span');nm.textContent=slotShort[sl];
+     const rk=document.createElement('span');rk.className='g103-slot-rank';rk.textContent='—';
+     const dot=document.createElement('span');dot.className='g103-rune-dot';dot.hidden=true;
+     chip.append(nm,rk,dot);
+     chip.onclick=()=>{if(runeSlotSel)runeSlotSel.value=sl;setTab('growth');};
+     slotStrip.append(chip);slotChips.set(sl,{chip,rk,dot});
+    }
+    root.insertBefore(slotStrip,eqPre);
+   }
+  }else{
+   let anchor=craftBtn.nextSibling;
+   for(const btn of legacySalvageBtns){craftBtn.parentNode.insertBefore(btn,anchor);anchor=btn;}
+  }
+  craftBtn.parentNode.insertBefore(alignSetBtn,craftBtn.nextSibling);
   craftBtn.parentNode.insertBefore(awakenAllBtn,alignSetBtn);
   craftBtn.parentNode.insertBefore(upgradeEquippedBtn,awakenAllBtn);
   craftBtn.parentNode.insertBefore(craftWeakestBtn,upgradeEquippedBtn);
@@ -568,7 +679,66 @@ export function createLootView(document,send){
    salvageAllBtn.disabled=!interactive||salvageable===0;
    text(salvageAllBtn,'Salvage Unprotected ('+salvageable+')');
   }
-  text(by('loot-equipped'),x.slots.map(slot=>{const item=x.items.find(i=>i.id===slot.id);return slot.slot+': '+(item?item.name+' +'+item.rank+' ('+item.stat+' +'+item.value+(item.affixInfo?' · '+item.affixInfo.name+' '+item.affixInfo.stat+' +'+item.affixInfo.value:'')+')':'—');}).join('\n'));
+  if(salvageMats)text(salvageMats,x.materials+'m banked · '+x.items.filter(i=>!i.equipped&&!i.locked).length+' salvageable');
+  if(slotChips.size){
+   for(const slot of x.slots){
+    const entry=slotChips.get(slot.slot);if(!entry)continue;
+    const item=x.items.find(i=>i.id===slot.id);
+    entry.rk.style.color=item?(colors[item.rarity]??colors[0]):'#708291';
+    text(entry.rk,item?'+'+item.rank:'—');
+    entry.chip.title=slot.slot+(item?': '+item.name+' +'+item.rank:' (empty)')+(slot.rune?' · Rune: '+slot.rune.toUpperCase():'');
+    const code=slot.rune?runeCodes[slot.rune]:'';
+    entry.dot.hidden=!code;
+    if(code){entry.dot.textContent=code;entry.dot.style.background=runeColors[slot.rune]??'#ffd85c';}
+   }
+  }
+  if(masteryBadgeEl&&masteryRows.length){
+   const wc=s.weaponChain;
+   text(masteryBadgeEl,wc?.masteryBadge??'—');
+   const tiers=wc?.masteryTiers??[];
+   for(let i=0;i<masteryRows.length;i++){
+    const row=masteryRows[i],t=tiers[i];
+    row.hidden=!t;if(!t)continue;
+    row.dataset.unlocked=String(!!t.unlocked);
+    text(row,(t.unlocked?'✓ ':'○ ')+'T'+t.tier+' ('+t.threshold+'): '+t.label);
+   }
+  }
+  if(runeSlotSel&&runeKindSel&&runeImbueBtn&&runewordStatusEl){
+   const selSlot=runeSlotSel.value,selRune=runeKindSel.value;
+   const slotObj=x.slots.find(sl=>sl.slot===selSlot);
+   const imbueCost=x.imbueCost??40;
+   const canImbue=expanded&&interactive&&!!slotObj?.id&&slotObj.rune!==selRune&&x.materials>=imbueCost;
+   runeSlotSel.disabled=runeKindSel.disabled=!expanded||!interactive;
+   runeImbueBtn.disabled=!canImbue;
+   runeImbueBtn.dataset.affordable=String(canImbue);
+   text(runeImbueBtn,slotObj?.rune===selRune?'Imbued':('Imbue ('+imbueCost+'m)'));
+   const activeRws=(x.runewords??[]).filter(r=>r.active);
+   text(runewordStatusEl,activeRws.length?'Active: '+activeRws.map(r=>r.name+' ('+r.description+')').join(' · '):'Runewords: Molten Greed (2E+1A) · Iron Tempest (2B+1E) · Golden Sentinel (2A+1B)');
+  }
+  if(sealsHeaderEl&&sealBtns.size){
+   const seals=s.idle?.seals;
+   text(sealsHeaderEl,seals?seals.available+' avail ('+seals.earned+' earned) · +1/Boss':'—');
+   for(const [sid,sb] of sealBtns){
+    const info=seals?.catalog?.find(c=>c.id===sid);
+    sb.hidden=!info;if(!info)continue;
+    sb.disabled=!interactive||info.unlocked||!info.affordable;
+    sb.dataset.unlocked=String(!!info.unlocked);
+    sb.dataset.affordable=String(!!info.affordable);
+    text(sb,(info.unlocked?'✓ ':'')+info.name+(info.unlocked?' (Active)':' ('+info.cost+' Seal)')+' — '+info.description);
+   }
+  }
+  if(contractRows.length){
+   const listC=s.idle?.bounties?.contracts??[];
+   for(let i=0;i<contractRows.length;i++){
+    const ui=contractRows[i],c=listC[i];
+    ui.row.hidden=!c;if(!c)continue;
+    text(ui.info,c.name+' T'+(c.tier+1)+' ('+c.progress+'/'+c.goal+') · '+c.description+' → '+c.gold+'G + '+c.materials+'m'+(c.doubled?' [2x]':''));
+    ui.btn.disabled=!interactive||!c.ready;
+    ui.btn.dataset.affordable=String(!!c.ready);
+    text(ui.btn,c.ready?'Claim':'Active');
+   }
+  }
+  text(by('loot-equipped'),x.slots.map(slot=>{const item=x.items.find(i=>i.id===slot.id);return slot.slot+(slot.rune?' ['+runeCodes[slot.rune]+']':'')+': '+(item?item.name+' +'+item.rank+' ('+item.stat+' +'+item.value+(item.affixInfo?' · '+item.affixInfo.name+' '+item.affixInfo.stat+' +'+item.affixInfo.value:'')+')':'—');}).join('\n'));
   for(const [id,row] of rows)if(!x.items.some(i=>i.id===id)){row.node.remove();rows.delete(id);}
   for(const item of x.items){
    let row=rows.get(item.id);
@@ -592,6 +762,6 @@ export function createLootView(document,send){
   applyFilter();
  }
  function setSummary(ready){text(summary,ready?'Equipment & Crafting · Upgrades ready':'Equipment & Crafting');}
- function consume(s,events){if(!s?.idle?.loot)return;for(const e of events)if(e.kind==='lootInventoryFull')notice={runId:s.runId,until:s.tick+240,text:'Inventory full — all remaining items protected'};else if(e.kind==='lootAwakened')notice={runId:s.runId,until:s.tick+240,text:'GEAR AWAKENED → '+(rarityNames[e.rarity]??'Mythic')};else if(e.kind==='lootReforged')notice={runId:s.runId,until:s.tick+240,text:'AFFIX REFORGED'};else if(e.kind==='lootDropped'||e.kind==='lootCrafted')notice={runId:s.runId,until:s.tick+240,text:(e.kind==='lootDropped'?'LOOT: ':'CRAFTED: ')+(rarityNames[e.item.rarity]??'Common')+' '+e.item.slot};}
- return {update,consume,reset(){notice=null;lastLoot=null;filter.value='all';root.hidden=true;for(const row of rows.values())row.node.remove();rows.clear();}};
+ function consume(s,events){if(!s?.idle?.loot)return;for(const e of events)if(e.kind==='lootInventoryFull')notice={runId:s.runId,until:s.tick+240,text:'Inventory full — all remaining items protected'};else if(e.kind==='lootImbued')notice={runId:s.runId,until:s.tick+240,text:'RUNE IMBUED → '+e.rune.toUpperCase()+' ('+e.slot+')'+(e.runewords?.length?' · '+e.runewords.join(', '):'')};else if(e.kind==='lootAwakened')notice={runId:s.runId,until:s.tick+240,text:'GEAR AWAKENED → '+(rarityNames[e.rarity]??'Mythic')};else if(e.kind==='lootReforged')notice={runId:s.runId,until:s.tick+240,text:'AFFIX REFORGED'};else if(e.kind==='lootDropped'||e.kind==='lootCrafted')notice={runId:s.runId,until:s.tick+240,text:(e.kind==='lootDropped'?'LOOT: ':'CRAFTED: ')+(rarityNames[e.item.rarity]??'Common')+' '+e.item.slot};}
+ return {update,consume,reset(){notice=null;lastLoot=null;filter.value='all';if(tabBar)setTab('summary');root.hidden=true;for(const row of rows.values())row.node.remove();rows.clear();}};
 }

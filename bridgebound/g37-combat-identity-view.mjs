@@ -2,7 +2,9 @@
 import {readIdleTelemetry,readIdleEffects,formatCompactNumber} from './g45-idle-telemetry.mjs';
 const palette={bulwark:0xd6b475,ravager:0xf07949,hexlord:0xc59aff,dreadknight:0xe65c7a,sovereign:0x5ee8ff,leviathan:0x3de8b0,guardian:0xf2db91,stalker:0x6ddbe8,ironbound:0xd4ae66,hexcaster:0xbd86ff};
 const lootRarityColor={epic:0x9e82ff,legendary:0xffc857,mythic:0xf26bff};
-const burstColors={gilded:0xffdc52,ultimate:0xfff0a8,fever:0xff7b3d,bossBreak:0x7ef5c9,counter:0xffe494,chain:0x79e2ff,burst:0xffa352,normal:0xffc07a};
+const burstColors={gilded:0xffdc52,ultimate:0xfff0a8,fever:0xff7b3d,bossBreak:0x7ef5c9,counter:0xffe494,chain:0x79e2ff,burst:0xffa352,normal:0xffc07a,volatile:0xff7b3d,molten:0xffb833,shockwave:0x8ce8ff,tempest:0x5ee8ff};
+const riftHaloColors={bloodmoon:0xe64545,aegis_surge:0x6ddbe8,gilded_swarm:0xffd85c,volatile_core:0xff8c3d,fever_rift:0xf26bff,titan_trial:0xa67cff};
+const runewordHaloColors={molten_greed:0xff6e3d,iron_tempest:0x5ee8ff,golden_sentinel:0xffd85c};
 const numericRarityNames=['common','uncommon','rare','epic','legendary','mythic'];
 export function normalizeLootRarity(rarity){
  if(typeof rarity==='number'&&Number.isInteger(rarity))return numericRarityNames[rarity]??null;
@@ -72,6 +74,12 @@ function injectIdleStyles(document){
   '.g46-presets button[data-active=true]{border-color:#e7bd7c;color:#f7d598;background:#3a3226}'+
   '#g46-offline-banner{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:10px;background:#16222ef5;border:1px solid #e7bd7c;color:#f5efe0;font:600 12px system-ui;box-shadow:0 10px 32px #000b}'+
   '#g46-offline-banner button{margin:0;padding:5px 10px;min-height:30px;background:#d8ad72;color:#121820;border:0;border-radius:6px;font-weight:700;cursor:pointer}'+
+  '#g103-rift-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;border:1px solid #c99252;background:#261b12e8;color:#ffdca3;font-size:10px;font-weight:700;white-space:nowrap}'+
+  '#g103-boss-trophies{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}'+
+  '.g103-trophy-chip{padding:2px 6px;border-radius:999px;border:1px solid #8a7350;background:#241e16;color:#f4d599;font-size:9px;font-weight:700}'+
+  '#g46-combat-log{margin:6px 0;padding:7px 9px;border:1px solid #485966;border-radius:8px;background:#101921;font-size:10px;color:#cfe0ec;display:grid;gap:4px}'+
+  '#g46-combat-log h3{margin:0;font-size:10px;font-weight:800;letter-spacing:.04em;color:#e7bd7c;text-transform:uppercase}'+
+  '#g46-combat-log-list{margin:0;padding-left:14px;max-height:110px;overflow:auto;display:grid;gap:2px}'+
   '@media(min-width:1024px){main[data-identity=true] #management-panel{top:64px;bottom:14px;right:14px;left:auto;transform:none;width:min(410px,34vw);max-height:none;border-color:#697c88;box-shadow:-8px 0 36px #000a}main[data-identity=true][data-management-open=true] .tray{right:calc(min(410px,34vw) + 24px)}}'+
   '@media(max-width:780px),(max-height:500px){#g45-dps,#g47-streak-pill,#g54-stage-banner{display:none}#g51-auto-ult,#g53-hud-rush{font-size:10px;padding:4px}}';
  document.head.append(style);
@@ -83,8 +91,13 @@ export function bossPresentation(s){
  const remaining=until=>Number.isFinite(until-s.tick)?' · '+(Math.max(0,Math.ceil((until-s.tick)/6))/10).toFixed(1)+'s':'';
  const melee=a.attack?.phase==='windup'&&a.attack.targetId===0;
  const cue=warning?.kind==='guardianRing'?'RING — move outside':warning?.kind==='guardianPulse'?'PULSE — leave circle':null;
- const instruction=cue?cue+remaining(warning.releaseTick)+(boss.evadable&&!boss.pending?' · Dodge for Break':''):boss.exposed?'EXPOSED — attack now'+remaining(boss.exposedUntil):boss.pending?'Break ready · waiting for commitment to end':melee?'STRIKE'+remaining(a.attack.contactTick)+' · Brace or move':boss.enraged?'ENRAGED — stronger attacks':boss.description;
- return {...boss,hp:a.hp,maxHp:a.maxHp,instruction,warning:warning?.kind??(melee?'melee':null)};
+ const rift=s.idle?.rift;
+ const riftLabel=rift?('Rift: '+rift.name+' · '+rift.short):'';
+ const sig=boss.signatureMod??'';
+ const baseCue=cue?cue+remaining(warning.releaseTick)+(boss.evadable&&!boss.pending?' · Dodge for Break':''):boss.exposed?'EXPOSED — attack now'+remaining(boss.exposedUntil):boss.pending?'Break ready · waiting for commitment to end':melee?'STRIKE'+remaining(a.attack.contactTick)+' · Brace or move':boss.enraged?'ENRAGED — stronger attacks':boss.description;
+ const extras=[sig,riftLabel].filter(Boolean).join(' · ');
+ const instruction=extras?baseCue+' · '+extras:baseCue;
+ return {...boss,hp:a.hp,maxHp:a.maxHp,instruction,signatureMod:sig,riftLabel,warning:warning?.kind??(melee?'melee':null)};
 }
 export function createCombatIdentityHud(document,toggleCast=()=>{}){
  injectIdleStyles(document);
@@ -92,12 +105,22 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
  const combatMode=by('combat-mode'),cast=by('quick-cast'),counter=by('counter-status');cast.onclick=()=>toggleCast();
  const progressionPanel=by('g21-panel'),managementPanel=by('management-panel'),managementToggle=by('management-toggle');
  const ultimatePanel=by('ultimate-panel'),ultimateUse=by('ultimate-use');
- let dpsNode=by('g45-dps'),toastNode=by('g45-loot-toast'),streakNode=by('g47-streak-pill'),stageBanner=by('g54-stage-banner'),flashNode=by('g47-burst-flash'),analytics=by('g46-build-analytics'),autoUltBtn=by('g51-auto-ult'),hudRushBtn=by('g53-hud-rush');
+ let dpsNode=by('g45-dps'),riftPill=by('g103-rift-pill'),toastNode=by('g45-loot-toast'),streakNode=by('g47-streak-pill'),stageBanner=by('g54-stage-banner'),flashNode=by('g47-burst-flash'),analytics=by('g46-build-analytics'),combatLog=by('g46-combat-log'),combatLogList=by('g46-combat-log-list'),trophyBar=by('g103-boss-trophies'),autoUltBtn=by('g51-auto-ult'),hudRushBtn=by('g53-hud-rush');
  let analyticsDps=null,powerBadge=null,analyticsStats=null,sparkline=null,sparkBars=[],burstFill=null,feverLabel=null,feverFill=null,synergyLine=null,quickSpendBtn=null,quickSkillBtn=null,quickGearBtn=null,autoGearBtn=null;
  let autoUlt=true,autoGear=false,lastAutoUltTick=-100,lastAutoGearTick=-100,gildedKills=0,hudActive=false,lastCleared=0,stageBannerUntil=-1,stageBannerText='',stageBannerKind='stage',lastBossPhaseTick=-1;
+ let lastRiftKey='',lastTrophySig='',lastBossLogState='',lastCounterLanded=false;
+ const logEntries=[];
+ function pushLog(msg){
+  if(!combatLogList||!msg)return;
+  logEntries.unshift(msg);if(logEntries.length>16)logEntries.length=16;
+  if(typeof combatLogList.replaceChildren==='function'&&typeof document.createElement==='function'){
+   combatLogList.replaceChildren(...logEntries.map(t=>{const li=document.createElement('li');li.textContent=t;return li;}));
+  }
+ }
  if(typeof document.createElement==='function'){
   const resourceLine=summary?.querySelector?.('.resource-line');
   if(resourceLine&&!dpsNode){dpsNode=document.createElement('span');dpsNode.id='g45-dps';resourceLine.append(dpsNode);}
+  if(summary?.append&&!riftPill){riftPill=document.createElement('span');riftPill.id='g103-rift-pill';riftPill.hidden=true;summary.append(riftPill);}
   if(combatMode?.append&&!autoUltBtn){
    autoUltBtn=document.createElement('button');autoUltBtn.type='button';autoUltBtn.id='g51-auto-ult';
    autoUltBtn.setAttribute('aria-pressed','true');autoUltBtn.title='Toggle automatic Ultimate casting when charged';
@@ -131,6 +154,7 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
    feverRow.append(feverLabel,synergyLine);
    const fBar=document.createElement('div');fBar.id='g49-fever-bar';
    feverFill=document.createElement('div');feverFill.id='g49-fever-fill';fBar.append(feverFill);
+   trophyBar=document.createElement('div');trophyBar.id='g103-boss-trophies';trophyBar.hidden=true;
    const qa=document.createElement('div');qa.id='g51-quick-actions';
    quickSpendBtn=document.createElement('button');quickSpendBtn.type='button';quickSpendBtn.textContent='Spend Gold (G)';
    quickSpendBtn.onclick=()=>{const b=by('g49-spend-all');if(b&&!b.disabled)b.click();};
@@ -143,9 +167,17 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
    autoGearBtn.title='Automatically upgrade equipped gear when excess materials (>32) are banked';
    autoGearBtn.onclick=()=>{autoGear=!autoGear;autoGearBtn.dataset.active=String(autoGear);text(autoGearBtn,autoGear?'Auto Gear: ON':'Auto Gear: OFF');};
    qa.append(quickSpendBtn,quickSkillBtn,quickGearBtn,autoGearBtn);
-   analytics.append(row,statRow,sparkline,bar,feverRow,fBar,qa);
+   analytics.append(row,statRow,sparkline,bar,feverRow,fBar,trophyBar,qa);
    const header=managementPanel.querySelector?.('.build-header');
    managementPanel.insertBefore(analytics,header?header.nextSibling:managementPanel.firstChild);
+  }
+  if(managementPanel?.insertBefore&&!combatLog){
+   combatLog=document.createElement('section');combatLog.id='g46-combat-log';combatLog.dataset.logChannel='Boss & Counters';
+   const lHead=document.createElement('h3');lHead.textContent='Boss & Counters';
+   combatLogList=document.createElement('ul');combatLogList.id='g46-combat-log-list';
+   combatLog.append(lHead,combatLogList);
+   if(analytics?.nextSibling)managementPanel.insertBefore(combatLog,analytics.nextSibling);
+   else managementPanel.append(combatLog);
   }
  }
  let expanded=false,management=false,seenRun=null,seenLoot=new Set(),seenGilded=new Set(),toastUntil=-1,toastText='',toastRarity='';
@@ -174,6 +206,7 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   const effects=readIdleEffects(s.runId,s.tick);
   if(s.runId!==seenRun){
    seenRun=s.runId;seenLoot=new Set((s.idle.loot?.items??[]).map(i=>i.id));seenGilded=new Set();toastUntil=-1;lastAutoUltTick=-100;lastAutoGearTick=-100;gildedKills=0;lastCleared=s.idle.cleared??0;stageBannerUntil=-1;lastBossPhaseTick=-1;
+   lastRiftKey='';lastTrophySig='';lastBossLogState='';lastCounterLanded=false;logEntries.length=0;combatLogList?.replaceChildren?.();
   }else{
    if((s.idle.cleared??0)>lastCleared){
     lastCleared=s.idle.cleared;
@@ -186,7 +219,8 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
     stageBannerText=effects.bossPhase.phase===3?'BOSS ENRAGED · PHASE 3':'BOSS PHASE 2 · HAZARD SHIFT';
     stageBannerUntil=s.tick+135;
    }
-   const liveIds=new Set((s.creatures??[]).filter(a=>a.state==='active'&&!a.idleBoss&&a.id%10===0).map(a=>a.id));
+   const gildedEvery=s.idle?.gildedCadence??10;
+   const liveIds=new Set((s.creatures??[]).filter(a=>a.state==='active'&&!a.idleBoss&&a.id%gildedEvery===0).map(a=>a.id));
    for(const id of [...seenGilded]){
     if(!liveIds.has(id)){
      seenGilded.delete(id);gildedKills++;
@@ -265,10 +299,35 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   }
   if(synergyLine){
    const parts=[];
+   if(s.weaponChain?.masteryBadge)parts.push(s.weaponChain.masteryBadge);
    if(s.contentProgression?.evolution?.name)parts.push(s.contentProgression.evolution.name);
    if(wispReady)parts.push(bladeCount?'Wisp + '+bladeCount+' Blades':'Ember Wisp');
    if(activeSet)parts.push(activeSet.name+(activeSet.overdrive?' OD':''));
+   for(const rw of (x.loot?.runewords??[]))if(rw.active)parts.push(rw.name);
    text(synergyLine,parts.join(' · ')||'Stage '+x.stage+' Vanguard');
+  }
+  const rift=x.rift;
+  if(riftPill){
+   riftPill.hidden=!rift;
+   if(rift){
+    text(riftPill,'Rift: '+rift.name+' · '+rift.short);
+    riftPill.title='Stages '+rift.stageStart+'–'+rift.stageEnd+' — '+rift.description;
+   }
+  }
+  if(rift){
+   const rKey=rift.block+':'+rift.id;
+   if(rKey!==lastRiftKey){lastRiftKey=rKey;pushLog('[Boss & Counters] Rift: '+rift.name+' (S'+rift.stageStart+'–S'+rift.stageEnd+') — '+rift.description);}
+  }
+  const trophies=x.trophies??[];
+  const tSig=trophies.map(t=>t.id).join(',');
+  if(tSig!==lastTrophySig){
+   const prevIds=new Set(lastTrophySig?lastTrophySig.split(','):[]);
+   lastTrophySig=tSig;
+   if(trophyBar&&typeof trophyBar.replaceChildren==='function'&&typeof document.createElement==='function'){
+    trophyBar.hidden=trophies.length===0;
+    trophyBar.replaceChildren(...trophies.map(t=>{const sp=document.createElement('span');sp.className='g103-trophy-chip';sp.textContent=t.name+' ('+t.effect+')';return sp;}));
+   }
+   for(const t of trophies)if(!prevIds.has(t.id))pushLog('[Boss & Counters] Trophy: '+t.name+' ('+t.effect+')');
   }
   const shopReady=(x.workshop??[]).filter(w=>w.available).length;
   const skillsReady=(x.skills??[]).filter(sk=>sk.available).length;
@@ -313,12 +372,22 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   cast.setAttribute('aria-pressed',String(x.autoCast));cast.disabled=!!s.paused;
   text(cast,x.autoCast?'Auto cast':'Manual cast');
   const c=s.timedCounter,remaining=c?.ready?Math.max(0,Math.ceil((c.until-s.tick)/6)/10):0;
+  if(c?.landed&&!lastCounterLanded)pushLog('[Boss & Counters] Timed Counter landed!');
+  lastCounterLanded=!!c?.landed;
   counter.dataset.state=c?.ready?'ready':c?.landed?'landed':c?.guarding?'guarding':'idle';
   const chain=s.weaponChain;
   const surgeTag=chain?.fever?' · FEVER':chain?.surge>=2?' · SURGE x'+chain.surge:'';
   const prompt=chain?(chain.bonus?chain.style+' +'+chain.bonus+surgeTag:chain.style+' '+chain.count+'/'+chain.goal+(chain.count?' · '+(Math.ceil((chain.until-s.tick)/6)/10).toFixed(1)+'s':'')+surgeTag):'Brace to counter';
   text(counter,c?.ready?'Counter ready · '+remaining.toFixed(1)+'s':c?.landed?'Counter landed':c?.guarding?'Brace active':prompt);
   const b=bossPresentation(s);root.hidden=!b;
+  if(b){
+   const bState=b.actorId+':p'+b.phase+':sh'+Number(!!b.shielded)+':ep'+Number(!!b.enragePaused)+':ex'+Number(!!b.exposed);
+   if(bState!==lastBossLogState){
+    lastBossLogState=bState;
+    const tag=b.exposed?'EXPOSED!':b.enragePaused?'Enrage paused (4s)':b.shielded?'Poise Shield raised':('Phase '+b.phase+'/3');
+    pushLog('[Boss & Counters] '+b.name+' — '+tag);
+   }
+  }else if(lastBossLogState){lastBossLogState='';}
   if(stageBanner){
    const showBanner=s.tick<stageBannerUntil&&(stageBannerKind==='phase'||!b);
    stageBanner.hidden=!showBanner;
@@ -340,7 +409,7 @@ export function createCombatIdentityHud(document,toggleCast=()=>{}){
   text(by('boss-poise-label'),b.dodgeGain?'DODGE +'+b.dodgeGain:b.exposed?'EXPOSED':b.pending?'BREAK READY':b.poise+'/'+b.threshold);
   text(by('boss-instruction'),b.instruction);
  }
- return {update,reset(){hudActive=false;setExpanded(false);setManagement(false);seenRun=null;seenLoot.clear();seenGilded.clear();toastUntil=-1;stageBannerUntil=-1;lastCleared=0;lastBossPhaseTick=-1;lastAutoUltTick=-100;lastAutoGearTick=-100;gildedKills=0;if(toastNode)toastNode.hidden=true;if(streakNode)streakNode.hidden=true;if(stageBanner)stageBanner.hidden=true;if(hudRushBtn)hudRushBtn.hidden=true;if(flashNode)delete flashNode.dataset.kind;root.hidden=summary.hidden=combatMode.hidden=true;detail.hidden=false;managementPanel.hidden=false;}};
+ return {update,reset(){hudActive=false;setExpanded(false);setManagement(false);seenRun=null;seenLoot.clear();seenGilded.clear();toastUntil=-1;stageBannerUntil=-1;lastCleared=0;lastBossPhaseTick=-1;lastAutoUltTick=-100;lastAutoGearTick=-100;gildedKills=0;lastRiftKey='';lastTrophySig='';lastBossLogState='';lastCounterLanded=false;logEntries.length=0;combatLogList?.replaceChildren?.();if(riftPill)riftPill.hidden=true;if(trophyBar){trophyBar.hidden=true;trophyBar.replaceChildren?.();}if(toastNode)toastNode.hidden=true;if(streakNode)streakNode.hidden=true;if(stageBanner)stageBanner.hidden=true;if(hudRushBtn)hudRushBtn.hidden=true;if(flashNode)delete flashNode.dataset.kind;root.hidden=summary.hidden=combatMode.hidden=true;detail.hidden=false;managementPanel.hidden=false;}};
 }
 export function createCombatIdentityMarkers(T,scene){
  const group=new T.Group();group.name='G37 pooled identity badges';scene.add(group);
@@ -448,6 +517,43 @@ export function createCombatIdentityMarkers(T,scene){
  const vanguardRing=new T.Mesh(auraGeo,vanguardRingMat);vanguardRing.name='g60-vanguard-aura-ring';vanguardRing.rotation.x=-Math.PI/2;vanguardRing.visible=false;group.add(vanguardRing);
  const heroAuraMat=new T.MeshBasicMaterial({color:0xffb85c,transparent:true,opacity:.55,depthWrite:false,side:T.DoubleSide});
  const heroAura=new T.Mesh(auraGeo,heroAuraMat);heroAura.name='g48-hero-overdrive-aura';heroAura.rotation.x=-Math.PI/2;heroAura.visible=false;group.add(heroAura);
+ const MAX_HERO_HALO_LAYERS=3;
+ const heroHaloPool=[heroAura,heroResonance,echoRing,sanctumRing,citadelRing,forgeRing,relicHalo,crownHalo,legendHalo,epicAura,mythicHalo,surgeHalo,frontierHalo,affixHalo,overdriveHalo,paragonHalo,zenithHalo,aegisHalo,sovereignHalo,chronoHalo,astralHalo,apexHalo,celestialHalo,empyreanHalo,novaHalo,solsticeHalo,eternityHalo,infinityHalo,radiantHalo,primordialHalo,transcendentHalo,genesisHalo,eclipseHalo,horizonHalo,vortexHalo,singularityHalo,abyssHalo,astralFlareHalo,astralPulseHalo,astralNovaHalo,astralVortexHalo,astralCrownHalo,astralSpireHalo,astralNexusHalo,feverBeacon,overdriveCrown,vanguardRing];
+ function applyHaloCompositor({hasHeroPos,px,pz,tick,inFever,overdriveLevel,hasSet,hasOverdriveSet,hasLegend,masteryTier,trophyCount,activeRuneword,riftId}){
+  for(const m of heroHaloPool)m.visible=false;
+  if(!hasHeroPos)return 0;
+  let activeCount=0;
+  // Layer 1 (Ground combat aura): tinted by Rift Condition when active, else Fever/Overdrive.
+  if(activeCount<MAX_HERO_HALO_LAYERS&&(overdriveLevel>=2||inFever||!!activeRuneword||!!riftId)){
+   const pulse=.5+.5*Math.sin(tick*.18);
+   heroAura.visible=true;activeCount++;
+   heroAura.position.set(px,.34,pz);
+   heroAura.scale.setScalar(14+overdriveLevel*2.4+2.8*pulse);
+   heroAuraMat.color.setHex(inFever?0xff7b3d:(riftId&&riftHaloColors[riftId])?riftHaloColors[riftId]:overdriveLevel>=3?0xf06bff:0xffb24c);
+   heroAuraMat.opacity=inFever?.54+.22*pulse:.38+.2*pulse;
+  }
+  // Layer 2 (Mid resonance ring): Mastery / Trophy / Set / Legend indicator.
+  if(activeCount<MAX_HERO_HALO_LAYERS&&(masteryTier>=1||trophyCount>0||hasSet||hasLegend||inFever)){
+   const pulse=.5+.5*Math.sin(tick*.12);
+   echoRing.visible=true;activeCount++;
+   echoRing.position.set(px,3.2+.8*pulse,pz);
+   echoRing.scale.setScalar(10.5+1.2*pulse);
+   echoRing.rotation.z=tick*.04;
+   echoRingMat.color.setHex(inFever?0xff8c42:hasOverdriveSet?0xf26bff:masteryTier>=3?0x7ef5c9:0xffd470);
+   echoRingMat.opacity=inFever?.44:.28;
+  }
+  // Layer 3 (Outer ring): tinted by active Runeword or Rift Condition instead of stacking extra rings.
+  if(activeCount<MAX_HERO_HALO_LAYERS&&(!!activeRuneword||hasOverdriveSet||inFever||!!riftId)){
+   const pulse=.5+.5*Math.sin(tick*.1);
+   vanguardRing.visible=true;activeCount++;
+   vanguardRing.position.set(px,.30,pz);
+   vanguardRing.scale.setScalar(34+3*pulse);
+   const outerColor=(activeRuneword&&runewordHaloColors[activeRuneword])?runewordHaloColors[activeRuneword]:inFever?0xff9c42:hasOverdriveSet?0xf26bff:(riftId&&riftHaloColors[riftId])?riftHaloColors[riftId]:0x8ce8ff;
+   vanguardRingMat.color.setHex(outerColor);
+   vanguardRingMat.opacity=activeRuneword?.38:inFever?.36:.24;
+  }
+  return activeCount;
+ }
  // G55 pooled Hero Spirit Wings & Boss Phase Transition Shockwave.
  const wingMat=new T.MeshBasicMaterial({color:0xffcf70,transparent:true,opacity:.72,depthWrite:false,side:T.DoubleSide});
  const heroWings=Array.from({length:2},(_,idx)=>{
@@ -560,16 +666,9 @@ export function createCombatIdentityMarkers(T,scene){
   const effects=readIdleEffects(s.runId,tick);
   const inFever=!!s.weaponChain?.fever||metrics.feverActive;
   const overdriveLevel=inFever?3:Math.max(s.weaponChain?.surge??0,metrics.streak>=10?3:metrics.streak>=5?2:0);
-  heroAura.visible=overdriveLevel>=2&&!!s.player?.position;
-  if(heroAura.visible){
-   const pulse=.5+.5*Math.sin(tick*.18);
-   heroAura.position.set(s.player.position.x,.34,s.player.position.y);
-   heroAura.scale.setScalar(14+overdriveLevel*2.4+2.8*pulse);
-   heroAuraMat.color.setHex(inFever?0xff7b3d:overdriveLevel>=3?0xf06bff:0xffb24c);
-   heroAuraMat.opacity=.46+.28*pulse;
-  }
   const activeEnemies=s.creatures.filter(a=>a.state==='active');
-  const gildedActor=activeEnemies.find(a=>!a.idleBoss&&a.id%10===0);
+  const gildedEvery=s.idle?.gildedCadence??10;
+  const gildedActor=activeEnemies.find(a=>!a.idleBoss&&a.id%gildedEvery===0);
   gildedCrown.visible=gildedRing.visible=!!gildedActor;
   if(gildedActor){
    const pulse=.5+.5*Math.sin(tick*.2);
@@ -601,14 +700,21 @@ export function createCombatIdentityMarkers(T,scene){
    breakRing.position.set(bb.x,.6,bb.z);breakRing.scale.setScalar(16+44*u);
    breakRingMat.opacity=(1-u)*(1-u)*.88;
   }
-  // G55 3D Boss Phase Transition shockwave ring.
+  // G55 3D Boss Phase Transition shockwave ring (also reused for Volatile Core / Molten Greed blast waves).
+  const fxBlasts=s.combatEffects?.blasts??[];
   const bp=effects.bossPhase;
-  bossPhaseRing.visible=!!bp;
+  const ringBlast=!bp&&fxBlasts.length?fxBlasts[fxBlasts.length-1]:null;
+  bossPhaseRing.visible=!!(bp||ringBlast);
   if(bp){
    const u=Math.max(0,Math.min(1,(tick-bp.tick)/28));
    bossPhaseRing.position.set(bp.x,.62,bp.z);bossPhaseRing.scale.setScalar(18+58*u);
    bossPhaseRingMat.color.setHex(bp.phase===3?0xff4238:0xff9c42);
    bossPhaseRingMat.opacity=(1-u)*(1-u)*.9;
+  }else if(ringBlast){
+   const u=Math.max(0,Math.min(1,(tick-ringBlast.tick)/20));
+   bossPhaseRing.position.set(ringBlast.x,.62,ringBlast.z);bossPhaseRing.scale.setScalar(12+46*u);
+   bossPhaseRingMat.color.setHex(burstColors[ringBlast.style]??0xff7b3d);
+   bossPhaseRingMat.opacity=(1-u)*(1-u)*.82;
   }
   // G54 3D Ultimate Impact Nova golden pillar + expanding double blast ring.
   const un=effects.ultimateNova;
@@ -627,407 +733,11 @@ export function createCombatIdentityMarkers(T,scene){
   const hasSet=!!s.idle?.loot?.sets?.some(q=>q.active);
   const hasOverdriveSet=!!s.idle?.loot?.sets?.some(q=>q.overdrive);
   const hasEvo=!!s.contentProgression?.evolution;
-  feverBeacon.visible=hasHeroPos&&inFever;
-  if(feverBeacon.visible){
-   const pulse=.5+.5*Math.sin(tick*.2);
-   feverBeacon.position.set(px,24,pz);
-   feverBeacon.scale.set(2.2+.6*pulse,1.4,2.2+.6*pulse);
-   feverBeaconMat.opacity=.22+.12*pulse;
-  }
-  heroResonance.visible=hasHeroPos&&(hasOverdriveSet||inFever);
-  if(heroResonance.visible){
-   const pulse=.5+.5*Math.sin(tick*.14);
-   heroResonance.position.set(px,.28,pz);
-   heroResonance.scale.setScalar(26+4*pulse);
-   heroResonanceMat.color.setHex(inFever?0xff7b3d:0x8effd4);
-   heroResonanceMat.opacity=.22+.12*pulse;
-  }
-  echoRing.visible=hasHeroPos&&(!!s.legend||hasOverdriveSet||inFever);
-  if(echoRing.visible){
-   const pulse=.5+.5*Math.sin(tick*.12);
-   echoRing.position.set(px,3.2+.8*pulse,pz);
-   echoRing.scale.setScalar(10.5+1.2*pulse);
-   echoRing.rotation.z=tick*.04;
-   echoRingMat.color.setHex(inFever?0xff8c42:hasOverdriveSet?0xf26bff:0xffd470);
-   echoRingMat.opacity=inFever?.44:.26;
-  }
-  sanctumRing.visible=hasHeroPos&&(s.expedition?.region?.id==='sanctum'||s.expedition?.region?.id==='breach'||inFever);
-  if(sanctumRing.visible){
-   const pulse=.5+.5*Math.sin(tick*.11);
-   sanctumRing.position.set(px,.26,pz);
-   sanctumRing.scale.setScalar(42+3*pulse);
-   sanctumRingMat.color.setHex(inFever?0xff7b3d:s.expedition?.region?.id==='breach'?0xff5e5e:0xb095ff);
-   sanctumRingMat.opacity=inFever?.3:.18;
-  }
-  citadelRing.visible=hasHeroPos&&(s.expedition?.region?.id==='gate'||s.expedition?.region?.id==='forge'||inFever);
-  if(citadelRing.visible){
-   const pulse=.5+.5*Math.sin(tick*.09);
-   citadelRing.position.set(px,.24,pz);
-   citadelRing.scale.setScalar(48+3*pulse);
-   citadelRingMat.color.setHex(inFever?0xff8c42:s.expedition?.region?.id==='forge'?0xe78b42:0xb0aa94);
-   citadelRingMat.opacity=inFever?.28:.16;
-  }
-  forgeRing.visible=hasHeroPos&&(!!s.idle?.loot?.items?.some(i=>i.canAwaken)||inFever);
-  if(forgeRing.visible){
-   const pulse=.5+.5*Math.sin(tick*.13);
-   forgeRing.position.set(px,5.6+1.1*pulse,pz);
-   forgeRing.scale.setScalar(13.5+1.4*pulse);
-   forgeRing.rotation.z=-tick*.05;
-   forgeRingMat.color.setHex(inFever?0xff7b3d:0xffcf6b);
-   forgeRingMat.opacity=inFever?.38:.24;
-  }
-  relicHalo.visible=hasHeroPos&&(stage>=2||hasSet||inFever);
-  if(relicHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.15);
-   relicHalo.position.set(px,8.2+1.2*pulse,pz);
-   relicHalo.scale.setScalar(16+1.5*pulse);
-   relicHalo.rotation.z=tick*.06;
-   relicHaloMat.color.setHex(inFever?0xff8c42:hasOverdriveSet?0xf26bff:0xffd875);
-   relicHaloMat.opacity=inFever?.38:.22;
-  }
-  overdriveCrown.visible=hasHeroPos&&(inFever||hasOverdriveSet);
-  if(overdriveCrown.visible){
-   const bob=.5+.5*Math.sin(tick*.16);
-   overdriveCrown.position.set(px,24.5+1.4*bob,pz);
-   overdriveCrown.scale.setScalar(2.8+.35*bob);
-   overdriveCrown.rotation.y=tick*.08;
-   overdriveCrownMat.color.setHex(inFever?0xff7b3d:0xf26bff);
-  }
-  crownHalo.visible=hasHeroPos&&(inFever||hasOverdriveSet);
-  if(crownHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.18);
-   crownHalo.position.set(px,21.5+1.1*pulse,pz);
-   crownHalo.scale.setScalar(9.5+1.2*pulse);
-   crownHaloMat.color.setHex(inFever?0xff7b3d:0xf26bff);
-   crownHaloMat.opacity=inFever?.42:.26;
-  }
-  legendHalo.visible=hasHeroPos&&(!!s.legend||inFever);
-  if(legendHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.16);
-   legendHalo.position.set(px,18.5+1.2*pulse,pz);
-   legendHalo.scale.setScalar(12.5+1.4*pulse);
-   legendHaloMat.color.setHex(inFever?0xff8c42:0xffc857);
-   legendHaloMat.opacity=inFever?.4:.26;
-  }
-  epicAura.visible=hasHeroPos&&(hasSet||inFever);
-  if(epicAura.visible){
-   const pulse=.5+.5*Math.sin(tick*.14);
-   epicAura.position.set(px,15.5+1.1*pulse,pz);
-   epicAura.scale.setScalar(14.5+1.3*pulse);
-   epicAura.rotation.z=-tick*.05;
-   epicAuraMat.color.setHex(inFever?0xff7b3d:hasOverdriveSet?0xf26bff:0x9e82ff);
-   epicAuraMat.opacity=inFever?.36:.22;
-  }
-  mythicHalo.visible=hasHeroPos&&(hasOverdriveSet||inFever);
-  if(mythicHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.17);
-   mythicHalo.position.set(px,19.8+1.2*pulse,pz);
-   mythicHalo.scale.setScalar(11.2+1.3*pulse);
-   mythicHalo.rotation.z=tick*.07;
-   mythicHaloMat.color.setHex(inFever?0xff7b3d:0xf26bff);
-   mythicHaloMat.opacity=inFever?.44:.3;
-  }
-  surgeHalo.visible=hasHeroPos&&(overdriveLevel>=2||inFever);
-  if(surgeHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.19);
-   surgeHalo.position.set(px,.32,pz);
-   surgeHalo.scale.setScalar(22+3*pulse);
-   surgeHaloMat.color.setHex(inFever?0xff7b3d:overdriveLevel>=3?0xf06bff:0x79e2ff);
-   surgeHaloMat.opacity=inFever?.38:.24;
-  }
-  frontierHalo.visible=hasHeroPos&&(stage>=(s.idle?.maxStage??50)||inFever);
-  if(frontierHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.15);
-   frontierHalo.position.set(px,12.2+1.1*pulse,pz);
-   frontierHalo.scale.setScalar(15.2+1.3*pulse);
-   frontierHalo.rotation.z=-tick*.05;
-   frontierHaloMat.color.setHex(inFever?0xff8c42:0x81d1ad);
-   frontierHaloMat.opacity=inFever?.38:.24;
-  }
-  affixHalo.visible=hasHeroPos&&(hasSet||hasOverdriveSet||inFever);
-  if(affixHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.14);
-   affixHalo.position.set(px,.29,pz);
-   affixHalo.scale.setScalar(30+3*pulse);
-   affixHaloMat.color.setHex(inFever?0xff7b3d:hasOverdriveSet?0xf26bff:0xffb85c);
-   affixHaloMat.opacity=inFever?.34:.2;
-  }
-  overdriveHalo.visible=hasHeroPos&&(hasOverdriveSet||inFever);
-  if(overdriveHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.16);
-   overdriveHalo.position.set(px,16.8+1.1*pulse,pz);
-   overdriveHalo.scale.setScalar(13.2+1.3*pulse);
-   overdriveHalo.rotation.z=-tick*.06;
-   overdriveHaloMat.color.setHex(inFever?0xff7b3d:0xf06bff);
-   overdriveHaloMat.opacity=inFever?.4:.26;
-  }
-  paragonHalo.visible=hasHeroPos&&(overdriveLevel>=3||inFever);
-  if(paragonHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.2);
-   paragonHalo.position.set(px,27.2+1.2*pulse,pz);
-   paragonHalo.scale.setScalar(8.4+1.1*pulse);
-   paragonHalo.rotation.z=tick*.08;
-   paragonHaloMat.color.setHex(inFever?0xff7b3d:0xffe484);
-   paragonHaloMat.opacity=inFever?.45:.3;
-  }
-  zenithHalo.visible=hasHeroPos&&(inFever||hasOverdriveSet||!!s.legend);
-  if(zenithHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.18);
-   zenithHalo.position.set(px,29.5+1.3*pulse,pz);
-   zenithHalo.scale.setScalar(6.8+1.0*pulse);
-   zenithHalo.rotation.z=-tick*.09;
-   zenithHaloMat.color.setHex(inFever?0xff7b3d:0xff9c42);
-   zenithHaloMat.opacity=inFever?.46:.32;
-  }
-  aegisHalo.visible=hasHeroPos&&(!!s.timedCounter?.ready||!!s.timedCounter?.guarding||inFever);
-  if(aegisHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.19);
-   aegisHalo.position.set(px,.35,pz);
-   aegisHalo.scale.setScalar(20+2.5*pulse);
-   aegisHaloMat.color.setHex(inFever?0xff7b3d:s.timedCounter?.ready?0xffe484:0x8ce8ff);
-   aegisHaloMat.opacity=inFever?.38:.24;
-  }
-  sovereignHalo.visible=hasHeroPos&&(stage>=40||hasOverdriveSet||inFever);
-  if(sovereignHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.15);
-   sovereignHalo.position.set(px,31.8+1.2*pulse,pz);
-   sovereignHalo.scale.setScalar(5.8+.9*pulse);
-   sovereignHalo.rotation.z=tick*.1;
-   sovereignHaloMat.color.setHex(inFever?0xff7b3d:0x5ee8ff);
-   sovereignHaloMat.opacity=inFever?.44:.28;
-  }
-  chronoHalo.visible=hasHeroPos&&(overdriveLevel>=2||!!s.legend||inFever);
-  if(chronoHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.14);
-   chronoHalo.position.set(px,.38,pz);
-   chronoHalo.scale.setScalar(28+2.8*pulse);
-   chronoHaloMat.color.setHex(inFever?0xff8c42:hasOverdriveSet?0xf26bff:0x7ee6c4);
-   chronoHaloMat.opacity=inFever?.38:.24;
-  }
-  astralHalo.visible=hasHeroPos&&(stage>=60||hasEvo||inFever);
-  if(astralHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.16);
-   astralHalo.position.set(px,34.2+1.2*pulse,pz);
-   astralHalo.scale.setScalar(5.2+.8*pulse);
-   astralHalo.rotation.z=-tick*.11;
-   astralHaloMat.color.setHex(inFever?0xff7b3d:0xc59aff);
-   astralHaloMat.opacity=inFever?.44:.28;
-  }
-  apexHalo.visible=hasHeroPos&&(stage>=80||hasOverdriveSet||inFever);
-  if(apexHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.17);
-   apexHalo.position.set(px,36.4+1.3*pulse,pz);
-   apexHalo.scale.setScalar(4.8+.8*pulse);
-   apexHalo.rotation.z=tick*.12;
-   apexHaloMat.color.setHex(inFever?0xff7b3d:0xffd875);
-   apexHaloMat.opacity=inFever?.46:.3;
-  }
-  celestialHalo.visible=hasHeroPos&&(stage>=100||!!s.legend||inFever);
-  if(celestialHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.18);
-   celestialHalo.position.set(px,38.6+1.3*pulse,pz);
-   celestialHalo.scale.setScalar(4.4+.7*pulse);
-   celestialHalo.rotation.z=-tick*.13;
-   celestialHaloMat.color.setHex(inFever?0xff7b3d:0x7ef5c9);
-   celestialHaloMat.opacity=inFever?.48:.32;
-  }
-  empyreanHalo.visible=hasHeroPos&&(stage>=120||hasOverdriveSet||inFever);
-  if(empyreanHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.19);
-   empyreanHalo.position.set(px,40.8+1.3*pulse,pz);
-   empyreanHalo.scale.setScalar(4.0+.7*pulse);
-   empyreanHalo.rotation.z=tick*.14;
-   empyreanHaloMat.color.setHex(inFever?0xff7b3d:0xff9c42);
-   empyreanHaloMat.opacity=inFever?.5:.34;
-  }
-  novaHalo.visible=hasHeroPos&&(stage>=140||!!s.legend||inFever);
-  if(novaHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.2);
-   novaHalo.position.set(px,43.0+1.4*pulse,pz);
-   novaHalo.scale.setScalar(3.6+.7*pulse);
-   novaHalo.rotation.z=-tick*.15;
-   novaHaloMat.color.setHex(inFever?0xff7b3d:0xffe484);
-   novaHaloMat.opacity=inFever?.52:.36;
-  }
-  solsticeHalo.visible=hasHeroPos&&(stage>=160||hasOverdriveSet||inFever);
-  if(solsticeHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.21);
-   solsticeHalo.position.set(px,45.2+1.4*pulse,pz);
-   solsticeHalo.scale.setScalar(3.4+.7*pulse);
-   solsticeHalo.rotation.z=tick*.16;
-   solsticeHaloMat.color.setHex(inFever?0xff7b3d:0xf26bff);
-   solsticeHaloMat.opacity=inFever?.54:.38;
-  }
-  eternityHalo.visible=hasHeroPos&&(stage>=180||!!s.legend||inFever);
-  if(eternityHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.22);
-   eternityHalo.position.set(px,47.4+1.4*pulse,pz);
-   eternityHalo.scale.setScalar(3.2+.7*pulse);
-   eternityHalo.rotation.z=-tick*.17;
-   eternityHaloMat.color.setHex(inFever?0xff7b3d:0x79e2ff);
-   eternityHaloMat.opacity=inFever?.56:.4;
-  }
-  infinityHalo.visible=hasHeroPos&&(stage>=195||hasOverdriveSet||inFever);
-  if(infinityHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.23);
-   infinityHalo.position.set(px,49.6+1.4*pulse,pz);
-   infinityHalo.scale.setScalar(3.0+.7*pulse);
-   infinityHalo.rotation.z=tick*.18;
-   infinityHaloMat.color.setHex(inFever?0xff7b3d:0xffd875);
-   infinityHaloMat.opacity=inFever?.58:.42;
-  }
-  radiantHalo.visible=hasHeroPos&&(stage>=200||hasOverdriveSet||inFever);
-  if(radiantHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.24);
-   radiantHalo.position.set(px,51.8+1.5*pulse,pz);
-   radiantHalo.scale.setScalar(2.8+.7*pulse);
-   radiantHalo.rotation.z=-tick*.19;
-   radiantHaloMat.color.setHex(inFever?0xff7b3d:0xfff0a8);
-   radiantHaloMat.opacity=inFever?.6:.44;
-  }
-  primordialHalo.visible=hasHeroPos&&(stage>=210||hasOverdriveSet||inFever);
-  if(primordialHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.25);
-   primordialHalo.position.set(px,54.0+1.5*pulse,pz);
-   primordialHalo.scale.setScalar(2.6+.7*pulse);
-   primordialHalo.rotation.z=tick*.2;
-   primordialHaloMat.color.setHex(inFever?0xff7b3d:0x9e82ff);
-   primordialHaloMat.opacity=inFever?.62:.46;
-  }
-  transcendentHalo.visible=hasHeroPos&&(stage>=220||!!s.legend||inFever);
-  if(transcendentHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.26);
-   transcendentHalo.position.set(px,56.2+1.6*pulse,pz);
-   transcendentHalo.scale.setScalar(2.4+.7*pulse);
-   transcendentHalo.rotation.z=-tick*.21;
-   transcendentHaloMat.color.setHex(inFever?0xff7b3d:0x5ee8ff);
-   transcendentHaloMat.opacity=inFever?.64:.48;
-  }
-  genesisHalo.visible=hasHeroPos&&(stage>=230||hasOverdriveSet||inFever);
-  if(genesisHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.27);
-   genesisHalo.position.set(px,58.4+1.6*pulse,pz);
-   genesisHalo.scale.setScalar(2.2+.7*pulse);
-   genesisHalo.rotation.z=tick*.22;
-   genesisHaloMat.color.setHex(inFever?0xff7b3d:0x7ef5c9);
-   genesisHaloMat.opacity=inFever?.66:.5;
-  }
-  eclipseHalo.visible=hasHeroPos&&(stage>=240||hasOverdriveSet||inFever);
-  if(eclipseHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.28);
-   eclipseHalo.position.set(px,60.6+1.7*pulse,pz);
-   eclipseHalo.scale.setScalar(2.0+.7*pulse);
-   eclipseHalo.rotation.z=-tick*.23;
-   eclipseHaloMat.color.setHex(inFever?0xff7b3d:0xe65c7a);
-   eclipseHaloMat.opacity=inFever?.68:.52;
-  }
-  horizonHalo.visible=hasHeroPos&&(stage>=250||!!s.legend||inFever);
-  if(horizonHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.29);
-   horizonHalo.position.set(px,62.8+1.7*pulse,pz);
-   horizonHalo.scale.setScalar(1.8+.7*pulse);
-   horizonHalo.rotation.z=tick*.24;
-   horizonHaloMat.color.setHex(inFever?0xff7b3d:0xffb85c);
-   horizonHaloMat.opacity=inFever?.7:.54;
-  }
-  vortexHalo.visible=hasHeroPos&&(stage>=260||hasOverdriveSet||inFever);
-  if(vortexHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.3);
-   vortexHalo.position.set(px,65.0+1.8*pulse,pz);
-   vortexHalo.scale.setScalar(1.6+.7*pulse);
-   vortexHalo.rotation.z=-tick*.25;
-   vortexHaloMat.color.setHex(inFever?0xff7b3d:0xc59aff);
-   vortexHaloMat.opacity=inFever?.72:.56;
-  }
-  singularityHalo.visible=hasHeroPos&&(stage>=270||!!s.legend||inFever);
-  if(singularityHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.31);
-   singularityHalo.position.set(px,67.2+1.8*pulse,pz);
-   singularityHalo.scale.setScalar(1.4+.7*pulse);
-   singularityHalo.rotation.z=tick*.26;
-   singularityHaloMat.color.setHex(inFever?0xff7b3d:0xff7b3d);
-   singularityHaloMat.opacity=inFever?.74:.58;
-  }
-  abyssHalo.visible=hasHeroPos&&(stage>=280||hasOverdriveSet||inFever);
-  if(abyssHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.32);
-   abyssHalo.position.set(px,69.4+1.9*pulse,pz);
-   abyssHalo.scale.setScalar(1.2+.7*pulse);
-   abyssHalo.rotation.z=-tick*.27;
-   abyssHaloMat.color.setHex(inFever?0xff7b3d:0x79e2ff);
-   abyssHaloMat.opacity=inFever?.76:.6;
-  }
-  astralFlareHalo.visible=hasHeroPos&&(stage>=290||!!s.legend||inFever);
-  if(astralFlareHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.33);
-   astralFlareHalo.position.set(px,71.6+1.9*pulse,pz);
-   astralFlareHalo.scale.setScalar(1.0+.7*pulse);
-   astralFlareHalo.rotation.z=tick*.28;
-   astralFlareHaloMat.color.setHex(inFever?0xff7b3d:0xf26bff);
-   astralFlareHaloMat.opacity=inFever?.78:.62;
-  }
-  astralPulseHalo.visible=hasHeroPos&&(stage>=300||hasOverdriveSet||inFever);
-  if(astralPulseHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.34);
-   astralPulseHalo.position.set(px,73.8+2.0*pulse,pz);
-   astralPulseHalo.scale.setScalar(0.9+.7*pulse);
-   astralPulseHalo.rotation.z=-tick*.29;
-   astralPulseHaloMat.color.setHex(inFever?0xff7b3d:0x7ef5c9);
-   astralPulseHaloMat.opacity=inFever?.8:.64;
-  }
-  astralNovaHalo.visible=hasHeroPos&&(stage>=310||!!s.legend||inFever);
-  if(astralNovaHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.35);
-   astralNovaHalo.position.set(px,76.0+2.0*pulse,pz);
-   astralNovaHalo.scale.setScalar(0.8+.7*pulse);
-   astralNovaHalo.rotation.z=tick*.3;
-   astralNovaHaloMat.color.setHex(inFever?0xff7b3d:0xffe484);
-   astralNovaHaloMat.opacity=inFever?.82:.66;
-  }
-  astralVortexHalo.visible=hasHeroPos&&(stage>=320||hasOverdriveSet||inFever);
-  if(astralVortexHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.36);
-   astralVortexHalo.position.set(px,78.2+2.1*pulse,pz);
-   astralVortexHalo.scale.setScalar(0.7+.7*pulse);
-   astralVortexHalo.rotation.z=-tick*.31;
-   astralVortexHaloMat.color.setHex(inFever?0xff7b3d:0x5ee8ff);
-   astralVortexHaloMat.opacity=inFever?.84:.68;
-  }
-  astralCrownHalo.visible=hasHeroPos&&(stage>=330||!!s.legend||inFever);
-  if(astralCrownHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.37);
-   astralCrownHalo.position.set(px,80.4+2.1*pulse,pz);
-   astralCrownHalo.scale.setScalar(0.6+.7*pulse);
-   astralCrownHalo.rotation.z=tick*.32;
-   astralCrownHaloMat.color.setHex(inFever?0xff7b3d:0xffd875);
-   astralCrownHaloMat.opacity=inFever?.86:.7;
-  }
-  astralSpireHalo.visible=hasHeroPos&&(stage>=340||hasOverdriveSet||inFever);
-  if(astralSpireHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.38);
-   astralSpireHalo.position.set(px,82.6+2.2*pulse,pz);
-   astralSpireHalo.scale.setScalar(0.55+.7*pulse);
-   astralSpireHalo.rotation.z=-tick*.33;
-   astralSpireHaloMat.color.setHex(inFever?0xff7b3d:0xc59aff);
-   astralSpireHaloMat.opacity=inFever?.88:.72;
-  }
-  astralNexusHalo.visible=hasHeroPos&&(stage>=350||!!s.legend||inFever);
-  if(astralNexusHalo.visible){
-   const pulse=.5+.5*Math.sin(tick*.39);
-   astralNexusHalo.position.set(px,84.8+2.2*pulse,pz);
-   astralNexusHalo.scale.setScalar(0.5+.7*pulse);
-   astralNexusHalo.rotation.z=tick*.34;
-   astralNexusHaloMat.color.setHex(inFever?0xff7b3d:0x7ef5c9);
-   astralNexusHaloMat.opacity=inFever?.9:.74;
-  }
-  vanguardRing.visible=hasHeroPos&&(hasSet||hasEvo||inFever);
-  if(vanguardRing.visible){
-   const pulse=.5+.5*Math.sin(tick*.1);
-   vanguardRing.position.set(px,.30,pz);
-   vanguardRing.scale.setScalar(34+3*pulse);
-   vanguardRingMat.color.setHex(inFever?0xff9c42:hasOverdriveSet?0xf26bff:0x8ce8ff);
-   vanguardRingMat.opacity=inFever?.36:.2;
-  }
+  const activeRuneword=s.idle?.loot?.runewords?.find?.(r=>r.active)?.id??null;
+  const riftId=s.idle?.rift?.id??null;
+  const masteryTier=s.weaponChain?.masteryTier??0;
+  const trophyCount=s.idle?.trophies?.length??0;
+  applyHaloCompositor({hasHeroPos,px,pz,tick,inFever,overdriveLevel,hasSet,hasOverdriveSet,hasLegend:!!s.legend,masteryTier,trophyCount,activeRuneword,riftId});
   const showWings=hasHeroPos&&(inFever||hasOverdriveSet||!!s.legend);
   for(let i=0;i<heroWings.length;i++){
    const w=heroWings[i],side=i===0?-1:1;
@@ -1054,7 +764,8 @@ export function createCombatIdentityMarkers(T,scene){
    wispMat.emissiveIntensity=inFever?1.8:1.1+.35*Math.sin(tick*.14);
    wispHalo.position.set(wx,.38,wz);wispHalo.scale.setScalar(inFever?4.6:3.2);
    wispHaloMat.color.setHex(wColor);
-   const boltPeriod=inFever?36:72,boltPhase=tick%boltPeriod;
+   const feverOverclock=inFever&&!!s.idle?.seals?.upgrades?.includes?.('fever_overclock');
+   const boltPeriod=inFever?(feverOverclock?18:36):72,boltPhase=tick%boltPeriod;
    if(boltPhase<9&&activeEnemies.length){
     let nearest=null,bestD=140;
     for(const a of activeEnemies){const d=Math.hypot(a.position.x-wx,a.position.y-wz);if(d<bestD){bestD=d;nearest=a;}}
@@ -1069,7 +780,8 @@ export function createCombatIdentityMarkers(T,scene){
   const bladeColor=inFever?0xff8c42:s.weaponId==='dualBlades'?0x73e4ff:s.weaponId==='claws'?0xe66bff:0xffcf6b;
   bladeMat.color.setHex(bladeColor);bladeMat.emissive.setHex(bladeColor);
   bladeMat.emissiveIntensity=inFever?1.65:.95;
-  const spinSpeed=inFever?.16:overdriveLevel>=2?.11:.07,rad=inFever?21:18;
+  const flurryT3=s.weaponChain?.style==='Flurry'&&(s.weaponChain?.masteryTier??0)>=3;
+  const spinSpeed=(inFever?.16:overdriveLevel>=2?.11:.07)*(flurryT3?1.35:1),rad=inFever?21:18;
   bladeOrbit.visible=bladeCount>=2;
   if(bladeOrbit.visible){
    bladeOrbit.position.set(px,9.5,pz);bladeOrbit.scale.setScalar(rad);
@@ -1092,28 +804,31 @@ export function createCombatIdentityMarkers(T,scene){
    blade.position.set(px+Math.cos(a)*rad,9.5+1.4*Math.sin(tick*.15+i),pz+Math.sin(a)*rad);
    blade.rotation.set(Math.PI/2,0,-a);
   }
-  // G51 3D Corpse Bursts at recent fatal kill coordinates.
+  // G51 3D Corpse Bursts at recent fatal kill & Volatile Core/Molten Greed/Shockwave blast coordinates.
+  const allBursts=[...effects.kills,...fxBlasts].slice(0,corpseBursts.length);
   for(let i=0;i<corpseBursts.length;i++){
-   const slot=corpseBursts[i],k=effects.kills[i];
+   const slot=corpseBursts[i],k=allBursts[i];
    slot.core.visible=slot.blast.visible=!!k;
    if(!k)continue;
    const u=Math.max(0,Math.min(1,(tick-k.tick)/18)),cHex=burstColors[k.style]??burstColors.normal;
-   const big=k.style==='gilded'||k.style==='ultimate'||k.style==='fever';
+   const big=k.style==='gilded'||k.style==='ultimate'||k.style==='fever'||k.style==='molten'||k.style==='volatile';
    slot.core.position.set(k.x,6+u*(big?14:9),k.z);
    slot.core.scale.setScalar((big?5.5:3.4)*(1-u*.7));slot.core.rotation.set(u*4,u*5,0);
    slot.coreMat.color.setHex(cHex);slot.coreMat.opacity=(1-u)*.9;
    slot.blast.position.set(k.x,.55,k.z);slot.blast.scale.setScalar((big?10:6)+u*(big?34:20));
    slot.ringMat.color.setHex(cHex);slot.ringMat.opacity=(1-u)*(1-u)*.78;
   }
-  // G51 3D Chain Energy Arcs between burst target and nearby active enemies.
+  // G51 3D Chain Energy Arcs (reused for Iron Tempest Runeword & Impact T2 Shockwave arcs).
   const arc=effects.arc;
-  const arcTargets=arc?activeEnemies.filter(a=>a.id!==arc.targetId&&Math.hypot(a.position.x-arc.x,a.position.y-arc.z)<=115).slice(0,chainArcs.length):[];
+  const fxArcs=s.combatEffects?.arcs??[];
+  const telemetryArcs=arc?activeEnemies.filter(a=>a.id!==arc.targetId&&Math.hypot(a.position.x-arc.x,a.position.y-arc.z)<=115).map(t=>({tick:arc.tick,x:arc.x,z:arc.z,tx:t.position.x,tz:t.position.y,style:arc.style})):[];
+  const allArcs=[...fxArcs,...telemetryArcs].slice(0,chainArcs.length);
   for(let i=0;i<chainArcs.length;i++){
-   const slot=chainArcs[i],target=arcTargets[i];
-   if(!arc||!target){slot.mesh.visible=false;continue;}
-   const fade=Math.max(0,1-(tick-arc.tick)/12),cHex=burstColors[arc.style]??burstColors.chain;
+   const slot=chainArcs[i],aData=allArcs[i];
+   if(!aData){slot.mesh.visible=false;continue;}
+   const fade=Math.max(0,1-(tick-aData.tick)/14),cHex=burstColors[aData.style]??burstColors.chain;
    slot.mat.color.setHex(cHex);slot.mat.opacity=.88*fade;
-   placeBeam(slot.mesh,arc.x,10,arc.z,target.position.x,10,target.position.y,arc.style==='ultimate'?1.9:1.25);
+   placeBeam(slot.mesh,aData.x,10,aData.z,aData.tx,10,aData.tz,aData.style==='ultimate'?1.9:aData.style==='tempest'?1.5:1.25);
   }
   const actors=activeEnemies.filter(a=>a.g21Variant||s.bossMechanics?.some(b=>b.actorId===a.id));
   let activeBoss=null,bossActor=null;
