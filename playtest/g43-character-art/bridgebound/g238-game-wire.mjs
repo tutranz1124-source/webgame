@@ -27,6 +27,8 @@ import { buildComboHudModel } from './g211-combo-hud.mjs';
 import { buildPreRunReadiness } from './g237-prerun-check.mjs';
 import { redactDiagnosticBundle } from './g196-diag-redact.mjs';
 
+const ACTIVE_WIRE_BY_DOC = new WeakMap();
+
 export function mountBridgeboundGameWire({
   THREE = null,
   scene = null,
@@ -43,6 +45,11 @@ export function mountBridgeboundGameWire({
   onFixedSimStep = null,
   onWebglRestored = null,
 } = {}) {
+  const doc = mountEl?.ownerDocument || null;
+  if (doc && ACTIVE_WIRE_BY_DOC.has(doc)) {
+    return ACTIVE_WIRE_BY_DOC.get(doc);
+  }
+
   const facade = createBridgeboundG105Facade({
     canvas,
     politeLiveEl,
@@ -62,19 +69,35 @@ export function mountBridgeboundGameWire({
   const tokenCss = buildDesignTokenCss({ paletteMode, locale, touchSizePx: 44 });
   const cssAudit = auditCssSafety(tokenCss);
   let styleEl = null;
-  if (mountEl && typeof mountEl.ownerDocument?.createElement === 'function' && cssAudit.ok) {
-    styleEl = mountEl.ownerDocument.createElement('style');
-    styleEl.setAttribute('data-g185-wire', 'true');
-    styleEl.textContent = tokenCss;
-    mountEl.appendChild(styleEl);
+  let ownsStyleEl = false;
+  if (doc && typeof doc.createElement === 'function' && cssAudit.ok) {
+    styleEl = doc.querySelector?.('style[data-g185-wire="true"]') || null;
+    if (!styleEl) {
+      styleEl = doc.createElement('style');
+      styleEl.setAttribute('data-g185-wire', 'true');
+      styleEl.textContent = tokenCss;
+      mountEl.appendChild(styleEl);
+      ownsStyleEl = true;
+    } else if (styleEl.textContent !== tokenCss) {
+      styleEl.textContent = tokenCss;
+    }
   }
 
   let vignetteEl = null;
-  if (mountEl && typeof mountEl.ownerDocument?.createElement === 'function') {
-    vignetteEl = mountEl.ownerDocument.createElement('div');
-    vignetteEl.setAttribute('data-g209-vignette', 'true');
-    vignetteEl.setAttribute('aria-hidden', 'true');
-    mountEl.appendChild(vignetteEl);
+  let ownsVignetteEl = false;
+  if (doc && typeof doc.createElement === 'function') {
+    vignetteEl = doc.querySelector?.('[data-g209-vignette="true"]') || null;
+    if (!vignetteEl) {
+      vignetteEl = doc.createElement('div');
+      vignetteEl.setAttribute('data-g209-vignette', 'true');
+      vignetteEl.setAttribute('aria-hidden', 'true');
+      mountEl.appendChild(vignetteEl);
+      ownsVignetteEl = true;
+    }
+    if (vignetteEl.style) {
+      vignetteEl.style.display = 'none';
+      vignetteEl.style.pointerEvents = 'none';
+    }
   }
 
   const can3d = Boolean(THREE && scene);
@@ -88,6 +111,7 @@ export function mountBridgeboundGameWire({
   let currentRealm = initialRealm;
   let currentPaletteMode = paletteMode;
   let clockSec = 0;
+  let isDisposed = false;
 
   function setRealm(nextRealm) {
     currentRealm = nextRealm;
@@ -98,6 +122,12 @@ export function mountBridgeboundGameWire({
 
   function setPaletteMode(nextMode) {
     currentPaletteMode = nextMode || 'standard';
+    if (styleEl) {
+      const nextCss = buildDesignTokenCss({ paletteMode: currentPaletteMode, locale, touchSizePx: 44 });
+      if (auditCssSafety(nextCss).ok) {
+        styleEl.textContent = nextCss;
+      }
+    }
   }
 
   function stepFrame(rawDtMs, ctx = {}) {
@@ -140,9 +170,18 @@ export function mountBridgeboundGameWire({
     });
 
     if (vignetteEl && vignetteEl.style) {
-      vignetteEl.style.background = vignetteStyle.background;
-      vignetteEl.style.opacity = String(vignetteStyle.opacity);
-      vignetteEl.style.pointerEvents = vignetteStyle.pointerEvents;
+      if (ctx.lowHpActive || ctx.bossEnraged) {
+        vignetteEl.style.display = 'block';
+        vignetteEl.style.position = 'fixed';
+        vignetteEl.style.inset = '0';
+        vignetteEl.style.zIndex = '1';
+        vignetteEl.style.pointerEvents = 'none';
+        vignetteEl.style.background = vignetteStyle.background;
+        vignetteEl.style.opacity = String(vignetteStyle.opacity);
+      } else {
+        vignetteEl.style.display = 'none';
+        vignetteEl.style.pointerEvents = 'none';
+      }
     }
 
     const affixLine = buildAffixSummaryLine({
@@ -216,7 +255,10 @@ export function mountBridgeboundGameWire({
     };
   }
 
-  return {
+  const api = {
+    get disposed() {
+      return isDisposed;
+    },
     facade,
     domBatch,
     phaseCues,
@@ -230,6 +272,11 @@ export function mountBridgeboundGameWire({
     enqueueBanner: (opts) => bannerQueue.enqueue(opts),
     getRedactedDiagnostics: () => redactDiagnosticBundle(facade.getDiagnostics?.() || null),
     dispose() {
+      if (isDisposed) return;
+      isDisposed = true;
+      if (doc && ACTIVE_WIRE_BY_DOC.get(doc) === api) {
+        ACTIVE_WIRE_BY_DOC.delete(doc);
+      }
       bridgeProps?.dispose?.();
       landmarks?.dispose?.();
       skyDome?.dispose?.();
@@ -238,9 +285,14 @@ export function mountBridgeboundGameWire({
       wardAura?.dispose?.();
       bannerQueue.clear();
       domBatch.clear();
-      if (styleEl && styleEl.parentNode) styleEl.parentNode.removeChild(styleEl);
-      if (vignetteEl && vignetteEl.parentNode) vignetteEl.parentNode.removeChild(vignetteEl);
+      if (ownsStyleEl && styleEl && styleEl.parentNode) styleEl.parentNode.removeChild(styleEl);
+      if (ownsVignetteEl && vignetteEl && vignetteEl.parentNode) vignetteEl.parentNode.removeChild(vignetteEl);
       facade.dispose?.();
     },
   };
+
+  if (doc) {
+    ACTIVE_WIRE_BY_DOC.set(doc, api);
+  }
+  return api;
 }
