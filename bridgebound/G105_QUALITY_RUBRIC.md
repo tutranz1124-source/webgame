@@ -1,10 +1,10 @@
 # Bridgebound G105+ Quality Rubric, Design Standards & Reference Backlog
 
-Every new feature proposed for Bridgebound should generally clear **at least 33/36 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must hold without exception.
+Every new feature proposed for Bridgebound should generally clear **at least 35/38 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must hold without exception.
 
 ---
 
-## 1. Thirty-Six-Gate Quality Rubric
+## 1. Thirty-Eight-Gate Quality Rubric
 
 | # | Gate | Falsifiable Pass Criterion |
 |---|---|---|
@@ -44,12 +44,14 @@ Every new feature proposed for Bridgebound should generally clear **at least 33/
 | 34 | **Static Deploy CSP, Zero-Log Run Analytics & Zero-Byte Zone Rules** | Static hosting baselines define strict zero-network CSP + preview-branch cache isolation; run analytics accumulate compact numerical uptime/efficiency ratios without retaining raw logs; recurring terrain/tempo zone mutators compute deterministically from `(seed, zoneBlock, realm)` with `0 B` checkpoint overhead and crisp rolling counters (`tabular-nums`). |
 | 35 | **Compound Affix Counter-Play & Status Lifecycle Hygiene** | Dual-affix pairs resolve into named compound behaviors with explicit player counter-triggers (cleanse, stagger-break, perfect-dodge, interrupt) and suppression windows; status effects enforce explicit stacking policies (`refresh_max`/`stack_intensity`/`extend_capped`/`independent_instance`), snapshot protection, tag immunity, and bounded per-target caps. |
 | 36 | **Reversible Config Edits, Sightline-Guarded Props, Safe CSS Tokens & Acyclic DAG** | UI configuration changes support canonical-JSON-deduped undo/redo stacks with transactional groups and byte caps; decorative 3D bridge props stay strictly outside playable corridor clearances and scale with quality tiers; generated CSS custom-property sheets pass zero-remote/zero-`@import` CSP checks; module imports form a documented acyclic DAG (depth `<= 2`). |
+| 37 | **Silhouette-Diverse Wave Planning & Batched DOM Writes** | Pre-wave plans allocate G126 credits with archetype diversity and capped dual-affix combos (`<= 2`/wave); DOM updates coalesce per-element `textContent`/`hidden`/attrs/`data-*` into one flush phase to curb layout thrashing. |
+| 38 | **Deterministic Release Notes & Dry-Run Economy Audits** | Release summaries generate deterministically from gate counts, module tallies, schema sizes, and static pre-flight flags; drop curves stay auditable via pure dry-run projections without touching protected `bridgebound-loot.ts`. |
 
 ---
 
 ## 2. Verified Open-Source & Industry References
 
-- **Prior Verified References (G105–G186)** — preserved verbatim alongside G187–G189 dry-run drop-curve modeling, inline SVG sparkline rendering, and static pre-flight auditing:
+- **Prior Verified References (G105–G189)** — preserved verbatim alongside G190–G192 deterministic encounter wave budgeting, per-element DOM write batching, and Markdown release-note formatting:
   - [Andrew Fray — *Game AI Pro 2*, Ch. 18: "Context Steering"](https://www.gameaipro.com/GameAIPro2/GameAIPro2_Chapter18_Context_Steering_Behavior-Driven_Steering_at_the_Macro_Scale.pdf), [Liquipedia Dota 2 — *Random Distribution*](https://liquipedia.net/dota2/Random_Distribution), [lxsmnsyc/PRD](https://github.com/lxsmnsyc/PRD), [Software Mansion — *Paul Kellet Pink Noise*](https://docs.swmansion.com/react-native-audio-api/docs/guides/noise-generation/), [Unity Manual — *Sweep-based CCD*](https://docs.unity.com/en-us/engine/6000.0/manual/physics-section/physics-overview/collision-section/collision-detection/continuous/sweep-based-ccd).
   - [Björn Ottosson — *OKLab*](https://bottosson.github.io/posts/oklab/), [Khronos *HandlingContextLost*](https://wikis.khronos.org/webgl/HandlingContextLost), [W3C WAI-ARIA APG Tabs](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/) & [Dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/), [Daniel Holden — *Spring-It-On*](https://theorangeduck.com/page/spring-roll-call), [MDN Gamepad API](https://developer.mozilla.org/en-US/docs/Games/Techniques/Controls_Gamepad_API), [Utsubo — *100 Three.js Tips*](https://www.utsubo.com/blog/threejs-best-practices-100-tips), [LiveSplit/LiveSplit](https://github.com/LiveSplit/LiveSplit/blob/master/src/LiveSplit.Core/Model/LiveSplitStateHelper.cs), [sx4im/chronos](https://github.com/sx4im/chronos), [mrrasmussendk/UtilityAi](https://github.com/mrrasmussendk/UtilityAi), [Glenn Fiedler — *Fix Your Timestep!*](https://gafferongames.com/post/fix_your_timestep/), [React Text Game — *Save Migrations*](https://reacttextgame.dev/migrations/), [rfrenoy/psquare](https://github.com/rfrenoy/psquare), [Altanis/spatial-hashgrid](https://github.com/Altanis/spatial-hashgrid), [OWASP XSS Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html), [KilledByAPixel/ZzFX](https://github.com/KilledByAPixel/ZzFX), [Okabe-Ito CUD Palette](https://www.labcanvas.com/tools/palettes/okabe-ito).
 
@@ -58,13 +60,12 @@ Every new feature proposed for Bridgebound should generally clear **at least 33/
 ## 3. Delivery Ledger & Next Backlog
 
 ### Shipped on `feat/g105-affixes-stagger` (PR #83)
-- **G105A–E** through **G186** — Full standalone combat, buildcraft, endgame, feel, audio/foley, accessibility, WebGL, diagnostics, and static-safety suite (`44` core `.ts` modules + `42` `.mjs` helpers + `6` docs prior to this batch).
-- **G187** (`bridgebound-drop-curve.ts`) — Dry-run rarity/material/Seal projection & reward-starvation auditor (`0 B`).
-- **G188** (`g188-sparkline-svg.mjs`) — Escaped inline SVG line & signed delta sparkline renderer with Okabe-Ito tokens (`0 B`).
-- **G189** (`g189-preflight-audit.mjs`) — Pure-JS static pre-flight readiness aggregator combining G118, G120, G185, G161, and G147 (`0 B`).
-- **G183** (`G183_MODULE_GRAPH.md`) — Corrected leaf count (`40` core modules) and added G187–G189 entries.
+- **G105A–E** through **G189** — Full standalone combat, buildcraft, endgame, feel, audio/foley, accessibility, WebGL, diagnostics, and static-safety suite (`45` core `.ts` modules + `44` `.mjs` helpers + `6` docs prior to this batch).
+- **G190** (`bridgebound-wave-plan.ts`) — Deterministic pre-wave composer with silhouette diversity & compound affix combo cap (`<= 2`/wave, `0 B`).
+- **G191** (`g191-dom-batch.mjs`) — Frame-budgeted per-element DOM write flusher (`textContent`, `hidden`, attributes, `dataset`).
+- **G192** (`g192-release-notes.mjs`) — Deterministic Markdown release-note & pre-flight summary generator.
 
-### Next High-Standard Brainstorm Queue (G190–G192, Unimplemented)
-1. **G190 — Deterministic Encounter Wave Composition Planner (`bridgebound-wave-plan.ts`)** *(Score: 35/36)*: Pure pre-wave composition builder pairing G126 credit budgets, G105A realm affix pools, and G184 compound combo caps so waves guarantee readable silhouette variety.
-2. **G191 — Frame-Budgeted DOM Batch Flusher (`g191-dom-batch.mjs`)** *(Score: 34.5/36)*: Coalesces `textContent`, `hidden`, and `data-*` writes into a single write phase per frame to prevent layout thrashing across `#g104-top-stack` and drawer views.
-3. **G192 — Release Readiness Summary Generator (`g192-release-notes.mjs`)** *(Score: 34/36)*: Formats a deterministic Markdown changelog of newly added `G*` modules and schema deltas for PR descriptions.
+### Next High-Standard Brainstorm Queue (G193–G195, Unimplemented)
+1. **G193 — Compact Save Envelope Diff Summary (`bridgebound-envelope-diff.mjs`)** *(Score: 36.5/38)*: Formats `compareSaveSnapshots()` (G164) into concise human-readable & ARIA-safe lines before triggering rollback-ring imports.
+2. **G194 — Boss Phase-Transition Cue Coordinator (`g194-phase-cues.mjs`)** *(Score: 36/38)*: Pairs G131 choreography shifts, G148 audio ducking, G142 haptics, and G133 trauma² shake with `reducedMotion` clamping so phase shifts never double-fire.
+3. **G195 — Static Protected-File Diff Guard Spec (`G195_PROTECTED_GUARD.md`)** *(Score: 36/38)*: Final pre-merge checklist verifying zero edits to `bridgebound-loot.ts`, `g30-checkpoint-store.mjs`, `bridgebound-g23.ts`, `src/core/*`, `package*.json`, and test suites.
