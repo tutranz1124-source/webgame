@@ -1,38 +1,38 @@
 # Bridgebound G105+ Quality Rubric, Design Standards & Reference Backlog
 
-Every new feature proposed for Bridgebound should generally clear **at least 49/52 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must hold without exception.
+Every new feature proposed for Bridgebound should generally clear **at least 52/55 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must hold without exception.
 
 ---
 
-## 1. Fifty-Two-Gate Quality Rubric
+## 1. Fifty-Five-Gate Quality Rubric
 
 | # | Gate | Falsifiable Pass Criterion |
 |---|---|---|
-| 1–49 | **Prior G105–G203 Gates** | All prior combat, synergy, shader, telegraph, persistence, GPU/voice, accessibility, CSP/SVG, and merge-hygiene gates remain active as documented in earlier revisions of this rubric. |
-| 50 | **Loadout Cap & Invariant Gate** | Pure validation catches over-cap catalysts/drafts, locked sockets, invalid heat masks, mismatched seals, and legacy overspend before save/apply. |
-| 51 | **Synergy Recap Clarity** | Post-run synergy cards pair Okabe-Ito badges, active combo names, legacy modifiers, and share codes without mutating simulation state. |
-| 52 | **Non-Overlapping Boss Banners** | Boss phase and ground-telegraph banners enforce priority ordering, deduping, and pause-safe `dtMs` cooldown gaps. |
+| 1–52 | **Prior G105–G206 Gates** | All prior combat, synergy, shader, telegraph, persistence, GPU/voice, accessibility, CSP/SVG, and merge-hygiene gates remain active as documented in earlier revisions of this rubric. |
+| 53 | **Soft Boss Enrage & Stagger Pause** | Enrage timers scale smoothly with `rushTier`/`heat`, pause accumulation during poise breaks, and expose `calm`/`warning`/`enraged` states. |
+| 54 | **Preset Readiness & Biome Vignette** | Loadout preset previews surface locked/changed chips clearly; radial vignettes honor OKLab/danger tints, `traumaShake`, and `reducedMotion`. |
+| 55 | **Merge Notes & Zero-Byte Overhead** | Rebase notes explicitly map schema counts and keep transient combat/view layers at `0 B` save overhead. |
 
 ---
 
 ## 2. Verified Open-Source & Industry References
 
-- **Roguelite Synergy & Drafting Design (G204)**: [r/gamedesign — *Roguelike deck-builder synergies*](https://www.reddit.com/r/gamedesign/comments/z5hsqb/so_you_want_to_make_a_roguelike_deckbuilder_part_1/), [r/gamedesign — *Creating synergies*](https://www.reddit.com/r/gamedesign/comments/1j8iy3e/how_do_i_go_about_creating_synergies_in_my/), [Ezra Szanton — *Building Synergy Networks*](https://www.youtube.com/watch?v=JfNeYtH7xI4).
-- **Boss Phase Banners & Telegraphs (G205)**: [Boss Phase Timeline Designer](https://mtw1man2.itch.io/boss-phase-timeline-designer-telegraphs-rage-adds-warnings-tool), [Xae Game Systems — *Modular Boss Telegraph*](https://forums.unrealengine.com/t/xae-game-systems-modular-boss-telegraph-aoe-attack-indicators/2848770).
-- **Save Schema & Invariant Validation (G206)**: [Adam Djellouli — *Save and Load System*](https://adamdjellouli.com/articles/standard_of_iron/save_load_system), [ai-game.dev — *Game Save System*](https://ai-game.dev/blog/game-save-system), [GameDev StackExchange — *Idle Game Data*](https://gamedev.stackexchange.com/questions/167665/manage-massive-items-game-data-in-an-android-idle-game).
-- **Prior Verified References (G105–G203)** — preserved verbatim in branch history.
+- **Boss Enrage & Soft-Lock Prevention**: [Raid Mechanics — *Soft Enrage vs Hard Enrage*](https://wowpedia.fandom.com/wiki/Enrage) & [Game Design StackExchange — *Boss DPS Check Tuning*](https://gamedev.stackexchange.com/questions/88342/how-to-design-boss-enrage-timers).
+- **CSS Radial Vignettes & Accessibility**: [MDN — *`radial-gradient()`*](https://developer.mozilla.org/en-US/docs/Web/CSS/reference/values/gradient/radial-gradient) & [WCAG 2.3.1 Flashing Thresholds](https://www.w3.org/WAI/WCAG21/Understanding/three-flashes-or-below-threshold.html).
+- **Prior Verified References (G105–G206)** — preserved verbatim in branch history.
 
 ---
 
 ## 3. Delivery Ledger & Next Backlog
 
 ### Shipped on `feat/g105-affixes-stagger` (PR #83)
-- **G105A–G203** — 49 core `.ts` modules + 53 `.mjs` helpers + 8 engineering docs.
-- **G206** (`bridgebound-loadout-check.ts`) — Pure validator for catalyst caps/locks, draft caps, heat masks, seal invariants & legacy perks (`0 B`).
-- **G204** (`g204-synergy-summary.mjs`) — Concise post-run synergy highlight card & plain-text export.
-- **G205** (`g205-boss-banners.mjs`) — Priority-sorted, deduplicated boss phase & telegraph banner queue.
+- **G105A–G206** — 50 core `.ts` modules + 55 `.mjs` helpers + 8 engineering docs.
+- **G207** (`bridgebound-boss-phases.ts`) — Pause-safe boss enrage timer & stagger-break pause hook (`0 B`).
+- **G208** (`g208-preset-badges.mjs`) — Okabe-Ito locked/changed preset diff chips (`0 B`).
+- **G209** (`g209-biome-vignette.mjs`) — Radial vignette style builder with trauma & `reducedMotion` gating (`0 B`).
+- **G210** (`G210_MERGE_NOTES.md`) — Pre-rebase schema & adapter checklist.
 
-### Next High-Standard Brainstorm Queue (G207–G209, Unimplemented)
-1. **G207 — Boss Enrage Timer & Telegraph Pace Gauge (`g207-enrage-gauge.mjs`)** *(Score: 51/52)*: Compact pause-safe DPS-check readout paired with G197 pacing advice.
-2. **G208 — Catalyst Slot Preset Diff Badges (`g208-preset-badges.mjs`)** *(Score: 50.5/52)*: Non-color badge chips showing exact unlocked vs. locked swaps before applying G140 presets.
-3. **G209 — Static Merge-Conflict Pre-Check Notes (`G209_MERGE_NOTES.md`)** *(Score: 50/52)*: Final reference for reconciling `bridgebound-telemetry-schema.ts` during rebase onto `feat/content-juice-endgame`.
+### Next High-Standard Brainstorm Queue (G211–G213, Unimplemented)
+1. **G211 — Weapon Mastery Combo Counter HUD (`g211-combo-hud.mjs`)** *(Score: 54.5/55)*: Tabular-nums chain/fever readout with `reducedMotion` fade clamping.
+2. **G212 — Realm Relic Lore Index (`bridgebound-relic-lore.ts`)** *(Score: 54/55)*: Compact worldbuilding entries unlocked alongside G199 relic synergies (`0 B` save overhead).
+3. **G213 — Frame-Time Spike Classifier (`g213-spike-classifier.mjs`)** *(Score: 53.5/55)*: Categorizes pauses, WebGL loss, and shader stalls inside G136 diagnostics.
