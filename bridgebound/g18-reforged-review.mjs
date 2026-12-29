@@ -47,6 +47,7 @@ const sideMenu=reuseWire&&existingWire.sideMenu?existingWire.sideMenu:mountSideM
  onReducedMotionChange(nextReduced){reducedOverride=Boolean(nextReduced);},
  onAudioToggle(){$('sound')?.click?.();},
  onClampDt(){last=null;remainder=0;},
+ onGetDiagnostics(){return gameWire.getRedactedDiagnostics?.()||null;},
 });
 let wireDisposed=false;
 function disposeHostWire(){
@@ -69,6 +70,7 @@ function stepGameWire(dtMs,paused,snap=null){
   bossPoiseRatio:snap?.bossMechanics?.poiseMax?snap.bossMechanics.poise/snap.bossMechanics.poiseMax:0,
   heroPos:snap?.player?.position?{x:snap.player.position.x,y:0,z:snap.player.position.z}:null,
   stage:Number(snap?.expedition?.stage??snap?.idle?.stage??1),
+  comicLine:$('damage-feedback')?.textContent?.trim()||'',
  };
  const wireOut=gameWire.stepFrame(safeDtMs,wireCtx);
  sideMenu.update(wireOut,wireCtx);

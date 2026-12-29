@@ -1,8 +1,9 @@
 // bridgebound/g241-side-menu-hud.mjs
-// G241: Collapsible Side Menu HUD & Minimal Top Strip (GUI Standard v1).
-// Enforces single-owner mounting, keeps only #bb-top-strip over the 3D canvas
-// when collapsed (<=8% desktop / <=12% mobile coverage), defers legacy 4-tab
-// drawer & #g46-combat-log until explicitly opened, preserves all legacy DOM IDs,
+// G241: Collapsible Side Menu HUD & Minimal Top Strip (GUI Standard v1 + Cartoonist GUI v1).
+// Enforces single-owner mounting, dark cartoon-ink styling compatible with Okabe-Ito,
+// keeps only #bb-top-strip (+ secondary legacy drawer trigger) and #bb-comic-bubble
+// over the 3D canvas when collapsed (<=8% desktop / <=12% mobile coverage), defers
+// legacy 4-tab drawer & #g46-combat-log until opened, preserves all legacy DOM IDs,
 // >=44px touch targets, Escape focus restore, reducedMotion, offline catch-up
 // (>15000ms card + dt clamp), multi-tab sync, and full idempotent dispose().
 
@@ -57,6 +58,39 @@ const DEFAULT_PRESETS = Object.freeze({
 });
 
 const HUD_CSS = `
+[data-bb-gui-standard="v1"] {
+  --bb-ink-stroke: #090c10;
+  --bb-panel-bg: #18202c;
+  --bb-card-bg: #1f2a3a;
+  --bb-btn-bg: #263547;
+  --bb-ink: #f7f3e8;
+  --bb-muted: #d2dce6;
+  --bb-accent: #f2c66e;
+  --bb-ward: #7ef5c9;
+  --bb-poise: #ffd166;
+  --bb-danger: #ff5e57;
+  --bb-rift: #8d7bff;
+  --bb-focus: #f0e442;
+}
+[data-bb-gui-standard="v1"][data-bb-palette="cud_okabe_ito"] {
+  --bb-accent: #E69F00;
+  --bb-ward: #009E73;
+  --bb-poise: #F0E442;
+  --bb-danger: #D55E00;
+  --bb-rift: #56B4E9;
+  --bb-focus: #F0E442;
+}
+[data-bb-gui-standard="v1"][data-bb-palette="high_contrast"] {
+  --bb-panel-bg: #0f141c;
+  --bb-card-bg: #161e29;
+  --bb-btn-bg: #1f2a38;
+  --bb-accent: #ffef40;
+  --bb-ward: #00ffaa;
+  --bb-poise: #ffffff;
+  --bb-danger: #ff3b00;
+  --bb-rift: #66b3ff;
+  --bb-focus: #ffffff;
+}
 #bridgebound-playtest-root {
   position: relative;
   width: 100vw;
@@ -81,7 +115,7 @@ const HUD_CSS = `
   white-space: nowrap;
   border: 0;
 }
-.bb-top-strip, .bb-top-strip *, .bb-side-menu, .bb-side-menu *, .bb-offline-card, .bb-offline-card * {
+.bb-top-strip, .bb-top-strip *, .bb-side-menu, .bb-side-menu *, .bb-offline-card, .bb-offline-card *, .bb-comic-bubble, .bb-comic-bubble * {
   box-sizing: border-box;
 }
 .bb-top-strip {
@@ -92,18 +126,18 @@ const HUD_CSS = `
   display: inline-flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: max-content;
-  max-width: min(520px, calc(100vw - 16px));
-  max-height: 54px;
-  padding: 4px 8px;
+  max-width: min(560px, calc(100vw - 16px));
+  max-height: 55px;
+  padding: 3px 6px;
   overflow: hidden;
-  border-radius: 10px;
-  border: 1px solid #53636e;
-  background: rgba(16, 23, 30, 0.92);
-  color: #f5f2e9;
-  font: 600 12px/1.25 system-ui, -apple-system, sans-serif;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  border-radius: 16px;
+  border: 2.5px solid var(--bb-ink-stroke);
+  background: var(--bb-panel-bg);
+  color: var(--bb-ink);
+  font: 700 12px/1.2 system-ui, -apple-system, sans-serif;
+  box-shadow: 3px 3px 0 var(--bb-ink-stroke), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 .bb-top-meta {
   display: inline-flex;
@@ -121,29 +155,82 @@ const HUD_CSS = `
   min-height: 44px;
   min-width: 44px;
   padding: 8px 12px;
-  border-radius: 8px;
-  border: 1px solid #6b7d8b;
-  background: #202c37;
-  color: #f5f2e9;
-  font: 600 13px/1.2 system-ui, -apple-system, sans-serif;
+  border-radius: 14px;
+  border: 2.5px solid var(--bb-ink-stroke);
+  background: var(--bb-btn-bg);
+  color: var(--bb-ink);
+  font: 700 13px/1.2 system-ui, -apple-system, sans-serif;
+  box-shadow: 3px 3px 0 var(--bb-ink-stroke), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   cursor: pointer;
+}
+.bb-touch-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--bb-ink-stroke);
 }
 .bb-top-strip .bb-touch-btn {
   flex: 0 0 auto;
   padding: 6px 10px;
   white-space: nowrap;
 }
+.bb-drawer-btn {
+  background: var(--bb-card-bg);
+  color: var(--bb-accent);
+}
+.bb-drawer-btn[aria-expanded="true"] {
+  border-color: var(--bb-accent);
+}
 .bb-touch-btn:focus-visible, .bb-side-menu select:focus-visible, .bb-side-menu summary:focus-visible {
-  outline: 2px solid #f0e442;
+  outline: 2.5px solid var(--bb-focus);
   outline-offset: 2px;
 }
 .bb-top-status {
-  color: #e7bd7c;
+  color: var(--bb-accent);
   letter-spacing: 0.02em;
 }
 .bb-top-cue {
-  color: #7ef5c9;
+  color: var(--bb-ward);
   font-variant-numeric: tabular-nums;
+}
+.bb-comic-bubble {
+  position: fixed;
+  bottom: 8px;
+  left: 8px;
+  z-index: 19;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 16px));
+  max-height: 30px;
+  padding: 4px 10px;
+  border: 2.5px solid var(--bb-ink-stroke);
+  border-radius: 16px;
+  background: var(--bb-panel-bg);
+  color: var(--bb-ink);
+  font: 700 12px/1.2 system-ui, -apple-system, sans-serif;
+  box-shadow: 3px 3px 0 var(--bb-ink-stroke);
+}
+.bb-comic-bubble::after {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  left: 16px;
+  width: 8px;
+  height: 8px;
+  background: var(--bb-panel-bg);
+  border-right: 2.5px solid var(--bb-ink-stroke);
+  border-bottom: 2.5px solid var(--bb-ink-stroke);
+  transform: rotate(45deg);
+}
+.bb-comic-icon {
+  flex: 0 0 auto;
+}
+.bb-comic-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 .bb-side-menu {
   position: fixed;
@@ -154,11 +241,12 @@ const HUD_CSS = `
   width: min(360px, 92vw);
   overflow-y: auto;
   padding: 14px;
-  background: rgba(14, 20, 27, 0.97);
-  border-right: 1px solid #53636e;
-  color: #f5f2e9;
+  background: var(--bb-panel-bg);
+  border-right: 3px solid var(--bb-ink-stroke);
+  border-radius: 0 18px 18px 0;
+  color: var(--bb-ink);
   font: 13px/1.45 system-ui, -apple-system, sans-serif;
-  box-shadow: 8px 0 30px rgba(0, 0, 0, 0.65);
+  box-shadow: 4px 0 0 var(--bb-ink-stroke);
   display: grid;
   gap: 10px;
   align-content: start;
@@ -171,19 +259,20 @@ const HUD_CSS = `
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  border-bottom: 1px solid #3c4b57;
+  border-bottom: 2.5px solid var(--bb-ink-stroke);
   padding-bottom: 8px;
 }
 .bb-side-header h2 {
   margin: 0;
   font-size: 16px;
-  color: #e7bd7c;
+  color: var(--bb-accent);
 }
 .bb-sec-card {
-  border: 1px solid #3c4b57;
-  border-radius: 9px;
+  border: 2.5px solid var(--bb-ink-stroke);
+  border-radius: 16px;
   padding: 10px;
-  background: #17212b;
+  background: var(--bb-card-bg);
+  box-shadow: 3px 3px 0 var(--bb-ink-stroke), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   display: grid;
   gap: 6px;
 }
@@ -192,11 +281,11 @@ const HUD_CSS = `
   font-size: 13px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: #e7bd7c;
+  color: var(--bb-accent);
 }
 .bb-sec-row {
   margin: 0;
-  color: #d8e2ea;
+  color: var(--bb-muted);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
@@ -207,17 +296,17 @@ const HUD_CSS = `
 }
 .bb-offline-card {
   position: fixed;
-  bottom: 14px;
-  left: 14px;
+  bottom: 48px;
+  left: 8px;
   z-index: 25;
-  width: min(340px, calc(100vw - 28px));
+  width: min(340px, calc(100vw - 16px));
   padding: 12px;
-  border-radius: 10px;
-  border: 1px solid #e7bd7c;
-  background: rgba(18, 26, 34, 0.96);
-  color: #f5f2e9;
+  border-radius: 16px;
+  border: 3px solid var(--bb-ink-stroke);
+  background: var(--bb-panel-bg);
+  color: var(--bb-ink);
   font: 12px/1.4 system-ui, -apple-system, sans-serif;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  box-shadow: 3px 3px 0 var(--bb-ink-stroke), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   display: grid;
   gap: 8px;
 }
@@ -227,9 +316,9 @@ const HUD_CSS = `
 @media (max-width: 640px) {
   .bb-top-strip {
     max-width: calc(100vw - 16px);
-    max-height: 54px;
-    gap: 6px;
-    padding: 4px 6px;
+    max-height: 55px;
+    gap: 5px;
+    padding: 3px 5px;
     font-size: 11px;
   }
   .bb-top-meta {
@@ -237,14 +326,30 @@ const HUD_CSS = `
     gap: 1px;
     line-height: 1.15;
   }
+  .bb-drawer-label {
+    display: none;
+  }
+  .bb-comic-bubble {
+    max-width: min(260px, calc(100vw - 16px));
+    max-height: 27px;
+    padding: 3px 8px;
+    font-size: 11px;
+  }
 }
 @media (max-height: 450px) {
   .bb-top-strip {
-    max-width: min(440px, calc(100vw - 16px));
+    max-width: min(390px, calc(100vw - 16px));
+  }
+  .bb-comic-bubble {
+    max-width: min(220px, calc(100vw - 16px));
+    max-height: 27px;
+    padding: 3px 8px;
+    font-size: 11px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bb-top-strip, .bb-side-menu, .bb-offline-card, .bb-touch-btn {
+  .bb-top-strip, .bb-side-menu, .bb-offline-card, .bb-comic-bubble, .bb-touch-btn, .bb-touch-btn:active {
+    transform: none !important;
     transition: none !important;
     animation: none !important;
   }
@@ -252,7 +357,10 @@ const HUD_CSS = `
 [data-bb-reduced-motion="true"] .bb-top-strip,
 [data-bb-reduced-motion="true"] .bb-side-menu,
 [data-bb-reduced-motion="true"] .bb-offline-card,
-[data-bb-reduced-motion="true"] .bb-touch-btn {
+[data-bb-reduced-motion="true"] .bb-comic-bubble,
+[data-bb-reduced-motion="true"] .bb-touch-btn,
+[data-bb-reduced-motion="true"] .bb-touch-btn:active {
+  transform: none !important;
   transition: none !important;
   animation: none !important;
 }
@@ -297,13 +405,17 @@ const HUD_CSS = `
   display: block !important;
   pointer-events: auto !important;
   position: fixed !important;
-  top: 64px !important;
+  top: 66px !important;
   bottom: 12px !important;
   right: 12px !important;
   left: auto !important;
   transform: none !important;
   width: min(420px, calc(100vw - 24px)) !important;
-  max-height: calc(100dvh - 76px) !important;
+  max-height: calc(100dvh - 78px) !important;
+  border: 3px solid var(--bb-ink-stroke) !important;
+  border-radius: 16px !important;
+  background: var(--bb-panel-bg) !important;
+  box-shadow: 3px 3px 0 var(--bb-ink-stroke) !important;
   z-index: 35 !important;
   visibility: visible !important;
 }
@@ -342,6 +454,7 @@ export function mountSideMenuHud({
   onAudioToggle = null,
   onClampDt = null,
   onPresetSwap = null,
+  onGetDiagnostics = null,
 } = {}) {
   const doc = mountEl?.ownerDocument || (typeof document !== 'undefined' ? document : null);
   if (!doc || !mountEl) {
@@ -372,7 +485,7 @@ export function mountSideMenuHud({
   }
 
   // Deduplicate any stale HUD elements left behind by an earlier unguarded mount
-  for (const staleSel of ['#bb-top-strip', '#bb-side-menu', '#bb-offline-card']) {
+  for (const staleSel of ['#bb-top-strip', '#bb-side-menu', '#bb-offline-card', '#bb-comic-bubble']) {
     const stale = doc.querySelectorAll?.(staleSel) || [];
     for (const node of stale) node?.remove?.();
   }
@@ -390,6 +503,8 @@ export function mountSideMenuHud({
   let offlineMatsTotal = 0;
   let lastOfflineSummary = 'No offline away time recorded yet.';
   let lastTabSyncStatus = 'Single-tab active';
+  let lastComicIcon = '💬';
+  let lastComicText = 'Bridge ready — advance at will.';
   let lastActiveAtMs = Date.now();
   let disposed = false;
 
@@ -408,9 +523,10 @@ export function mountSideMenuHud({
     // Ignore storage read errors
   }
 
-  // Apply GUI Standard v1 default-collapsed dataset state
+  // Apply GUI Standard v1 + Cartoonist GUI v1 default-collapsed dataset state
   if (mountEl.dataset) {
     mountEl.dataset.bbGuiStandard = 'v1';
+    mountEl.dataset.bbGuiTheme = 'cartoonink';
     mountEl.dataset.bbMenuOpen = 'false';
     mountEl.dataset.bbLegacyDrawerOpen = 'false';
     mountEl.dataset.bbCombatLogOpen = 'false';
@@ -477,9 +593,28 @@ export function mountSideMenuHud({
   topCueEl.className = 'bb-top-cue';
   topCueEl.textContent = '⛨ WARD 0% · ◎ POISE 0%';
 
+  const drawerBtn = doc.createElement('button');
+  drawerBtn.id = 'bb-drawer-toggle';
+  drawerBtn.type = 'button';
+  drawerBtn.className = 'bb-touch-btn bb-drawer-btn';
+  drawerBtn.setAttribute('aria-expanded', 'false');
+  drawerBtn.setAttribute('aria-controls', 'management-panel');
+  drawerBtn.setAttribute('aria-label', 'Open legacy 4-tab drawer (Summary, Gear, Salvage, Growth)');
+  drawerBtn.title = 'Open 4-tab drawer';
+  drawerBtn.hidden = !managementPanel;
+  const drawerIcon = doc.createElement('span');
+  drawerIcon.setAttribute('aria-hidden', 'true');
+  drawerIcon.textContent = '◈';
+  const drawerLabel = doc.createElement('span');
+  drawerLabel.className = 'bb-drawer-label';
+  drawerLabel.textContent = ' Gear';
+  drawerBtn.append(drawerIcon, drawerLabel);
+
   topMeta.append(topStatusEl, topCueEl);
-  topStrip.append(toggleBtn, topMeta);
+  topStrip.append(toggleBtn, topMeta, drawerBtn);
   mountEl.appendChild(topStrip);
+
+  let lastDrawerTrigger = toggleBtn;
 
   // 2. Collapsible Side Menu (default collapsed)
   const sideMenu = doc.createElement('aside');
@@ -691,7 +826,17 @@ export function mountSideMenuHud({
   keybindList.hidden = true;
   keybindList.textContent = 'WASD/Arrows: Move · Q: Dash · E: Brace · R: Weapon Art · F: Ultimate · Esc: Menu';
 
-  a11ySec.append(a11yH, paletteSelect, a11yActions, keybindList);
+  const diagDetails = doc.createElement('details');
+  diagDetails.id = 'bb-diag-details';
+  const diagSummary = doc.createElement('summary');
+  diagSummary.textContent = '◎ Diagnostics';
+  const secDiag = doc.createElement('p');
+  secDiag.id = 'bb-sec-diag';
+  secDiag.className = 'bb-sec-row';
+  secDiag.textContent = 'Diagnostics load when opened.';
+  diagDetails.append(diagSummary, secDiag);
+
+  a11ySec.append(a11yH, paletteSelect, a11yActions, keybindList, diagDetails);
 
   sideMenu.append(combatSec, loadoutSec, rewardsSec, offlineSec, a11ySec);
   mountEl.appendChild(sideMenu);
@@ -714,6 +859,25 @@ export function mountSideMenuHud({
   offlineCard.append(offlineCardText, offlineDismissBtn);
   mountEl.appendChild(offlineCard);
 
+  // 4. Single Short Comic Speech-Bubble Callout in Bottom Corner (3.B)
+  const comicBubble = doc.createElement('div');
+  comicBubble.id = 'bb-comic-bubble';
+  comicBubble.className = 'bb-comic-bubble';
+  comicBubble.setAttribute('role', 'status');
+  comicBubble.setAttribute('aria-live', 'polite');
+  comicBubble.setAttribute('aria-atomic', 'true');
+  const comicIconEl = doc.createElement('span');
+  comicIconEl.id = 'bb-comic-icon';
+  comicIconEl.className = 'bb-comic-icon';
+  comicIconEl.setAttribute('aria-hidden', 'true');
+  comicIconEl.textContent = lastComicIcon;
+  const comicTextEl = doc.createElement('span');
+  comicTextEl.id = 'bb-comic-text';
+  comicTextEl.className = 'bb-comic-text';
+  comicTextEl.textContent = lastComicText;
+  comicBubble.append(comicIconEl, comicTextEl);
+  mountEl.appendChild(comicBubble);
+
   function syncPauseBtnLabel() {
     if (legacyPauseBtn && legacyPauseBtn.disabled && legacyStartBtn) {
       pauseBtn.setAttribute('aria-pressed', 'false');
@@ -734,9 +898,10 @@ export function mountSideMenuHud({
     focusTrap.close();
   }
 
-  function setLegacyDrawerOpen(next, { showCombatLog = false, restoreFocus = true } = {}) {
+  function setLegacyDrawerOpen(next, { showCombatLog = false, restoreFocus = true, triggerEl = null } = {}) {
     const wantOpen = Boolean(next);
     if (wantOpen) {
+      if (triggerEl) lastDrawerTrigger = triggerEl;
       if (menuOpen) closeMenu();
       if (setupEl && setupEl.open) setupEl.open = false;
     }
@@ -755,12 +920,14 @@ export function mountSideMenuHud({
     } finally {
       syncingDrawerAttr = false;
     }
+    drawerBtn.setAttribute('aria-expanded', String(legacyDrawerOpen));
     openLegacyDrawerBtn.setAttribute('aria-expanded', String(legacyDrawerOpen));
     openCombatLogBtn.setAttribute('aria-expanded', String(combatLogOpen));
     if (legacyDrawerOpen) {
       (managementClose || managementPanel)?.focus?.();
     } else if (restoreFocus) {
-      toggleBtn.focus?.();
+      const target = lastDrawerTrigger && !lastDrawerTrigger.hidden ? lastDrawerTrigger : toggleBtn;
+      target?.focus?.();
     }
   }
 
@@ -830,15 +997,41 @@ export function mountSideMenuHud({
   renderPresetComparison();
 
   const onToggleClick = () => (menuOpen ? closeMenu() : openMenu());
+  const onDrawerToggleClick = () => {
+    setLegacyDrawerOpen(!legacyDrawerOpen, {
+      showCombatLog: false,
+      restoreFocus: true,
+      triggerEl: drawerBtn,
+    });
+  };
   const onCloseClick = () => closeMenu();
   const onOfflineDismiss = () => {
     offlineCard.hidden = true;
+  };
+  const renderDiagnostics = () => {
+    const diag = typeof onGetDiagnostics === 'function' ? onGetDiagnostics() : null;
+    if (!diag || typeof diag !== 'object') {
+      secDiag.textContent = `Theme: cartoonink · Palette: ${paletteMode} · Menu: ${menuOpen ? 'open' : 'closed'} · Drawer: ${legacyDrawerOpen ? 'open' : 'closed'}`;
+      return;
+    }
+    const keys = Object.keys(diag).slice(0, 6);
+    const summary = keys
+      .map((k) => {
+        const v = diag[k];
+        if (v && typeof v === 'object') return `${k}:ok`;
+        return `${k}:${String(v).slice(0, 20)}`;
+      })
+      .join(' · ');
+    secDiag.textContent = summary || 'Diagnostics ready.';
+  };
+  const onDiagToggle = () => {
+    if (diagDetails.open) renderDiagnostics();
   };
   const onOpenCombatLogClick = () => {
     const legacyLog = doc.getElementById('g46-combat-log');
     if (legacyLog) {
       closeMenu();
-      setLegacyDrawerOpen(true, { showCombatLog: true, restoreFocus: false });
+      setLegacyDrawerOpen(true, { showCombatLog: true, restoreFocus: false, triggerEl: toggleBtn });
       const summaryTab = doc.querySelector?.('#g103-drawer-tabs [data-tab="summary"]');
       summaryTab?.click?.();
       return;
@@ -848,7 +1041,7 @@ export function mountSideMenuHud({
   };
   const onOpenLegacyDrawerClick = () => {
     closeMenu();
-    setLegacyDrawerOpen(true, { showCombatLog: false, restoreFocus: false });
+    setLegacyDrawerOpen(true, { showCombatLog: false, restoreFocus: false, triggerEl: toggleBtn });
   };
   const onOpenSetupClick = () => {
     closeMenu();
@@ -967,6 +1160,7 @@ export function mountSideMenuHud({
   }
 
   toggleBtn.addEventListener('click', onToggleClick);
+  drawerBtn.addEventListener('click', onDrawerToggleClick);
   closeBtn.addEventListener('click', onCloseClick);
   offlineDismissBtn.addEventListener('click', onOfflineDismiss);
   openCombatLogBtn.addEventListener('click', onOpenCombatLogClick);
@@ -977,6 +1171,7 @@ export function mountSideMenuHud({
   reducedBtn.addEventListener('click', onReducedClick);
   audioBtn.addEventListener('click', onAudioClick);
   keybindBtn.addEventListener('click', onKeybindClick);
+  diagDetails.addEventListener('toggle', onDiagToggle);
   presetASelect.addEventListener('change', onPresetSelectChange);
   presetBSelect.addEventListener('change', onPresetSelectChange);
   presetSwapBtn.addEventListener('click', onPresetSwapClick);
@@ -984,6 +1179,24 @@ export function mountSideMenuHud({
   doc.addEventListener('visibilitychange', onVisibilityChange);
   managementClose?.addEventListener?.('click', onManagementCloseClick);
   setupEl?.addEventListener?.('toggle', onSetupToggle);
+
+  function resolveComicCallout(wireOut, ctx, realmLabel, stageNum) {
+    const trimLine = (val) => String(val ?? '').replace(/\s+/g, ' ').trim().slice(0, 72);
+    const banner = trimLine(wireOut?.activeBanner?.text);
+    if (banner) return { icon: '⚔', text: banner };
+    const ctxLine = trimLine(ctx.comicLine);
+    if (ctxLine) return { icon: '⚔', text: ctxLine };
+    const latestLog = trimLine(doc.getElementById('g46-combat-log-list')?.firstElementChild?.textContent);
+    if (latestLog) return { icon: '⚔', text: latestLog };
+    const dmgFeedback = trimLine(doc.getElementById('damage-feedback')?.textContent);
+    if (dmgFeedback) return { icon: '⚔', text: dmgFeedback };
+    if (ctx.bossStaggered) return { icon: '◎', text: 'Boss staggered — press the attack!' };
+    if (ctx.lowHpActive) return { icon: '⛨', text: 'Low HP — ward or brace!' };
+    const affixText = trimLine(wireOut?.affixLine?.text);
+    if (affixText && affixText !== 'No active affixes') return { icon: '◆', text: affixText };
+    if (paused) return { icon: '⏸', text: 'Run paused — progress held safely.' };
+    return { icon: '💬', text: trimLine(`${realmLabel} Stage ${stageNum} — bridge clear.`) };
+  }
 
   function getOverlayCoverageMetrics() {
     const win = doc.defaultView || (typeof window !== 'undefined' ? window : null);
@@ -995,7 +1208,7 @@ export function mountSideMenuHud({
       const r = el.getBoundingClientRect();
       return Math.max(0, r.width) * Math.max(0, r.height);
     };
-    let overlayArea = rectArea(topStrip);
+    let overlayArea = rectArea(topStrip) + rectArea(comicBubble);
     if (!sideMenu.hidden) overlayArea += rectArea(sideMenu);
     if (!offlineCard.hidden) overlayArea += rectArea(offlineCard);
     if (legacyDrawerOpen && managementPanel) overlayArea += rectArea(managementPanel);
@@ -1028,6 +1241,17 @@ export function mountSideMenuHud({
     topCueEl.textContent = `⛨ WARD ${wardPct}% · ◎ POISE ${poisePct}%`;
     topCueEl.style.color = pal.ward;
 
+    // Single short comic speech bubble in bottom corner (3.B)
+    const callout = resolveComicCallout(wireOut, ctx, realmLabel, stageNum);
+    if (callout.icon !== lastComicIcon) {
+      lastComicIcon = callout.icon;
+      comicIconEl.textContent = callout.icon;
+    }
+    if (callout.text !== lastComicText) {
+      lastComicText = callout.text;
+      comicTextEl.textContent = callout.text;
+    }
+
     // Combat section
     secStagger.textContent = wireOut.staggerPill?.label || `◎ POISE ${poisePct}%`;
     secCombo.textContent = wireOut.comboHud?.headline || '● CHAIN 0/4';
@@ -1055,6 +1279,8 @@ export function mountSideMenuHud({
     secContracts.textContent = ctx.contractLabel
       ? `◆ Contract: ${ctx.contractLabel}`
       : '◆ Contract: Open Expedition';
+
+    if (diagDetails.open) renderDiagnostics();
   }
 
   function dispose() {
@@ -1066,6 +1292,7 @@ export function mountSideMenuHud({
     drawerObserver?.disconnect?.();
     drawerObserver = null;
     toggleBtn.removeEventListener('click', onToggleClick);
+    drawerBtn.removeEventListener('click', onDrawerToggleClick);
     closeBtn.removeEventListener('click', onCloseClick);
     offlineDismissBtn.removeEventListener('click', onOfflineDismiss);
     openCombatLogBtn.removeEventListener('click', onOpenCombatLogClick);
@@ -1076,6 +1303,7 @@ export function mountSideMenuHud({
     reducedBtn.removeEventListener('click', onReducedClick);
     audioBtn.removeEventListener('click', onAudioClick);
     keybindBtn.removeEventListener('click', onKeybindClick);
+    diagDetails.removeEventListener('toggle', onDiagToggle);
     presetASelect.removeEventListener('change', onPresetSelectChange);
     presetBSelect.removeEventListener('change', onPresetSelectChange);
     presetSwapBtn.removeEventListener('click', onPresetSwapClick);
@@ -1085,6 +1313,7 @@ export function mountSideMenuHud({
     setupEl?.removeEventListener?.('toggle', onSetupToggle);
     if (mountEl.dataset) {
       delete mountEl.dataset.bbGuiStandard;
+      delete mountEl.dataset.bbGuiTheme;
       delete mountEl.dataset.bbMenuOpen;
       delete mountEl.dataset.bbLegacyDrawerOpen;
       delete mountEl.dataset.bbCombatLogOpen;
@@ -1096,6 +1325,7 @@ export function mountSideMenuHud({
     topStrip.remove();
     sideMenu.remove();
     offlineCard.remove();
+    comicBubble.remove();
     if (ownsStyleEl) styleEl?.remove();
   }
 

@@ -33,7 +33,7 @@ if (!alreadyMounted) {
 
   function readLiveHostTelemetry() {
     if (typeof document === 'undefined') {
-      return { stage: 1, lowHpActive: false, bossPoiseRatio: 0 };
+      return { stage: 1, lowHpActive: false, bossPoiseRatio: 0, comicLine: '' };
     }
     const stageEl = document.getElementById('quick-stage');
     const stageMatch = stageEl?.textContent ? /(\d+)/.exec(stageEl.textContent) : null;
@@ -49,7 +49,11 @@ if (!alreadyMounted) {
     const poiseVal = Number(poiseEl?.value) || 0;
     const bossPoiseRatio = poiseMax > 0 ? Math.min(1, Math.max(0, poiseVal / poiseMax)) : 0;
 
-    return { stage, lowHpActive, bossPoiseRatio };
+    const latestLog = document.getElementById('g46-combat-log-list')?.firstElementChild?.textContent;
+    const dmgFeedback = document.getElementById('damage-feedback')?.textContent;
+    const comicLine = String(latestLog || dmgFeedback || '').trim();
+
+    return { stage, lowHpActive, bossPoiseRatio, comicLine };
   }
 
   const wire = mountBridgeboundGameWire({
@@ -85,6 +89,9 @@ if (!alreadyMounted) {
         activeCatalysts = preset.snapshot.catalystIds;
       }
     },
+    onGetDiagnostics() {
+      return wire.getRedactedDiagnostics?.() || null;
+    },
   });
 
   function isHostPaused() {
@@ -111,6 +118,7 @@ if (!alreadyMounted) {
       stage: live.stage,
       lowHpActive: live.lowHpActive,
       bossPoiseRatio: live.bossPoiseRatio,
+      comicLine: live.comicLine,
     };
     if (paused) {
       lastPerfMs = null;

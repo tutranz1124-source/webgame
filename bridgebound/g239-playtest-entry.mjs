@@ -69,6 +69,9 @@ if (!alreadyMounted) {
         activeCatalysts = preset.snapshot.catalystIds;
       }
     },
+    onGetDiagnostics() {
+      return wire.getRedactedDiagnostics?.() || null;
+    },
   });
 
   function tick(nowMs) {
