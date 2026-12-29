@@ -1,10 +1,10 @@
 # Bridgebound G105+ Quality Rubric, Design Standards & Reference Backlog
 
-Every new feature proposed for Bridgebound should generally clear **at least 38/41 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must hold without exception.
+Every new feature proposed for Bridgebound should generally clear **at least 40/43 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must hold without exception.
 
 ---
 
-## 1. Forty-One-Gate Quality Rubric
+## 1. Forty-Three-Gate Quality Rubric
 
 | # | Gate | Falsifiable Pass Criterion |
 |---|---|---|
@@ -49,12 +49,14 @@ Every new feature proposed for Bridgebound should generally clear **at least 38/
 | 39 | **Import Diff Previews & Deduped Phase-Cue Fanout** | Save import previews summarize downgrades/upgrades/ARIA strings before rollback-ring overwrites; boss phase and break cues deduplicate rapid repeats and coordinate audio ducking, haptics, and feel triggers in one pass. |
 | 40 | **Protected-File Merge Governance** | Every release doc and playbook maintains an explicit zero-diff ledger for protected files, schema counts, and zero-test static verification. |
 | 41 | **Safe Rebase Handoff Continuity** | Additive modules remain cleanly cherry-pickable/rebasable onto `feat/content-juice-endgame` without altering base gameplay contracts. |
+| 42 | **Diagnostic Redaction & Pacing Guidance** | Public diagnostic exports scrub local paths and raw tags while keeping numeric health counters intact; boss advisors pair EHP, TTK/TTD, and affix combos into 1-line survival notes. |
+| 43 | **Documented Rebase Conflict Hygiene** | Rebase notes explicitly map whitelist merges, optional checkpoint fields, and adapter boundaries before integration. |
 
 ---
 
 ## 2. Verified Open-Source & Industry References
 
-- **Prior Verified References (G105–G192)** — preserved verbatim alongside G193–G195 preview-diff formatting, deduplicated phase-cue fanout, and protected-file merge governance:
+- **Prior Verified References (G105–G195)** — preserved verbatim alongside G196–G198 path-scrubbing redaction, read-only survival pacing guidance, and rebase conflict notes:
   - [Andrew Fray — *Game AI Pro 2*, Ch. 18: "Context Steering"](https://www.gameaipro.com/GameAIPro2/GameAIPro2_Chapter18_Context_Steering_Behavior-Driven_Steering_at_the_Macro_Scale.pdf), [Liquipedia Dota 2 — *Random Distribution*](https://liquipedia.net/dota2/Random_Distribution), [lxsmnsyc/PRD](https://github.com/lxsmnsyc/PRD), [Software Mansion — *Paul Kellet Pink Noise*](https://docs.swmansion.com/react-native-audio-api/docs/guides/noise-generation/), [Unity Manual — *Sweep-based CCD*](https://docs.unity.com/en-us/engine/6000.0/manual/physics-section/physics-overview/collision-section/collision-detection/continuous/sweep-based-ccd).
   - [Björn Ottosson — *OKLab*](https://bottosson.github.io/posts/oklab/), [Khronos *HandlingContextLost*](https://wikis.khronos.org/webgl/HandlingContextLost), [W3C WAI-ARIA APG Tabs](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/) & [Dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/), [Daniel Holden — *Spring-It-On*](https://theorangeduck.com/page/spring-roll-call), [MDN Gamepad API](https://developer.mozilla.org/en-US/docs/Games/Techniques/Controls_Gamepad_API), [Utsubo — *100 Three.js Tips*](https://www.utsubo.com/blog/threejs-best-practices-100-tips), [LiveSplit/LiveSplit](https://github.com/LiveSplit/LiveSplit/blob/master/src/LiveSplit.Core/Model/LiveSplitStateHelper.cs), [sx4im/chronos](https://github.com/sx4im/chronos), [mrrasmussendk/UtilityAi](https://github.com/mrrasmussendk/UtilityAi), [Glenn Fiedler — *Fix Your Timestep!*](https://gafferongames.com/post/fix_your_timestep/), [React Text Game — *Save Migrations*](https://reacttextgame.dev/migrations/), [rfrenoy/psquare](https://github.com/rfrenoy/psquare), [Altanis/spatial-hashgrid](https://github.com/Altanis/spatial-hashgrid), [OWASP XSS Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html), [KilledByAPixel/ZzFX](https://github.com/KilledByAPixel/ZzFX), [Okabe-Ito CUD Palette](https://www.labcanvas.com/tools/palettes/okabe-ito).
 
@@ -63,12 +65,12 @@ Every new feature proposed for Bridgebound should generally clear **at least 38/
 ## 3. Delivery Ledger & Next Backlog
 
 ### Shipped on `feat/g105-affixes-stagger` (PR #83)
-- **G105A–E** through **G192** — Full standalone combat, buildcraft, endgame, feel, audio/foley, accessibility, WebGL, diagnostics, and static-safety suite (`46` core `.ts` modules + `46` `.mjs` helpers + `6` docs prior to this batch).
-- **G193** (`bridgebound-envelope-diff.mjs`) — Concise preview/ARIA formatter for G164 save diffs (`0 B`).
-- **G194** (`g194-phase-cues.mjs`) — Deduplicated phase-transition & stagger-break cue coordinator (`0 B`).
-- **G195** (`G195_PROTECTED_GUARD.md`) — Pre-merge protected-file diff & invariant checklist.
+- **G105A–E** through **G195** — Complete standalone suite (`46` core `.ts` modules + `48` `.mjs` helpers + `7` docs prior to this batch).
+- **G196** (`g196-diag-redact.mjs`) — Path-scrubbing diagnostic bundle redactor & formatter (`0 B`).
+- **G197** (`bridgebound-pacing-advisor.ts`) — Read-only EHP + TTK/TTD + affix-combo survival advisor (`0 B`).
+- **G198** (`G198_REBASE_NOTES.md`) — Rebase conflict resolver & adapter handoff notes.
 
-### Next High-Standard Brainstorm Queue (G196–G198, Unimplemented)
-1. **G196 — Telemetry JSON Export Redactor (`g196-diag-redact.mjs`)** *(Score: 40/41)*: Strips optional local path/build tags before copying diagnostic bundles while keeping numeric health counters intact.
-2. **G197 — Boss Encounter Pacing Advisor (`bridgebound-pacing-advisor.ts`)** *(Score: 39.5/41)*: Pure read-only advisor combining G123 EHP, G145 TTK/TTD, and G184 affix combos into a 1-line survival note.
-3. **G198 — Rebase Conflict Resolver Notes (`G198_REBASE_NOTES.md`)** *(Score: 39/41)*: Quick reference for resolving import-list merges when `feat/content-juice-endgame` lands on GitHub.
+### Next High-Standard Brainstorm Queue (G199–G201, Unimplemented)
+1. **G199 — Zero-Alloc Boss Cast-Queue Telemetry (`g199-cast-telemetry.mjs`)** *(Score: 42/43)*: Compact ring tracking recent boss windup durations and interrupt hit rates for post-rush tuning.
+2. **G200 — Build Code QR-Free Text Card Formatter (`g200-share-card.mjs`)** *(Score: 41.5/43)*: Formats `BB1-` share codes, `?seed=` tokens, and active Heat badges into a clean plain-text Discord/issue snippet.
+3. **G201 — Final Audit Sign-Off Manifest (`G201_SIGNOFF.md`)** *(Score: 41/43)*: Consolidated branch-completion summary once ready to request a PR review.
