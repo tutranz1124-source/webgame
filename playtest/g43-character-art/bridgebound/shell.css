@@ -1,0 +1,48 @@
+/* Dedicated G15 stylesheet: never loaded by the legacy entry. */
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#111318;color:#e9e4da;line-height:1.55}
+*{box-sizing:border-box}
+body{margin:0;min-width:0;min-height:100dvh;background:radial-gradient(ellipse at 22% 30%,#292b30 0,transparent 56%),#111318}
+.shell{width:min(1120px,100%);margin:auto;padding:clamp(16px,4vw,48px);padding-bottom:max(24px,env(safe-area-inset-bottom))}
+.masthead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #44434a;padding-bottom:16px}
+.return{color:#e2ca9c;min-height:44px;display:inline-flex;align-items:center;text-underline-offset:4px}
+.return:focus-visible{outline:2px solid #e2ca9c;outline-offset:4px}
+.edition,.eyebrow{font-size:.73rem;letter-spacing:.14em;font-weight:700;color:#c4aa7b;margin:0}
+.intro{padding:clamp(20px,4vw,48px) 0 24px}
+h1,h2,h3,p{overflow-wrap:anywhere}
+h1{font-family:Georgia,serif;font-size:clamp(1.85rem,7vw,4.8rem);line-height:1.05;letter-spacing:.035em;margin:8px 0;color:#f3ebdc}
+h2{font-size:1.35rem;margin:6px 0 14px}
+h3{font-size:1.35rem;margin:8px 0}
+.lead{color:#c6c1b7;max-width:54ch;margin:12px 0 0}
+.setup{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(14px,2.5vw,28px)}
+.preview,.configuration{border:1px solid #49474c;border-radius:12px;min-width:0}
+.preview{min-height:360px;display:grid;place-items:center;text-align:center;padding:24px;background:radial-gradient(ellipse at 50% 100%,#39332a,#181b21 68%)}
+.preview-copy{max-width:30ch;color:#bcb8b0}
+.preview h2{color:#d7d2c8}
+.configuration{background:#1a1c21;padding:clamp(16px,3vw,28px)}
+.weapon{border:1px solid #77664d;border-radius:8px;padding:16px;background:#242329}
+.weapon p{margin:8px 0}
+.tags{color:#dfc79a;font-size:.82rem}
+.note{color:#c3beb5;font-size:.85rem}
+.start{width:100%;min-height:48px;border:1px solid #6e6457;border-radius:8px;background:#343037;color:#c9c1b3;font:inherit;font-weight:700;padding:10px}
+.start:disabled{cursor:not-allowed}
+footer{margin-top:24px;font-size:.76rem;color:#aaa69e}
+@media(max-width:700px){.setup{grid-template-columns:1fr}.preview{min-height:180px}.configuration{padding:16px}}
+
+/* Real equipment inspection, not a combat canvas. */
+[hidden]{display:none!important}
+.preview{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;padding:16px;gap:8px}
+.preview-heading{text-align:left}
+.preview-heading h2{margin:4px 0}
+.preview-heading p{margin:4px 0}
+#equipment-canvas{width:100%;height:clamp(230px,35vw,390px);overflow:hidden;border:1px solid #383942;border-radius:8px;background:#181b21}
+#equipment-status{margin:0;min-height:2.5em;text-align:left}
+.orbit{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.orbit button{min-height:44px;min-width:0;border:1px solid #6e6457;border-radius:7px;background:#28292e;color:#e9dfce;font:inherit;font-weight:600;padding:6px}
+.orbit button:focus-visible{outline:2px solid #e2ca9c;outline-offset:3px}
+@media(max-width:700px){#equipment-canvas{height:clamp(210px,72vw,300px)}}
+
+/* G15 run-local, non-modal skill tray. */
+.skill-tray{border:1px solid #77664d;border-radius:8px;padding:12px;margin-top:12px;background:#202127}
+.skill-tray-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.skill-tray-head h2{margin:0;font-size:1rem}.skill-tray-head span{color:#dfc79a;font-weight:700}
+.skill-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}.skill-card{min-width:0;border:1px solid #4e5058;border-radius:7px;padding:10px}.skill-card h3{font-size:.95rem;margin:0}.skill-card p{font-size:.78rem;margin:6px 0;color:#d0cbc3}.skill-card button{width:100%;min-height:44px;background:#3b3428;color:#f0debb;border:1px solid #9b8053;border-radius:5px;font:inherit}.skill-card button:disabled{opacity:.65;cursor:not-allowed}.skill-card button:focus-visible{outline:2px solid #e2ca9c;outline-offset:2px}
+@media(max-width:480px){.skill-options{grid-template-columns:1fr}}

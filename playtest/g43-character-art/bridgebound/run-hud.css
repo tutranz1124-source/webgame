@@ -1,0 +1,104 @@
+/* G15 development HUD; isolated from Mutation Mayhem and armory. */
+.run-shell{width:min(1120px,100%);padding-top:clamp(12px,2vw,24px)}
+.run-shell h1{font-size:clamp(1.65rem,4vw,3rem);margin:0 0 8px}
+.run-edition{display:inline-block;font-family:system-ui,sans-serif;letter-spacing:0;font-size:.36em;color:#bfb3a0;font-weight:500}
+.run-hud{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;margin:12px 0;background:#191c22;border:1px solid #55504a;border-radius:8px;padding:12px}
+.hud-vital{min-width:0}
+.hud-label{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:.82rem;color:#c9c4bb;margin-bottom:4px}
+.hud-label strong,.hud-stats strong{color:#f0e4cf;font-variant-numeric:tabular-nums}
+.run-hud progress{width:100%;height:9px;display:block;accent-color:#b96158;border:0;border-radius:4px;overflow:hidden}
+#hud-experience{accent-color:#b5a06a}
+.hud-stats{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;border-top:1px solid #3b3d44;padding-top:8px}
+.hud-stats span{font-size:.73rem;color:#b8b7b2;display:flex;flex-direction:column;gap:1px}
+.hud-stats strong{font-size:1rem}
+.combat-feedback{min-height:2.1em;font-size:.83rem;color:#e0c89b;padding:5px 8px;background:#1a1b20;border-bottom:1px solid #45433d}
+.run-diagnostics{margin-top:16px;color:#bab5ab;font-size:.8rem}.run-diagnostics summary{cursor:pointer}
+.run-shell [data-move]{touch-action:none;user-select:none}
+@media(max-width:480px){.run-hud{gap:8px;padding:9px}.hud-label{font-size:.74rem}.hud-stats span{font-size:.67rem}.hud-stats strong{font-size:.9rem}}
+
+.run-result{margin:16px 0;padding:clamp(12px,3vw,22px);background:#222126;border:1px solid #716052;border-radius:10px}
+.run-result[hidden]{display:none}
+.run-result h2{margin:0;color:#e8ccaa;font-size:1.4rem}
+.run-result p{font-size:.88rem;color:#d1c6b7}
+.result-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+.result-stats div{min-width:0;border-bottom:1px solid #484039;padding:0 0 8px}
+.result-stats dt{font-size:.75rem;color:#bdb3a5}.result-stats dd{margin:3px 0 0;color:#f0e4cf;font-weight:600;font-variant-numeric:tabular-nums}
+@media(min-width:720px){.result-stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* Keep combat above movement and debug controls, especially in portrait. */
+.run-shell{padding-inline:clamp(10px,2vw,24px)}
+.run-shell .return{min-height:36px;font-size:.85rem}
+.run-controls{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.run-controls #state{margin:0;font-size:.8rem;text-transform:capitalize;color:#d6c9b7}
+.run-controls .orbit{flex:1 1 240px;max-width:440px}
+.run-controls button{font-size:.82rem;padding:4px}
+.combat-arena{height:clamp(330px,60vh,600px);border:1px solid #49474c;border-radius:8px;overflow:hidden}
+.movement-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.85rem;margin:8px 0}
+.move-pad{grid-template-columns:repeat(4,minmax(0,1fr));flex:1 1 220px;max-width:380px}
+.move-pad button{font-size:.8rem}
+#arena-status{margin:4px 0;font-size:.73rem}
+#result-retry{min-height:44px;padding:8px 24px;border:1px solid #9b8053;background:#3b3428;color:#f0debb;border-radius:6px;font:inherit;font-weight:600}
+#result-retry:focus-visible{outline:2px solid #e2ca9c;outline-offset:3px}
+@media(max-width:480px){.run-controls .orbit{max-width:none}.combat-arena{height:clamp(300px,44dvh,430px)}.run-shell h1{margin-bottom:4px}.run-hud{margin:8px 0}.movement-controls .move-pad{max-width:none}}
+
+.element-card[data-element="fire"]{border-color:#a16a48}.element-card[data-element="earth"]{border-color:#858d65}.element-card h3{font-size:1rem}
+
+.signature-hud{grid-column:1/-1;border-top:1px solid #484039;padding-top:8px}.signature-hud small{color:#c3beb5;font-size:.73rem}.signature-hud progress{margin-bottom:4px;accent-color:#b5bda0}.signature-hud[data-element="fire"] progress{accent-color:#e59a59}
+
+.audio-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.8rem;color:#c9c4bb;margin:8px 0}.audio-controls button{min-height:34px;border:1px solid #625b4f;border-radius:5px;background:#24262b;color:#eee1cb;padding:4px 10px;font:inherit}.audio-controls input{width:clamp(72px,15vw,150px);accent-color:#b5a06a}.audio-controls button[aria-pressed=true]{border-color:#b5a06a}.audio-controls #sound-status{color:#a8a39a;font-size:.72rem}
+
+.build-guide{margin:8px 0;padding:8px 10px;border:1px solid #55504a;border-radius:6px;background:#1d2025;font-size:.79rem;color:#ccc4b5}.guide-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.guide-heading strong{font-size:.76rem;color:#b9b1a3}.build-guide button{border:1px solid #655e50;border-radius:4px;background:#292b30;color:#e1d5be;font:inherit;padding:5px 10px;min-height:32px}.build-guide p{margin:5px 0}#guide-title{font-weight:600;color:#eee0c4}#guide-detail{line-height:1.4}.skill-card[data-suggested=true]{outline:1px solid #b5a06a;outline-offset:1px}.skill-card .skill-condition{font-size:.76rem;color:#b8b1a5}.build-guide [hidden]{display:none}
+
+/* Keep the playable slice clear without crowding the combat viewport. */
+.playtest-scope{margin:0 0 8px;color:#c6b99f;font-size:.78rem;line-height:1.35}
+.run-controls button:disabled{opacity:.55;cursor:not-allowed}
+.run-controls #start:not(:disabled){background:#55452f;border-color:#b5a06a;color:#fff0cf}
+.move-pad button:active{background:#55452f;border-color:#d0ad72}
+@media(max-width:480px){.playtest-scope{font-size:.72rem}.run-controls .orbit{gap:5px}.run-controls button{font-size:.76rem}}
+
+/* Combat-first P2 workspace. Preserve DOM reading order, all choices and existing IDs. */
+.run-layout,.combat-column,.build-column{min-width:0}
+.run-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start}
+.combat-column .run-hud{margin:0 0 8px}
+.run-controls{margin-bottom:10px}
+.combat-arena{background:#101722;border-color:#5b5448;border-bottom-left-radius:0;border-bottom-right-radius:0}
+.combat-feedback{border:1px solid #5b5448;border-top:0;border-radius:0 0 8px 8px;min-height:34px}
+.build-column .build-guide{margin:0 0 8px}
+.build-column .skill-tray{margin-top:8px}
+.build-column .skill-options{grid-template-columns:minmax(0,1fr)}
+.build-column .skill-card{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;padding:8px 10px;background:#1b1e25}
+.build-column .skill-card p{margin:2px 0;line-height:1.35}
+.build-column .skill-card[data-suggested=true]{outline-offset:0;background:#29271f}
+.build-column .skill-card button{min-height:44px;font-size:.85rem}
+.build-column .skill-tray-head h2{font-size:.96rem}
+.build-column .result-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.build-column .run-result{margin:8px 0;padding:12px}
+#arena-status{min-height:1.2em}
+.movement-controls label{min-height:36px;display:flex;align-items:center;gap:6px}
+.audio-controls button,.build-guide button{min-height:44px}
+@media(min-width:980px){
+  .run-shell{width:min(1360px,100%)}
+  .run-layout{grid-template-columns:minmax(0,1fr) minmax(300px,360px);gap:16px}
+  .combat-arena{height:clamp(330px,54dvh,560px)}
+  .combat-column{position:sticky;top:8px}
+}
+@media(max-height:700px){.combat-column{position:static}}
+@media(max-width:979px){.build-column .skill-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:359px){.build-column .skill-options{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){
+  .run-layout{gap:6px}
+  .run-controls{margin-bottom:7px}
+  .movement-controls{margin:4px 0;gap:4px}
+  .movement-controls label{min-height:30px}
+  .audio-controls{margin:4px 0;gap:5px}
+  .build-column .skill-tray{padding:8px}
+  .build-column .skill-options{gap:6px;margin:6px 0}
+  .build-column .skill-card{padding:7px;gap:2px}
+  .build-column .skill-card h3{font-size:.86rem}
+  .build-column .skill-card p{font-size:.72rem}
+  .build-column .skill-card button{font-size:.75rem;line-height:1.25;padding:4px}
+  .build-column .result-stats dt{font-size:.72rem}
+}
+
+.render-controls{font-size:.78rem;color:#c9c4bb;border:1px solid #49474c;border-radius:6px;padding:6px 8px;margin:6px 0;background:#1b1e25}
+.render-controls summary{cursor:pointer;min-height:28px}.render-controls select{max-width:100%;min-height:44px;background:#24262b;color:#eee1cb;border:1px solid #625b4f;border-radius:5px;font:inherit}.render-controls p{margin:4px 0}
