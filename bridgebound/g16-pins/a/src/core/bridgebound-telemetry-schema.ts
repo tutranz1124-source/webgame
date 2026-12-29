@@ -1,5 +1,5 @@
 // bridgebound/g16-pins/a/src/core/bridgebound-telemetry-schema.ts
-// G147 (updated for G151-G153): Canonical Optional Checkpoint Field & Auto-Save Event Whitelist Registry.
+// G147 (updated for G151-G160): Canonical Optional Checkpoint Field & Auto-Save Event Whitelist Registry.
 // Single source of truth mirroring every `*_SAVE_EVENTS` export and enforcing byte-budget ceilings
 // and NaN/Infinity/unexpected-key checks before persisting optional sibling fields.
 // Node 22 --experimental-strip-types safe (no enums, namespaces, or parameter properties).
@@ -33,7 +33,7 @@ export interface WhitelistAuditReport {
   duplicates: string[];
 }
 
-/** Authoritative list of all optional sibling checkpoint fields added in G105-G153. */
+/** Authoritative list of all optional sibling checkpoint fields added in G105-G160. */
 export const OPTIONAL_CHECKPOINT_FIELDS: readonly CheckpointFieldSpec[] = [
   { field: 'affixState', module: 'bridgebound-affixes.ts', maxBytes: 220, description: 'Active hero debuffs, cleanse ward, lifetime counters' },
   { field: 'staggerStats', module: 'bridgebound-stagger.ts', maxBytes: 120, description: 'Boss poise break counters & max rush tier break' },
@@ -49,6 +49,8 @@ export const OPTIONAL_CHECKPOINT_FIELDS: readonly CheckpointFieldSpec[] = [
   { field: 'presets', module: 'bridgebound-loadout-presets.ts', maxBytes: 520, description: '3 transactional loadout preset slots' },
   { field: 'pity', module: 'bridgebound-pity.ts', maxBytes: 180, description: 'Per-channel PRD streak counters' },
   { field: 'offlineMeta', module: 'bridgebound-offline.ts', maxBytes: 110, description: 'Offline claim totals & Well-Rested Vigor timer' },
+  { field: 'hints', module: 'bridgebound-hints.ts', maxBytes: 70, description: 'One-shot contextual hint seenMask & muted flag' },
+  { field: 'bestiary', module: 'bridgebound-enc-memory.ts', maxBytes: 320, description: 'Compact 7-boss mastery tuple ledger' },
 ] as const;
 
 const KNOWN_FIELD_SPECS: ReadonlyMap<string, CheckpointFieldSpec> = new Map(
@@ -56,8 +58,8 @@ const KNOWN_FIELD_SPECS: ReadonlyMap<string, CheckpointFieldSpec> = new Map(
 );
 
 /**
- * Canonical deduplicated union of all `*_SAVE_EVENTS` constants exported by G105-G153 modules
- * (23 distinct events). Ready to spread into `bridgebound-idle.ts` auto-save whitelist.
+ * Canonical deduplicated union of all `*_SAVE_EVENTS` constants exported by G105-G160 modules
+ * (26 distinct events). Ready to spread into `bridgebound-idle.ts` auto-save whitelist.
  */
 export const CANONICAL_G105_SAVE_EVENTS: readonly string[] = [
   // G105A (bridgebound-affixes.ts)
@@ -97,6 +99,11 @@ export const CANONICAL_G105_SAVE_EVENTS: readonly string[] = [
   'loadout_preset_applied',
   // G153 (bridgebound-offline.ts)
   'offline_reward_claimed',
+  // G157 (bridgebound-hints.ts)
+  'hint_dismissed',
+  'hint_completed',
+  // G160 (bridgebound-enc-memory.ts)
+  'bestiary_mastery_up',
 ] as const;
 
 function utf8ByteLength(str: string): number {
@@ -123,7 +130,7 @@ function containsInvalidNumber(value: unknown, depth = 0): boolean {
   return false;
 }
 
-/** Verify that a target auto-save event whitelist includes every G105-G153 save event without dupes. */
+/** Verify that a target auto-save event whitelist includes every G105-G160 save event without dupes. */
 export function verifyEventWhitelist(candidateWhitelist: readonly string[]): WhitelistAuditReport {
   const seen = new Set<string>();
   const duplicates: string[] = [];
@@ -149,7 +156,7 @@ export function verifyEventWhitelist(candidateWhitelist: readonly string[]): Whi
   };
 }
 
-/** Measure UTF-8 size & numeric hygiene of all optional G105-G153 sibling checkpoint fields. */
+/** Measure UTF-8 size & numeric hygiene of all optional G105-G160 sibling checkpoint fields. */
 export function auditCheckpointFieldBudgets(
   snapshot: Readonly<Record<string, unknown>>,
   legacyAllowedKeys: readonly string[] = []

@@ -1,10 +1,10 @@
 # Bridgebound G105+ Quality Rubric, Design Standards & Reference Backlog
 
-Every new feature proposed for Bridgebound should clear **at least 23/26 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must hold without exception.
+Every new feature proposed for Bridgebound should clear **at least 25/28 gates** below before implementation, and **all hard invariants** (protected files, determinism, Node 22 strip-types safety, pause safety, disposal, and zero-test directive) must hold without exception.
 
 ---
 
-## 1. Twenty-Six-Gate Quality Rubric
+## 1. Twenty-Eight-Gate Quality Rubric
 
 | # | Gate | Falsifiable Pass Criterion |
 |---|---|---|
@@ -34,25 +34,24 @@ Every new feature proposed for Bridgebound should clear **at least 23/26 gates**
 | 24 | **Replay Desync Detection, Scaling Bounds & Schema Contract Registry** | Periodic quantized **FNV-1a** replay digests locate the exact tick of any playback divergence; endless scaling curves clamp against overflow (`<= 1e12`) and audit TTK/TTD cliffs; all optional checkpoint sibling fields and save-event whitelists reconcile through one canonical registry with per-field byte-budget and finite-number checks. |
 | 25 | **Bounded Variance, Anti-Stacking Steering & Continuous Collision** | Luck mechanics route through **PRD** ($P(N)=C \cdot N$, ignoring ineligible rolls) plus optional soft/hard pity caps; multi-agent steering separates allies and orbits attack tokens via **Context Steering** (non-cumulative max-merge, hysteresis, sub-slot parabolic interpolation); fast dashes/lunges resolve via **swept circle-vs-circle CCD** with tangent sliding. |
 | 26 | **Bounded Idle Catch-Up, Noise-Buffer Foley & Privacy-Safe Diagnostics** | Offline catch-up accepts injected `elapsedMs`, rejects negative clock skew, applies piecewise diminishing yield (`4h/8h/12h`), and halts before boss gates; procedural foley reuses pre-baked **Paul Kellet pink/white noise** buffers (zero per-hit allocation); self-diagnostic bundles aggregate invariant/perf/a11y checks locally with zero PII or network beacons. |
+| 27 | **Algorithmic Contrast Verification & Informational Mastery** | Palette tokens pass W3C WCAG 2.x relative luminance & contrast ratio checks (`>= 3.0:1` UI graphics SC 1.4.11, `>= 4.5:1` text SC 1.4.3) across `standard`/`cud_okabe_ito`/`high_contrast`; boss mastery ledgers reward kills/breaks/interrupts with progressive *informational* counter-tips instead of raw power creep. |
+| 28 | **Contextual Onboarding, Callout Decluttering & Volume-Preserving Juice** | Onboarding uses event-gated one-shot micro-hints (with silence toggle, zero modal walls); dense damage bursts merge & pack into vertical lanes clearing boss silhouettes; rig animations use CSS-matching cubic-bezier solvers and volume-preserving squash/stretch (`s_x s_y s_z = 1`), zeroed under `reducedMotion`. |
 
 ---
 
 ## 2. Verified Open-Source & Industry References
 
-- **Context Steering (G152)**:
-  - [Andrew Fray — *Game AI Pro 2*, Ch. 18: "Context Steering"](https://www.gameaipro.com/GameAIPro2/GameAIPro2_Chapter18_Context_Steering_Behavior-Driven_Steering_at_the_Macro_Scale.pdf) & [Andrew Fray — *Context Behaviours Know How To Share*](https://andrewfray.wordpress.com/2013/03/26/context-behaviours-know-how-to-share/) (non-cumulative max-merge, danger masking, temporal hysteresis, sub-slot interpolation).
-  - [Nele Traichel — *Context Steering with Differential-Drive Robots* (2022)](https://www.ci.ovgu.de/is_media/Master+und+Bachelor_Arbeiten+/MasterThesis_NeleTraichel-p-7068.pdf).
-- **Pseudo-Random Distribution / Pity Math (G151)**:
-  - [Liquipedia Dota 2 Wiki — *Random Distribution*](https://liquipedia.net/dota2/Random_Distribution) (exact `p = 0.25 -> C ~= 0.0847, Max N = 12`, ineligible-attempt rule).
-  - [lxsmnsyc/PRD](https://github.com/lxsmnsyc/PRD) & [Gaming StackExchange — *Calculating constant C in Dota 2 PRD*](https://gaming.stackexchange.com/questions/161430/calculating-the-constant-c-in-dota-2-pseudo-random-distribution).
-- **Paul Kellet Pink Noise Foley Synthesis (G156)**:
-  - [Software Mansion — *Noise generation (Paul Kellet refined method)*](https://docs.swmansion.com/react-native-audio-api/docs/guides/noise-generation/).
-  - [Ryosuke — *Generating Pink Noise for Audio Worklets* (Aug 2025)](https://whoisryosuke.com/blog/2025/generating-pink-noise-for-audio-worklets/).
-- **Swept Continuous Collision Detection (G154)**:
+- **Contrast, Animation & Readability (G157–G162)**:
+  - W3C WCAG 2.1 / 2.2 SC 1.4.3 (Contrast Minimum) & SC 1.4.11 (Non-text Contrast) relative luminance formula ($L = 0.2126 R + 0.7152 G + 0.0722 B$, ratio $(L_1+0.05)/(L_2+0.05)$).
+  - W3C CSS Easing Functions Level 1 (`cubic-bezier(x1, y1, x2, y2)` root-solving contract).
+  - Disney's 12 Principles of Animation (anticipation, overshoot, volume-preserving squash & stretch $s_x s_y s_z = 1$).
+- **Context Steering, PRD, CCD & Noise Foley (G151–G156)**:
+  - [Andrew Fray — *Game AI Pro 2*, Ch. 18: "Context Steering"](https://www.gameaipro.com/GameAIPro2/GameAIPro2_Chapter18_Context_Steering_Behavior-Driven_Steering_at_the_Macro_Scale.pdf) & [Andrew Fray Blog](https://andrewfray.wordpress.com/2013/03/26/context-behaviours-know-how-to-share/).
+  - [Liquipedia Dota 2 Wiki — *Random Distribution*](https://liquipedia.net/dota2/Random_Distribution) & [lxsmnsyc/PRD](https://github.com/lxsmnsyc/PRD).
+  - [Software Mansion — *Noise generation (Paul Kellet refined method)*](https://docs.swmansion.com/react-native-audio-api/docs/guides/noise-generation/) & [Ryosuke — *Pink Noise for Audio Worklets*](https://whoisryosuke.com/blog/2025/generating-pink-noise-for-audio-worklets/).
   - [Unity Manual — *Sweep-based CCD*](https://docs.unity.com/en-us/engine/6000.0/manual/physics-section/physics-overview/collision-section/collision-detection/continuous/sweep-based-ccd).
 - **Prior Verified References (G105–G150)**:
-  - [Björn Ottosson — *OKLab*](https://bottosson.github.io/posts/oklab/), [Khronos *HandlingContextLost*](https://wikis.khronos.org/webgl/HandlingContextLost), [W3C WAI-ARIA APG Tabs](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/) & [Dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/), [Orange Modal Guidelines](https://a11y-guidelines.orange.com/en/articles/modal-dialogs/).
-  - [Daniel Holden — *Spring-It-On*](https://theorangeduck.com/page/spring-roll-call), [MDN Gamepad API](https://developer.mozilla.org/en-US/docs/Games/Techniques/Controls_Gamepad_API), [ensemblejs/gamepad-api-mappings](https://github.com/ensemblejs/gamepad-api-mappings), [Utsubo — *100 Three.js Tips*](https://www.utsubo.com/blog/threejs-best-practices-100-tips), [LiveSplit/LiveSplit](https://github.com/LiveSplit/LiveSplit/blob/master/src/LiveSplit.Core/Model/LiveSplitStateHelper.cs), [sx4im/chronos](https://github.com/sx4im/chronos), [mrrasmussendk/UtilityAi](https://github.com/mrrasmussendk/UtilityAi), [Glenn Fiedler — *Fix Your Timestep!*](https://gafferongames.com/post/fix_your_timestep/), [React Text Game — *Save Migrations*](https://reacttextgame.dev/migrations/), [rfrenoy/psquare](https://github.com/rfrenoy/psquare), [Altanis/spatial-hashgrid](https://github.com/Altanis/spatial-hashgrid), [OWASP XSS Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html), [WCAG 2.2 SC 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html), [KilledByAPixel/ZzFX](https://github.com/KilledByAPixel/ZzFX), [Okabe-Ito CUD Palette](https://www.labcanvas.com/tools/palettes/okabe-ito).
+  - [Björn Ottosson — *OKLab*](https://bottosson.github.io/posts/oklab/), [Khronos *HandlingContextLost*](https://wikis.khronos.org/webgl/HandlingContextLost), [W3C WAI-ARIA APG Tabs](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/) & [Dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/), [Daniel Holden — *Spring-It-On*](https://theorangeduck.com/page/spring-roll-call), [MDN Gamepad API](https://developer.mozilla.org/en-US/docs/Games/Techniques/Controls_Gamepad_API), [Utsubo — *100 Three.js Tips*](https://www.utsubo.com/blog/threejs-best-practices-100-tips), [LiveSplit/LiveSplit](https://github.com/LiveSplit/LiveSplit/blob/master/src/LiveSplit.Core/Model/LiveSplitStateHelper.cs), [sx4im/chronos](https://github.com/sx4im/chronos), [mrrasmussendk/UtilityAi](https://github.com/mrrasmussendk/UtilityAi), [Glenn Fiedler — *Fix Your Timestep!*](https://gafferongames.com/post/fix_your_timestep/), [React Text Game — *Save Migrations*](https://reacttextgame.dev/migrations/), [rfrenoy/psquare](https://github.com/rfrenoy/psquare), [Altanis/spatial-hashgrid](https://github.com/Altanis/spatial-hashgrid), [OWASP XSS Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html), [WCAG 2.2 SC 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html), [KilledByAPixel/ZzFX](https://github.com/KilledByAPixel/ZzFX), [Okabe-Ito CUD Palette](https://www.labcanvas.com/tools/palettes/okabe-ito).
 
 ---
 
@@ -60,21 +59,18 @@ Every new feature proposed for Bridgebound should clear **at least 23/26 gates**
 
 ### Shipped on `feat/g105-affixes-stagger` (PR #83)
 - **G105A–E** — Elite Affixes & Cleanse, Boss Poise/Stagger, Reaction Catalysts, Mid-Bridge Encounter FSM, Daily Seeded Contracts & Chronicle, Shared Audio Bus, HUD/3D Extensions.
-- **G106–G111** — Input Buffer + Perfect-Dodge Echo, Heat Pact Dial, Discovery Codex + `?seed=`, Adaptive Realm Ambient Drone, Zero-GC SoA Ring, Okabe-Ito CUD Tokens.
-- **G112–G117** — LiveSplit-style Rush Deltas, IAUS Utility AI Assist, LEB128/CRC32 Replay Tape, Fixed-Timestep Accumulator, Versioned CRC32 Save Envelope, P² Quantiles + Throttled ARIA Announcer.
-- **G118–G123** — FSM Determinism Auditor, Pooled Spatial Hazard Grid, XSS-Hardened SVG Build Card, Anti-Flicker HUD Smoothing, Physical `code` Keybind Remapper, EHP & Economy Invariant Analyzer.
-- **G124–G129** — Critically Damped Spring Camera, Gamepad Deadzone Layer, Token/Phase-Gate Combat Director, Lamport Multi-Tab Sync, Instanced FX Pool, `en`/`vi` i18n Micro-Registry.
-- **G130–G135** — Adaptive P95 Quality Governor, 7-Boss Choreography Sequencer, Flight Recorder Death Recap, Trauma² Feel Sequencer, Declarative Synergy Graph, Quota-Aware Storage Guard.
-- **G136–G141** — Unified Runtime Facade, OKLab Realm Lighting Ramp, Milestone Title Bitmask, WebGL Lifecycle Guard, Transactional Loadout Presets, WAI-ARIA APG Roving Tabs & Modal Focus Trap.
-- **G142–G150** — Procedural Haptics, FNV-1a Replay Verifier, Off-Screen Edge Indicators, Endless Scaling Cliff Auditor, SC 2.1.4 ARIA Shortcuts, Schema/Whitelist Registry, Audio Ducking Mixer, Safe-Area Viewport Solver, Merge Playbook.
-- **G151** (`bridgebound-pity.ts`) — Binary-search-solved Dota 2 PRD + soft/hard pity escalation engine (`~70–120 B`, ineligible-roll safe).
-- **G152** (`bridgebound-steering.ts`) — Zero-GC Context Steering solver (interest/danger max-merge, ally separation, token orbiting, hysteresis, parabolic sub-slot interpolation).
-- **G153** (`bridgebound-offline.ts`) — Deterministic bounded offline catch-up simulator (`100%/65%/40%` up to `12h`, negative skew rejection, boss-gate pause, Well-Rested Vigor buff, `~60 B`).
-- **G154** (`bridgebound-collision.ts`) — Swept circle-vs-circle CCD, tangent slide response, segment-circle & melee arc tests.
-- **G155** (`g155-diagnostics.mjs`) — Zero-network, privacy-safe self-diagnostic report aggregator (JSON + plain text).
-- **G156** (`g156-foley-synth.mjs`) — Pooled Paul Kellet pink/white noise procedural foley synthesizer (`slash_whoosh`, `ice_shatter`, `burn_sizzle`, `shield_parry`, `stone_step`).
+- **G106–G117** — Input Buffer + Perfect-Dodge Echo, Heat Pact Dial, Discovery Codex + `?seed=`, Adaptive Realm Ambient Drone, Zero-GC SoA Ring, Okabe-Ito CUD Tokens, Rush Splits, Utility AI Assist, LEB128/CRC32 Replay Tape, Fixed Timestep, CRC32 Save Envelope, P² Quantiles & Throttled ARIA Announcer.
+- **G118–G129** — FSM Determinism Auditor, Spatial Hazard Grid, XSS-Hardened SVG Build Card, Anti-Flicker HUD Smoothing, Physical `code` Keybind Remapper, EHP/Economy Analyzer, Spring Camera, Gamepad Layer, Token/Phase-Gate Director, Lamport Tab Sync, Instanced FX Pool, `en`/`vi` i18n Micro-Registry.
+- **G130–G141** — Quality Governor, 7-Boss Choreography, Flight Recorder Death Recap, Trauma² Feel Sequencer, Synergy Graph, Storage Guard, Unified Runtime Facade, OKLab Realm Lighting, Milestone Titles, WebGL Context Guard, Transactional Presets, WAI-ARIA APG Tabs & Modal Focus Trap.
+- **G142–G156** — Haptics, FNV-1a Replay Verifier, Edge Indicators, Scaling Cliff Auditor, SC 2.1.4 ARIA Shortcuts, Schema/Whitelist Registry, Audio Ducking Mixer, Viewport Layout Solver, Merge Playbook, PRD Pity Engine, Context Steering, Offline Catch-Up Sim, Swept CCD, Privacy-Safe Diagnostics, Paul Kellet Noise Foley Synth.
+- **G157** (`bridgebound-hints.ts`) — Event-gated one-shot contextual micro-hint director (`hints`, `~20–35 B`, `HINT_SAVE_EVENTS`).
+- **G158** (`g158-callout-packer.mjs`) — Zero-GC typed-array floating damage lane packer with boss silhouette clearance & spam merging.
+- **G159** (`g159-realm-weather.mjs`) — Single-draw-call `InstancedMesh` realm atmosphere (`citadel` embers, `frost` snowdrift, `hollow` spores) scaled by G130 governor.
+- **G160** (`bridgebound-enc-memory.ts`) — Compact tuple-serialized 7-boss mastery ledger with spoiler-gated *informational* counter-tips (`bestiary`, `<= 320 B`, `BESTIARY_SAVE_EVENTS`).
+- **G161** (`g161-contrast-audit.mjs`) — W3C WCAG 2.x relative luminance & contrast ratio checker auditing all 3 `PALETTE_MODES`.
+- **G162** (`g162-anim-curves.mjs`) — CSS-compatible cubic-bezier solver (Newton-Raphson + bisection fallback), volume-preserving squash/stretch, and G131 combat pose envelopes.
 
-### Next High-Standard Brainstorm Queue (G157–G159, Unimplemented)
-1. **G157 — Adaptive Tutorial & Contextual Hint Director (`bridgebound-hints.ts`)** *(Score: 23.5/26)*: Event-gated one-shot contextual micro-hints (never modal walls of text) that show only when a player misses a mechanic twice (e.g., stacked debuffs without cleansing, holding unused charged flasks near low HP), persisted in a tiny bitmask (`~16 B`).
-2. **G158 — Deterministic Floating Damage Lane Packer & Readability Declutter (`g158-callout-packer.mjs`)** *(Score: 23/26)*: Zero-GC interval lane solver preventing stacked crits, reactions, and `thermal_shatter` callouts from obscuring the boss silhouette during Fever Rampage while prioritizing reaction/stagger labels.
-3. **G159 — Procedural Weather & Realm Particle Accent Layer (`g159-realm-weather.mjs`)** *(Score: 22.5/26)*: Extends G128 `InstancedMesh` batching to gentle realm atmosphere (citadel embers, frost snowdrift, hollow motes) dynamically scaled by G130 quality governor and frozen cleanly under `prefers-reduced-motion: reduce`.
+### Next High-Standard Brainstorm Queue (G163–G165, Unimplemented)
+1. **G163 — Cross-Module Pure-TS Smoke Harness Spec (`G163_INTEGRATION_MATRIX.md`)** *(Score: 26/28)*: Compact scenario table mapping every G105–G162 interaction edge case (e.g., `brittle` + `iron_poise` + `frostbite_breaker` + `stagger_break` + `perfect_dodge_echo` + `hint_completed`) so once testing is re-enabled, a single targeted suite covers cross-system seams.
+2. **G164 — Save Import/Export Diff Previewer & Safe Rollback Snapshot (`bridgebound-save-diff.ts`)** *(Score: 25.5/28)*: Pure structural diff comparing an imported save envelope against the active run (showing seals, rushTier, heat, catalysts, titles, bestiary) with a 1-click pre-import snapshot guard so players never accidentally overwrite deep progress.
+3. **G165 — Deterministic Procedural Texture Atlas Generator (`g165-proc-textures.mjs`)** *(Score: 25/28)*: Zero-asset offscreen `CanvasTexture` generator producing subtle stone-bridge normal/roughness cracks, frosted ice grain, and hollow moss noise (seeded FNV-1a/value noise, cached once, explicit `dispose()`) to elevate visual richness without shipping external images.
