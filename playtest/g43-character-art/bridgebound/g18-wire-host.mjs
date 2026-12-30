@@ -20,6 +20,9 @@ if (!alreadyMounted) {
   let disposed = false;
   let pageSuspended = false;
   let reducedOverride = null;
+  let arenaObserver = null;
+  let fatalError = '';
+  let sideMenu = null;
 
   function getSystemReducedMotion() {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
@@ -30,9 +33,16 @@ if (!alreadyMounted) {
     return reducedOverride === null ? getSystemReducedMotion() : Boolean(reducedOverride);
   }
 
+  function recordFatalError(rawMsg) {
+    const clean = String(rawMsg ?? '').replace(/\s+/g, ' ').trim().slice(0, 140);
+    if (!clean || /ResizeObserver loop/i.test(clean) || clean === fatalError) return;
+    fatalError = clean;
+    sideMenu?.reportFatalError?.(fatalError);
+  }
+
   function readLiveHostTelemetry() {
     if (typeof document === 'undefined') {
-      return { stage: 1, lowHpActive: false, bossPoiseRatio: 0, comicLine: '' };
+      return { stage: 1, lowHpActive: false, bossPoiseRatio: 0, comicLine: '', fatalError };
     }
     const stageEl = document.getElementById('quick-stage');
     const stageMatch = stageEl?.textContent ? /(\d+)/.exec(stageEl.textContent) : null;
@@ -52,7 +62,12 @@ if (!alreadyMounted) {
     const dmgFeedback = document.getElementById('damage-feedback')?.textContent;
     const comicLine = String(latestLog || dmgFeedback || '').trim();
 
-    return { stage, lowHpActive, bossPoiseRatio, comicLine };
+    const statsText = String(document.getElementById('stats')?.textContent || '').trim();
+    if (/^(Review stopped|Diagnostic stopped|WebGL context lost)/i.test(statsText)) {
+      recordFatalError(statsText);
+    }
+
+    return { stage, lowHpActive, bossPoiseRatio, comicLine, fatalError };
   }
 
   const wire = mountBridgeboundGameWire({
@@ -61,9 +76,17 @@ if (!alreadyMounted) {
     initialRealm: 'citadel',
     paletteMode: 'standard',
     locale: 'en',
+    onWebglLost() {
+      recordFatalError('WebGL context lost — reload to recover.');
+    },
+    onWebglRestored() {
+      fatalError = '';
+      sideMenu?.clearFatalError?.();
+      lastPerfMs = null;
+    },
   });
 
-  const sideMenu = mountSideMenuHud({
+  sideMenu = mountSideMenuHud({
     mountEl,
     initialRealm: 'citadel',
     initialPaletteMode: 'standard',
@@ -84,6 +107,31 @@ if (!alreadyMounted) {
       lastPerfMs = null;
     },
   });
+
+  function bindArenaCanvas() {
+    if (disposed || typeof document === 'undefined') return false;
+    const found = document.querySelector('#arena canvas');
+    if (!found) return false;
+    wire.attachCanvas?.(found);
+    arenaObserver?.disconnect?.();
+    arenaObserver = null;
+    return true;
+  }
+
+  if (!bindArenaCanvas() && typeof MutationObserver === 'function' && typeof document !== 'undefined') {
+    const target = document.getElementById('arena') || mountEl;
+    if (target) {
+      arenaObserver = new MutationObserver(() => {
+        if (disposed) {
+          arenaObserver?.disconnect?.();
+          arenaObserver = null;
+          return;
+        }
+        bindArenaCanvas();
+      });
+      arenaObserver.observe(target, { childList: true, subtree: true });
+    }
+  }
 
   function isHostPaused() {
     if (typeof document === 'undefined') return true;
@@ -110,6 +158,7 @@ if (!alreadyMounted) {
       lowHpActive: live.lowHpActive,
       bossPoiseRatio: live.bossPoiseRatio,
       comicLine: live.comicLine,
+      fatalError: live.fatalError,
     };
     if (paused) {
       lastPerfMs = null;
@@ -127,6 +176,22 @@ if (!alreadyMounted) {
     }
   }
 
+  function onWindowError(event) {
+    if (disposed) return;
+    const msg = event?.error?.message || event?.message || '';
+    if (!msg) return;
+    recordFatalError(msg);
+  }
+
+  function onUnhandledRejection(event) {
+    if (disposed) return;
+    const msg =
+      event?.reason?.message ||
+      (typeof event?.reason === 'string' ? event.reason : '') ||
+      'Unhandled runtime error';
+    recordFatalError(msg);
+  }
+
   function onPageHide(e) {
     pageSuspended = true;
     lastPerfMs = null;
@@ -142,11 +207,15 @@ if (!alreadyMounted) {
   function disposeWire() {
     if (disposed) return;
     disposed = true;
+    arenaObserver?.disconnect?.();
+    arenaObserver = null;
     if (rafId && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
       window.cancelAnimationFrame(rafId);
       rafId = 0;
     }
     if (typeof window !== 'undefined') {
+      window.removeEventListener('error', onWindowError);
+      window.removeEventListener('unhandledrejection', onUnhandledRejection);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('pageshow', onPageShow);
     }
@@ -177,6 +246,8 @@ if (!alreadyMounted) {
       dispose: disposeWire,
     });
 
+    window.addEventListener('error', onWindowError);
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('pageshow', onPageShow);
 
