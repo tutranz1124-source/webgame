@@ -21,7 +21,6 @@ if (!alreadyMounted) {
   let rafId = 0;
   let disposed = false;
   let reducedOverride = null;
-  let activeCatalysts = ['brittle_edge', 'ward_prism'];
 
   function getSystemReducedMotion() {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
@@ -64,14 +63,6 @@ if (!alreadyMounted) {
     onClampDt() {
       lastPerfMs = null;
     },
-    onPresetSwap(preset) {
-      if (Array.isArray(preset?.snapshot?.catalystIds)) {
-        activeCatalysts = preset.snapshot.catalystIds;
-      }
-    },
-    onGetDiagnostics() {
-      return wire.getRedactedDiagnostics?.() || null;
-    },
   });
 
   function tick(nowMs) {
@@ -84,7 +75,7 @@ if (!alreadyMounted) {
     const ctx = {
       paused,
       reducedMotion: getReducedMotion(),
-      equippedCatalysts: activeCatalysts,
+      equippedCatalysts: ['brittle_edge', 'ward_prism'],
       hasCleanseFlask: true,
       bossStyle: 'bulwark',
       stage: 1,

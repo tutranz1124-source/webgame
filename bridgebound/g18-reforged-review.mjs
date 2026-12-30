@@ -47,7 +47,6 @@ const sideMenu=reuseWire&&existingWire.sideMenu?existingWire.sideMenu:mountSideM
  onReducedMotionChange(nextReduced){reducedOverride=Boolean(nextReduced);},
  onAudioToggle(){$('sound')?.click?.();},
  onClampDt(){last=null;remainder=0;},
- onGetDiagnostics(){return gameWire.getRedactedDiagnostics?.()||null;},
 });
 let wireDisposed=false;
 function disposeHostWire(){

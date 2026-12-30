@@ -20,7 +20,6 @@ if (!alreadyMounted) {
   let disposed = false;
   let pageSuspended = false;
   let reducedOverride = null;
-  let activeCatalysts = ['brittle_edge', 'ward_prism'];
 
   function getSystemReducedMotion() {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
@@ -84,14 +83,6 @@ if (!alreadyMounted) {
     onClampDt() {
       lastPerfMs = null;
     },
-    onPresetSwap(preset) {
-      if (Array.isArray(preset?.snapshot?.catalystIds)) {
-        activeCatalysts = preset.snapshot.catalystIds;
-      }
-    },
-    onGetDiagnostics() {
-      return wire.getRedactedDiagnostics?.() || null;
-    },
   });
 
   function isHostPaused() {
@@ -113,7 +104,7 @@ if (!alreadyMounted) {
     const wireCtx = {
       paused,
       reducedMotion: getReducedMotion(),
-      equippedCatalysts: activeCatalysts,
+      equippedCatalysts: ['brittle_edge', 'ward_prism'],
       hasCleanseFlask: true,
       stage: live.stage,
       lowHpActive: live.lowHpActive,
