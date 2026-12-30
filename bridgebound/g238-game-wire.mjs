@@ -23,6 +23,7 @@ export function mountBridgeboundGameWire({
   initialRealm = 'citadel',
   paletteMode = 'standard',
   locale = 'en',
+  onWebglLost = null,
   onWebglRestored = null,
 } = {}) {
   const doc = mountEl?.ownerDocument || null;
@@ -34,6 +35,7 @@ export function mountBridgeboundGameWire({
   let currentPaletteMode = paletteMode;
   let isDisposed = false;
   let activeBanner = null;
+  let boundCanvas = null;
 
   const tokenCss = buildDesignTokenCss({ paletteMode, locale, touchSizePx: 44 });
   const cssAudit = auditCssSafety(tokenCss);
@@ -71,14 +73,29 @@ export function mountBridgeboundGameWire({
 
   const onContextLost = (e) => {
     e?.preventDefault?.();
+    if (!isDisposed) onWebglLost?.(e);
   };
   const onContextRestored = () => {
     if (!isDisposed) onWebglRestored?.();
   };
-  if (canvas && typeof canvas.addEventListener === 'function') {
-    canvas.addEventListener('webglcontextlost', onContextLost, false);
-    canvas.addEventListener('webglcontextrestored', onContextRestored, false);
+
+  function attachCanvas(nextCanvas) {
+    if (isDisposed) return false;
+    if (nextCanvas === boundCanvas) return Boolean(boundCanvas);
+    if (boundCanvas && typeof boundCanvas.removeEventListener === 'function') {
+      boundCanvas.removeEventListener('webglcontextlost', onContextLost, false);
+      boundCanvas.removeEventListener('webglcontextrestored', onContextRestored, false);
+    }
+    boundCanvas = nextCanvas || null;
+    if (boundCanvas && typeof boundCanvas.addEventListener === 'function') {
+      boundCanvas.addEventListener('webglcontextlost', onContextLost, false);
+      boundCanvas.addEventListener('webglcontextrestored', onContextRestored, false);
+      return true;
+    }
+    return false;
   }
+
+  attachCanvas(canvas);
 
   function setRealm(nextRealm) {
     currentRealm = nextRealm || 'citadel';
@@ -154,6 +171,7 @@ export function mountBridgeboundGameWire({
     get disposed() {
       return isDisposed;
     },
+    attachCanvas,
     setRealm,
     setPaletteMode,
     stepFrame,
@@ -162,10 +180,11 @@ export function mountBridgeboundGameWire({
       if (isDisposed) return;
       isDisposed = true;
       if (doc && ACTIVE_WIRE_BY_DOC.get(doc) === api) ACTIVE_WIRE_BY_DOC.delete(doc);
-      if (canvas && typeof canvas.removeEventListener === 'function') {
-        canvas.removeEventListener('webglcontextlost', onContextLost, false);
-        canvas.removeEventListener('webglcontextrestored', onContextRestored, false);
+      if (boundCanvas && typeof boundCanvas.removeEventListener === 'function') {
+        boundCanvas.removeEventListener('webglcontextlost', onContextLost, false);
+        boundCanvas.removeEventListener('webglcontextrestored', onContextRestored, false);
       }
+      boundCanvas = null;
       activeBanner = null;
       if (ownsStyleEl && styleEl?.parentNode) styleEl.parentNode.removeChild(styleEl);
       if (ownsVignetteEl && vignetteEl?.parentNode) vignetteEl.parentNode.removeChild(vignetteEl);
