@@ -878,13 +878,69 @@ export function mountSideMenuHud({
   comicBubble.append(comicIconEl, comicTextEl);
   mountEl.appendChild(comicBubble);
 
+  const setIfChanged = (el, val) => {
+    if (el && el.textContent !== val) el.textContent = val;
+  };
+  let lastWireOut = {};
+  let lastCtx = {};
+  let lastTopCueColor = '';
+
+  function refreshSideMenuContent(wireOut = lastWireOut, ctx = lastCtx) {
+    const stageNum = Math.max(1, Math.floor(Number(ctx.stage) || 1));
+    const poisePct = Math.min(100, Math.max(0, Math.round((Number(ctx.bossPoiseRatio) || 0) * 100)));
+
+    // Combat section
+    setIfChanged(secStagger, wireOut.staggerPill?.label || `◎ POISE ${poisePct}%`);
+    setIfChanged(secCombo, wireOut.comboHud?.headline || '● CHAIN 0/4');
+    setIfChanged(secAffix, wireOut.affixLine?.text || 'No active affixes');
+
+    // Loadout & Sets section (details stay collapsed until opened)
+    const cats = Array.isArray(ctx.equippedCatalysts) && ctx.equippedCatalysts.length > 0
+      ? ctx.equippedCatalysts.join(', ')
+      : DEFAULT_PRESETS[activePresetKey].snapshot.catalystIds.join(', ');
+    setIfChanged(secCatalysts, `◈ Catalysts: ${cats} · Flask: ${ctx.hasCleanseFlask ? 'Ready' : 'Empty'}`);
+
+    // Rewards & Rifts section
+    const forecast = buildEncounterRewardForecast({
+      stage: stageNum,
+      rushTier: Number(ctx.rushTier) || 0,
+      heat: Number(ctx.heat) || 0,
+      isBoss: Boolean(ctx.bossStyle),
+      zoneMutator: ctx.zoneMutator || null,
+      paletteMode,
+    });
+    setIfChanged(secForecast, forecast.badges.map((b) => `${b.symbol} ${b.label}`).join(' · '));
+    setIfChanged(
+      secRift,
+      ctx.zoneMutator?.label
+        ? `◆ Rift: ${ctx.zoneMutator.label}`
+        : '◆ Rift: Standard Crossing'
+    );
+    setIfChanged(
+      secContracts,
+      ctx.contractLabel
+        ? `◆ Contract: ${ctx.contractLabel}`
+        : '◆ Contract: Open Expedition'
+    );
+
+    if (diagDetails.open) renderDiagnostics();
+  }
+
   function syncPauseBtnLabel() {
     if (legacyPauseBtn && legacyPauseBtn.disabled && legacyStartBtn) {
-      pauseBtn.setAttribute('aria-pressed', 'false');
-      pauseBtn.textContent = '▶ Start Run';
+      const startDisabled = Boolean(legacyStartBtn.disabled);
+      if (pauseBtn.disabled !== startDisabled) pauseBtn.disabled = startDisabled;
+      if (pauseBtn.getAttribute('aria-pressed') !== 'false') {
+        pauseBtn.setAttribute('aria-pressed', 'false');
+      }
+      setIfChanged(pauseBtn, startDisabled ? '… Loading Knight' : '▶ Start Run');
     } else {
-      pauseBtn.setAttribute('aria-pressed', String(paused));
-      pauseBtn.textContent = paused ? '▶ Resume Run' : '⏸ Pause Run';
+      if (pauseBtn.disabled) pauseBtn.disabled = false;
+      const pressed = String(paused);
+      if (pauseBtn.getAttribute('aria-pressed') !== pressed) {
+        pauseBtn.setAttribute('aria-pressed', pressed);
+      }
+      setIfChanged(pauseBtn, paused ? '▶ Resume Run' : '⏸ Pause Run');
     }
   }
 
@@ -941,6 +997,7 @@ export function mountSideMenuHud({
     toggleBtn.setAttribute('aria-expanded', 'true');
     if (mountEl.dataset) mountEl.dataset.bbMenuOpen = 'true';
     syncPauseBtnLabel();
+    refreshSideMenuContent(lastWireOut, lastCtx);
     focusTrap.open();
   }
 
@@ -1226,20 +1283,28 @@ export function mountSideMenuHud({
 
   function update(wireOut = {}, ctx = {}) {
     if (disposed) return;
+    lastWireOut = wireOut;
+    lastCtx = ctx;
     if (typeof ctx.paused === 'boolean' && ctx.paused !== paused) {
       paused = ctx.paused;
+    }
+    if (managementPanel && managementPanel.hidden !== !legacyDrawerOpen) {
+      managementPanel.hidden = !legacyDrawerOpen;
     }
     syncPauseBtnLabel();
     const pal = resolveCombatPalette(paletteMode);
     const realmLabel = String(wireOut.realm || ctx.realm || initialRealm).toUpperCase();
     const stageNum = Math.max(1, Math.floor(Number(ctx.stage) || 1));
     const stateSymbol = paused ? '⏸ Paused' : '▶ Active';
-    topStatusEl.textContent = `${realmLabel} · Stage ${stageNum} · ${stateSymbol}`;
+    setIfChanged(topStatusEl, `${realmLabel} · Stage ${stageNum} · ${stateSymbol}`);
 
     const wardPct = Math.min(100, Math.max(0, Math.round(((Number(ctx.wardRemainingMs) || 0) / 4000) * 100)));
     const poisePct = Math.min(100, Math.max(0, Math.round((Number(ctx.bossPoiseRatio) || 0) * 100)));
-    topCueEl.textContent = `⛨ WARD ${wardPct}% · ◎ POISE ${poisePct}%`;
-    topCueEl.style.color = pal.ward;
+    setIfChanged(topCueEl, `⛨ WARD ${wardPct}% · ◎ POISE ${poisePct}%`);
+    if (pal.ward !== lastTopCueColor) {
+      lastTopCueColor = pal.ward;
+      topCueEl.style.color = pal.ward;
+    }
 
     // Single short comic speech bubble in bottom corner (3.B)
     const callout = resolveComicCallout(wireOut, ctx, realmLabel, stageNum);
@@ -1252,35 +1317,9 @@ export function mountSideMenuHud({
       comicTextEl.textContent = callout.text;
     }
 
-    // Combat section
-    secStagger.textContent = wireOut.staggerPill?.label || `◎ POISE ${poisePct}%`;
-    secCombo.textContent = wireOut.comboHud?.headline || '● CHAIN 0/4';
-    secAffix.textContent = wireOut.affixLine?.text || 'No active affixes';
-
-    // Loadout & Sets section (only updates text; details stay collapsed until opened)
-    const cats = Array.isArray(ctx.equippedCatalysts) && ctx.equippedCatalysts.length > 0
-      ? ctx.equippedCatalysts.join(', ')
-      : DEFAULT_PRESETS[activePresetKey].snapshot.catalystIds.join(', ');
-    secCatalysts.textContent = `◈ Catalysts: ${cats} · Flask: ${ctx.hasCleanseFlask ? 'Ready' : 'Empty'}`;
-
-    // Rewards & Rifts section
-    const forecast = buildEncounterRewardForecast({
-      stage: stageNum,
-      rushTier: Number(ctx.rushTier) || 0,
-      heat: Number(ctx.heat) || 0,
-      isBoss: Boolean(ctx.bossStyle),
-      zoneMutator: ctx.zoneMutator || null,
-      paletteMode,
-    });
-    secForecast.textContent = forecast.badges.map((b) => `${b.symbol} ${b.label}`).join(' · ');
-    secRift.textContent = ctx.zoneMutator?.label
-      ? `◆ Rift: ${ctx.zoneMutator.label}`
-      : '◆ Rift: Standard Crossing';
-    secContracts.textContent = ctx.contractLabel
-      ? `◆ Contract: ${ctx.contractLabel}`
-      : '◆ Contract: Open Expedition';
-
-    if (diagDetails.open) renderDiagnostics();
+    if (menuOpen) {
+      refreshSideMenuContent(wireOut, ctx);
+    }
   }
 
   function dispose() {
