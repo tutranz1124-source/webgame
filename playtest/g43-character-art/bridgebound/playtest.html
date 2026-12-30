@@ -5,10 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Bridgebound — Playtest Host (G105–G241)</title>
   <link rel="stylesheet" href="./shell.css" />
-  <link rel="stylesheet" href="./run-hud.css" />
+  <style>html,body{margin:0;background:#12151b;overflow:hidden}#bridgebound-playtest-root{position:relative;width:100vw;height:100dvh;overflow:hidden}#bb-wire-stage,#bb-wire-canvas{display:block;width:100%;height:100%}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}[hidden]{display:none!important}</style>
+  <link rel="modulepreload" href="./g238-game-wire.mjs" />
+  <link rel="modulepreload" href="./g241-side-menu-hud.mjs" />
 </head>
 <body data-bridgebound-playtest="g241">
-  <main id="bridgebound-playtest-root" data-realm="citadel">
+  <main id="bridgebound-playtest-root" data-realm="citadel" data-bb-gui-standard="v1" data-bb-gui-theme="cartoonink" data-bb-menu-open="false" data-bb-legacy-drawer-open="false" data-bb-combat-log-open="false">
     <div id="g105-live-polite" aria-live="polite" class="sr-only"></div>
     <div id="g105-live-alert" role="alert" class="sr-only"></div>
     <section id="bb-wire-stage" aria-label="Bridgebound 3D playtest stage">
